@@ -161,6 +161,10 @@ pub struct Places {
     pub revealed: RefCell<String>,
     /// The next frame brings the row on screen into view.
     pub reveal: Rc<Cell<bool>>,
+    /// The page's row under the pointer, by its element id: its × shows. Read as the menu is drawn, never as a hover
+    /// style: a style that changes the layout is seen by paint and not by prepaint, and an element painted without its
+    /// prepaint aborts the app (artoo-reports #23).
+    pub hovered: Rc<RefCell<Option<SharedString>>>,
 }
 
 /// What is open under a space, as its row in the menu: a request, a branch, Code's file.

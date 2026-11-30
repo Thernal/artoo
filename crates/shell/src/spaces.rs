@@ -94,19 +94,29 @@ fn hint_chip(group: SharedString, hint: Option<&'static str>) -> Option<gpui::Di
     })
 }
 
-/// Row `n`'s places to drop on, over it, as the tab says (`drops`): before it and after it at its edges, onto it
+/// A row's own name among the menu's elements: what it holds (its key, else its long hover — Code's file), never its
+/// place in the list, which a drop or a close shifts under the pointer (AGENTS.md: element ids; artoo-reports #23).
+fn row_id(id: &str, open: &Open) -> SharedString {
+    let own = if open.key.is_empty() {
+        open.tip.as_str()
+    } else {
+        open.key.as_ref()
+    };
+    format!("{id}-open-{own}").into()
+}
+
+/// Row `row`'s places to drop on, over it, as the tab says (`drops`): before it and after it at its edges, onto it
 /// between them, where its hint shows.
 fn zones(
     host: &Rc<dyn SpacesHost>,
     space: Space,
-    id: &SharedString,
-    n: usize,
+    row: &SharedString,
     key: SharedString,
     drops: Drops,
 ) -> Vec<AnyElement> {
     let zone = |at: DropAt, takes: bool| {
         let (host, to) = (host.clone(), key.clone());
-        let name: SharedString = format!("{id}-drop-{n}-{}", at as u8).into();
+        let name: SharedString = format!("{row}-drop-{}", at as u8).into();
         div()
             .absolute()
             .left_0()
@@ -146,7 +156,7 @@ fn zones(
         );
     }
     if drops.onto {
-        let name: SharedString = format!("{id}-drop-{n}-{}", DropAt::Onto as u8).into();
+        let name: SharedString = format!("{row}-drop-{}", DropAt::Onto as u8).into();
         out.push(
             zone(DropAt::Onto, true)
                 .top(px(if drops.before { 7. } else { 0. }))
@@ -187,10 +197,11 @@ fn group_head(
 ) -> AnyElement {
     let (click, menu_row) = (host.clone(), host.clone());
     let key = open.key.clone();
+    let row = row_id(id, &open);
     let drag = drag_of(key.clone(), open.label.clone().into());
-    let drops = zones(host, space, id, n, key, open.drops);
+    let drops = zones(host, space, &row, key, open.drops);
     div()
-        .id(SharedString::from(format!("{id}-open-{n}")))
+        .id(row)
         .relative()
         .flex_none()
         .h(px(28.))
@@ -564,17 +575,21 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                 if let Some(head) = open.head {
                     return group_head(&host, space, &id, n, nested, head, open);
                 }
-                let group: gpui::SharedString = format!("{id}-open-{n}").into();
+                let row = row_id(&id, &open);
                 let key = open.key.clone();
                 let depth = open.depth;
                 let drag = drag_of(key.clone(), open.label.clone().into());
-                let drops = (!key.is_empty()).then(|| zones(&host, space, &id, n, key, open.drops));
+                let drops = (!key.is_empty()).then(|| zones(&host, space, &row, key, open.drops));
                 let (on, picked, editing) = (open.on, open.picked, open.editing.is_some());
+                // Its × shows while it is on screen or under the pointer, decided here and not by a hover style
+                // (`Places::hovered`).
+                let hovered = menu.places.hovered.clone();
+                let closes = on || hovered.borrow().as_ref() == Some(&row);
                 let (pick, close, menu_row, rename) =
                     (host.clone(), host.clone(), host.clone(), host.clone());
                 let dot = |color: gpui::Rgba, tip: &'static str| {
                     div()
-                        .id(SharedString::from(format!("{id}-dot-{n}-{tip}")))
+                        .id(SharedString::from(format!("{row}-dot-{tip}")))
                         .flex_none()
                         .size(px(7.))
                         .rounded_full()
@@ -583,8 +598,22 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                         .tooltip(move |_, cx| cx.new(|_| Tip(tip)).into())
                 };
                 div()
-                    .id(SharedString::from(format!("{id}-open-{n}")))
-                    .group(group.clone())
+                    .id(row.clone())
+                    .on_hover({
+                        let row = row.clone();
+                        move |&over, window, _| {
+                            let mut now = hovered.borrow_mut();
+                            if over && now.as_ref() != Some(&row) {
+                                *now = Some(row.clone());
+                            } else if !over && now.as_ref() == Some(&row) {
+                                *now = None;
+                            } else {
+                                return;
+                            }
+                            drop(now);
+                            window.refresh();
+                        }
+                    })
                     .flex_none()
                     .min_h(px(28.))
                     .ml(px(if nested { 35. } else { 17. }))
@@ -659,7 +688,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                     }))
                     .children(open.call.map(|what| {
                         div()
-                            .id(SharedString::from(format!("{id}-call-{n}")))
+                            .id(SharedString::from(format!("{row}-call")))
                             .flex_none()
                             .size(px(7.))
                             .rounded_full()
@@ -670,18 +699,17 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                         (open.drafts && !editing).then(|| dot(theme::agent(), "Unsent drafts")),
                     )
                     .children((open.news && !editing).then(|| dot(theme::accent(), "New activity")))
-                    .when(!editing, |s| {
+                    // Its room only while it shows: a row not on reads to the menu's edge (the design).
+                    .when(!editing && closes, |s| {
                         s.child(
                             div()
-                                .id(SharedString::from(format!("{id}-close-{n}")))
+                                .id(SharedString::from(format!("{row}-close")))
                                 .flex_none()
                                 .size(px(18.))
                                 .flex()
                                 .items_center()
                                 .justify_center()
                                 .rounded(px(4.))
-                                // Its room only while it shows: a row not on reads to the menu's edge (the design).
-                                .when(!on, |s| s.hidden().group_hover(group, |s| s.flex()))
                                 .hover(|s| s.bg(theme::hover()))
                                 .child(icons::icon("x").size(px(12.)).text_color(theme::faint()))
                                 .tooltip_show_delay(hover::LONG)

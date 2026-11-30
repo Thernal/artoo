@@ -66,6 +66,11 @@ Feature specs, UI mockups and design decisions: the sibling repo `../Design` —
   (`Requests::next_request`) passes a head reviewed whole unless a reply waits on you.
 - **An element id in a list is a thing's own key** (`changes_view::dir_row_id`), never a number made of its length or
   depth: two rows with one id share a press, and a click on one is taken for nothing.
+- **A hover style never changes the layout** (`hidden`/`flex`, a size): paint reads the pointer live, prepaint a hover
+  kept from the last mouse move, so a row that changed under a still pointer (a drop, a close) is prepainted one way
+  and painted the other, and an element painted without its prepaint aborts the app (artoo-reports #23). What takes
+  room on hover is decided as the view is drawn, from a hover `on_hover` keeps (`spaces::Places::hovered`); a hover
+  style only colours or shows (`visible`).
 - **What a project lacks** (#210, `src/ui/spaces.rs`): `Workspace::missing` says what a space needs that the project
   has not (git, a remote, a token). Git and a remote are no longer a menu row's grey line: the space opens and
   `missing_page` fills its middle, the bar showing its name alone (`render_page_bar`); a missing token keeps its line
