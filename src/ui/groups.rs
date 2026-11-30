@@ -583,6 +583,34 @@ impl Groups {
         Some(Plan { lift, act, hint })
     }
 
+    /// `units` dropped together on `to`, in their order (the pages picked with shift, artoo-reports #30): each by its
+    /// own plan, the next put after the one before it so they stay side by side and in order; dropped on a page, the
+    /// first makes the pair's group and the others go into it. One a plan refuses stays where it was. The new group's
+    /// id for a pair.
+    pub fn apply_all(
+        &mut self,
+        units: &[Unit],
+        to: &Target,
+        tab_of: &dyn Fn(&Route) -> String,
+    ) -> Option<u64> {
+        let (mut made, mut last): (Option<u64>, Option<Unit>) = (None, None);
+        for unit in units {
+            let target = match (made, &last, to) {
+                (Some(id), ..) => Target::List(List::Group(id)),
+                (None, Some(before), Target::Row(_, At::After)) => {
+                    Target::Row(before.clone(), At::After)
+                }
+                _ => to.clone(),
+            };
+            let Some(plan) = self.plan(unit, target, tab_of) else {
+                continue;
+            };
+            made = made.or(self.apply(unit, &plan));
+            last = Some(unit.clone());
+        }
+        made
+    }
+
     /// `plan` carried out for `from`: the group lifted to Groups first, if any. The new group's id for a pair.
     pub fn apply(&mut self, from: &Unit, plan: &Plan) -> Option<u64> {
         if let Some(root) = plan.lift
@@ -699,6 +727,7 @@ impl Groups {
 }
 
 /// Where a drop lands (`Groups::plan`): a row, or the bottom of a list (a tab's row, the Groups tab's).
+#[derive(Clone)]
 pub(super) enum Target {
     Row(Unit, At),
     List(List),
@@ -808,6 +837,42 @@ mod tests {
         g.sync(&open(&items));
         assert_eq!(g.ended(&before), vec![NEW.to_owned()]);
         assert!(!g.any());
+    }
+
+    #[test]
+    fn pages_picked_together_move_together_in_their_order() {
+        let pages = |g: &Groups| -> Vec<Node> { g.list(&requests()).unwrap().to_vec() };
+        let p = |n| Node::Page(mr(n));
+        // Before a row: side by side, in their order, before it.
+        let mut g = tree(&[mr(1), mr(2), mr(3), mr(4), mr(5)]);
+        let picked = [Unit::Page(mr(4)), Unit::Page(mr(5))];
+        g.apply_all(
+            &picked,
+            &Target::Row(Unit::Page(mr(2)), At::Before),
+            &tab_of,
+        );
+        assert_eq!(pages(&g), vec![p(1), p(4), p(5), p(2), p(3)]);
+        // After a row: the second after the first, not between the row and the first.
+        let mut g = tree(&[mr(1), mr(2), mr(3), mr(4), mr(5)]);
+        g.apply_all(&picked, &Target::Row(Unit::Page(mr(1)), At::After), &tab_of);
+        assert_eq!(pages(&g), vec![p(1), p(4), p(5), p(2), p(3)]);
+        // Onto a page: one new group of the page and all of them.
+        let mut g = tree(&[mr(1), mr(2), mr(3), mr(4)]);
+        let picked = [Unit::Page(mr(2)), Unit::Page(mr(3)), Unit::Page(mr(4))];
+        let id = g
+            .apply_all(&picked, &Target::Row(Unit::Page(mr(1)), At::Onto), &tab_of)
+            .unwrap();
+        assert_eq!(g.pages(id), vec![mr(1), mr(2), mr(3), mr(4)]);
+        assert_eq!(pages(&g).len(), 1);
+        // Onto a group: all at its bottom, in their order.
+        let mut g = tree(&[mr(1), mr(2), mr(3), mr(4)]);
+        let a = g.start(&requests(), &[mr(1)]);
+        let picked = [Unit::Page(mr(3)), Unit::Page(mr(2))];
+        assert_eq!(
+            g.apply_all(&picked, &Target::Row(Unit::Group(a), At::Onto), &tab_of),
+            None
+        );
+        assert_eq!(g.pages(a), vec![mr(1), mr(3), mr(2)]);
     }
 
     #[test]

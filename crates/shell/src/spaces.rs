@@ -65,7 +65,7 @@ struct DragRow {
 /// The row a drop would take in: the accent, faint, over its words.
 fn tint() -> gpui::Rgba {
     gpui::Rgba {
-        a: 0.14,
+        a: 0.16,
         ..theme::accent()
     }
 }
@@ -75,7 +75,8 @@ fn indent(depth: usize) -> f32 {
     16. * depth.min(3) as f32
 }
 
-/// The words over a place a drop would change more than an order: `New group`, `Move to Groups`.
+/// The words over a place a drop would change more than an order: `New group`, `Move to Groups`. Read at a glance
+/// while the pointer is busy (artoo-reports #30: at 11 px it was missed).
 fn hint_chip(group: SharedString, hint: Option<&'static str>) -> Option<gpui::Div> {
     hint.map(|hint| {
         div()
@@ -84,15 +85,19 @@ fn hint_chip(group: SharedString, hint: Option<&'static str>) -> Option<gpui::Di
             .invisible()
             .group_drag_over::<DragRow>(group, |s| s.visible())
             .flex_none()
-            .px(px(8.))
-            .rounded(px(4.))
+            .px(px(10.))
+            .py(px(3.))
+            .rounded(px(5.))
             .bg(theme::accent())
             .text_color(theme::base())
-            .text_size(px(11.))
+            .text_size(px(12.))
             .font_weight(FontWeight::SEMIBOLD)
             .child(hint)
     })
 }
+
+/// How tall a row's Before and After strips are, where a drop puts it above or below the row.
+const EDGE_ZONE: f32 = 6.;
 
 /// A row's own name among the menu's elements: what it holds (its key, else its long hover — Code's file), never its
 /// place in the list, which a drop or a close shifts under the pointer (AGENTS.md: element ids; artoo-reports #23).
@@ -106,7 +111,8 @@ fn row_id(id: &str, open: &Open) -> SharedString {
 }
 
 /// Row `row`'s places to drop on, over it, as the tab says (`drops`): before it and after it at its edges, onto it
-/// between them, where its hint shows.
+/// between them, where its hint shows. Onto is drawn round the whole row, its box rather than its words
+/// (artoo-reports #30).
 fn zones(
     host: &Rc<dyn SpacesHost>,
     space: Space,
@@ -141,7 +147,7 @@ fn zones(
         out.push(
             zone(DropAt::Before, true)
                 .top_0()
-                .h(px(7.))
+                .h(px(EDGE_ZONE))
                 .drag_over::<DragRow>(move |s, _, _, _| line(s).border_t_2())
                 .into_any_element(),
         );
@@ -150,23 +156,40 @@ fn zones(
         out.push(
             zone(DropAt::After, true)
                 .bottom_0()
-                .h(px(7.))
+                .h(px(EDGE_ZONE))
                 .drag_over::<DragRow>(move |s, _, _, _| line(s).border_b_2())
                 .into_any_element(),
         );
     }
     if drops.onto {
         let name: SharedString = format!("{row}-drop-{}", DropAt::Onto as u8).into();
+        let top = if drops.before { EDGE_ZONE } else { 0. };
+        let bottom = if drops.after { EDGE_ZONE } else { 0. };
+        // The ring and the tint go round the row's whole box, out over the edges' strips, while the drag is onto it:
+        // drawn on the zone between them, they hugged the words.
+        let ring = div()
+            .absolute()
+            .left_0()
+            .right_0()
+            .top(px(-top))
+            .bottom(px(-bottom))
+            // A cursor gives it the hitbox its style under a drag is read by.
+            .cursor_pointer()
+            .invisible()
+            .rounded(px(ROW_RADIUS))
+            .border_2()
+            .border_color(theme::accent())
+            .bg(tint())
+            .group_drag_over::<DragRow>(name.clone(), |s| s.visible());
         out.push(
             zone(DropAt::Onto, true)
-                .top(px(if drops.before { 7. } else { 0. }))
-                .bottom(px(if drops.after { 7. } else { 0. }))
+                .top(px(top))
+                .bottom(px(bottom))
                 .flex()
                 .items_center()
                 .justify_end()
                 .pr(px(6.))
-                .rounded(px(ROW_RADIUS))
-                .drag_over::<DragRow>(move |s, _, _, _| line(s).border_1().bg(tint()))
+                .child(ring)
                 .children(hint_chip(name, drops.hint))
                 .into_any_element(),
         );
@@ -328,6 +351,11 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
     let named = !folded || moving;
     let here = menu.here;
     let nested = !menu.projects.is_empty();
+    // The pages picked with shift, across the tabs: dragged, one of them takes the others along.
+    let picked = (menu.rows.iter())
+        .flat_map(|r| r.opens.iter())
+        .filter(|o| o.picked)
+        .count();
     // A foot's row (Plugins) is drawn as a space's, but is never dragged nor dropped on, and its scroll is not
     // the list's.
     let draw = |row: SpaceRow, foot: bool| {
@@ -578,7 +606,13 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                 let row = row_id(&id, &open);
                 let key = open.key.clone();
                 let depth = open.depth;
-                let drag = drag_of(key.clone(), open.label.clone().into());
+                // Several picked go together (artoo-reports #30): the words under the pointer say how many.
+                let label: SharedString = if open.picked && picked > 1 {
+                    format!("{picked} pages").into()
+                } else {
+                    open.label.clone().into()
+                };
+                let drag = drag_of(key.clone(), label);
                 let drops = (!key.is_empty()).then(|| zones(&host, space, &row, key, open.drops));
                 let (on, picked, editing) = (open.on, open.picked, open.editing.is_some());
                 // Its × shows while it is on screen or under the pointer, decided here and not by a hover style

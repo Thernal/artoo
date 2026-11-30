@@ -261,18 +261,46 @@ impl Workspace {
         }
     }
 
-    /// The row of key `from` let go on `to`: done as `Groups::plan` says; a group a drop made has its name typed.
+    /// The row of key `from` let go on `to`: done as `Groups::plan` says; a group a drop made has its name typed. A
+    /// page picked with shift takes the others picked along (artoo-reports #30).
     pub(super) fn drop_unit(&mut self, from: &str, to: Target, cx: &mut Context<Self>) {
         let Some(from) = Unit::read(from) else {
             return;
         };
         let (groups, tabs) = (self.synced_groups(), self.open_tabs());
+        let along = self.picked_along(&groups, &from, &to);
+        if along.len() > 1 {
+            let made = self.regroup_moving(Some(&from), cx, |g, tabs| {
+                g.apply_all(&along, &to, &|item| tabs.of(item))
+            });
+            if let Some(id) = made {
+                self.start_group_rename(id, cx);
+            }
+            return;
+        }
         let Some(plan) = self.drop_plan(&groups, &tabs, &from, to) else {
             return;
         };
         if let Some(id) = self.regroup_moving(Some(&from), cx, |g, _| g.apply(&from, &plan)) {
             self.start_group_rename(id, cx);
         }
+    }
+
+    /// What a drop of `from` on `to` moves: when `from` is a page picked with shift, every page picked, in the menu's
+    /// order, the row dropped on left out; else `from` alone.
+    fn picked_along(&self, groups: &Groups, from: &Unit, to: &Target) -> Vec<Unit> {
+        let picked = &self.nav.picked;
+        if !matches!(from, Unit::Page(item) if picked.contains(item)) {
+            return vec![from.clone()];
+        }
+        let onto = match to {
+            Target::Row(Unit::Page(item), _) => Some(item),
+            _ => None,
+        };
+        (groups.order().into_iter())
+            .filter(|item| picked.contains(item) && Some(item) != onto)
+            .map(Unit::Page)
+            .collect()
     }
 
     /// `Move to ▸` in the menu of a page or a group: where it may go, a second menu opened on hover.
