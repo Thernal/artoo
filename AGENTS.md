@@ -71,6 +71,8 @@ Feature specs, UI mockups and design decisions: the sibling repo `../Design` —
   and painted the other, and an element painted without its prepaint aborts the app (artoo-reports #23). What takes
   room on hover is decided as the view is drawn, from a hover `on_hover` keeps (`spaces::Places::hovered`); a hover
   style only colours or shows (`visible`).
+- **A tool window's key runs after the tab's update** (`Workspace::tool_key`, `window.defer`): the tab is updated while
+  it dispatches the key, and a tool that reads it then (`Frame::places`) aborts the app (artoo-reports #22).
 - **What a project lacks** (#210, `src/ui/spaces.rs`): `Workspace::missing` says what a space needs that the project
   has not (git, a remote, a token). Git and a remote are no longer a menu row's grey line: the space opens and
   `missing_page` fills its middle, the bar showing its name alone (`render_page_bar`); a missing token keeps its line

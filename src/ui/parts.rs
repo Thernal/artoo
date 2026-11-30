@@ -519,8 +519,14 @@ impl Workspace {
             return;
         };
         if let Some(key) = self.part_tool(id).map(|t| t.key.clone()) {
-            key(event, window, cx);
-            cx.notify();
+            // Once this update of the tab is over: the tool's key may read the tab (the Agents window's ↵ asks its
+            // frame where it is, `TabFrame::places`), and a read of the tab while it is updated aborts the app
+            // (artoo-reports #22). Keys keep their order: each runs before the next one arrives.
+            let (event, tab) = (event.clone(), cx.entity().downgrade());
+            window.defer(cx, move |window, cx| {
+                key(&event, window, cx);
+                tab.update(cx, |_, cx| cx.notify()).ok();
+            });
         }
     }
 
