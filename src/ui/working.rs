@@ -19,9 +19,11 @@ impl Workspace {
         if self.nav.space == super::spaces::BRANCHES && self.at_root_list() {
             self.read_tree_files(cx);
         }
-        // Code's tree of the working tree follows it (#75).
+        // Code's tree of the working tree follows it (#75): read again when its files changed, not on every edit.
         let working = self.code().is_some_and(|c| c.revision(cx).is_none());
-        if self.nav.space == super::spaces::CODE && working {
+        let listing = self.branches().map(|b| b.working_listing(cx));
+        if self.nav.space == super::spaces::CODE && working && listing != self.code_listing {
+            self.code_listing = listing;
             self.read_code_files(true, cx);
         }
         if self.branches().map(|b| b.selection(cx)) == Some(Selection::WorkingTree) {

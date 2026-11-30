@@ -1025,9 +1025,10 @@ pub trait Requests {
     fn follow(&self, number: Option<u64>, cx: &mut App);
     /// Its discussions are being read.
     fn reading(&self, cx: &App) -> bool;
-    /// Request `number`'s head, or what its host compares it from, to be fetched: `true` the first time only.
-    fn fetch_head_once(&self, number: u64, cx: &mut App) -> bool;
-    fn fetch_sides_once(&self, number: u64, cx: &mut App) -> bool;
+    /// Request `number`'s head `head`, or the sides its host compares it from, to be fetched: `true` the first time
+    /// for those commits only — a push after them is tried again.
+    fn fetch_head_once(&self, number: u64, head: &str, cx: &mut App) -> bool;
+    fn fetch_sides_once(&self, number: u64, sides: HostSides, cx: &mut App) -> bool;
     /// The base and head request `number`'s host compares it from, once read.
     fn host_sides(&self, number: u64, cx: &App) -> Option<HostSides>;
     /// The requests the scope and `filter` let through, in the order the list shows them; the next to review below

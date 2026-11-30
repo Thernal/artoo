@@ -632,6 +632,10 @@ impl artoo_branches_api::Branches for Handle {
         }
     }
 
+    fn working_listing(&self, cx: &gpui::App) -> u64 {
+        self.0.upgrade().map_or(0, |h| h.read(cx).wt.listing)
+    }
+
     fn show_working_tree(&self, keep: Option<String>, cx: &mut gpui::App) {
         let (Some(h), Some(review)) = (self.0.upgrade(), self.review()) else {
             return;

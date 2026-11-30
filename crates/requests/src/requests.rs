@@ -95,11 +95,12 @@ pub struct Requests {
     /// Requests open in the menu that left the open list: what became of them (merged, closed),
     /// kept until closed there.
     pub left: Vec<Mr>,
-    /// Requests whose head was fetched, its branch not being here: one try each.
-    pub heads_fetched: std::collections::HashSet<u64>,
+    /// Requests whose head was fetched, its branch not being here: one try for each head, so a push
+    /// after it is fetched too.
+    pub heads_fetched: std::collections::HashSet<(u64, String)>,
     /// Requests whose base or head the host compares from was fetched, not being here: one try
-    /// each (#145).
-    pub sides_fetched: std::collections::HashSet<u64>,
+    /// for each pair of sides (#145), so a push or a moved target after it is fetched too.
+    pub sides_fetched: std::collections::HashSet<(u64, HostSides)>,
     /// Requests read one by one (gone from the open list, or a link's): one try each.
     pub tried: std::collections::HashSet<u64>,
     pub loading: bool,
@@ -1526,13 +1527,15 @@ impl artoo_requests_api::Requests for Handle {
         self.0.upgrade().is_some_and(|r| r.read(cx).reading)
     }
 
-    fn fetch_head_once(&self, number: u64, cx: &mut App) -> bool {
-        self.update(cx, |rq, _| rq.heads_fetched.insert(number))
-            .unwrap_or(false)
+    fn fetch_head_once(&self, number: u64, head: &str, cx: &mut App) -> bool {
+        self.update(cx, |rq, _| {
+            rq.heads_fetched.insert((number, head.to_owned()))
+        })
+        .unwrap_or(false)
     }
 
-    fn fetch_sides_once(&self, number: u64, cx: &mut App) -> bool {
-        self.update(cx, |rq, _| rq.sides_fetched.insert(number))
+    fn fetch_sides_once(&self, number: u64, sides: HostSides, cx: &mut App) -> bool {
+        self.update(cx, |rq, _| rq.sides_fetched.insert((number, sides)))
             .unwrap_or(false)
     }
 

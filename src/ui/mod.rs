@@ -1603,9 +1603,12 @@ pub struct Workspace {
     /// A notification opened on a comment: once its line's history is in, an outdated one opens
     /// on the diff since it (request, note).
     since_on_open: Option<(u64, u64)>,
-    /// A request opened anew: once its diff and versions are in, it shows what changed since the version you read,
-    /// when a push came after it (#187).
+    /// A request opened anew: once its diff and versions are in, the version you read is kept, so `Since` stays
+    /// offered; the page stays on All (#187).
     since_keep: Option<u64>,
+    /// What Code's tree of the working tree was last read at (`Branches::working_listing`): an edit to a file
+    /// does not read the project's files again, a file added or deleted does.
+    code_listing: Option<u64>,
     /// Merge requests agents drafted (#152), with who did: the last one for each branch, until
     /// the reviewer creates it.
     agent_requests: Vec<(String, crate::bus::RequestDraft)>,
@@ -1796,6 +1799,7 @@ impl Workspace {
             held_gen: 0,
             since_on_open: None,
             since_keep: None,
+            code_listing: None,
             agent_requests: Vec::new(),
             create_waiting: None,
             drafts_unseen: HashSet::new(),

@@ -497,6 +497,10 @@ pub trait Branches {
         cx: &mut App,
     );
 
+    /// A fingerprint of the working tree's files as last looked at — which there are, not what they hold: Code's
+    /// tree is read again only when it changes.
+    fn working_listing(&self, cx: &App) -> u64;
+
     /// The working tree shown against `HEAD`, `keep` the file to stay on (a reload finds a file partly staged at
     /// its place, #22).
     fn show_working_tree(&self, keep: Option<String>, cx: &mut App);

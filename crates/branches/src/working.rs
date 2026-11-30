@@ -4,7 +4,7 @@
 
 use crate::history::{Event, History};
 use artoo_core::fswatch::Changes;
-use artoo_core::git::Repo;
+use artoo_core::git::{Repo, WorkingSummary};
 use gpui::Context;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -24,6 +24,8 @@ const RECHECK: Duration = Duration::from_secs(60);
 pub struct WorkingState {
     pub count: usize,
     pub hash: u64,
+    /// What Code's tree lists of it (`WorkingSummary::listing`): an edit leaves it, a file added or deleted not.
+    pub listing: u64,
     pub only_unstaged: bool,
     pub task: Option<gpui::Task<()>>,
     /// What the file system says changed, so the poll asks git only then (#87).
@@ -87,8 +89,8 @@ impl History {
                                 .await
                         }
                     };
-                    if let Ok((count, hash)) = summary {
-                        match this.update(cx, |h, cx| h.working_summary_arrived(count, hash, cx)) {
+                    if let Ok(summary) = summary {
+                        match this.update(cx, |h, cx| h.working_summary_arrived(summary, cx)) {
                             Ok(true) => still = 0,
                             Ok(false) => still = still.saturating_add(1),
                             Err(_) => return,
@@ -109,10 +111,11 @@ impl History {
     }
 
     /// The working tree's count and fingerprint read: whether it changed, said to the tab too.
-    fn working_summary_arrived(&mut self, count: usize, hash: u64, cx: &mut Context<Self>) -> bool {
-        let changed = hash != self.wt.hash;
-        self.wt.count = count;
-        self.wt.hash = hash;
+    fn working_summary_arrived(&mut self, summary: WorkingSummary, cx: &mut Context<Self>) -> bool {
+        let changed = summary.hash != self.wt.hash;
+        self.wt.count = summary.count;
+        self.wt.hash = summary.hash;
+        self.wt.listing = summary.listing;
         if changed {
             cx.emit(Event::Working);
         }

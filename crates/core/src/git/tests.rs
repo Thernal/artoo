@@ -655,10 +655,50 @@ fn the_working_tree_reads_staged_unstaged_and_untracked_changes() {
     let unstaged = repo.working_tree(DiffSettings::default(), true).unwrap();
     assert_eq!(paths(&unstaged.files), ["a.txt", "c.txt"]);
 
-    let (count, before) = repo.working_summary().unwrap();
-    assert_eq!(count, 3);
+    let before = repo.working_summary().unwrap();
+    assert_eq!(before.count, 3);
     fs::write(dir.join("a.txt"), "three!\n").unwrap();
-    assert_ne!(repo.working_summary().unwrap().1, before);
+    let edited = repo.working_summary().unwrap();
+    assert_ne!(edited.hash, before.hash);
+    // An edit leaves Code's tree as it is; a file added changes it.
+    assert_eq!(edited.listing, before.listing);
+    fs::write(dir.join("d.txt"), "new\n").unwrap();
+    assert_ne!(repo.working_summary().unwrap().listing, before.listing);
+}
+
+#[test]
+fn the_working_trees_files_are_the_index_less_the_deleted_and_the_new() {
+    use std::fs;
+    let fx = Fixture::new();
+    let dir = fx.repo.workdir().unwrap().to_owned();
+    fs::create_dir_all(dir.join("src")).unwrap();
+    for name in ["a.txt", "b.txt", "src/c.rs"] {
+        fs::write(dir.join(name), "one\n").unwrap();
+    }
+    fs::write(dir.join(".gitignore"), "target/\n").unwrap();
+    let mut index = fx.repo.index().unwrap();
+    for name in ["a.txt", "b.txt", "src/c.rs", ".gitignore"] {
+        index.add_path(std::path::Path::new(name)).unwrap();
+    }
+    index.write().unwrap();
+    let tree = fx.repo.find_tree(index.write_tree().unwrap()).unwrap();
+    let sig = Signature::new("Test", "t@example.com", &Time::new(1, 0)).unwrap();
+    fx.repo
+        .commit(Some("HEAD"), &sig, &sig, "init", &tree, &[])
+        .unwrap();
+
+    fs::write(dir.join("a.txt"), "two\n").unwrap(); // edited: still listed
+    fs::remove_file(dir.join("b.txt")).unwrap(); // deleted, not staged: gone
+    fs::write(dir.join("src/new.rs"), "new\n").unwrap(); // untracked: listed
+    fs::create_dir_all(dir.join("target")).unwrap();
+    fs::write(dir.join("target/out.bin"), "x").unwrap(); // ignored: not listed
+
+    let repo = fx.open();
+    assert_eq!(
+        repo.working_files(100),
+        [".gitignore", "a.txt", "src/c.rs", "src/new.rs"]
+    );
+    assert_eq!(repo.working_files(2).len(), 2);
 }
 
 #[test]

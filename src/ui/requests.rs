@@ -209,10 +209,10 @@ impl Workspace {
         };
         let found = self.branches().and_then(|b| b.request_branch(&of, cx));
         let Some((src, sides)) = found else {
-            // Not here: its head is fetched from the host, once, and then it opens (#114).
+            // Not here: its head is fetched from the host, once for each head, and then it opens (#114).
             if self
                 .requests_api()
-                .is_some_and(|r| r.fetch_head_once(iid, cx))
+                .is_some_and(|r| r.fetch_head_once(iid, &m.head, cx))
             {
                 return self.fetch_request_head(iid, github, cx);
             }
@@ -383,7 +383,7 @@ impl Workspace {
             Sides::Missing { base, head } => {
                 if self
                     .requests_api()
-                    .is_some_and(|r| r.fetch_sides_once(iid, cx))
+                    .is_some_and(|r| r.fetch_sides_once(iid, host, cx))
                 {
                     self.fetch_request_sides(iid, base, head, cx);
                 }

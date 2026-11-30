@@ -287,6 +287,27 @@ pub struct Comparison {
     pub commits: usize,
 }
 
+/// What a look at the working tree found (`Repo::working_summary`, #87).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct WorkingSummary {
+    /// How many paths differ from `HEAD`.
+    pub count: usize,
+    /// A fingerprint of them: their status, size and modification time — an edit changes it.
+    pub hash: u64,
+    /// A fingerprint of what Code's tree lists of the working tree: the paths added, deleted, renamed or of
+    /// another kind, and the README at the top — an edit to any other file leaves it.
+    pub listing: u64,
+}
+
+/// The statuses that change which files the working tree has.
+const LISTED: git2::Status = git2::Status::WT_NEW
+    .union(git2::Status::WT_DELETED)
+    .union(git2::Status::WT_RENAMED)
+    .union(git2::Status::WT_TYPECHANGE)
+    .union(git2::Status::INDEX_NEW)
+    .union(git2::Status::INDEX_DELETED)
+    .union(git2::Status::INDEX_RENAMED);
+
 pub struct Repo {
     inner: Repository,
 }
@@ -458,36 +479,57 @@ impl Repo {
     }
 
     /// The working tree's files, up to `limit`: what the index tracks and is still on disk, and
-    /// what is new and not ignored — git's own `.gitignore` (Code's tree, #75).
+    /// what is new and not ignored — git's own `.gitignore` (Code's tree, #75). One look at the
+    /// disk, git's status against the index: what it says is deleted leaves the index's files, what
+    /// is new joins them; only a link or a path that changed its kind is looked at again.
     pub fn working_files(&self, limit: usize) -> Vec<String> {
         let Some(root) = self.inner.workdir().map(Path::to_path_buf) else {
             return Vec::new();
         };
+        let (mut gone, mut odd, mut new) = (HashSet::new(), HashSet::new(), Vec::new());
+        if let Ok(statuses) = self.inner.statuses(Some(
+            git2::StatusOptions::new()
+                .show(git2::StatusShow::Workdir)
+                .include_untracked(true)
+                .recurse_untracked_dirs(true)
+                .include_ignored(false)
+                .exclude_submodules(true),
+        )) {
+            for s in statuses.iter() {
+                let Ok(path) = s.path() else {
+                    continue;
+                };
+                let status = s.status();
+                if status.contains(git2::Status::WT_NEW) {
+                    new.push(path.to_owned());
+                } else if status.contains(git2::Status::WT_DELETED) {
+                    gone.insert(path.to_owned());
+                } else if status.contains(git2::Status::WT_TYPECHANGE) {
+                    odd.insert(path.to_owned());
+                }
+            }
+        }
         let mut out: Vec<String> = self
             .inner
             .index()
             .map(|index| {
                 index
                     .iter()
-                    .filter_map(|e| String::from_utf8(e.path).ok())
-                    .filter(|p| root.join(p).is_file())
+                    // A submodule is a folder, not a file.
+                    .filter(|e| e.mode & 0o170000 != 0o160000)
+                    .filter_map(|e| {
+                        let link = e.mode & 0o170000 == 0o120000;
+                        Some((String::from_utf8(e.path).ok()?, link))
+                    })
+                    .filter(|(p, link)| {
+                        !gone.contains(p) && (!(*link || odd.contains(p)) || root.join(p).is_file())
+                    })
+                    .map(|(p, _)| p)
                     .take(limit)
                     .collect()
             })
             .unwrap_or_default();
-        if let Ok(statuses) = self.inner.statuses(Some(
-            git2::StatusOptions::new()
-                .include_untracked(true)
-                .recurse_untracked_dirs(true)
-                .include_ignored(false),
-        )) {
-            out.extend(
-                statuses
-                    .iter()
-                    .filter(|s| s.status().contains(git2::Status::WT_NEW))
-                    .filter_map(|s| s.path().ok().map(str::to_owned)),
-            );
-        }
+        out.extend(new);
         out.sort_unstable();
         out.dedup();
         out.truncate(limit);
@@ -964,11 +1006,11 @@ impl Repo {
     }
 
     /// How many paths changed in the working tree and a fingerprint of them (their status, size and
-    /// modification time), to notice an edit without diffing; `(0, 0)` for a bare repository.
-    pub fn working_summary(&self) -> Result<(usize, u64)> {
+    /// modification time), to notice an edit without diffing; zero for a bare repository.
+    pub fn working_summary(&self) -> Result<WorkingSummary> {
         use std::hash::{Hash, Hasher};
         let Some(dir) = self.inner.workdir() else {
-            return Ok((0, 0));
+            return Ok(WorkingSummary::default());
         };
         let statuses = self.inner.statuses(Some(
             git2::StatusOptions::new()
@@ -977,22 +1019,38 @@ impl Repo {
                 .include_ignored(false),
         ))?;
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        let mut listing = std::collections::hash_map::DefaultHasher::new();
         let mut count = 0;
         for entry in statuses.iter() {
             count += 1;
+            let status = entry.status();
             entry.path_bytes().hash(&mut hasher);
-            entry.status().bits().hash(&mut hasher);
+            status.bits().hash(&mut hasher);
+            if status.intersects(LISTED) {
+                entry.path_bytes().hash(&mut listing);
+                status.bits().hash(&mut listing);
+            }
             if count <= 2000
                 && let Ok(path) = entry.path()
                 && let Ok(meta) = std::fs::metadata(dir.join(path))
             {
-                meta.len().hash(&mut hasher);
-                if let Ok(time) = meta.modified() {
-                    time.hash(&mut hasher);
+                let readme = !path.contains('/') && path.to_ascii_lowercase().starts_with("readme");
+                for h in [Some(&mut hasher), readme.then_some(&mut listing)]
+                    .into_iter()
+                    .flatten()
+                {
+                    meta.len().hash(h);
+                    if let Ok(time) = meta.modified() {
+                        time.hash(h);
+                    }
                 }
             }
         }
-        Ok((count, hasher.finish()))
+        Ok(WorkingSummary {
+            count,
+            hash: hasher.finish(),
+            listing: listing.finish(),
+        })
     }
 
     /// Every branch and tag with the commit it points at, for picking a side to compare.
