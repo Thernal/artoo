@@ -104,35 +104,29 @@ impl Requests {
                 lines.push(action.to_owned());
             }
             let tip: SharedString = words::say(&lines.join("\n")).into_owned().into();
-            // Approve while you may is the filled primary button with its key (round 41, P1); the other
-            // stands stay the quiet chip.
-            if a.can && !a.mine && !compact {
-                return bar_button("approval", "Approve", "a", true)
+            // Approve while you may is the filled primary button with its key (round 41, P1), short without it
+            // (#187); the other stands stay the quiet chip.
+            if a.can && !a.mine {
+                return bar_button("approval", "Approve", if compact { "" } else { "a" }, true)
                     .when(waits, |s| s.opacity(FADED))
                     .tooltip_show_delay(hover::LONG)
                     .tooltip(move |_, cx| cx.new(|_| TipOwned(tip.clone())).into())
                     .on_click(move |_: &ClickEvent, _, cx| acts(Act::ToggleApproval, cx))
                     .into_any_element();
             }
-            // Yours is a tick alone (Design round 21, E2): how many approved and who is the tip's.
+            // Yours is a button like those beside it, `✓ Approved 1/2` (the owner, 2026-12-01: a tick alone sat
+            // badly between two buttons); short, its tick alone in the same box. How many approved and who is the
+            // tip's.
             if a.mine {
-                return div()
-                    .id("approval")
-                    .flex_none()
-                    .size(px(28.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(ROW_RADIUS))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(theme::hover()))
+                let label = format!("Approved{count}");
+                let button = match compact {
+                    true => bar_button("approval", "", "", false)
+                        .child(icons::icon("check").size(px(14.)).text_color(theme::text())),
+                    false => glyph_button("approval", "check", &label, false),
+                };
+                return button
                     // Counted at once, faded until the host answers (#139).
                     .when(waits, |s| s.opacity(FADED))
-                    .child(
-                        icons::icon("check")
-                            .size(px(14.))
-                            .text_color(theme::muted()),
-                    )
                     .tooltip_show_delay(hover::LONG)
                     .tooltip(move |_, cx| {
                         let tip = format!("You approved{count}\n{tip}");
@@ -141,30 +135,19 @@ impl Requests {
                     .on_click(move |_: &ClickEvent, _, cx| acts(Act::ToggleApproval, cx))
                     .into_any_element();
             }
-            let (label, color) = if a.can {
-                ("Approve", theme::text())
-            } else {
-                ("✓", theme::muted())
-            };
-            div()
-                .id("approval")
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .px(px(8.))
-                .h(px(22.))
-                .rounded_full()
-                .border_1()
-                .border_color(theme::island_border())
-                .text_size(px(12.))
-                .text_color(color)
-                .when(a.can, |s| {
-                    s.cursor_pointer().hover(|s| s.bg(theme::hover()))
-                })
+            // One you may not approve: who did stands in a button's box, quiet, as Merged does in Merge's.
+            bar_button("approval", "", "", false)
+                .cursor_default()
+                .hover(|s| s)
+                .text_color(theme::muted())
+                .child(
+                    icons::icon("check")
+                        .size(px(14.))
+                        .text_color(theme::muted()),
+                )
+                .when(!count.is_empty(), |s| s.child(count.trim().to_owned()))
                 // Counted at once, faded until the host answers (#139).
                 .when(waits, |s| s.opacity(FADED))
-                .child(format!("{label}{count}"))
                 .tooltip_show_delay(hover::LONG)
                 .tooltip(move |_, cx| cx.new(|_| TipOwned(tip.clone())).into())
                 .on_click(move |_: &ClickEvent, _, cx| acts(Act::ToggleApproval, cx))
@@ -412,3 +395,4 @@ pub fn pipeline_word(p: &Pipeline) -> (&'static str, String, gpui::Rgba) {
         other => ("·", other.replace('_', " "), theme::muted()),
     }
 }
+
