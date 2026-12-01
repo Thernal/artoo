@@ -48,6 +48,8 @@ pub struct Facts {
     pub commits: usize,
     /// How far your own marks are: files done of the total.
     pub reviewed: Option<(u32, u32)>,
+    /// The request's diff is still read: `reviewed` is a tint where it will stand (round 41).
+    pub diff_reading: bool,
     /// "v2 → v3", "v3", or "—".
     pub versions: String,
 }
@@ -266,7 +268,18 @@ impl Requests {
                     )),
             );
         }
-        // Your own marks, not the team's state (#190).
+        // Your own marks, not the team's state (#190); a tint where they will stand while the diff is read.
+        if facts.reviewed.is_none() && facts.diff_reading {
+            row = row.child(divider()).child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(icons::icon("eye").size(px(14.)).text_color(theme::muted()))
+                    .child(fresh::tint(px(24.).into(), 10.)),
+            );
+        }
         if let Some((done, total)) = facts.reviewed {
             row = row.child(divider()).child(glyph(
                 "overview-reviewed",

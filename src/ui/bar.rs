@@ -62,10 +62,12 @@ impl Workspace {
         } else {
             (path, name, mono, hover, called, count)
         };
-        // A request's Changes: the title is its own line over the diff, the bar keeps the number (#212).
-        let called = called.filter(|_| {
-            !matches!(page, Some(Page::Request(_) | Page::RequestVersions(..)))
-                || !self.on_request_changes(cx)
+        // A request's page: the title is its Overview's head and its own line over its Changes, the bar keeps the
+        // number (#212) — from the first frame, so the bar stands as it will while the page is read.
+        let called = called.filter(|_| match page {
+            Some(Page::Request(_)) => false,
+            Some(Page::RequestVersions(..)) => !self.on_request_changes(cx),
+            _ => true,
         });
         // Narrow, the path keeps its crumbs, its middle folders folded into `…` as the bar narrows (#16); esc still
         // goes one level up, there is no ‹ for it.
@@ -526,8 +528,9 @@ impl Workspace {
                     );
                 }
             }
+            // Its own page has them from the first frame, while its diff is still read (round 41).
             (REQUESTS, Some(Page::Request(_) | Page::RequestVersions(..)))
-                if self.on_request_changes(cx) =>
+                if self.on_request_changes(cx) || self.on_request_page(cx) =>
             {
                 // The pipeline joins the bar, `✗ lint` (#188); it folds after Merge and the description.
                 if let Some(requests) = self.requests_api()

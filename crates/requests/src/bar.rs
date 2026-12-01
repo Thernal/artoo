@@ -17,8 +17,19 @@ pub(crate) const MERGING: &str = "Merging…";
 /// What the bar says while GitLab rebases the request (#244), asked here or elsewhere.
 pub(crate) const REBASING: &str = "Rebasing…";
 const MERGE_BOX: f32 = 118.;
+/// About Approve's width, held by a tint until the host says how the approvals stand.
+const APPROVAL_BOX: f32 = 96.;
 
 impl Requests {
+    /// The request's page is in its first read and the host has not said yet how it stands (round 41).
+    fn bar_first_reading(&self) -> bool {
+        self.current.is_some()
+            && self.page.of == self.current
+            && self.page.read_at.is_none()
+            && self.page.reading
+            && !self.page.side_in
+    }
+
     /// The pipeline on the request's bar (#188): its glyph and the job that failed, `✗ lint`, or its state; when, and
     /// every job that failed, in its long hover; a click opens it.
     pub fn render_pipeline_chip(&self) -> Option<impl IntoElement + use<>> {
@@ -58,6 +69,9 @@ impl Requests {
 
     /// Approve, or who approved: `a` toggles one's approval; `compact`, its key in the tip alone (#186).
     pub fn render_approval_chip(&self, compact: bool, acts: Acts) -> Option<AnyElement> {
+        if self.approvals.is_none() && self.bar_first_reading() {
+            return Some(standing_tint("approval", APPROVAL_BOX));
+        }
         let waits = self.approval_waits();
         self.approvals.clone().map(|a| {
             let count = if a.required > 0 {
@@ -187,7 +201,11 @@ impl Requests {
                     .into_any_element(),
             );
         }
-        let stand = self.merge_stand()?;
+        let Some(stand) = self.merge_stand() else {
+            return self
+                .bar_first_reading()
+                .then(|| standing_tint("bar-merge", MERGE_BOX));
+        };
         let m = self.find(self.current?)?;
         let target = m.target.clone();
         let row = || div().flex_none().flex().items_center().gap(px(6.));
@@ -396,3 +414,16 @@ pub fn pipeline_word(p: &Pipeline) -> (&'static str, String, gpui::Rgba) {
     }
 }
 
+/// A still tint where a button of the bar will stand, `width` wide, while the host has not said what it holds: the bar
+/// keeps its shape as the page is first read (round 41).
+fn standing_tint(id: &'static str, width: f32) -> AnyElement {
+    div()
+        .id(id)
+        .flex_none()
+        .w(px(width))
+        .h(px(28.))
+        .flex()
+        .items_center()
+        .child(artoo_ui_kit::fresh::tint(px(width).into(), 28.))
+        .into_any_element()
+}

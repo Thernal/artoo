@@ -39,13 +39,20 @@ impl Workspace {
             }
             Section::Changes => files,
         };
-        // A request's counts are tints until the first read of its page answers (round 41).
-        let reading = matches!(Page::from_route(&item)?, Page::Request(_))
-            && (self.requests_api()).is_some_and(|r| r.page_first_reading(cx));
+        // A request's counts are tints until the first read of its page answers (round 41), Changes' until its diff
+        // is in: never a bare word that gains its count a moment later.
+        let request = match Page::from_route(&item)? {
+            Page::Request(iid) => Some(iid),
+            _ => None,
+        };
+        let reading =
+            request.is_some() && (self.requests_api()).is_some_and(|r| r.page_first_reading(cx));
+        let diff_out = request.is_some_and(|iid| !self.request_loaded(iid, cx));
         Some(self.item_sections(cx).iter().copied().fold(
             artoo_ui_kit::controls::group(),
             |group, section| {
-                let tinted = reading && section != Section::Overview;
+                let tinted = section != Section::Overview
+                    && (reading || (diff_out && count(section).is_none()));
                 let label = match count(section).filter(|_| !tinted) {
                     Some(n) => format!("{} {n}", section.label()),
                     None => section.label().to_owned(),

@@ -73,7 +73,9 @@ impl Review {
         host: Rc<dyn Host>,
         cx: &mut Context<Self>,
     ) -> Option<(AnyElement, bool)> {
-        let diff = self.diff.as_ref().filter(|d| !d.files.is_empty())?;
+        let Some(diff) = self.diff.as_ref().filter(|d| !d.files.is_empty()) else {
+            return self.changes_reading(look, host);
+        };
         let one = diff.files.len() == 1;
         let folded = one || !self.changes_open;
         let summary = if one {
@@ -131,6 +133,41 @@ impl Review {
                 fold.changes(ChangesEvent::Section, cx)
             }))
             .when(rows, |s| s.child(self.render_changes(look.list, host, cx)));
+        Some((
+            open_share(section, "changes-open", !folded).into_any_element(),
+            !folded,
+        ))
+    }
+
+    /// The Changes section while the diff is first read: its head as it will stand and still tints where its files
+    /// will be (round 41), so the side panel keeps its sections as the diff comes. None with no diff on its way.
+    fn changes_reading(&self, look: SectionLook, host: Rc<dyn Host>) -> Option<(AnyElement, bool)> {
+        if self.diff.is_some() || self.diff_task.is_none() {
+            return None;
+        }
+        let folded = !self.changes_open;
+        let header = Head {
+            title: format!("Changes{}", look.tag),
+            summary: None,
+            end: Vec::new(),
+            folded,
+            opens: true,
+        };
+        let section = div()
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .child(panel::head("fold-changes", header, move |cx| {
+                host.changes(ChangesEvent::Section, cx)
+            }))
+            .when(!folded, |s| {
+                s.child(
+                    div()
+                        .px(px(12.))
+                        .py(px(10.))
+                        .child(motion::shimmer("changes-reading", 8)),
+                )
+            });
         Some((
             open_share(section, "changes-open", !folded).into_any_element(),
             !folded,

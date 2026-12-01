@@ -26,13 +26,26 @@ impl Review {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         if self.diff.is_none() {
-            // Loading: a shimmer of lines where the diff will be (#56, 18).
+            // Loading: the pane as it will stand — its border, the parts' lines over it (a request's title) and the
+            // toolbar —, a shimmer of lines where the files will be (#56, 18), so nothing moves as the diff comes.
             if self.diff_task.is_some() {
+                let ColumnLook {
+                    border,
+                    top,
+                    bar,
+                    menu_open,
+                    ..
+                } = look;
                 return island()
                     .flex_1()
+                    .min_w_0()
+                    .min_h_0()
                     .bg(theme::editor())
-                    .p(px(24.))
-                    .child(motion::shimmer("diff-loading", 9))
+                    .border_2()
+                    .border_color(border)
+                    .children(top)
+                    .child(self.render_toolbar(bar, menu_open, host))
+                    .child(div().p(px(24.)).child(motion::shimmer("diff-loading", 9)))
                     .into_any_element();
             }
             return island()

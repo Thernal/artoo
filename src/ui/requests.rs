@@ -485,6 +485,14 @@ impl Workspace {
         })
     }
 
+    /// The current request's own page is on screen, its diff loaded or still being read.
+    pub(super) fn on_request_page(&self, cx: &App) -> bool {
+        self.current_request(cx).is_some_and(|iid| {
+            self.nav.space == super::spaces::REQUESTS
+                && self.shown_page() == Some(super::nav::Page::Request(iid))
+        })
+    }
+
     /// The diff loaded is the whole of request `iid`, whatever page is on screen.
     pub(super) fn request_loaded(&self, iid: u64, cx: &App) -> bool {
         self.current_request(cx) == Some(iid)

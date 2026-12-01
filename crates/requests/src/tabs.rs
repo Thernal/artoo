@@ -8,6 +8,7 @@ use crate::requests::Requests;
 use artoo_branches_api::Branches;
 use artoo_hosts_api::Mr;
 use artoo_review_api::Review;
+use artoo_review_api::diff::Header;
 use artoo_shell_api::Frame;
 use artoo_ui_kit::controls::skeleton;
 use artoo_ui_kit::markdown;
@@ -112,6 +113,9 @@ impl Tabs {
             facts: Facts {
                 commits: branches.as_ref().map_or(0, |b| b.commit_count(cx)),
                 reviewed,
+                diff_reading: !review.as_ref().and_then(|rv| rv.shown(cx)).is_some_and(|d| {
+                    matches!(d.header, Header::Compare { request: Some(iid), .. } if iid == m.iid)
+                }),
                 versions,
             },
             discussions: {
