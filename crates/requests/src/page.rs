@@ -60,6 +60,7 @@ impl Requests {
         let OverviewComposer {
             end,
             paragraph,
+            reply,
             title: title_field,
             description: edited,
             proposal,
@@ -138,6 +139,7 @@ impl Requests {
                 look.discussions.clone(),
                 look.show.clone(),
                 end,
+                reply,
                 look.base.as_deref(),
                 cx,
             ),

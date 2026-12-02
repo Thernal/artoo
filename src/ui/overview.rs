@@ -73,10 +73,17 @@ impl Workspace {
                 .map(|boxed| self.beside_me(boxed.into_any_element())),
             _ => Some(self.beside_me(self.idle_composer(iid, this.clone(), cx))),
         };
+        let reply = match (compose.map(|c| c.target), self.overview_reply) {
+            (Some(Target::Reply(ix)), Some(here)) if ix == here => self
+                .compose_box(this.clone(), cx)
+                .map(|boxed| (ix, boxed.into_any_element())),
+            _ => None,
+        };
         let edits = self.overview_edits(iid, this, cx);
         OverviewComposer {
             end,
             paragraph,
+            reply,
             ..edits
         }
     }

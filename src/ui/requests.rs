@@ -523,13 +523,15 @@ impl Workspace {
         cx: &App,
     ) -> gpui::AnyElement {
         use artoo_requests_api::{OnThread, ThreadLook};
-        let replying = self.compose.as_ref().is_some_and(|c| {
-            matches!(
-                c.target,
-                super::composer::Target::Reply(i) | super::composer::Target::ThreadNote(i)
-                    if i == ix
-            )
-        });
+        // A reply begun on Overview is drawn there alone (#255).
+        let replying = self.overview_reply != Some(ix)
+            && self.compose.as_ref().is_some_and(|c| {
+                matches!(
+                    c.target,
+                    super::composer::Target::Reply(i) | super::composer::Target::ThreadNote(i)
+                        if i == ix
+                )
+            });
         let editing = match self.compose.as_ref().map(|c| c.target) {
             Some(super::composer::Target::Edit(
                 change @ super::composer::Change::Note { thread, note },
@@ -1320,7 +1322,11 @@ impl artoo_requests_api::DiscussionsHost for DiscussionsHost {
         let compose = this.compose.as_ref()?;
         let which = match compose.target {
             // A general discussion's reply: no line in the diff holds it (#199).
-            super::composer::Target::Reply(ix) if compose.path.is_empty() => Some(ix),
+            super::composer::Target::Reply(ix)
+                if compose.path.is_empty() && this.overview_reply != Some(ix) =>
+            {
+                Some(ix)
+            }
             super::composer::Target::InboxReply if !this.at_inbox() => None,
             _ => return None,
         };
@@ -1382,6 +1388,7 @@ pub(super) fn acts_of(this: WeakEntity<Workspace>) -> Acts {
             Act::EditDescription => this.start_description_edit(cx),
             Act::StateMenu(at) => this.state_menu(at, cx),
             Act::ReviewersMenu { at, reviewers } => this.reviewers_menu(at, reviewers, cx),
+            Act::OverviewReply(ix) => this.start_overview_reply(ix, cx),
             // The requests' own: answered before the tab is asked.
             Act::FoldCard(_) | Act::FoldHistory(_) => {}
             Act::CompareSince(ix) => this.compare_since(ix, cx),

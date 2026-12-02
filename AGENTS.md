@@ -481,7 +481,10 @@ Feature specs, UI mockups and design decisions: the sibling repo `../Design` —
   the request, or pending (`Change::CommentDraft`, GitLab's alone: GitHub offers no Add to review there); ⇥ makes
   it a note on the request (`Target::Overview(iid, 0)`). + on a description paragraph writes a note to the agent
   under it (`Target::Overview(iid, k)`), kept as a draft on the place `requests.description`
-  (`!398 · description · ¶1`, its digest the paragraph; `crates/requests/src/description.rs`). No activity events.
+  (`!398 · description · ¶1`, its digest the paragraph; `crates/requests/src/description.rs`). A discussion's card
+  has Reply at its foot (in the warning's colour while it waits on you, in place of the turn's glyph): the reply is a
+  `Target::Reply` begun by `Act::OverviewReply`, written under that card and nowhere else — not in the diff's
+  thread, not in the Discussions window — while `Workspace::overview_reply` names it (#255). No activity events.
 - **Groups and order of open pages** (#246, Design rounds 46 and 48; `src/ui/groups.rs` the tree and its rules,
   pure and tested, `src/ui/grouping.rs` the tab's side): a tree over the open pages per project — each tab's list
   (its pages and groups in order) and the **Groups** tab's (groups alone, pages of any tab), a group holding pages

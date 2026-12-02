@@ -41,6 +41,8 @@ struct Card {
     waits: bool,
     folded: bool,
     open: Opener,
+    /// The discussion's place among the request's, for Reply (#255); none for a pending comment or one on its way.
+    thread: Option<usize>,
 }
 
 impl Requests {
@@ -51,6 +53,7 @@ impl Requests {
         window: Opener,
         show: Acts,
         composer: Option<AnyElement>,
+        mut reply: Option<(usize, AnyElement)>,
         base: Option<&str>,
         cx: &App,
     ) -> AnyElement {
@@ -110,12 +113,23 @@ impl Requests {
                     || t.notes.iter().any(|n| self.note_time(n.id, n.created).1),
                 folded: self.page.folded.contains(&t.id),
                 open,
+                thread: at.filter(|_| !crate::waiting::is_temp_thread(&t.id)),
             };
-            let el = self
+            let card = self
                 .draw_card(("overview-thread", ix), card, &show, base, cx)
                 .relative()
-                .child(mark(t.id.clone(), &self.page))
-                .into_any_element();
+                .child(mark(t.id.clone(), &self.page));
+            // The reply being written to it, right under it (#255).
+            let el = match reply.take_if(|(r, _)| Some(*r) == at) {
+                Some((_, composer)) => div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .child(card)
+                    .child(div().pl(px(24.)).child(composer))
+                    .into_any_element(),
+                None => card.into_any_element(),
+            };
             if ix < open_shown.len() {
                 cards.push(el);
             } else {
@@ -152,6 +166,7 @@ impl Requests {
                 folded: self.page.folded.contains(&key),
                 id: key,
                 open,
+                thread: None,
             };
             cards.push(
                 self.draw_card(("overview-pending", ix), card, &show, base, cx)
@@ -241,6 +256,7 @@ impl Requests {
             waits,
             folded,
             open,
+            thread,
         } = card;
         let fold = {
             let (acts, key) = (acts.clone(), key.clone());
@@ -364,6 +380,10 @@ impl Requests {
             }
         }
         let notes = between + 1 + usize::from(last.is_some());
+        let yours = place
+            .turn
+            .as_ref()
+            .is_some_and(|(icon, _)| *icon == "reply");
         let at = match &place.file {
             Some((name, line)) => div()
                 .flex()
@@ -415,18 +435,52 @@ impl Requests {
                         .child(notes.to_string())
                         .tip(plural(notes, "note"))
                 }))
-                .children(place.turn.map(|(icon, said)| {
-                    let color = if icon == "reply" {
+                // Reply, here: its composer opens under the card (#255); in the warning's colour, saying so, while
+                // the discussion waits on you.
+                .children(thread.map(|ix| {
+                    let acts = acts.clone();
+                    let color = if yours {
                         theme::warning()
                     } else {
-                        theme::faint()
+                        theme::muted()
                     };
                     div()
-                        .id(("overview-turn", id.1))
+                        .id(("overview-reply", id.1))
                         .flex_none()
-                        .child(icons::icon(icon).size(px(13.)).text_color(color))
-                        .tip(said)
-                })),
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .px(px(6.))
+                        .h(px(20.))
+                        .rounded(px(4.))
+                        .text_color(color)
+                        .hover(|s| s.bg(theme::hover()))
+                        .child(icons::icon("reply").size(px(12.)).text_color(color))
+                        .child("Reply")
+                        .tip(if yours {
+                            "Waiting on you"
+                        } else {
+                            "Reply here"
+                        })
+                        .on_click(move |_: &ClickEvent, _, cx| {
+                            cx.stop_propagation();
+                            acts(Act::OverviewReply(ix), cx)
+                        })
+                }))
+                .children(place.turn.filter(|_| !(yours && thread.is_some())).map(
+                    |(icon, said)| {
+                        let color = if icon == "reply" {
+                            theme::warning()
+                        } else {
+                            theme::faint()
+                        };
+                        div()
+                            .id(("overview-turn", id.1))
+                            .flex_none()
+                            .child(icons::icon(icon).size(px(13.)).text_color(color))
+                            .tip(said)
+                    },
+                )),
         )
         .on_click(move |_: &ClickEvent, _, cx| open(cx))
     }

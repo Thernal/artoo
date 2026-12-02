@@ -1518,6 +1518,9 @@ pub struct Workspace {
     /// What a double or triple click in a comment's text (or Code's file) took: a drag or ⇧-click from it grows by
     /// words or blocks (#250).
     note_unit: Option<select::NoteUnit>,
+    /// The reply being written was begun on Overview, to discussion `0`: drawn under its card there and nowhere
+    /// else (#255).
+    overview_reply: Option<usize>,
     /// The action whose new key Settings → Keyboard is waiting for.
     recording: Option<&'static str>,
     /// Zen (⌘.): what the branches and files islands were before it hid them.
@@ -1756,6 +1759,7 @@ impl Workspace {
             recording: None,
             note_sel: None,
             note_unit: None,
+            overview_reply: None,
             settings_section: settings::REVIEW,
             keys_filter: String::new(),
             keys_sel: None,

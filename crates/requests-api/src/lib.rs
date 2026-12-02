@@ -391,6 +391,8 @@ pub enum Act {
     },
     /// A reply to discussion `thread` begun — a general one's in the Discussions window (#199).
     Reply(usize),
+    /// A reply to discussion `thread` begun on Overview, written under its card there (#255).
+    OverviewReply(usize),
     /// Discussion `thread` resolved, or opened again.
     ToggleResolved(usize),
     /// A general discussion opened in the list: the keys (`x`, `r`) act on it.
@@ -748,6 +750,8 @@ pub struct OverviewComposer {
     pub proposal: Option<AnyElement>,
     pub end: Option<AnyElement>,
     pub paragraph: Option<(u32, AnyElement)>,
+    /// The reply being written to discussion `0` (by its place among the request's), under its card (#255).
+    pub reply: Option<(usize, AnyElement)>,
 }
 
 /// What other features ask of a tab's merge requests, from its services (`Rc<dyn Requests>`).

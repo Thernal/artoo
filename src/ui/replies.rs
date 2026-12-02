@@ -9,8 +9,18 @@ use artoo_requests_api::Change;
 use gpui::{App, ClipboardItem, Context};
 
 impl Workspace {
+    /// Reply on an Overview card: the reply under discussion `ix`, written under that card (#255).
+    pub(super) fn start_overview_reply(&mut self, ix: usize, cx: &mut Context<Self>) {
+        self.start_reply(ix, cx);
+        if self.compose.as_ref().map(|c| c.target) == Some(Target::Reply(ix)) {
+            self.overview_reply = Some(ix);
+            self.rv().remeasure_pages(cx);
+        }
+    }
+
     /// Starts a reply under discussion `ix` of the open merge request.
     pub(super) fn start_reply(&mut self, ix: usize, cx: &mut Context<Self>) {
+        self.overview_reply = None;
         // One still on its way to the host has no id to reply to yet (#139).
         let Some(t) = self
             .request_thread(ix, cx)
