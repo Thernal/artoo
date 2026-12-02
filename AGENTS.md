@@ -500,8 +500,8 @@ Feature specs, UI mockups and design decisions: the sibling repo `../Design` —
   and groups to any depth, a page in one place only. The tree is told of pages opened and closed (`Groups::sync`:
   a new page goes to its tab's bottom), and `Nav::open` follows its order (`gather_open`). A drop is planned by
   `Groups::plan` — what it does, which top-level group goes to Groups first (another tab's page or group put in a
-  group under a tab takes its whole top-level group there), the words over the place (`Move to Groups` alone: a
-  drop that makes a group says nothing, #253) — and the menu is drawn again each frame of a drag, so each row says where the dragged one may go
+  group under a tab takes its whole top-level group there), no words over the place: it is lit (#253, Design's
+  Page groups) — and the menu is drawn again each frame of a drag, so each row says where the dragged one may go
   (`spaces::Drops`, the row in `spaces::dragging`). A page on a page makes a group of both, a group on a group its
   subgroup, both at the bottom of that list; a row's edge takes that place; a tab's row the bottom of its list; the
   menu's end, below the last tab, takes a group to Groups. Groups is `spaces::GROUPS`, offered while it holds a group

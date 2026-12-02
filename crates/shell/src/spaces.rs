@@ -75,27 +75,6 @@ fn indent(depth: usize) -> f32 {
     16. * depth.min(3) as f32
 }
 
-/// The words over a place a drop would change more than an order: `New group`, `Move to Groups`. Read at a glance
-/// while the pointer is busy (artoo-reports #30: at 11 px it was missed).
-fn hint_chip(group: SharedString, hint: Option<&'static str>) -> Option<gpui::Div> {
-    hint.map(|hint| {
-        div()
-            // A cursor gives it the hitbox its style under a drag is read by.
-            .cursor_pointer()
-            .invisible()
-            .group_drag_over::<DragRow>(group, |s| s.visible())
-            .flex_none()
-            .px(px(10.))
-            .py(px(3.))
-            .rounded(px(5.))
-            .bg(theme::accent())
-            .text_color(theme::base())
-            .text_size(px(12.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .child(hint)
-    })
-}
-
 /// How tall a row's Before and After strips are, where a drop puts it above or below the row.
 const EDGE_ZONE: f32 = 6.;
 
@@ -111,8 +90,8 @@ fn row_id(id: &str, open: &Open) -> SharedString {
 }
 
 /// Row `row`'s places to drop on, over it, as the tab says (`drops`): before it and after it at its edges, onto it
-/// between them, where its hint shows. Onto is drawn round the whole row, its box rather than its words
-/// (artoo-reports #30).
+/// between them, lit while the drag is over it — no words (#253). Onto is drawn round the whole row, its box rather
+/// than its words (artoo-reports #30).
 fn zones(
     host: &Rc<dyn SpacesHost>,
     space: Space,
@@ -180,17 +159,12 @@ fn zones(
             .border_2()
             .border_color(theme::accent())
             .bg(tint())
-            .group_drag_over::<DragRow>(name.clone(), |s| s.visible());
+            .group_drag_over::<DragRow>(name, |s| s.visible());
         out.push(
             zone(DropAt::Onto, true)
                 .top(px(top))
                 .bottom(px(bottom))
-                .flex()
-                .items_center()
-                .justify_end()
-                .pr(px(6.))
                 .child(ring)
-                .children(hint_chip(name, drops.hint))
                 .into_any_element(),
         );
     }
@@ -548,16 +522,6 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                     .on_drop(move |dragged: &DragRow, window, cx| {
                         dropped_on.dropped_on(dragged.key.clone(), space, window, cx)
                     })
-                    .children(hint_chip(id.clone(), row_drops.hint).map(|chip| {
-                        div()
-                            .absolute()
-                            .right(px(30.))
-                            .top_0()
-                            .bottom_0()
-                            .flex()
-                            .items_center()
-                            .child(chip)
-                    }))
             })
             // Its menu: New group (#253).
             .when(!foot, |s| {
@@ -856,7 +820,6 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                     cx,
                 )
             })
-            .children(hint_chip("menu-end-drop".into(), menu.end.hint))
     });
     let tabs = menu.tabs;
     let list = div()

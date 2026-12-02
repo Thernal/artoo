@@ -213,15 +213,14 @@ pub struct Head {
     pub shut: bool,
 }
 
-/// What a drop of the row being dragged (`dragging`) does on a place of the menu: at its edges, onto it, and the
-/// words said over it while the drag is onto it (`New group`, `Move to Groups`). The tab says it each time the menu
-/// is drawn, which is every frame of a drag; none takes nothing.
+/// What a drop of the row being dragged (`dragging`) does on a place of the menu: at its edges, onto it. The place
+/// is lit while the drag is over it, with no words (#253). The tab says it each time the menu is drawn, which is
+/// every frame of a drag; none takes nothing.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub struct Drops {
     pub before: bool,
     pub onto: bool,
     pub after: bool,
-    pub hint: Option<&'static str>,
 }
 
 /// The row being dragged in the menu, by its key, while the drag lasts.

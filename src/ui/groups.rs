@@ -14,10 +14,6 @@ pub(super) const NEW: &str = "New group";
 /// A group's key in the menu, beside a page's route.
 const KEY: &str = "group=";
 
-/// Said over a place that takes a group to Groups. A drop that makes a group says nothing: the user knows it, or
-/// learns it by doing it (#253).
-pub(super) const TO_GROUPS: &str = "Move to Groups";
-
 /// A group of open pages and groups.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Group {
@@ -74,13 +70,13 @@ pub(super) enum At {
     Onto,
 }
 
-/// What a drop does (`Groups::plan`), and what the place says while the drag is over it.
+/// What a drop does (`Groups::plan`). The place says nothing while the drag is over it — it is lit; the user knows
+/// what a drop there does, or learns it by doing it (#253, Design's Page groups).
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Plan {
     /// The top-level group that goes to Groups first: another tab's page or group comes into it.
     pub lift: Option<u64>,
     pub act: Move,
-    pub hint: Option<&'static str>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -545,14 +541,7 @@ impl Groups {
         {
             return None;
         }
-        let from_home = self.home(&self.find(from)?.0);
-        let into_groups = lift.is_some()
-            || (self.home(&list) == Some(List::Groups) && from_home != Some(List::Groups));
-        let hint = match (&act, into_groups) {
-            (_, true) => Some(TO_GROUPS),
-            _ => None,
-        };
-        Some(Plan { lift, act, hint })
+        Some(Plan { lift, act })
     }
 
     /// `units` dropped together on `to`, in their order (the pages picked with shift, artoo-reports #30): each by its
@@ -791,7 +780,7 @@ mod tests {
             Target::Row(Unit::Page(mr(1)), At::Onto),
         )
         .unwrap();
-        assert_eq!(plan.hint, None);
+        assert_eq!(plan.lift, None);
         // The new group does not take the target's place: it is the last of the tab's list.
         let rows = g.list(&requests()).unwrap();
         assert_eq!(rows[0], Node::Page(mr(2)));
@@ -908,7 +897,7 @@ mod tests {
             Target::Row(Unit::Page(mr(1)), At::Onto),
         )
         .unwrap();
-        assert_eq!(plan.hint, None);
+        assert_eq!(plan.lift, None);
         let Some(Node::Group(pair)) = g.get(a).unwrap().kids.last() else {
             panic!("a subgroup last")
         };
@@ -942,7 +931,7 @@ mod tests {
                 &tab_of,
             )
             .unwrap();
-        assert_eq!((plan.lift, plan.hint), (Some(rel), Some(TO_GROUPS)));
+        assert_eq!(plan.lift, Some(rel));
         g.apply(&Unit::Page(issue(7)), &plan);
         assert_eq!(g.find(&Unit::Group(rel)), Some((List::Groups, 0)));
         assert_eq!(g.pages(refunds), vec![mr(2), issue(7)]);
@@ -972,7 +961,13 @@ mod tests {
         let a = g.start(&requests(), &[mr(1)]);
         let b = g.start(&requests(), &[mr(2)]);
         let plan = drop(&mut g, Unit::Group(a), Target::List(List::Groups)).unwrap();
-        assert_eq!(plan.hint, Some(TO_GROUPS));
+        assert!(matches!(
+            plan.act,
+            Move::Put {
+                list: List::Groups,
+                anchor: None
+            }
+        ));
         drop(&mut g, Unit::Group(b), Target::List(List::Groups)).unwrap();
         assert_eq!(g.find(&Unit::Group(b)), Some((List::Groups, 1)));
         // Already at the bottom there: nothing to do; a page has no place at Groups' top.

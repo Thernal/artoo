@@ -236,7 +236,6 @@ impl Workspace {
             // Below a group's head stands what is in it: its After is not drawn.
             after: matches!(row, Unit::Page(_)) && plan(At::After).is_some(),
             onto: onto.is_some(),
-            hint: onto.and_then(|p| p.hint),
         }
     }
 
@@ -254,7 +253,6 @@ impl Workspace {
         let plan = self.drop_plan(groups, tabs, from, Target::List(list_of(space)));
         Drops {
             onto: plan.is_some(),
-            hint: plan.and_then(|p| p.hint),
             ..Drops::default()
         }
     }
