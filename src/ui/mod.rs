@@ -1617,6 +1617,9 @@ pub struct Workspace {
     /// Rows an agent put something on for the reviewer, with what, until opened: an orange dot
     /// (#160).
     agent_calls: std::collections::HashMap<artoo_core::route::Route, String>,
+    /// The requests an agent's pending comments opened as rows: closed by the reviewer, the next comments leave
+    /// them closed (#254).
+    agent_opened: std::collections::HashSet<artoo_core::route::Route>,
     tabs: shell::TabModel,
     /// The window's tabs as the Inbox's All projects reads them (`tabs`, which `join` sets).
     model_cell: Rc<std::cell::RefCell<shell::TabModel>>,
@@ -1800,6 +1803,7 @@ impl Workspace {
             create_waiting: None,
             drafts_unseen: HashSet::new(),
             agent_calls: Default::default(),
+            agent_opened: Default::default(),
             tabs: Default::default(),
             model_cell: Default::default(),
             settings,

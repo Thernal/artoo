@@ -104,6 +104,9 @@ struct Beat {
     said_at: i64,
     /// The plugins' tools it said it has (#213).
     tools: Vec<crate::bus::PluginTool>,
+    /// The events whose project a tab had while they waited: closed since, that tab is not opened again for them
+    /// (#254). Only those still waiting are kept.
+    had: std::collections::HashSet<String>,
 }
 
 impl Beat {
@@ -164,11 +167,18 @@ impl Beat {
             .filter(|p| p.pid == pid)
             .flat_map(|p| p.projects)
             .collect();
-        for event in folder.events() {
+        let events = folder.events();
+        self.had.retain(|uid| events.iter().any(|e| e.uid == *uid));
+        for event in events {
             let project = event.project.clone();
             if !projects.contains(&project) && !elsewhere.contains(&project) {
                 if !project.is_dir() {
                     folder.take_event(&event.uid);
+                    continue;
+                }
+                // Its tab was closed before it came on screen: the reviewer said no; it waits for the project's
+                // next tab, and opens none (#254).
+                if self.had.contains(&event.uid) {
                     continue;
                 }
                 shell.open_behind(project.clone(), window, cx);
@@ -184,6 +194,8 @@ impl Beat {
             }
             if event.what == crate::bus::What::Open {
                 folder.take_event(&event.uid);
+            } else {
+                self.had.insert(event.uid.clone());
             }
         }
     }

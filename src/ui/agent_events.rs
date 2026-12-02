@@ -113,8 +113,10 @@ impl Workspace {
         if self.current_request(cx) == Some(iid) {
             self.reload_threads(cx);
         }
-        // Its row under Merge requests, quietly, with a dot (#160).
-        if self.open_quietly(Page::Request(iid).route(), cx) {
+        // Its row under Merge requests, quietly, with a dot (#160) — once: a row the reviewer closed after an agent
+        // opened it stays closed as more comments come; the toast's Review still opens it (#254).
+        let route = Page::Request(iid).route();
+        if self.agent_opened.insert(route.clone()) && self.open_quietly(route, cx) {
             self.save_nav();
         }
         self.call_reviewer(
