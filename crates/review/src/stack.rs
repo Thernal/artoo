@@ -894,6 +894,22 @@ impl Review {
 
     /// Lays every file out again (an option changed, a comment came or went) with `pins`, changing in
     /// the list only the rows that differ.
+    /// The files `relayout_all` lays out: the open one, and the stack's blocks read so far.
+    pub fn laid_out_paths(&self) -> Vec<String> {
+        let Some(diff) = &self.diff else {
+            return Vec::new();
+        };
+        let path = |ix: usize| diff.files.get(ix).map(|f| f.path().to_owned());
+        let blocks = (self.stack.iter())
+            .flat_map(|s| s.blocks.iter())
+            .filter(|b| b.data.is_some() && b.file != self.file)
+            .map(|b| b.file);
+        std::iter::once(self.file)
+            .chain(blocks)
+            .filter_map(path)
+            .collect()
+    }
+
     pub fn relayout_stack(&mut self, pins: &Pins) {
         let Some(n) = self.stack.as_ref().map(|s| s.blocks.len()) else {
             return;

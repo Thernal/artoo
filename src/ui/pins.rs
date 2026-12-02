@@ -7,9 +7,11 @@ use super::Workspace;
 use super::composer::Target;
 use super::rows::{Pin, Row};
 use crate::comment::Place;
+use artoo_core::git::FileDiff;
 use artoo_review_api::NoteTone;
 use artoo_review_api::{Anchored, FilePins, Pins};
 use gpui::{App, Context};
+use std::collections::HashMap;
 
 /// The id of row `n` decorator `d` put on file `path`: the same each time the file is laid out.
 fn decoration_id(path: &str, d: usize, n: usize) -> u64 {
@@ -26,22 +28,25 @@ impl Workspace {
         self.pins_for(self.current_path(cx), cx)
     }
 
-    /// The pins of every file of the diff.
+    /// The pins of every file of the diff laid out: the open one and the blocks read (`Review::laid_out_paths`) — a
+    /// diff of thousands of files reads the few on screen, not all of them, at each layout (#249).
     pub(super) fn all_pins(&self, cx: &App) -> Pins {
-        let paths: Vec<String> = self
-            .shown_diff(cx)
-            .as_ref()
-            .map(|d| d.files.iter().map(|f| f.path().to_owned()).collect())
-            .unwrap_or_default();
-        self.pins_for(paths, cx)
+        self.pins_for(self.rv().laid_out_paths(cx), cx)
     }
 
-    /// The pins of the files at `paths`.
+    /// The pins of the files at `paths`: what is the diff's read once for them all, each file found by its path at
+    /// once — a diff of thousands of files is laid out in one pass, not one per file (#249).
     pub(super) fn pins_for(&self, paths: impl IntoIterator<Item = String>, cx: &App) -> Pins {
+        let diff = self.shown_diff(cx);
+        let files: HashMap<&str, &FileDiff> = (diff.iter())
+            .flat_map(|d| d.files.iter().map(|f| (f.path(), f)))
+            .collect();
+        let (section, notes) = (self.diff_section(cx), self.notes_shown(cx));
         paths
             .into_iter()
             .map(|path| {
-                let pins = self.pins_of(&path, cx);
+                let file = files.get(path.as_str()).copied();
+                let pins = self.pins_with(&path, file, &section, &notes, cx);
                 (path, pins)
             })
             .collect()
@@ -96,10 +101,28 @@ impl Workspace {
     /// What the agents' comments and notes, the request's discussions and pending comments, the composer and
     /// bookmarks put on file `path`'s lines (`pins.rs`).
     pub(super) fn pins_of(&self, path: &str, cx: &App) -> FilePins {
-        let section = self.diff_section(cx);
-        let notes = self
-            .notes_shown(cx)
-            .into_iter()
+        let diff = self.shown_diff(cx);
+        let file = (diff.as_ref()).and_then(|d| d.files.iter().find(|f| f.path() == path));
+        self.pins_with(
+            path,
+            file,
+            &self.diff_section(cx),
+            &self.notes_shown(cx),
+            cx,
+        )
+    }
+
+    /// `pins_of` file `path` of the diff (`file`), the diff's section and the agents' notes on it read already.
+    fn pins_with(
+        &self,
+        path: &str,
+        file: Option<&FileDiff>,
+        section: &str,
+        notes: &[&crate::notes::Notes],
+        cx: &App,
+    ) -> FilePins {
+        let notes = notes
+            .iter()
             .flat_map(|n| n.notes.iter())
             .filter(|n| n.path == path)
             .map(|n| Anchored {
@@ -113,7 +136,7 @@ impl Workspace {
         let comments = self
             .comments(cx)
             .iter()
-            .filter(|c| !c.archived && c.path == path && c.drawn_in(&section))
+            .filter(|c| !c.archived && c.path == path && c.drawn_in(section))
             .map(|c| Anchored {
                 id: c.id,
                 old: c.old,
@@ -209,13 +232,11 @@ impl Workspace {
             );
         }
         // What the decorators put on it: rows under its lines after the tab's own, marks in their colours.
-        if let Some(file) = (self.shown_diff(cx).as_ref())
-            .and_then(|d| d.files.iter().find(|f| f.path() == path).cloned())
-        {
+        if let Some(file) = file {
             let mut decorated = self.decorated.borrow_mut();
             decorated.retain(|_, (of, _)| of != path);
             for (d, decorations) in
-                artoo_review_api::decorations::of(&file, self.root.as_deref(), cx)
+                artoo_review_api::decorations::of(file, self.root.as_deref(), cx)
                     .into_iter()
                     .enumerate()
             {

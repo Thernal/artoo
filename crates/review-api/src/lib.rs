@@ -572,6 +572,10 @@ pub trait Review {
     /// Every file laid out again with `pins`.
     fn relayout_all(&self, pins: &Pins, cx: &mut App);
 
+    /// The paths of the files laid out now — the open one and, in one scroll of all the files, those read so far —:
+    /// the only ones `relayout_all` asks pins of (#249).
+    fn laid_out_paths(&self, cx: &App) -> Vec<String>;
+
     /// The hidden lines of unchanged run `segment` shown in place, laid out with `pins`: true when they were hidden.
     fn expand_gap(&self, segment: usize, pins: &Pins, cx: &mut App) -> bool;
 

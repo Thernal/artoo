@@ -693,10 +693,10 @@ impl artoo_review_api::Review for Handle {
     fn item_keys(&self, cx: &App) -> Vec<ItemKey> {
         self.read(cx, |rv, _| {
             rv.items()
-                .into_iter()
+                .iter()
                 .map(|item| match item {
-                    FileItem::File { ix, .. } => ItemKey::File(ix),
-                    FileItem::Dir { path, .. } => ItemKey::Dir(path),
+                    FileItem::File { ix, .. } => ItemKey::File(*ix),
+                    FileItem::Dir { path, .. } => ItemKey::Dir(path.clone()),
                     FileItem::Group { group, .. } => ItemKey::Dir(group.key().into()),
                 })
                 .collect()
@@ -863,6 +863,10 @@ impl artoo_review_api::Review for Handle {
 
     fn relayout_all(&self, pins: &Pins, cx: &mut App) {
         self.with(cx, |rv, _| rv.relayout_all(pins))
+    }
+
+    fn laid_out_paths(&self, cx: &App) -> Vec<String> {
+        self.read(cx, |rv, _| rv.laid_out_paths())
     }
 
     fn expand_gap(&self, segment: usize, pins: &Pins, cx: &mut App) -> bool {

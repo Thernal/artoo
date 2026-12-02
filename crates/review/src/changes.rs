@@ -70,10 +70,10 @@ fn flatten(
 }
 
 /// The files of `items`, in their order.
-pub fn files_of(items: Vec<FileItem>) -> Vec<usize> {
+pub fn files_of(items: &[FileItem]) -> Vec<usize> {
     items
-        .into_iter()
-        .filter_map(|item| match item {
+        .iter()
+        .filter_map(|item| match *item {
             FileItem::File { ix, .. } => Some(ix),
             FileItem::Dir { .. } | FileItem::Group { .. } => None,
         })
@@ -246,11 +246,11 @@ mod tests {
         let collapsed = HashSet::from(["B".to_owned(), "src/ui".to_owned()]);
         // Folders come before files: A/a.kt, B/b.kt, C/d.kt, src/ui/f.rs, c.kt, e.kt.
         assert_eq!(
-            files_of(file_items(&files, false, "", &HashSet::new(), None)),
+            files_of(&file_items(&files, false, "", &HashSet::new(), None)),
             [0, 1, 3, 5, 2, 4]
         );
         assert_eq!(
-            files_of(file_items(&files, false, "", &collapsed, None)),
+            files_of(&file_items(&files, false, "", &collapsed, None)),
             [0, 3, 2, 4]
         );
         // What opens for a file: the folders it is under, a chain as one (#167).

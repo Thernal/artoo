@@ -5,6 +5,39 @@ use crate::changes::{FileItem, file_items, files_of, inside, row_key};
 use crate::review::Review;
 use gpui::ScrollStrategy;
 use std::collections::HashSet;
+use std::hash::{Hash, Hasher};
+use std::rc::Rc;
+use std::sync::Arc;
+
+/// What the Changes list's rows are built from (`Review::items`): the diff — held, so no other takes its address
+/// —, the list's form, the filter, the folded folders.
+pub struct ItemsOf {
+    diff: Arc<crate::diff::Diff>,
+    list: bool,
+    filter: String,
+    collapsed: (usize, u64),
+}
+
+impl PartialEq for ItemsOf {
+    fn eq(&self, other: &ItemsOf) -> bool {
+        Arc::ptr_eq(&self.diff, &other.diff)
+            && (self.list, &self.filter, self.collapsed)
+                == (other.list, &other.filter, other.collapsed)
+    }
+}
+
+/// The folded folders, in any order, as one number and their count.
+fn folds(collapsed: &HashSet<String>) -> (usize, u64) {
+    let each = |dir: &String| {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        dir.hash(&mut h);
+        h.finish()
+    };
+    (
+        collapsed.len(),
+        collapsed.iter().map(each).fold(0, |a, b| a ^ b),
+    )
+}
 
 impl Review {
     /// File `ix`'s key in the tree (`row_key`).
@@ -20,29 +53,44 @@ impl Review {
         }
     }
 
-    pub fn items(&self) -> Vec<FileItem> {
-        match &self.diff {
-            Some(diff) => file_items(
-                &diff.files,
-                self.options.list_files,
-                &self.pfilter,
-                &self.collapsed,
-                diff.tags.staged,
-            ),
-            None => Vec::new(),
+    /// The Changes list's rows: built again only when the diff, the list's form, the filter or a folder's fold
+    /// changed since they were last.
+    pub fn items(&self) -> Rc<Vec<FileItem>> {
+        let Some(diff) = &self.diff else {
+            return Rc::default();
+        };
+        let of = ItemsOf {
+            diff: diff.clone(),
+            list: self.options.list_files,
+            filter: self.pfilter.clone(),
+            collapsed: folds(&self.collapsed),
+        };
+        if let Some((built, items)) = self.items_built.borrow().as_ref()
+            && *built == of
+        {
+            return items.clone();
         }
+        let items = Rc::new(file_items(
+            &diff.files,
+            self.options.list_files,
+            &self.pfilter,
+            &self.collapsed,
+            diff.tags.staged,
+        ));
+        *self.items_built.borrow_mut() = Some((of, items.clone()));
+        items
     }
 
     /// File indexes in the order the island shows them: what ← and → walk through.
     pub fn file_order(&self) -> Vec<usize> {
-        files_of(self.items())
+        files_of(&self.items())
     }
 
     /// File indexes in the tree's order with every folder open: what `v` walks, so a collapsed
     /// folder's files are not passed over (#167). A filter still narrows it.
     pub fn file_order_all(&self) -> Vec<usize> {
         match &self.diff {
-            Some(diff) => files_of(file_items(
+            Some(diff) => files_of(&file_items(
                 &diff.files,
                 self.options.list_files,
                 &self.pfilter,
@@ -62,5 +110,60 @@ impl Review {
         if let Some(at) = at {
             self.file_scroll.scroll_to_item(at, ScrollStrategy::Nearest);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::diff::{Diff, Header};
+
+    fn diff(paths: &[&str]) -> Arc<Diff> {
+        let files = paths
+            .iter()
+            .map(|p| artoo_core::git::FileDiff {
+                old_path: Some((*p).to_owned()),
+                new_path: Some((*p).to_owned()),
+                change: artoo_core::git::ChangeKind::Modified,
+                added: 1,
+                removed: 0,
+                hunks: Vec::new(),
+                old_text: None,
+                new_text: None,
+                note: None,
+                old_image: None,
+                new_image: None,
+                pictures: Vec::new(),
+            })
+            .collect();
+        Arc::new(Diff {
+            header: Header::WorkingTree {
+                only_unstaged: false,
+                since: None,
+            },
+            files: Arc::new(files),
+            pairs: Vec::new(),
+            tags: Default::default(),
+        })
+    }
+
+    #[test]
+    fn the_rows_are_built_again_only_when_what_they_show_changed() {
+        let mut rv = Review::new(artoo_core::storage::Settings::default());
+        rv.diff = Some(diff(&["a/x.rs", "b/y.rs"]));
+        let first = rv.items();
+        // Read again with nothing changed: the same rows, not built again.
+        assert!(Rc::ptr_eq(&first, &rv.items()));
+        // A folder folded, the filter typed, another diff: built again.
+        rv.collapsed.insert("a".to_owned());
+        let folded = rv.items();
+        assert!(!Rc::ptr_eq(&first, &folded));
+        assert_eq!(files_of(&folded), [1]);
+        rv.pfilter = "y".to_owned();
+        assert!(!Rc::ptr_eq(&folded, &rv.items()));
+        rv.diff = Some(diff(&["a/x.rs", "b/y.rs"]));
+        let other = rv.items();
+        assert!(Rc::ptr_eq(&other, &rv.items()));
+        assert!(!Rc::ptr_eq(&folded, &other));
     }
 }
