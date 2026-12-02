@@ -140,6 +140,15 @@ impl Frame for TabFrame {
         self.later(cx, move |this, cx| this.request_open(path, None, cx));
     }
 
+    fn close_item(&self, item: Route, cx: &mut App) {
+        self.later(cx, move |this, cx| {
+            this.sync_groups();
+            let before = this.before_groups();
+            this.close_now(&item, cx);
+            this.regrouped(before, cx);
+        });
+    }
+
     fn open(&self, route: Route, cx: &mut App) {
         self.later(cx, move |this, cx| {
             // Opened as the tab opens one: the item's place put back, what the branches showed coordinated.

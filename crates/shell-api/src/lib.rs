@@ -357,6 +357,10 @@ pub trait Frame {
     /// a toast.
     fn open(&self, route: Route, cx: &mut App);
 
+    /// Closes open item `item` without asking its part first (`Parts::closing`): the part asked, and the answer was
+    /// yes (#260).
+    fn close_item(&self, item: Route, cx: &mut App);
+
     /// Folder `path` opened in this tab (a repository, or a folder Code reads), or the tab that has it already
     /// brought on screen: a clone that landed, the welcome's.
     fn open_project(&self, path: std::path::PathBuf, cx: &mut App);
@@ -1101,6 +1105,23 @@ pub struct ItemRow {
     pub news: bool,
 }
 
+/// Whether an item of a space's pages may close now (`Parts::closing`).
+pub type Closing = Rc<dyn Fn(&Route, &mut App) -> bool>;
+
+/// What the menu's row of an item says beyond its `ItemRow` (`Parts::row_mark`).
+pub type RowMarkOf = Rc<dyn Fn(&Route, &App) -> Option<RowMark>>;
+
+/// The marks on an item's row in the menu a part adds (`Parts::row_mark`).
+#[derive(Clone, Default)]
+pub struct RowMark {
+    /// A program there asks for you: the call's dot, its tooltip's title and line (`claude asks for you`, `Claude
+    /// needs your permission to use Bash · 10:48`). The dot goes once the page is on screen.
+    pub call: Option<(String, String)>,
+    /// A glyph at the row's end (Lucide, by name), in its colour, its tooltip's title and line: a command that ended
+    /// while its page was not on screen (`circle-x`, `./gradlew test failed`, `exit 1 after 2 min 14 s · 10:47`).
+    pub end: Option<(&'static str, Rgba, String, String)>,
+}
+
 /// What the tab frames a page as (`Pages::screen`): which of its islands take the keyboard (Tab and ⇧Tab between
 /// them, ↑ ↓ ← → ↵ in the one that has it, ⌃1…4 to each), and what goes beside the page and in its bar.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -1190,6 +1211,14 @@ pub struct Parts {
     /// ⇥ and ⌃ letters too, ⌃⇥ and ⌃ with a digit left to the app (Design round 33, K1): a terminal's. Esc does not let
     /// such a field go; a click outside it, another page, ⌘K or ⌘[ do.
     pub every_key: Vec<&'static str>,
+    /// Asked before an item of its space's pages closes — its row's ×, ⌘W, a group's Close pages (#260): `true`, it
+    /// closes now and the part lets go of what it held; `false`, the part asks first (a terminal that still runs
+    /// something) and closes it itself with `Frame::close_item`. Called inside the tab's update: it reads the part's
+    /// own state, never the tab.
+    pub closing: Option<Closing>,
+    /// What the menu's row of an item of its space's pages says beyond `ItemRow` (#260): a program there asks for you,
+    /// a command ended while it was not on screen. Called while the tab draws: it reads the part's own state.
+    pub row_mark: Option<RowMarkOf>,
     /// Its pieces of the item page on screen.
     pub pieces: Vec<Piece>,
     /// The kinds of link it finds in the tab's texts (`links`).

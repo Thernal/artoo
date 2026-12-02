@@ -76,8 +76,12 @@ pub(super) struct OpenRow {
     news: bool,
     /// The agent that gathered it (#148): its mark, and how many of its pending comments wait.
     agent: Option<(char, gpui::Rgba, usize)>,
-    /// What an agent put there for the reviewer, not opened since (#160).
+    /// What an agent put there for the reviewer, not opened since (#160), or a part's call (`RowMark::call`).
     call: Option<String>,
+    /// The part's call's line under it in its tooltip.
+    call_line: Option<String>,
+    /// A glyph a part put at the row's end (`RowMark::end`).
+    end: Option<(&'static str, gpui::Rgba, String, String)>,
     /// A group's head rather than a page (#246).
     head: Option<(u64, Head)>,
     /// How deep in groups it stands (Design round 48).
@@ -148,6 +152,8 @@ impl Workspace {
                 news: row.news,
                 agent: None,
                 call: None,
+                call_line: None,
+                end: None,
                 head: None,
                 depth: 0,
             });
@@ -182,6 +188,8 @@ impl Workspace {
                     news: false,
                     agent: None,
                     call: None,
+                    call_line: None,
+                    end: None,
                     head: Some((
                         group.id,
                         Head {
@@ -231,6 +239,10 @@ impl Workspace {
                 tip: open.page.kind.clone(),
                 news: false,
             });
+        // What its part says of it beyond the row: a program asks for you, a command ended (#260).
+        let mark = (self.parts.iter().filter_map(|p| p.row_mark.as_ref()))
+            .find_map(|of| of(&open.item, cx))
+            .unwrap_or_default();
         // A name the reviewer gave it replaces its title, its number kept.
         let named = self.page_name(&open.item).map(str::to_owned);
         let (row_label, row_tip) = match &named {
@@ -265,7 +277,11 @@ impl Workspace {
             preview: open.preview,
             news: row.news,
             agent,
-            call: self.agent_calls.get(&open.item).filter(|_| !on).cloned(),
+            call: (self.agent_calls.get(&open.item).cloned())
+                .or_else(|| mark.call.as_ref().map(|(title, _)| title.clone()))
+                .filter(|_| !on),
+            call_line: (mark.call.map(|(_, line)| line)).filter(|_| !on),
+            end: mark.end,
             head: None,
             depth: 0,
         }
@@ -523,6 +539,8 @@ impl Workspace {
                     preview: open.preview,
                     news: open.news,
                     call: open.call,
+                    call_line: open.call_line,
+                    end: open.end,
                 })
                 .collect();
             rows.push(SpaceRow {

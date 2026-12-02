@@ -101,6 +101,8 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
         ways: Vec::new(),
         setup: Vec::new(),
         every_key: Vec::new(),
+        closing: None,
+        row_mark: None,
     }
 }
 

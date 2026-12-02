@@ -721,14 +721,29 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                             })
                     }))
                     .children(open.call.map(|what| {
-                        div()
+                        let dot = div()
                             .id(SharedString::from(format!("{row}-call")))
                             .flex_none()
                             .size(px(7.))
                             .rounded_full()
-                            .bg(theme::warning())
-                            .tip(what)
+                            .bg(theme::warning());
+                        match open.call_line {
+                            Some(line) => dot.tip_two(what, line),
+                            None => dot.tip(what),
+                        }
                     }))
+                    // A part's glyph at the end: a command that ended while the page was away (#260).
+                    .children(
+                        open.end
+                            .filter(|_| !editing)
+                            .map(|(glyph, color, title, line)| {
+                                div()
+                                    .id(SharedString::from(format!("{row}-end")))
+                                    .flex_none()
+                                    .child(icons::icon(glyph).size(px(12.)).text_color(color))
+                                    .tip_two(title, line)
+                            }),
+                    )
                     .children(
                         (open.drafts && !editing).then(|| dot(theme::agent(), "Unsent drafts")),
                     )

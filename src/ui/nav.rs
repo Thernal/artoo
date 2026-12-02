@@ -1518,8 +1518,21 @@ impl Workspace {
         self.regrouped(before, cx);
     }
 
-    /// Open item `item` closed, the groups left to the caller (`regrouped`).
+    /// Open item `item` closed, the groups left to the caller (`regrouped`) — once its part, asked, lets it
+    /// (`Parts::closing`, #260): one that asks first closes it later with `Frame::close_item`.
     pub(super) fn close_one(&mut self, item: &Route, cx: &mut Context<Self>) {
+        let asks = self.parts.iter().filter_map(|p| p.closing.clone());
+        let keeps = asks
+            .collect::<Vec<_>>()
+            .into_iter()
+            .any(|may| !may(item, cx));
+        if !keeps {
+            self.close_now(item, cx);
+        }
+    }
+
+    /// Open item `item` closed without asking its part (`Frame::close_item`).
+    pub(super) fn close_now(&mut self, item: &Route, cx: &mut Context<Self>) {
         let drawn = self.drawn();
         let space = self.item_space(item);
         self.nav.open.retain(|o| &o.item != item);

@@ -189,6 +189,10 @@ pub struct Open {
     pub agent: Option<(AnyElement, usize)>,
     /// What an agent put there for the reviewer, not opened since (#160).
     pub call: Option<String>,
+    /// The call's line under it in its tooltip, when a part said one (`RowMark::call`).
+    pub call_line: Option<String>,
+    /// A glyph a part put at the row's end, in its colour, with its tooltip's title and line (`RowMark::end`).
+    pub end: Option<(&'static str, gpui::Rgba, String, String)>,
     /// While the page is renamed in its row (`SpacesHost::rename`): the row's words, replaced by the field.
     pub editing: Option<AnyElement>,
     /// A group's head rather than a page (#246): `label` its name, folded or not, how many pages it holds.
