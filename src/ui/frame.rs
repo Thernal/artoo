@@ -297,6 +297,10 @@ impl Render for Workspace {
                     Some(Input::Compose | Input::Submit | Input::Tool | Input::Overlay) => {
                         "Workspace Typing Caret"
                     }
+                    // A terminal's: no binding but the app's ⌘ keys holds (`keymap::yield_to_terminal`).
+                    Some(Input::Part(id)) if self.takes_every_key(id) => {
+                        "Workspace Typing Caret Terminal"
+                    }
                     Some(Input::Part(id)) if self.part_input(id).is_some_and(|i| (i.caret)(cx)) => {
                         "Workspace Typing Caret"
                     }

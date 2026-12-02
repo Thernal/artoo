@@ -1186,6 +1186,10 @@ pub struct Parts {
     pub pages: Option<Pages>,
     /// The fields it types in.
     pub inputs: Vec<Input>,
+    /// Those of its fields (`Input::id`) that take every key but the app's ⌘ keys while they have the keyboard — esc,
+    /// ⇥ and ⌃ letters too, ⌃⇥ and ⌃ with a digit left to the app (Design round 33, K1): a terminal's. Esc does not let
+    /// such a field go; a click outside it, another page, ⌘K or ⌘[ do.
+    pub every_key: Vec<&'static str>,
     /// Its pieces of the item page on screen.
     pub pieces: Vec<Piece>,
     /// The kinds of link it finds in the tab's texts (`links`).

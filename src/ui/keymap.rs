@@ -233,9 +233,48 @@ pub fn set(name: &str, keys: Option<Vec<String>>, cx: &mut App) {
 }
 
 fn apply(cx: &mut App) {
-    let bindings = cx.global::<Keymap>().effective();
+    let map = cx.global::<Keymap>();
+    let mac = map.mac;
+    let bindings = (map.effective().into_iter()).map(|b| yield_to_terminal(b, mac));
     cx.clear_key_bindings();
     cx.bind_keys(bindings);
+}
+
+/// `b` as it holds beside a terminal (Design round 33, K1): while a field that takes every key has the keyboard (the
+/// tab's context says `Terminal`), only the app's ⌘ keys — Ctrl+Shift ones on Windows and Linux, where Ctrl belongs to
+/// the shell — and ⌃⇥, ⌃⇧⇥ and ⌃ with a digit stay bound; every other key goes to the terminal.
+fn yield_to_terminal(b: KeyBinding, mac: bool) -> KeyBinding {
+    use gpui::KeyBindingContextPredicate as P;
+    let Some(first) = b.keystrokes().first() else {
+        return b;
+    };
+    let key = first.inner();
+    let m = key.modifiers;
+    let ctrl_alone = m.control && !m.alt && !m.platform && !m.function;
+    let tabs = ctrl_alone && (key.key == "tab" || key.key.chars().all(|c| c.is_ascii_digit()));
+    let app = if mac {
+        m.platform
+    } else {
+        m.control && m.shift
+    };
+    if app || tabs {
+        return b;
+    }
+    // One bound everywhere, with a window or not, keeps holding: none is but ⌘ keys.
+    let Some(when) = b.predicate() else {
+        return b;
+    };
+    let not = P::Not(Box::new(P::Identifier("Terminal".into())));
+    let when = P::And(Box::new((*when).clone()), Box::new(not));
+    KeyBinding::load(
+        &keystrokes(&b),
+        b.action().boxed_clone(),
+        Some(std::rc::Rc::new(when)),
+        false,
+        b.action_input(),
+        &DummyKeyboardMapper,
+    )
+    .unwrap_or(b)
 }
 
 /// `artoo::NextFile` → `NextFile`.
@@ -559,6 +598,35 @@ mod tests {
     use super::*;
 
     gpui::actions!(test, [NextFile, PreviousFile, Comment]);
+
+    #[test]
+    fn a_terminal_takes_every_key_but_the_apps_command_keys() {
+        let terminal = [gpui::KeyContext::parse("Workspace Typing Caret Terminal").unwrap()];
+        let field = [gpui::KeyContext::parse("Workspace Typing").unwrap()];
+        let holds = |keys: &str, when: &str, mac: bool, at: &[gpui::KeyContext]| {
+            let b = yield_to_terminal(KeyBinding::new(keys, NextFile, Some(when)), mac);
+            b.predicate().is_none_or(|p| p.eval(at))
+        };
+        // Esc, ⇥ and ⌃ letters go to the shell; elsewhere they stay bound.
+        for keys in ["escape", "tab", "ctrl-g", "ctrl-r", "f7", "alt-up"] {
+            assert!(!holds(keys, "Workspace", true, &terminal), "{keys}");
+            assert!(holds(keys, "Workspace", true, &field), "{keys}");
+        }
+        // ⌘ keys, ⌃⇥ and ⌃ with a digit stay the app's.
+        for keys in [
+            "cmd-k",
+            "cmd-shift-r",
+            "ctrl-tab",
+            "ctrl-shift-tab",
+            "ctrl-1",
+            "ctrl-cmd-6",
+        ] {
+            assert!(holds(keys, "Workspace", true, &terminal), "{keys}");
+        }
+        // On Windows and Linux Ctrl is the shell's: the app keeps Ctrl+Shift.
+        assert!(!holds("ctrl-j", "Workspace", false, &terminal));
+        assert!(holds("ctrl-shift-j", "Workspace", false, &terminal));
+    }
 
     fn map(overrides: &str) -> Keymap {
         Keymap {

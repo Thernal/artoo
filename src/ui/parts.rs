@@ -491,6 +491,11 @@ impl Workspace {
             .find(|i| i.id == id)
     }
 
+    /// Whether a part's field `id` takes every key but the app's ⌘ keys (`artoo_shell_api::Parts::every_key`).
+    pub(super) fn takes_every_key(&self, id: &str) -> bool {
+        self.parts.iter().any(|p| p.every_key.contains(&id))
+    }
+
     /// A key while a part's field has the keyboard: the field's; esc lets it go.
     pub(super) fn part_input_key(
         &mut self,

@@ -100,6 +100,7 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
         lists: Vec::new(),
         ways: Vec::new(),
         setup: Vec::new(),
+        every_key: Vec::new(),
     }
 }
 
