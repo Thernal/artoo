@@ -158,7 +158,7 @@ impl Workspace {
 
     /// A change of the tree, `change` told it and each page's tab; a page put somewhere by hand stays, no longer
     /// only looked at (#194).
-    fn regroup<T>(
+    pub(super) fn regroup<T>(
         &mut self,
         cx: &mut Context<Self>,
         change: impl FnOnce(&mut Groups, &Tabs) -> T,
@@ -447,7 +447,7 @@ impl Workspace {
     }
 
     /// Close pages: every page under group `id` closes, and the group ends, said with Undo.
-    fn close_group(&mut self, id: u64, cx: &mut Context<Self>) {
+    pub(super) fn close_group(&mut self, id: u64, cx: &mut Context<Self>) {
         self.sync_groups();
         let before = self.before_groups();
         for item in self.nav.groups.pages(id) {

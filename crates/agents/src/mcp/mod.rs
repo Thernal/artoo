@@ -47,6 +47,8 @@ comments. When a branch is ready for a merge request, you may draft its title an
 draft_request; the reviewer checks it and creates it in Artoo. To change the title or description of one that is \
 already open, propose it with edit_request; the reviewer saves it or not. When you tell the reviewer where something is — a \
 file and a line, a commit, a comment on a merge request — point at it with show, so they can go there. \
+When the reviewer asks you to arrange Artoo itself — open or close pages, make or change groups of them, run one of \
+its commands —, the artoo_ tools do it while Artoo runs: artoo_pages first, to see what is open. \
 Pending comments are seen by the reviewer alone; the reviewer edits, deletes or keeps them and submits the review: \
 never submit, approve or publish anything yourself. \
 Artoo shows the reviewer what you did only while it runs. When your work needs the reviewer to look and a tool \
@@ -304,9 +306,14 @@ fn all_tools(bus: &Bus) -> Value {
         }
         let input = serde_json::from_str::<Value>(&tool.input)
             .unwrap_or_else(|_| json!({"type": "object"}));
+        // The app's own (`artoo_pages`, #258) say no plugin.
+        let description = match tool.plugin.as_str() {
+            APP => tool.description,
+            plugin => format!("{} (from Artoo's plugin {plugin})", tool.description),
+        };
         own.push(json!({
             "name": tool.name,
-            "description": format!("{} (from Artoo's plugin {})", tool.description, tool.plugin),
+            "description": description,
             "inputSchema": input,
         }));
         names.push(tool.name);
@@ -321,17 +328,30 @@ fn plugin_tools(bus: &Bus) -> Vec<(u32, crate::agents::PluginTool)> {
         .collect()
 }
 
-/// A plugin's tool `name` called on `args`, in the process whose window has it; None when none has it.
+/// Who the app's own tools in the windows' list are of (`artoo_plugin_api::tools`): they act on the agent's project.
+const APP: &str = "artoo";
+
+/// A plugin's tool `name` called on `args`, in the process whose window has it; None when none has it. One of the
+/// app's own is given the agent's project too (`project`), the tab it acts in (#258).
 fn call_plugin(bus: &Bus, name: &str, args: &Value) -> Option<Result<String, String>> {
-    let (pid, _) = plugin_tools(bus)
+    let (pid, tool) = plugin_tools(bus)
         .into_iter()
         .find(|(_, t)| t.name == name)?;
-    let args = if args.is_object() {
-        args.to_string()
+    let mut args = if args.is_object() {
+        args.clone()
     } else {
-        "{}".to_owned()
+        json!({})
     };
-    Some(bus.call_tool(pid, name, &args, Duration::from_secs(60)))
+    if tool.plugin == APP {
+        match repo() {
+            Ok((here, root)) => {
+                args["project"] = json!(root);
+                args["here"] = json!(here);
+            }
+            Err(why) => return Some(Err(why)),
+        }
+    }
+    Some(bus.call_tool(pid, name, &args.to_string(), Duration::from_secs(60)))
 }
 
 fn call(
@@ -644,6 +664,50 @@ pub fn run(hosts: Arc<dyn Hosts>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_apps_own_tools_say_no_plugin_and_are_given_the_project() {
+        use crate::agents::{Presence, now};
+        let dir = std::env::temp_dir().join(format!("artoo-mcp-app-tools-{}", agents::uid()));
+        let bus = Bus::at(dir.clone());
+        let pid = std::process::id();
+        let presence = Presence {
+            pid,
+            projects: Vec::new(),
+            beat: now(),
+            tools: vec![crate::agents::PluginTool {
+                name: "artoo_pages".into(),
+                description: "The pages open".into(),
+                input: r#"{"type":"object","properties":{}}"#.into(),
+                plugin: APP.into(),
+            }],
+        };
+        bus.present(1, &presence).unwrap();
+        let listed = all_tools(&bus);
+        let tool = (listed.as_array().unwrap().iter())
+            .find(|t| t["name"] == "artoo_pages")
+            .unwrap();
+        assert_eq!(tool["description"], "The pages open");
+        let window = Bus::at(dir.clone());
+        let app = std::thread::spawn(move || {
+            for _ in 0..100 {
+                if let Some(call) = window.take_calls(pid).pop() {
+                    window.answer_call(&call.uid, Ok(call.args));
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(30));
+            }
+        });
+        let answer = call_plugin(&bus, "artoo_pages", &json!({}))
+            .unwrap()
+            .unwrap();
+        app.join().unwrap();
+        let args: Value = serde_json::from_str(&answer).unwrap();
+        let (here, root) = repo().unwrap();
+        assert_eq!(args["project"], json!(root));
+        assert_eq!(args["here"], json!(here));
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn a_plugins_tools_are_listed_while_its_window_is_there_and_called_in_it() {

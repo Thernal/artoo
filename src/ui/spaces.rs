@@ -67,7 +67,7 @@ pub(super) struct OpenRow {
     mono: bool,
     tip: String,
     /// It is the page on screen.
-    on: bool,
+    pub(super) on: bool,
     /// Agent comments not sent yet on its files.
     drafts: bool,
     /// A request only looked at (#194).

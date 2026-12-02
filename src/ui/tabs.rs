@@ -190,6 +190,22 @@ impl<T: Tab> Tabs<T> {
             .cloned()
     }
 
+    /// The tab at `ix`.
+    pub fn tab(&self, ix: usize) -> Option<Entity<T>> {
+        self.tabs.get(ix).cloned()
+    }
+
+    /// The tab whose project (its main working tree) or folder is `path`, as the tabs are now.
+    pub fn tab_with(&self, path: &Path, cx: &App) -> Option<usize> {
+        let same = |p: &Path| {
+            p == path || matches!((p.canonicalize(), path.canonicalize()), (Ok(a), Ok(b)) if a == b)
+        };
+        self.tabs.iter().position(|tab| {
+            let t = tab.read(cx);
+            [t.project(), t.root()].iter().flatten().any(|p| same(p))
+        })
+    }
+
     /// The tab `id`.
     pub fn tab_ix(&self, id: EntityId) -> Option<usize> {
         self.tabs.iter().position(|t| t.entity_id() == id)

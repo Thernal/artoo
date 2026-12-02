@@ -12,6 +12,7 @@ mod agent;
 mod agent_comments;
 mod agent_events;
 mod agent_notes;
+mod agent_tools;
 mod annotate;
 mod attachments;
 mod bar;
@@ -288,6 +289,7 @@ fn share_settings(settings: &Settings) {
 fn offer_own(cx: &mut App) {
     commands::install(cx);
     settings::install(cx);
+    agent_tools::install(cx);
 }
 
 /// The window, once `install` has wired the crates in (`main.rs`).
