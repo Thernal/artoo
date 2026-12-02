@@ -376,6 +376,10 @@ pub trait Review {
     /// The Changes list's path filter emptied.
     fn clear_path_filter(&self, cx: &mut App);
 
+    /// Whether Code shows a file on screen, said by the tab before each frame: the find counts in its lines only
+    /// then, else in the diff's rows (#248).
+    fn set_code_shown(&self, shown: bool, cx: &mut App);
+
     /// The diff's find opened.
     fn open_find(&self, cx: &mut App);
 

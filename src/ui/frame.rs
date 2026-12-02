@@ -224,8 +224,12 @@ impl Render for Workspace {
         if !self.settings_open {
             self.settings_closed(cx);
         }
-        // Before anything is drawn: which input has the keyboard now (#168).
+        // Before anything is drawn: which input has the keyboard now (#168), and whether the find counts in Code's
+        // file or in a diff (#248).
         self.sync_keyboard(cx);
+        let code_file = self.nav.space == super::spaces::CODE
+            && matches!(self.shown_page(), Some(super::nav::Page::File(_)));
+        self.rv().set_code_shown(code_file, cx);
         let title = match &self.root {
             Some(root) => format!(
                 "Artoo — {} · {}",

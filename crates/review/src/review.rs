@@ -63,6 +63,9 @@ pub struct Review {
     /// A file the diff does not change, shown in its place (D18), and its read.
     pub file_view: Option<crate::file_view::FileView>,
     pub file_reading: crate::file_view::Reading,
+    /// Code shows a file on screen (the tab says it each frame): only then does the find count in `file_view`, which
+    /// stays read while another page — a request's diff — is shown (#248).
+    pub code_shown: bool,
     /// The marks of files read, and the scope and file fingerprints of the open diff.
     pub reviewed: std::rc::Rc<std::cell::RefCell<crate::reviewed::Store>>,
     /// The card that comes up when the last file of a diff is marked reviewed.
@@ -223,6 +226,7 @@ impl Review {
             blame_tip: None,
             file_view: None,
             file_reading: None,
+            code_shown: true,
             reviewed: crate::reviewed::Store::shared(),
             done_card: false,
             review_scope: None,

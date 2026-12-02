@@ -399,9 +399,9 @@ impl Review {
     }
 
     pub fn file_lines_shown(&self) -> bool {
-        self.file_view
-            .as_ref()
-            .is_some_and(|v| v.image.is_none() && !(v.markdown() && v.rendered))
+        self.code_shown
+            && (self.file_view.as_ref())
+                .is_some_and(|v| v.image.is_none() && !(v.markdown() && v.rendered))
     }
 
     /// The file, a document, shown rendered or as its source.
@@ -1280,6 +1280,20 @@ mod tests {
         rv.dfind_word = true;
         rv.set_find("Three".to_owned());
         assert_eq!(rv.file_matches, [3]);
+    }
+
+    #[test]
+    fn a_file_left_read_in_code_does_not_count_while_a_diff_is_on_screen() {
+        let mut rv = viewing(&["fn one()"]);
+        // A request's diff on screen, Code's file still read (#248): the find is the diff's.
+        rv.code_shown = false;
+        assert!(!rv.file_lines_shown());
+        rv.set_find("fn".to_owned());
+        // No diff rows hold it: no step goes into Code's lines unseen.
+        assert!(!rv.step_match(true));
+        rv.code_shown = true;
+        assert!(rv.step_match(true));
+        assert!(rv.file_lines_shown());
     }
 
     #[test]

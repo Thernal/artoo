@@ -562,6 +562,18 @@ impl artoo_review_api::Review for Handle {
         self.with(cx, |rv, _| rv.pfilter.clear())
     }
 
+    fn set_code_shown(&self, shown: bool, cx: &mut App) {
+        let Some(rv) = self.0.upgrade() else {
+            return;
+        };
+        if rv.read(cx).code_shown != shown {
+            rv.update(cx, |rv, _| {
+                rv.code_shown = shown;
+                rv.recompute_matches();
+            });
+        }
+    }
+
     fn open_find(&self, cx: &mut App) {
         self.with(cx, |rv, _| rv.open_find())
     }
