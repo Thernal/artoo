@@ -1,0 +1,11 @@
+[package]
+name = "artoo-sdk-lock"
+description = "The plugin SDK's version rule (#259): its sources' fingerprint against `sdk.lock`, the last release's."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# The fingerprint (already in GPUI's graph).
+sha1_smol.workspace = true

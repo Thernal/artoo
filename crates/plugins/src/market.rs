@@ -1,6 +1,7 @@
 //! Plugins found and installed from inside the app (#176): GitHub's repositories with the topic `artoo-plugin`, each
-//! release's asset `<id>-<artoo-version>-<target>.zip` the build for one Artoo. Only a build for this Artoo is
-//! installable, and its stamp is checked before it is kept.
+//! release's asset `<id>-sdk<N>-<target>.zip` the build for every Artoo whose plugin SDK is `N` (#259), or
+//! `<id>-<artoo-version>-<target>.zip` the build for one Artoo. Only a build for this Artoo is installable, and its
+//! stamp is checked before it is kept.
 //!
 //! What is read, and when (Design's handoff P8): the list is one search, run when the plugins' page first opens and
 //! kept for the session — typing filters it here, so GitHub's anonymous limit is not spent on keystrokes. A
@@ -182,13 +183,20 @@ fn id_and_version(name: &str) -> Option<(&str, &str)> {
         .find(|(id, version)| valid_id(id) && Version::parse(version).is_ok())
 }
 
+/// This Artoo's plugin SDK, `N` of its `N.0.0` (#259): a plugin's build for it is named `<id>-sdk<N>-<target>.zip`.
+fn sdk_major() -> &'static str {
+    artoo_plugin_api::SDK.split('.').next().unwrap_or_default()
+}
+
 fn build_for(releases: &[Release], artoo: &str, target: &str) -> Build {
     let exact = format!("-{artoo}-{target}.zip");
+    let sdk = format!("-sdk{}-{target}.zip", sdk_major());
     let any = format!("-{target}.zip");
     let mut others: Vec<String> = Vec::new();
     for release in releases.iter().filter(|r| !r.draft) {
         for asset in &release.assets {
-            if let Some(id) = asset.name.strip_suffix(&exact)
+            if let Some(id) =
+                (asset.name.strip_suffix(&sdk)).or_else(|| asset.name.strip_suffix(&exact))
                 && valid_id(id)
             {
                 return Build::Ready {
@@ -1153,6 +1161,33 @@ mod tests {
                 version: "0.2.0".to_owned(),
                 zip: format!("https://x/{name}"),
             }
+        );
+    }
+
+    #[test]
+    fn a_build_for_this_sdk_serves_every_artoo_that_has_it() {
+        let name = format!("my-plugin-sdk{}-{T}.zip", sdk_major());
+        let releases = [release(
+            "v0.4.0",
+            false,
+            &[&name, &format!("my-plugin-sdk999-{T}.zip")],
+        )];
+        // Whatever Artoo this is, its SDK's build is the one.
+        assert_eq!(
+            build_for(&releases, "9.9.9", T),
+            Build::Ready {
+                id: "my-plugin".to_owned(),
+                version: "0.4.0".to_owned(),
+                zip: format!("https://x/{name}"),
+            }
+        );
+        assert_eq!(
+            build_for(
+                &[release("v1", false, &[&format!("p-sdk999-{T}.zip")])],
+                "1.3.0",
+                T
+            ),
+            Build::Nothing
         );
     }
 

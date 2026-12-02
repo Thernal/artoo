@@ -131,7 +131,10 @@ fn an_implementation_shows_only_functions() {
     let mut found = Vec::new();
     for c in crates() {
         if role(&c.name) == Role::Implementation && !OPEN.contains(&c.name.as_str()) {
-            let lib = std::fs::read_to_string(c.dir.join("src/lib.rs")).unwrap();
+            // A tool with no library (`artoo-sdk-lock`, #259) shows nothing.
+            let Ok(lib) = std::fs::read_to_string(c.dir.join("src/lib.rs")) else {
+                continue;
+            };
             found.extend(shown(&lib).iter().map(|item| format!("{}: {item}", c.name)));
         }
     }

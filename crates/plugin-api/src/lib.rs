@@ -31,7 +31,11 @@ pub fn loaded(cx: &gpui::App) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// This SDK's ABI: its version (the app's) and the compiler that built it. A plugin built for another is refused.
+/// The SDK's own version (#259): every crate of it has it, apart from the app's (`sdk.lock`); `N.0.0`.
+pub const SDK: &str = env!("CARGO_PKG_VERSION");
+
+/// This SDK's ABI: its own version — not the app's (#259, `sdk.lock`): an Artoo whose SDK did not change keeps it, and
+/// the plugins built for it — and the compiler that built it. A plugin built for another is refused.
 pub const ABI: &str = concat!(
     "artoo-plugin-sdk/",
     env!("CARGO_PKG_VERSION"),

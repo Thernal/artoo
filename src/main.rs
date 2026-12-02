@@ -25,6 +25,7 @@ fn main() {
     // left (the tabs of the last session), or offers to open one.
     // What an agent runs in its chat (`claude mcp add artoo -- <this> mcp`): no window.
     artoo_core::set_commit(env!("ARTOO_COMMIT"));
+    artoo_core::set_version(env!("CARGO_PKG_VERSION"));
     applog::catch_panics();
     match std::env::args().nth(1).as_deref() {
         Some("mcp") => return artoo_agents::serve_mcp(artoo_hosts::hosts()),

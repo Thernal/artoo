@@ -1,0 +1,5 @@
+# The plugin SDK the last release shipped (#259, crates/sdk-lock): its version and its sources' fingerprint.
+# Written by a release whose SDK changed: cargo run -p artoo-sdk-lock -- write
+# The release before #259 shipped the SDK under the app's version, 2.0.0; no fingerprint was taken of it.
+version 2.0.0
+fingerprint none

@@ -55,6 +55,8 @@ for file in "$hosts"/*.dylib "$hosts"/*.so "$hosts"/*.dll; do
 done
 {
   echo "version=$version"
+  # The plugin SDK's own version (#259): a plugin built against it loads into every Artoo that ships it.
+  echo "sdk=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/plugin-api/Cargo.toml | head -1)"
   echo "target=$target"
   echo "rustc=$(rustc --version)"
   echo "build=$build"

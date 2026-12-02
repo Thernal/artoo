@@ -38,6 +38,14 @@ jobs:
             exit 1
           fi
           echo "version=$crate" >> "$GITHUB_OUTPUT"
+      # A release whose plugin SDK changed names it in sdk.lock (#259): plugins are built against that SDK.
+      - uses: dtolnay/rust-toolchain@master
+        if: github.ref_type == 'tag'
+        with:
+          toolchain: ${{ env.RUST }}
+      - name: The plugin SDK's lock
+        if: github.ref_type == 'tag'
+        run: cargo run -q -p artoo-sdk-lock -- release
 
   # The two macOS architectures build side by side, each with its own cache (#155); `macos` joins them.
   macos-build:
