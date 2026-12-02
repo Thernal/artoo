@@ -322,10 +322,27 @@ impl Workspace {
                 }
             })
             .collect();
-        let places = vec![
+        let mut places = vec![
             Entry::new(REVEAL, Act::reveal(path.clone())).key("⌥⌘R"),
             Entry::new("Copy path", Act::copy(path.display().to_string())),
         ];
+        // What features add (the Terminal plugin's New terminal here), about the folder: this one or the file's.
+        let folder = if path.is_dir() {
+            path.clone()
+        } else {
+            path.parent()
+                .map_or_else(|| path.clone(), Path::to_path_buf)
+        };
+        for row in artoo_shell_api::open_in(cx) {
+            let (run, folder) = (row.run.clone(), folder.clone());
+            let mut entry = Entry::new(
+                row.words,
+                Act::new(move |_, window, cx| run(&folder, window, cx)),
+            )
+            .key(action_key(row.action, cx));
+            entry.lead = Some(artoo_ui_kit::menu::Lead::Icon(row.icon, theme::muted()));
+            places.push(entry);
+        }
         let mut keep = Vec::new();
         if let (Some(ext), Some(app)) = (extension(&path).filter(|_| kind != Kind::Folder), &now) {
             let kept = self.open_with.get(&ext) == Some(app);
@@ -615,4 +632,29 @@ mod tests {
             assert_eq!(App::parse(&app.key(), &editor::BUILT_IN), Some(app));
         }
     }
+}
+
+/// The key of the command offered as `id` (`artoo_shell_api::Action::id`) as a menu writes it (`⌥⌘T`); "" for none.
+/// Kept once per text, as a menu's row holds its key for good.
+fn action_key(id: &str, cx: &gpui::App) -> &'static str {
+    static SAID: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
+    let (Some(action), Some(keys)) = (
+        artoo_shell_api::actions(cx).iter().find(|a| a.id == id),
+        artoo_shell_api::keys::get(cx),
+    ) else {
+        return "";
+    };
+    let text = keys.foot(action.act.as_ref(), cx);
+    if text.is_empty() {
+        return "";
+    }
+    let Ok(mut said) = SAID.lock() else {
+        return "";
+    };
+    if let Some(kept) = said.iter().find(|k| **k == text) {
+        return kept;
+    }
+    let kept: &'static str = Box::leak(text.into_boxed_str());
+    said.push(kept);
+    kept
 }

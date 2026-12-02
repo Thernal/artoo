@@ -1217,6 +1217,7 @@ struct Registry {
     named: Vec<settings::Named>,
     spaces: Vec<spaces::SpaceInfo>,
     feet: Vec<spaces::Foot>,
+    open_in: Vec<OpenIn>,
     /// What was offered a second time and refused: `action review.wrap (its id)`.
     refused: Vec<String>,
 }
@@ -1239,6 +1240,32 @@ pub fn editors(cx: &App) -> &[Editor] {
     cx.try_global::<Registry>()
         .map(|r| r.editors.as_slice())
         .unwrap_or(&[])
+}
+
+/// A row a feature adds to Open in's ▾, under Reveal in Finder (Design round 34, X2): the Terminal plugin's `New
+/// terminal here ⌥⌘T`.
+#[derive(Clone)]
+pub struct OpenIn {
+    /// Its words in the menu: `New terminal here`.
+    pub words: &'static str,
+    /// The kit's icon before them (`terminal`).
+    pub icon: &'static str,
+    /// The command it also is (`Action::id`), whose key the row shows; "" for none.
+    pub action: &'static str,
+    /// What it does with the folder Open in is about: the folder on screen, or the folder of the file.
+    pub run: Rc<dyn Fn(&std::path::Path, &mut Window, &mut App)>,
+}
+
+/// Offers a row of Open in's ▾ (a feature's `install`), after those offered before it.
+pub fn add_open_in(cx: &mut App, row: OpenIn) {
+    cx.default_global::<Registry>().open_in.push(row);
+}
+
+/// The rows features added to Open in's ▾, in the order they were offered.
+pub fn open_in(cx: &App) -> Vec<OpenIn> {
+    (cx.try_global::<Registry>())
+        .map(|r| r.open_in.clone())
+        .unwrap_or_default()
 }
 
 /// Offers a section of Settings (a feature's `install`). An id offered already is refused, and the log says so.
