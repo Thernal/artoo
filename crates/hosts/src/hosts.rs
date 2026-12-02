@@ -327,6 +327,32 @@ impl Reviews for GitLab {
     }
 }
 
+impl Pipelines for GitLab {
+    fn runs(&self, branch: &str) -> Result<Vec<Run>> {
+        crate::runs::gitlab::runs(&self.remote, branch)
+    }
+
+    fn jobs(&self, run: u64) -> Result<Vec<Job>> {
+        crate::runs::gitlab::jobs(&self.remote, run)
+    }
+
+    /// One kind: the branch's pipeline.
+    fn starters(&self) -> Result<Vec<Starter>> {
+        Ok(vec![Starter {
+            id: None,
+            name: "Pipeline".to_owned(),
+        }])
+    }
+
+    fn start(&self, branch: &str, _: Option<&str>) -> Result<()> {
+        crate::runs::gitlab::start(&self.remote, branch)
+    }
+
+    fn act_on_run(&self, act: RunAct) -> Result<()> {
+        crate::runs::gitlab::act(&self.remote, act)
+    }
+}
+
 impl Merging for GitLab {
     fn merge_state(&self, iid: u64) -> Result<MergeState> {
         gitlab::merge_state(&self.remote, iid)
@@ -578,6 +604,28 @@ impl Reviews for GitHub {
         _approved: bool,
     ) -> Result<()> {
         github::submit(&self.remote, iid, head, summary, verdict)
+    }
+}
+
+impl Pipelines for GitHub {
+    fn runs(&self, branch: &str) -> Result<Vec<Run>> {
+        crate::runs::github::runs(&self.remote, branch)
+    }
+
+    fn jobs(&self, run: u64) -> Result<Vec<Job>> {
+        crate::runs::github::jobs(&self.remote, run)
+    }
+
+    fn starters(&self) -> Result<Vec<Starter>> {
+        crate::runs::github::starters(&self.remote)
+    }
+
+    fn start(&self, branch: &str, starter: Option<&str>) -> Result<()> {
+        crate::runs::github::start(&self.remote, branch, starter)
+    }
+
+    fn act_on_run(&self, act: RunAct) -> Result<()> {
+        crate::runs::github::act(&self.remote, act)
     }
 }
 

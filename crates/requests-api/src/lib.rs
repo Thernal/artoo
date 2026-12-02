@@ -642,6 +642,15 @@ pub const SEARCH: &str = "requests";
 /// The Discussions tool window's id: the layout keeps it open by it, the View menu and ⇧⌘D name it.
 pub const DISCUSSIONS: &str = "discussions";
 
+/// The Pipelines tool window's id (#257).
+pub const PIPELINES: &str = "pipelines";
+
+/// What the Pipelines window asks of the tab (`Rc<dyn RunsHost>` in its services): the branch whose runs it lists —
+/// a request's source branch on a request's page, the branch on a branch's —; none on another page.
+pub trait RunsHost {
+    fn branch(&self, cx: &App) -> Option<String>;
+}
+
 /// What the Discussions window asks of the tab (`Rc<dyn DiscussionsHost>` in its services).
 pub trait DiscussionsHost {
     /// Whether the request's diff is on screen, as the tab began to draw: its icon asks while the tab draws, when

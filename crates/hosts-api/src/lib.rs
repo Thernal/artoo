@@ -11,6 +11,7 @@
 //! - Every call blocks (curl): off the window's thread.
 
 pub mod connect;
+pub mod runs;
 pub mod team;
 
 use anyhow::Result;
@@ -21,6 +22,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 pub use artoo_core::mr::*;
+pub use runs::{Job, Pipelines, Run, RunAct, Starter};
 
 /// The hosts Artoo knows: the one a remote is on.
 pub trait Hosts: Send + Sync {
@@ -69,7 +71,7 @@ impl Hosts for Kinds {
 }
 
 /// One remote's host, every side of it.
-pub trait Host: Account + Requests + Discussions + Reviews + Merging {
+pub trait Host: Account + Requests + Discussions + Reviews + Merging + Pipelines {
     /// The remote it serves.
     fn remote(&self) -> &WebRemote;
 }

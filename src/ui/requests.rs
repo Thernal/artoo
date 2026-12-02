@@ -1306,6 +1306,75 @@ impl Workspace {
     }
 }
 
+/// What the Pipelines window asks of the tab (`artoo_requests_api::RunsHost`, #257): the branch on screen.
+pub(super) struct RunsHost(pub WeakEntity<Workspace>);
+
+impl artoo_requests_api::RunsHost for RunsHost {
+    fn branch(&self, cx: &App) -> Option<String> {
+        self.0.upgrade()?.read(cx).runs_branch(cx)
+    }
+}
+
+impl Workspace {
+    /// The branch whose pipelines the Pipelines window lists: a request's source branch on its pages, a branch's
+    /// own on its.
+    fn runs_branch(&self, cx: &App) -> Option<String> {
+        use super::nav::Page;
+        let refname = match self.shown_page()? {
+            Page::Request(iid)
+            | Page::RequestCommit(iid, _)
+            | Page::RequestCommits(iid, ..)
+            | Page::RequestVersions(iid, ..) => {
+                return self.find_request(iid, cx).map(|m| m.source);
+            }
+            Page::Branch(r)
+            | Page::BranchCommit(r, _)
+            | Page::BranchCommits(r, ..)
+            | Page::Versions(r, ..) => r,
+            _ => return None,
+        };
+        branch_of(&refname, |iid| self.find_request(iid, cx).map(|m| m.source))
+    }
+}
+
+/// A ref as the host names its branch: `refs/heads/x` and `refs/remotes/origin/x` are `x`; a request's own ref
+/// (`refs/merge-requests/12/head`, `refs/pull/12/head`) is its source branch.
+fn branch_of(refname: &str, request: impl Fn(u64) -> Option<String>) -> Option<String> {
+    if let Some(name) = refname.strip_prefix("refs/heads/") {
+        return Some(name.to_owned());
+    }
+    if let Some(rest) = refname.strip_prefix("refs/remotes/") {
+        return rest.split_once('/').map(|(_, name)| name.to_owned());
+    }
+    for kind in ["refs/merge-requests/", "refs/pull/"] {
+        if let Some(rest) = refname.strip_prefix(kind) {
+            return request(rest.split('/').next()?.parse().ok()?);
+        }
+    }
+    Some(refname.to_owned())
+}
+
+#[cfg(test)]
+mod runs_tests {
+    #[test]
+    fn a_ref_is_named_as_the_host_names_its_branch() {
+        let request = |iid| (iid == 12).then(|| "feature/x".to_owned());
+        assert_eq!(
+            super::branch_of("refs/heads/main", request).as_deref(),
+            Some("main")
+        );
+        assert_eq!(
+            super::branch_of("refs/remotes/origin/feature/y", request).as_deref(),
+            Some("feature/y")
+        );
+        assert_eq!(
+            super::branch_of("refs/merge-requests/12/head", request).as_deref(),
+            Some("feature/x")
+        );
+        assert_eq!(super::branch_of("refs/pull/13/head", request), None);
+    }
+}
+
 /// How the tab `this` answers what the requests' views ask (`requests::Act`).
 /// What the requests' Discussions window asks of the tab (`artoo_requests_api::DiscussionsHost`), and whether the
 /// request's diff was on screen as the tab began to draw (`Workspace::discussions_showing`).

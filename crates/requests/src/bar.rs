@@ -382,14 +382,7 @@ pub fn pipeline_short(p: &Pipeline) -> (&'static str, String, gpui::Rgba) {
 /// A pipeline as a drawn glyph (a Lucide icon of the kit) and its colour: a request's rows and preview say its
 /// state with it, the sentence in a tooltip.
 pub fn pipeline_icon(p: &Pipeline) -> (&'static str, gpui::Rgba) {
-    match p.status.as_str() {
-        "success" => ("circle-check", theme::added()),
-        "failed" => ("circle-x", theme::removed()),
-        "running" => ("loader", theme::warning()),
-        "pending" | "created" | "waiting_for_resource" | "preparing" => ("circle", theme::muted()),
-        "canceled" => ("circle-slash", theme::muted()),
-        _ => ("dot", theme::muted()),
-    }
+    crate::pipelines::status_icon(&p.status)
 }
 
 /// A pipeline as a glyph, a word and its colour: "✗ lint failed" in red.

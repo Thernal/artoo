@@ -531,6 +531,21 @@ const ICONS: &[(&str, &str)] = &[
         "circle-slash",
         lucide!(r#"<circle cx="12" cy="12" r="10"/><line x1="9" x2="15" y1="15" y2="9"/>"#),
     ),
+    // A pipeline run, a manual job played (#257).
+    (
+        "play",
+        lucide!(
+            r#"<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>"#
+        ),
+    ),
+    // The Pipelines window's icon in the stripe (#257).
+    (
+        "workflow",
+        lucide!(
+            r#"<rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/>"#
+            r#"<rect width="8" height="8" x="13" y="13" rx="2"/>"#
+        ),
+    ),
     (
         "info",
         lucide!(r#"<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>"#),

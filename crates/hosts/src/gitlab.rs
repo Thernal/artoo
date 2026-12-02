@@ -936,7 +936,7 @@ fn request(remote: &WebRemote, endpoint: &str, form: &[(&str, String)]) -> Resul
 
 /// One call with any method. An endpoint starting with `/` is under `/api/v4`; any other is under
 /// the project.
-fn call(
+pub(crate) fn call(
     remote: &WebRemote,
     endpoint: &str,
     method: &str,

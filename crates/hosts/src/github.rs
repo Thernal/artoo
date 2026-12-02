@@ -108,7 +108,12 @@ fn read_fixture(name: &str) -> Option<Result<Value>> {
 }
 
 /// One REST call: `endpoint` under the repository unless it starts with `/`.
-fn rest(remote: &WebRemote, method: &str, endpoint: &str, body: Option<&Value>) -> Result<Value> {
+pub(crate) fn rest(
+    remote: &WebRemote,
+    method: &str,
+    endpoint: &str,
+    body: Option<&Value>,
+) -> Result<Value> {
     let (base, _, repo) = api(remote)?;
     let url = match endpoint.strip_prefix('/') {
         Some(rest) => format!("{base}/{rest}"),

@@ -1911,6 +1911,9 @@ impl Workspace {
         services.set::<Rc<dyn artoo_requests_api::DiscussionsHost>>(Rc::new(
             requests::DiscussionsHost(cx.weak_entity(), this.discussions_showing.clone()),
         ));
+        services.set::<Rc<dyn artoo_requests_api::RunsHost>>(Rc::new(requests::RunsHost(
+            cx.weak_entity(),
+        )));
         services.set::<Rc<dyn artoo_code_api::Host>>(Rc::new(code::CodeHost(cx.weak_entity())));
         // The review's host, which its item page draws the column with.
         services.set::<Rc<dyn artoo_review_api::Host>>(Rc::new(TabHost(cx.weak_entity())));

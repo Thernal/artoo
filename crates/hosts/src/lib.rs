@@ -16,6 +16,7 @@ mod json;
 mod kept;
 mod panel;
 mod pictures;
+mod runs;
 mod shared;
 mod team;
 mod tokens;

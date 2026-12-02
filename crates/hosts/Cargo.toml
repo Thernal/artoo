@@ -14,6 +14,8 @@ artoo-shell-api = { path = "../shell-api" }
 # The kit's `Pictures` port, implemented by `pictures`.
 artoo-ui-kit = { path = "../ui-kit" }
 anyhow.workspace = true
+# A GitHub workflow's file, read to see whether it may be started by hand (#257).
+base64.workspace = true
 # People's and comments' pictures as images GPUI draws.
 gpui.workspace = true
 imagesize.workspace = true

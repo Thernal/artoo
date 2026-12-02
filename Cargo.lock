@@ -411,6 +411,7 @@ dependencies = [
  "artoo-hosts-api",
  "artoo-shell-api",
  "artoo-ui-kit",
+ "base64 0.22.1",
  "gpui-pre",
  "imagesize",
  "serde",

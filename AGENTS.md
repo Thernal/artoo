@@ -412,7 +412,13 @@ Feature specs, UI mockups and design decisions: the sibling repo `../Design` —
 - **A request's Changes is its bar, one toolbar row, then the cards** (#188, Design A3–A7): the bar reads `!398 Refactor
   the login screen state  Description ▾ | Overview Commits Changes | ✗ lint  Submit review  Approve 1/2  Merge · needs 1
   approval ▾` — the title after the id (`PagePath::title`, on Since too), the pipeline the job that failed
-  (`render_pipeline_chip`, a click opens the job), ⇧⌘↵ in Submit review's tooltip. No line of identity over Commits and
+  (`render_pipeline_chip`, a click opens the job; the Pipelines tool window — #257, `crates/requests/src/pipelines.rs`, in
+  Branches and Merge requests on a page, ⌘K "Show or hide the Pipelines window" — lists the branch's runs on screen,
+  a request's source branch or a branch's own (`RunsHost`, `Workspace::runs_branch`), newest first, the newest open to
+  its jobs by stage, with Run pipeline (GitHub: each workflow whose file takes `workflow_dispatch`), retry, cancel, a
+  manual job's play and Open in the browser for its log and what it built; read through `artoo_hosts_api::Pipelines`,
+  GitLab's words for GitHub's states, again every 10 s while one is not done; a fixture's `runs-<branch>.json` and
+  `jobs-<id>.json`), ⇧⌘↵ in Submit review's tooltip. No line of identity over Commits and
   Changes, no file row while the diff is a stack: the active card's header carries `1 change ↑ ↓ · Open in Zed · Mark
   reviewed V` (`Pane::change_nav`, `Host::open_in`) and sticks while its card scrolls (`Pane::stuck_header`, its Open in
   from the tab's `PaneLook` — nothing drawn inside the review's update asks the tab). Description ▾ (`PageBar::lead`)

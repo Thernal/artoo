@@ -28,6 +28,7 @@ mod outdated;
 mod page;
 mod pagefresh;
 mod pieces;
+mod pipelines;
 mod reactions;
 mod reading;
 mod requests;
@@ -51,6 +52,8 @@ gpui::actions!(
     [
         /// ⇧⌘D: the Discussions window shown or hidden.
         ToggleComments,
+        /// The Pipelines window shown or hidden (#257).
+        TogglePipelines,
         /// ⌃⌘1: the Inbox.
         GoToInbox,
         /// ⌃⌘4: Merge requests.
@@ -113,9 +116,37 @@ pub fn install(cx: &mut App) {
             .order(150)
             .key("cmd-shift-d", when::NOT_TYPING),
     );
+    artoo_shell_api::add_action(
+        cx,
+        Action::new("requests.pipelines", TogglePipelines)
+            .heading(Heading::View)
+            .words("Show or hide the Pipelines window")
+            .order(151),
+    );
     description::declare(cx);
     artoo_shell_api::add_parts(cx, parts);
+    artoo_shell_api::add_parts(cx, pipelines_parts);
     artoo_shell_api::add_parts(cx, inbox_parts);
+}
+
+/// The Pipelines window (#257), in a tab whose requests are made and that says which branch is on screen.
+fn pipelines_parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts {
+    let services = frame.services();
+    let (Some(requests), Some(host)) = (
+        services.get::<Entity<requests::Requests>>(),
+        services.get::<Rc<dyn artoo_requests_api::RunsHost>>(),
+    ) else {
+        return Parts::default();
+    };
+    let toggles = frame.clone();
+    Parts {
+        tool: Some(pipelines::tool(requests, host, cx)),
+        actions: vec![(
+            Box::new(TogglePipelines),
+            Rc::new(move |_, cx| toggles.toggle_tool(artoo_requests_api::PIPELINES, cx)),
+        )],
+        ..Default::default()
+    }
 }
 
 /// The parts of a tab that answers the requests' acts (`TabActs`): their state made — the requests, the
