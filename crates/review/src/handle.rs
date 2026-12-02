@@ -523,11 +523,17 @@ impl artoo_review_api::Review for Handle {
     }
 
     fn set_sel(&self, sel: Option<artoo_core::select::Sel>, cx: &mut App) {
-        self.with(cx, |rv, _| rv.sel = sel)
+        self.with(cx, |rv, _| {
+            rv.sel = sel;
+            rv.sel_unit = None;
+        })
     }
 
     fn clear_sel(&self, cx: &mut App) -> bool {
-        self.with(cx, |rv, _| rv.sel.take().is_some())
+        self.with(cx, |rv, _| {
+            rv.sel_unit = None;
+            rv.sel.take().is_some()
+        })
     }
 
     fn selected_text(&self, cx: &App) -> Option<String> {

@@ -1,10 +1,14 @@
 //! Selecting text in the diff like in an editor: a click puts the caret, a drag selects characters,
-//! a double click a word, a triple click the line, ⇧-click extends. A selection lives on one side of
+//! a double click a word, a triple click the line, ⇧-click extends; after a double or triple click a drag or
+//! ⇧-click grows by words or lines, what the click took kept whole either way (#250). A selection lives on one side of
 //! the diff and runs between two positions (line and byte offset into that line's text).
 
 use super::{CopySelection, SelectAll, Workspace};
-use artoo_core::select::{Pos, Sel, word_at};
+use artoo_core::select::{Pos, Sel, Unit, grow, word_at};
 use gpui::{App, ClipboardItem, Context, Window};
+
+/// What a double or triple click in a comment's text took: its note, the unit and the ends it took.
+pub(super) type NoteUnit = (gpui::SharedString, Unit, ((usize, usize), (usize, usize)));
 
 impl Workspace {
     /// A press on a line at byte `byte`: the caret, a word or the line, by click count; ⇧ extends.
@@ -157,7 +161,8 @@ impl Workspace {
     }
 
     /// A press in a comment's text: the caret (nothing selected yet), a word, the block, or
-    /// growing the selection with ⇧ or a drag. The diff's selection goes.
+    /// growing the selection with ⇧ or a drag — by words or blocks after a double or triple click, what it took
+    /// kept whole (#250). The diff's selection goes.
     fn note_press(&mut self, press: super::markdown::Press, cx: &mut Context<Self>) {
         use super::markdown::{Press, TextSel};
         match press {
@@ -171,9 +176,18 @@ impl Workspace {
             } => {
                 self.rv().set_sel(None, cx);
                 self.ctx_menu.update(cx, |m, cx| m.shut(cx));
-                let text = texts.borrow().get(block).cloned().unwrap_or_default();
                 let same = self.note_sel.as_ref().is_some_and(|s| s.note == note);
-                self.note_sel = Some(match (clicks, shift) {
+                if shift
+                    && clicks == 1
+                    && same
+                    && let Some(ends) = self.note_grown(&note, block, at)
+                    && let Some(s) = self.note_sel.as_mut()
+                {
+                    (s.anchor, s.head) = ends;
+                    return cx.notify();
+                }
+                let text = texts.borrow().get(block).cloned().unwrap_or_default();
+                let sel = match (clicks, shift) {
                     (1, true) if same => {
                         let mut s = self.note_sel.clone().expect("checked");
                         s.head = (block, at);
@@ -182,32 +196,69 @@ impl Workspace {
                     (2, _) => {
                         let w = word_at(&text, at);
                         TextSel {
-                            note,
+                            note: note.clone(),
                             anchor: (block, w.start),
                             head: (block, w.end),
                             texts,
                         }
                     }
                     (c, _) if c >= 3 => TextSel {
-                        note,
+                        note: note.clone(),
                         anchor: (block, 0),
                         head: (block, text.len()),
                         texts,
                     },
                     _ => TextSel {
-                        note,
+                        note: note.clone(),
                         anchor: (block, at),
                         head: (block, at),
                         texts,
                     },
-                });
+                };
+                self.note_unit = match clicks {
+                    2 => Some((note, Unit::Word, sel.ends())),
+                    n if n >= 3 => Some((note, Unit::Line, sel.ends())),
+                    _ if shift && same => self.note_unit.take(),
+                    _ => None,
+                };
+                self.note_sel = Some(sel);
             }
-            Press::Drag { note, block, at } => match self.note_sel.as_mut() {
-                Some(s) if s.note == note => s.head = (block, at),
-                _ => return,
-            },
+            Press::Drag { note, block, at } => {
+                let grown = self.note_grown(&note, block, at);
+                match self.note_sel.as_mut() {
+                    Some(s) if s.note == note => match grown {
+                        Some(ends) => (s.anchor, s.head) = ends,
+                        None => s.head = (block, at),
+                    },
+                    _ => return,
+                }
+            }
         }
         cx.notify();
+    }
+
+    /// The text selection's anchor and head grown to the word or block at `(block, at)` of `note`, by what the
+    /// last double or triple click there took; none without one.
+    fn note_grown(
+        &self,
+        note: &gpui::SharedString,
+        block: usize,
+        at: usize,
+    ) -> Option<((usize, usize), (usize, usize))> {
+        let (on, unit, taken) = self.note_unit.as_ref()?;
+        let sel = self
+            .note_sel
+            .as_ref()
+            .filter(|s| s.note == *note && on == note)?;
+        let text = sel.texts.borrow().get(block).cloned().unwrap_or_default();
+        let around = match unit {
+            Unit::Word => {
+                let w = word_at(&text, at);
+                ((block, w.start), (block, w.end))
+            }
+            Unit::Line => ((block, 0), (block, text.len())),
+        };
+        Some(grow(*taken, around))
     }
 }
 

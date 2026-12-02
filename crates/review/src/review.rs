@@ -105,6 +105,8 @@ pub struct Review {
     /// The selected text of the open diff, and whether the button is down (a drag extends it).
     pub sel: Option<Sel>,
     pub selecting: bool,
+    /// What a double or triple click took, a drag or ⇧-click from it growing by its unit (#250).
+    pub sel_unit: Option<(artoo_core::select::Unit, Sel)>,
     /// The find bar's text over the open diff, and what it looks for.
     pub dfind: Option<String>,
     pub dterms: Arc<artoo_core::search::Terms>,
@@ -246,6 +248,7 @@ impl Review {
             collapsed: HashSet::new(),
             sel: None,
             selecting: false,
+            sel_unit: None,
             dfind: None,
             dterms: Arc::default(),
             dfind_regex: false,
@@ -544,6 +547,7 @@ impl Review {
         self.rows.clear();
         self.expanded.clear();
         self.sel = None;
+        self.sel_unit = None;
         self.matches.clear();
         self.match_at = 0;
         self.changes.clear();

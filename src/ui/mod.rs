@@ -1515,6 +1515,9 @@ pub struct Workspace {
     settings_section: &'static str,
     /// A selection in the text of a comment (`markdown::TextSel`).
     note_sel: Option<markdown::TextSel>,
+    /// What a double or triple click in a comment's text (or Code's file) took: a drag or ⇧-click from it grows by
+    /// words or blocks (#250).
+    note_unit: Option<select::NoteUnit>,
     /// The action whose new key Settings → Keyboard is waiting for.
     recording: Option<&'static str>,
     /// Zen (⌘.): what the branches and files islands were before it hid them.
@@ -1752,6 +1755,7 @@ impl Workspace {
             zen_one: false,
             recording: None,
             note_sel: None,
+            note_unit: None,
             settings_section: settings::REVIEW,
             keys_filter: String::new(),
             keys_sel: None,

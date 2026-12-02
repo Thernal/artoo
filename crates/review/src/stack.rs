@@ -1019,6 +1019,7 @@ impl Review {
         self.file = ix;
         self.fcursor = None;
         self.sel = None;
+        self.sel_unit = None;
         self.change_at = None;
         self.match_at = 0;
         self.recompute_matches();
