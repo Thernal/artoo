@@ -6,6 +6,25 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **Smooth on large projects.** ⌘K and search everywhere stay smooth on a project of tens of thousands of files, and a
+  commit or request of thousands of files opens, lists and scrolls without freezing. ⌘F in a request counts the hits
+  of the diff on screen.
+- **Pipelines in Artoo.** A Pipelines window beside a branch or a request lists its runs and their jobs by stage: run
+  a pipeline on the branch (on GitHub, a workflow that may be started by hand), retry or cancel one, play a manual job
+  such as a release build, and open a job's log and what it built.
+- **Selection as you expect.** A drag or ⇧-click after a double or triple click grows by whole words or lines.
+- **Each section keeps its own state.** V on a request's Overview no longer marks a file in Changes, and an agent's
+  comment on your branch shows on that branch alone.
+- **Reviewed requests.** A request whose every file you viewed on All counts as reviewed.
+- **Reply on Overview.** A discussion's card on a request's Overview has its own Reply.
+- **Reviewers in the head.** A request's reviewers stand in its head on one line, the rest behind +N.
+- **Groups, simpler.** Nothing is written beside a page you drag; a tab's row makes an empty group, and a group stays
+  when its last page leaves it. A request an agent opened stays closed once you close it.
+- **Agents arrange Artoo.** Asked to, an agent lists the pages open, opens or closes one, makes and changes groups and
+  runs ⌘K's commands — never one that sends, approves, merges or marks reviewed.
+- **Plugins outlast updates.** A plugin keeps working in every Artoo release whose plugin SDK is the one it was built
+  for; a plugin's release can offer one build for all of them.
+
 - **Room for a terminal.** Every theme carries sixteen terminal colours, and a plugin's page can take every key but
   Artoo's ⌘ keys, ask before it closes, mark its row in the menu, add New terminal here to Open in, and list its own
   finds — a terminal's saved commands — in ⌘K. The Terminal plugin uses them.
