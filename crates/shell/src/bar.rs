@@ -5,7 +5,7 @@
 
 use artoo_shell_api::MenuItem;
 use artoo_shell_api::bar::{BarAction, BarHost, BarRenderer, BarRoom, PageBar};
-use artoo_ui_kit::hover::{self, Tip};
+use artoo_ui_kit::hover::{self, Hover, Tip};
 use artoo_ui_kit::{ISLAND_RADIUS, ROW_RADIUS, flat, icons, island, px, theme, words};
 use gpui::{
     AnyElement, ClickEvent, MouseButton, MouseDownEvent, SharedString, canvas, div, prelude::*,
@@ -421,6 +421,28 @@ fn page_bar(bar: PageBar, host: Rc<dyn BarHost>) -> AnyElement {
         .pl(px(14.))
         .pr(px(8.))
         .whitespace_nowrap()
+        // A page's own way back (#260): `‹` at the start, its words and keys in the tooltip.
+        .children(bar.back.map(|back| {
+            let run = back.run.clone();
+            div()
+                .id("bar-back")
+                .flex_none()
+                .ml(px(-6.))
+                .size(px(24.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(ROW_RADIUS))
+                .cursor_pointer()
+                .hover(|s| s.bg(theme::hover()))
+                .child(
+                    icons::icon("chevron-left")
+                        .size(px(14.))
+                        .text_color(theme::muted()),
+                )
+                .tip_two(back.tip, back.keys)
+                .on_click(move |_: &ClickEvent, window, cx| run(window, cx))
+        }))
         .children(bar.from.map(|from| {
             div()
                 .id("bar-from")

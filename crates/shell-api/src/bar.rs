@@ -105,10 +105,21 @@ pub struct Crumb {
     pub list: Option<AnyElement>,
 }
 
+/// A page's own way back in the back button's slot (`BarParts::back`): `‹`, its tooltip's title and keys, what a click
+/// does.
+#[derive(Clone)]
+pub struct BarBack {
+    pub tip: &'static str,
+    pub keys: &'static str,
+    pub run: crate::Run,
+}
+
 /// The bar of the page on screen.
 pub struct PageBar {
     /// The space a page was reached from: "‹ Inbox".
     pub from: Option<&'static str>,
+    /// The page's own way back, at the bar's start (`BarParts::back`).
+    pub back: Option<BarBack>,
     /// Narrow: the path is ‹, one level up (#80).
     pub up: bool,
     pub crumbs: Vec<Crumb>,

@@ -1049,6 +1049,9 @@ pub struct BarParts {
     pub actions: Vec<bar::BarAction>,
     /// Rows only `⋯` holds, after the actions folded into it; with any, `⋯` shows though nothing folds.
     pub more: Vec<MenuItem>,
+    /// The back button's slot at the bar's start, at every width, given to the page's own way back (#260): the
+    /// terminal's `‹`, its tooltip `All terminals` and `⌘J`, shows and hides its list.
+    pub back: Option<bar::BarBack>,
 }
 
 /// ↑ (`false`) or ↓ on a list (`ListKeys::step`).

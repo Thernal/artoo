@@ -739,6 +739,49 @@ const ICONS: &[(&str, &str)] = &[
             r#"<circle cx="12" cy="7" r="4"/>"#
         ),
     ),
+    // The terminal's (#260): a program that waits for you, a command stopped when Artoo quit, a port, a command saved,
+    // a command's output selected, a Makefile's targets.
+    (
+        "circle-help",
+        lucide!(
+            r#"<circle cx="12" cy="12" r="10"/>"#
+            r#"<path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>"#
+        ),
+    ),
+    (
+        "circle-stop",
+        lucide!(
+            r#"<circle cx="12" cy="12" r="10"/><rect x="9" y="9" width="6" height="6" rx="1"/>"#
+        ),
+    ),
+    (
+        "globe",
+        lucide!(
+            r#"<circle cx="12" cy="12" r="10"/>"#
+            r#"<path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>"#
+        ),
+    ),
+    (
+        "bookmark-plus",
+        lucide!(
+            r#"<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2Z"/>"#
+            r#"<path d="M12 7v6"/><path d="M9 10h6"/>"#
+        ),
+    ),
+    (
+        "text-select",
+        lucide!(
+            r#"<path d="M5 3a2 2 0 0 0-2 2"/><path d="M19 3a2 2 0 0 1 2 2"/><path d="M21 19a2 2 0 0 1-2 2"/>"#
+            r#"<path d="M5 21a2 2 0 0 1-2-2"/><path d="M9 3h1"/><path d="M9 21h1"/><path d="M14 3h1"/>"#
+            r#"<path d="M14 21h1"/><path d="M3 9v1"/><path d="M21 9v1"/><path d="M3 14v1"/><path d="M21 14v1"/>"#
+        ),
+    ),
+    (
+        "wrench",
+        lucide!(
+            r#"<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>"#
+        ),
+    ),
 ];
 
 /// Serves the embedded icons to GPUI's SVG renderer.

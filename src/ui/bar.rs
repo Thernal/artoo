@@ -118,6 +118,7 @@ impl Workspace {
         Some(bar::page_bar(
             bar::PageBar {
                 from: from.map(|s| super::spaces::label(s, cx)),
+                back: parts.back.take(),
                 up: false,
                 crumbs,
                 title_text: words::say(&name).into_owned(),
