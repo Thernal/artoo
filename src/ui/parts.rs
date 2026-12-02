@@ -149,6 +149,10 @@ impl Frame for TabFrame {
         });
     }
 
+    fn rename_item(&self, item: Route, cx: &mut App) {
+        self.later(cx, move |this, cx| this.start_rename(item, cx));
+    }
+
     fn open(&self, route: Route, cx: &mut App) {
         self.later(cx, move |this, cx| {
             // Opened as the tab opens one: the item's place put back, what the branches showed coordinated.

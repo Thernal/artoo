@@ -55,7 +55,8 @@ pub trait SearchWindow {
 pub struct Search {
     /// Its id (`requests`), by which the action that opens it names it.
     pub id: &'static str,
-    /// Its tab's name (`Requests`), with what it found after it.
+    /// Its tab's name (`Requests`), with what it found after it. Empty, it has no tab: All lists its finds among the
+    /// others by its `all` (a terminal's saved commands, #260).
     pub label: &'static str,
     /// What the field says while nothing is typed.
     pub placeholder: &'static str,

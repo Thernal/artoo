@@ -284,8 +284,15 @@ impl SearchWindow for Handle {
 }
 
 impl Machine {
-    /// The scopes with a tab of their own: every one offered but those All shows alone.
+    /// The scopes with a tab of their own: every one offered but those All shows alone and those with no name.
     fn tabbed(&self) -> impl Iterator<Item = &Search> {
+        self.searches
+            .iter()
+            .filter(|s| !s.all.alone && !s.label.is_empty())
+    }
+
+    /// The scopes All lists among its sections: the tabbed ones and those with no tab of their own.
+    fn listed(&self) -> impl Iterator<Item = &Search> {
         self.searches.iter().filter(|s| !s.all.alone)
     }
 
@@ -365,7 +372,7 @@ impl Machine {
         // What the offered scopes read once for their finds (Code's: the project's files), or the list its own (the
         // faces installed), before the first finds.
         let opened: Vec<Doing> = match kind {
-            Kind::Search(_) => (self.tabbed()).filter_map(|s| s.opened.clone()).collect(),
+            Kind::Search(_) => (self.listed()).filter_map(|s| s.opened.clone()).collect(),
             Kind::List(id) => (self.offered_list(id).and_then(|l| l.opened.clone()))
                 .into_iter()
                 .collect(),
@@ -612,7 +619,7 @@ impl Machine {
             None => !words.is_empty(),
         };
         let mut sections: Vec<(u16, Section)> = vec![(0, Section::Commands)];
-        sections.extend(self.tabbed().map(|s| (s.all.order, Section::Offered(s))));
+        sections.extend(self.listed().map(|s| (s.all.order, Section::Offered(s))));
         sections.sort_by_key(|(order, _)| *order);
         let mut items = Vec::new();
         for (_, section) in sections {

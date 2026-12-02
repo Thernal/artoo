@@ -361,6 +361,10 @@ pub trait Frame {
     /// yes (#260).
     fn close_item(&self, item: Route, cx: &mut App);
 
+    /// Open item `item`'s row in the menu becomes a field with its name, as Rename… or a double click on it does: a
+    /// page's own Rename… in its bar's `⋯` (#260).
+    fn rename_item(&self, item: Route, cx: &mut App);
+
     /// Folder `path` opened in this tab (a repository, or a folder Code reads), or the tab that has it already
     /// brought on screen: a clone that landed, the welcome's.
     fn open_project(&self, path: std::path::PathBuf, cx: &mut App);
@@ -1285,8 +1289,11 @@ pub struct OpenIn {
     /// The command it also is (`Action::id`), whose key the row shows; "" for none.
     pub action: &'static str,
     /// What it does with the folder Open in is about: the folder on screen, or the folder of the file.
-    pub run: Rc<dyn Fn(&std::path::Path, &mut Window, &mut App)>,
+    pub run: OpenInRun,
 }
+
+/// What an Open in row does with its folder.
+pub type OpenInRun = Rc<dyn Fn(&std::path::Path, &mut Window, &mut App)>;
 
 /// Offers a row of Open in's ▾ (a feature's `install`), after those offered before it.
 pub fn add_open_in(cx: &mut App, row: OpenIn) {
