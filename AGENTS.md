@@ -64,7 +64,10 @@ Feature specs, UI mockups and design decisions: the sibling repo `../Design` —
   Every tab reads and writes one `Store` (`Store::shared`): a copy per tab wrote the file whole over the others' marks.
   A partly staged file's two changes keep two marks (`Review::mark_key`: the staged one under its row's key).
   A request that arrives with files already read records its head (`Review::record_read`: no done card), and ⌥↓
-  (`Requests::next_request`) passes a head reviewed whole unless a reply waits on you.
+  (`Requests::next_request`) passes a head reviewed whole unless a reply waits on you. The list groups a request read whole at its head (every
+  file marked on All) under Reviewed, nothing new while no reply waits on you, and one read at an earlier head as
+  reviewed — Updated since your review when it is your turn (`Requests::reviews`, read again by `sync_reviews`, the
+  tab's each frame, only when the marks' generation or the open list's heads moved, #251).
 - **An element id in a list is a thing's own key** (`changes_view::dir_row_id`), never a number made of its length or
   depth: two rows with one id share a press, and a click on one is taken for nothing.
 - **A hover style never changes the layout** (`hidden`/`flex`, a size): paint reads the pointer live, prepaint a hover

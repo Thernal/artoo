@@ -137,6 +137,10 @@ pub trait Review {
     /// How far your review of merge request `iid` got, against its head now (`head`).
     fn request_seen(&self, iid: u64, head: Option<Oid>, cx: &App) -> Seen;
 
+    /// A number that moves whenever a mark or a head read whole is kept: what was read of requests is read
+    /// again only then (#251).
+    fn marks_generation(&self, cx: &App) -> u64;
+
     /// How far your review of the diff shown got, files done of all, while it is one you review.
     fn progress(&self, cx: &App) -> Option<(u32, u32)>;
 

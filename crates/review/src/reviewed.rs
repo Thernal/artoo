@@ -257,7 +257,9 @@ impl Store {
             .any(|(_, files)| files.contains_key(path))
     }
 
-    fn save_heads(&self) {
+    fn save_heads(&mut self) {
+        // A head read whole moves a request between the list's groups (#251).
+        self.generation += 1;
         let mut rows: Vec<_> = self.heads.iter().collect();
         rows.sort_unstable_by_key(|(_, order)| **order);
         let lines: Vec<&str> = rows.into_iter().map(|(k, _)| k.as_str()).collect();

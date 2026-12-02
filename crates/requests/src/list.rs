@@ -374,10 +374,17 @@ impl Requests {
     pub fn turn_group(&self, m: &Mr) -> Group {
         let me = self.login.as_deref().unwrap_or_default();
         let mine = !me.is_empty() && m.author_login == me;
-        let reviewed = (self.rows.facts(m.iid))
-            .is_some_and(|f| turn::reviewed(me, f.approvals.as_ref(), &f.threads));
+        // Read whole at its head in Changes, every file viewed on All (#251), or read at an earlier head: reviewed,
+        // as approving or writing on it is.
+        let read = self.reviews.get(&m.iid).copied();
+        let reviewed = read.is_some()
+            || (self.rows.facts(m.iid))
+                .is_some_and(|f| turn::reviewed(me, f.approvals.as_ref(), &f.threads));
         match self.turn_of(m) {
+            // Every file read at its head and no reply waiting on you: nothing new for you.
+            Some(Turn::You { waiting: 0 }) if read == Some(true) && !mine => Group::Reviewed,
             Some(t) => t.group(mine, reviewed),
+            None if read == Some(true) && !mine => Group::Reviewed,
             None if mine => Group::Yours,
             None if !me.is_empty() && m.reviewers.iter().any(|r| r == me) => Group::You,
             None => Group::Others,
@@ -1995,6 +2002,37 @@ mod tests {
             std::iter::from_fn(|| rows.next_to_read(&list).map(|m| m.iid)).collect();
         assert_eq!(read, [8, 10]);
         assert!(rows.reading.contains(&8) && rows.reading.contains(&10));
+    }
+
+    #[test]
+    fn a_request_read_whole_at_its_head_is_reviewed_until_a_reply_waits() {
+        let m = Mr {
+            iid: 7,
+            reviewers: vec!["me".into()],
+            state: MrState::Opened,
+            ..Default::default()
+        };
+        let mut rq = Requests {
+            login: Some("me".into()),
+            ..Default::default()
+        };
+        assert_eq!(rq.turn_group(&m), Group::You);
+        // Every file viewed on All at its head (#251).
+        rq.reviews.insert(7, true);
+        assert_eq!(rq.turn_group(&m), Group::Reviewed);
+        // Its facts read: asked to review, nothing waiting — still nothing new for you.
+        rq.rows.facts.insert(7, Facts::default());
+        assert_eq!(rq.turn_group(&m), Group::Reviewed);
+        // Read at an earlier head: pushed since your review.
+        rq.reviews.insert(7, false);
+        assert_eq!(rq.turn_group(&m), Group::Updated);
+        // One of yours stays with yours.
+        let mine = Mr {
+            author_login: "me".into(),
+            ..m.clone()
+        };
+        rq.reviews.insert(7, true);
+        assert_eq!(rq.turn_group(&mine), Group::Yours);
     }
 
     #[test]

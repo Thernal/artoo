@@ -224,6 +224,10 @@ impl artoo_review_api::Review for Handle {
             })
     }
 
+    fn marks_generation(&self, cx: &App) -> u64 {
+        self.read(cx, |rv, _| rv.reviewed.borrow().generation)
+    }
+
     fn done(&self, cx: &App) -> Option<usize> {
         let rv = self.0.upgrade()?;
         let rv = rv.read(cx);

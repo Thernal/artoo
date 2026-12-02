@@ -123,6 +123,11 @@ pub struct Requests {
     /// The open request and the group it was in when it was opened: ⌥↓ goes on from its place
     /// there, not from Reviewed, where reviewing it to the end moved it (#136).
     pub walk: Option<(u64, Group)>,
+    /// Your reading of each open request, as the review keeps it (#251): `true` every file of it read at its head
+    /// (in Changes on All), `false` read at an earlier head; one not here not read whole. The list groups by it.
+    pub reviews: std::collections::HashMap<u64, bool>,
+    /// The marks' generation and the open list's heads `reviews` was read at.
+    pub reviews_at: Option<(u64, u64)>,
     /// Its discussions are being read: Discussions shimmers instead of saying there are none.
     pub reading: bool,
     /// What shows of its discussions, pending comments and approvals: `base` with the changes
@@ -502,6 +507,45 @@ impl artoo_requests_api::Requests for Handle {
 
     fn current(&self, cx: &App) -> Option<u64> {
         self.0.upgrade()?.read(cx).current
+    }
+
+    fn sync_reviews(&self, cx: &mut App) {
+        let (Some(requests), Some(services)) = (self.0.upgrade(), self.1.upgrade()) else {
+            return;
+        };
+        let Some(review) = services.get::<Rc<dyn artoo_review_api::Review>>() else {
+            return;
+        };
+        let generation = review.marks_generation(cx);
+        let rq = requests.read(cx);
+        let heads = {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            for m in &rq.list {
+                (m.iid, &m.head).hash(&mut h);
+            }
+            h.finish()
+        };
+        if rq.reviews_at == Some((generation, heads)) {
+            return;
+        }
+        let reviews: std::collections::HashMap<u64, bool> = (rq.list.iter())
+            .filter_map(|m| {
+                let head = git2::Oid::from_str(&m.head).ok();
+                match review.request_seen(m.iid, head, cx) {
+                    artoo_review_api::Seen::Done => Some((m.iid, true)),
+                    artoo_review_api::Seen::Earlier => Some((m.iid, false)),
+                    _ => None,
+                }
+            })
+            .collect();
+        requests.update(cx, |rq, cx| {
+            rq.reviews_at = Some((generation, heads));
+            if rq.reviews != reviews {
+                rq.reviews = reviews;
+                cx.notify();
+            }
+        });
     }
 
     fn listing(&self, cx: &App) -> bool {

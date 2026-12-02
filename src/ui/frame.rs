@@ -230,6 +230,10 @@ impl Render for Workspace {
         let code_file = self.nav.space == super::spaces::CODE
             && matches!(self.shown_page(), Some(super::nav::Page::File(_)));
         self.rv().set_code_shown(code_file, cx);
+        // The requests read whole since, grouped under Reviewed (#251).
+        if let Some(requests) = self.requests_api() {
+            requests.sync_reviews(cx);
+        }
         let title = match &self.root {
             Some(root) => format!(
                 "Artoo — {} · {}",

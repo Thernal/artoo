@@ -743,6 +743,10 @@ pub trait Requests {
     /// The request open, by its number: the one whose branch is read.
     fn current(&self, cx: &App) -> Option<u64>;
 
+    /// Your reading of the open requests read again from the review's marks when they or the list moved, so the
+    /// list groups a request read whole at its head under Reviewed (#251). Cheap when nothing moved.
+    fn sync_reviews(&self, cx: &mut App);
+
     /// The list is being read.
     fn listing(&self, cx: &App) -> bool;
 
