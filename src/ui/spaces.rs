@@ -730,6 +730,12 @@ impl SpacesHost for Glue {
             .ok();
     }
 
+    fn space_menu(&self, space: Space, at: Point<Pixels>, _: &mut Window, cx: &mut App) {
+        self.tab
+            .update(cx, |this, cx| this.space_context(space, at, cx))
+            .ok();
+    }
+
     fn row_menu(&self, space: Space, n: usize, at: Point<Pixels>, _: &mut Window, cx: &mut App) {
         match self.item(space, n) {
             Some(Kind::Page(Some(item))) => {

@@ -86,8 +86,8 @@ impl Workspace {
         }
     }
 
-    /// After a change from `before`: a group no page is left in ends, the order follows the tree, and it is kept.
-    /// What changed more than an order is said with Undo: a group gone to Groups, a group ended, the Groups tab gone.
+    /// After a change from `before`: the order follows the tree, and it is kept; a group no page is left in stays
+    /// (#253). What changed more than an order is said with Undo: a group gone to Groups, the Groups tab gone.
     pub(super) fn regrouped(&mut self, before: Before, cx: &mut Context<Self>) {
         self.regrouped_moving(before, None, cx);
     }
@@ -96,7 +96,6 @@ impl Workspace {
     /// Undo (`!398 moved to Refunds`).
     fn regrouped_moving(&mut self, before: Before, moved: Option<&Unit>, cx: &mut Context<Self>) {
         self.sync_groups();
-        let ended = self.nav.groups.ended(&before.groups);
         self.gather_open();
         let was = &before.groups;
         let came = (self.nav.groups.all(&List::Groups).into_iter())
@@ -107,10 +106,9 @@ impl Workspace {
             })
             .map(|(_, g)| g.name.clone());
         let gone = !was.shared.is_empty() && self.nav.groups.shared.is_empty();
-        let words = match (came, ended.first()) {
-            (Some(name), _) => Some(Words::new(format!("{name} moved to Groups"))),
-            (None, Some(name)) => Some(Words::new("Group ended").about(name.clone())),
-            (None, None) if gone => Some(Words::new("Groups closed")),
+        let words = match came {
+            Some(name) => Some(Words::new(format!("{name} moved to Groups"))),
+            None if gone => Some(Words::new("Groups closed")),
             _ => moved.and_then(|unit| {
                 let from = was.find(unit)?.0;
                 let (to, _) = self.nav.groups.find(unit)?;
@@ -408,11 +406,46 @@ impl Workspace {
             Act::new(move |this, _, cx| this.close_group(id, cx)),
         )
         .icon("x");
+        // An empty group stays until it is deleted (#253): Ungroup and Close pages would both say that.
+        let empty = self.nav.groups.get(id).is_some_and(|g| g.kids.is_empty());
+        let last = if empty {
+            let delete = Entry::new(
+                "Delete group",
+                Act::new(move |this, _, cx| {
+                    this.regroup(cx, |g, tabs| g.ungroup(id, &|item| tabs.of(item)));
+                }),
+            )
+            .icon("trash")
+            .danger();
+            vec![delete]
+        } else {
+            vec![ungroup, close]
+        };
         let menu = vec![
             vec![sub, rename, self.move_to_entry(Unit::Group(id), cx)],
-            vec![ungroup, close],
+            last,
         ];
         self.open_menu(at, menu, cx);
+    }
+
+    /// A space's row right-clicked: New group…, an empty group at the bottom of its list, its name typed (#253).
+    pub(super) fn space_context(
+        &mut self,
+        space: Space,
+        at: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        let list = list_of(space);
+        let new = Entry::new(
+            "New group\u{2026}",
+            Act::new(move |this, _, cx| {
+                let id = this.regroup(cx, |g, _| g.start(&list, &[]));
+                this.nav.folded.retain(|s| *s != space);
+                this.start_group_rename(id, cx);
+            }),
+        )
+        .icon("plus");
+        self.open_menu(at, vec![vec![new]], cx);
     }
 
     /// Close pages: every page under group `id` closes, and the group ends, said with Undo.

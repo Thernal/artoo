@@ -366,7 +366,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
         let (missing, opens, shut) = (row.missing, row.opens, row.shut);
         let any = !opens.is_empty();
         let (toggle, go, moved) = (host.clone(), host.clone(), host.clone());
-        let (row_drops, dropped_on) = (row.drops, host.clone());
+        let (row_drops, dropped_on, space_menu) = (row.drops, host.clone(), host.clone());
         let call = opens
             .iter()
             .filter(|_| shut)
@@ -558,6 +558,12 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                             .items_center()
                             .child(chip)
                     }))
+            })
+            // Its menu: New group (#253).
+            .when(!foot, |s| {
+                s.on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, window, cx| {
+                    space_menu.space_menu(space, e.position, window, cx)
+                })
             })
             // A double click folds or opens what is open under it, as its chevron does.
             .on_click(move |e: &ClickEvent, window, cx| {

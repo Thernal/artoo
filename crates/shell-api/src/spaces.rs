@@ -335,6 +335,10 @@ pub trait SpacesHost {
     fn dropped_on(&self, from: SharedString, space: Space, window: &mut Window, cx: &mut App) {
         let _ = (from, space, window, cx);
     }
+    /// A space's row right-clicked, at `at`: its menu (New group, #253).
+    fn space_menu(&self, space: Space, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
+        let _ = (space, at, window, cx);
+    }
     /// Row `n`'s right click, at `at`: its link, and a request's number (#162); a group's head, its menu.
     fn row_menu(
         &self,

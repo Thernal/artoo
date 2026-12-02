@@ -2,8 +2,8 @@
 //! space) has its list — its pages and its groups, in order —, and the Groups tab a list of groups whose pages may be
 //! of any tab. A group holds pages and groups (subgroups), as deep as wanted; a page is in one place only. A group
 //! under a tab holds that tab's pages; another tab's page put in it takes the whole top-level group to Groups. A new
-//! or moved group goes to the bottom of its list, and so does a page opened later. Kept in `nav.txt` (`tree=`); the
-//! last page out of a group ends it.
+//! or moved group goes to the bottom of its list, and so does a page opened later. Kept in `nav.txt` (`tree=`); a
+//! group stays when its last page leaves, empty, until it is deleted (#253).
 
 use artoo_core::route::Route;
 use serde::{Deserialize, Serialize};
@@ -14,8 +14,8 @@ pub(super) const NEW: &str = "New group";
 /// A group's key in the menu, beside a page's route.
 const KEY: &str = "group=";
 
-/// Said over a row a drop would make a group on, and over a place that takes a group to Groups.
-pub(super) const NEW_GROUP: &str = "New group";
+/// Said over a place that takes a group to Groups. A drop that makes a group says nothing: the user knows it, or
+/// learns it by doing it (#253).
 pub(super) const TO_GROUPS: &str = "Move to Groups";
 
 /// A group of open pages and groups.
@@ -178,22 +178,6 @@ fn retain_pages(nodes: &mut Vec<Node>, keep: &dyn Fn(&Route) -> bool) {
             retain_pages(&mut g.kids, keep);
         }
     }
-}
-
-/// Groups with no page under them that `ended` says end, taken out from the deepest up; their names.
-fn end_in(nodes: &mut Vec<Node>, ended: &dyn Fn(&Group) -> bool, out: &mut Vec<String>) {
-    for node in nodes.iter_mut() {
-        if let Node::Group(g) = node {
-            end_in(&mut g.kids, ended, out);
-        }
-    }
-    nodes.retain(|n| match n {
-        Node::Group(g) if g.kids.is_empty() && ended(g) => {
-            out.push(g.name.clone());
-            false
-        }
-        _ => true,
-    });
 }
 
 fn rows_in<'a>(nodes: &'a [Node], depth: usize, out: &mut Vec<(usize, Row<'a>)>) {
@@ -366,7 +350,7 @@ impl Groups {
             .find_map(|(_, nodes)| take_in(nodes, unit))
     }
 
-    /// Page `item` out of the tree; a group it leaves stays (`ended` ends it).
+    /// Page `item` out of the tree; a group it leaves stays.
     pub fn leave(&mut self, item: &Route) {
         self.take(&Unit::Page(item.clone()));
     }
@@ -399,17 +383,6 @@ impl Groups {
                 self.put(&List::Tab(tab.clone()), Node::Page(item.clone()), None);
             }
         }
-    }
-
-    /// The groups that had a page in `before` and have none now, ended; their names.
-    pub fn ended(&mut self, before: &Groups) -> Vec<String> {
-        let had = |g: &Group| !before.pages(g.id).is_empty();
-        let mut out = Vec::new();
-        end_in(&mut self.shared, &had, &mut out);
-        for (_, nodes) in &mut self.tabs {
-            end_in(nodes, &had, &mut out);
-        }
-        out
     }
 
     fn fresh(&mut self, name: &str) -> Group {
@@ -577,7 +550,6 @@ impl Groups {
             || (self.home(&list) == Some(List::Groups) && from_home != Some(List::Groups));
         let hint = match (&act, into_groups) {
             (_, true) => Some(TO_GROUPS),
-            (Move::Pair { .. }, false) => Some(NEW_GROUP),
             _ => None,
         };
         Some(Plan { lift, act, hint })
@@ -819,7 +791,7 @@ mod tests {
             Target::Row(Unit::Page(mr(1)), At::Onto),
         )
         .unwrap();
-        assert_eq!(plan.hint, Some(NEW_GROUP));
+        assert_eq!(plan.hint, None);
         // The new group does not take the target's place: it is the last of the tab's list.
         let rows = g.list(&requests()).unwrap();
         assert_eq!(rows[0], Node::Page(mr(2)));
@@ -831,11 +803,34 @@ mod tests {
         let mut items = vec![mr(1), mr(2), mr(3), mr(4)];
         g.sync(&open(&items));
         assert_eq!(g.list(&requests()).unwrap()[2], Node::Page(mr(4)));
-        // Closed, a page leaves the tree; the last one out ends the group.
-        let before = g.clone();
+        // Closed, a page leaves the tree; the last one out leaves the group, empty (#253).
         items.retain(|i| *i != mr(1) && *i != mr(3));
         g.sync(&open(&items));
-        assert_eq!(g.ended(&before), vec![NEW.to_owned()]);
+        let Node::Group(group) = &g.list(&requests()).unwrap()[1] else {
+            panic!("the group kept")
+        };
+        assert!(group.kids.is_empty());
+        assert!(g.any());
+    }
+
+    #[test]
+    fn an_empty_group_is_made_at_a_tabs_bottom_takes_pages_and_is_deleted_by_ungroup() {
+        let mut g = tree(&[mr(1), mr(2)]);
+        let id = g.start(&requests(), &[]);
+        assert_eq!(g.find(&Unit::Group(id)), Some((requests(), 2)));
+        assert!(g.pages(id).is_empty());
+        drop(
+            &mut g,
+            Unit::Page(mr(1)),
+            Target::Row(Unit::Group(id), At::Onto),
+        )
+        .unwrap();
+        assert_eq!(g.pages(id), vec![mr(1)]);
+        // Its page closed, it stays; Ungroup on it, with nothing in it, deletes it.
+        g.sync(&open(&[mr(2)]));
+        assert!(g.get(id).is_some_and(|group| group.kids.is_empty()));
+        g.ungroup(id, &tab_of);
+        assert!(g.get(id).is_none());
         assert!(!g.any());
     }
 
@@ -913,7 +908,7 @@ mod tests {
             Target::Row(Unit::Page(mr(1)), At::Onto),
         )
         .unwrap();
-        assert_eq!(plan.hint, Some(NEW_GROUP));
+        assert_eq!(plan.hint, None);
         let Some(Node::Group(pair)) = g.get(a).unwrap().kids.last() else {
             panic!("a subgroup last")
         };
