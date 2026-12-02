@@ -153,6 +153,31 @@ impl Workspace {
         self.open_menu(at, vec![vec![turn, Entry::off(is)], vec![edit]], cx);
     }
 
+    /// The head's `+N` (#256): every reviewer, where each stands at the row's end; a click copies their `@username`
+    /// for a mention.
+    pub(super) fn reviewers_menu(
+        &mut self,
+        at: Point<Pixels>,
+        reviewers: Vec<artoo_requests_api::ReviewerSeen>,
+        cx: &mut Context<Self>,
+    ) {
+        let rows = reviewers
+            .into_iter()
+            .map(|r| {
+                let mention = format!("@{}", r.login.clone().unwrap_or_else(|| r.name.clone()));
+                Entry::new(
+                    r.name,
+                    Act::new(move |_, _, cx| {
+                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(mention.clone()))
+                    }),
+                )
+                .icon(r.icon)
+                .key(r.said)
+            })
+            .collect();
+        self.open_menu(at, vec![rows], cx);
+    }
+
     /// ⇧⌘R on the Overview of your own request while it is a draft: marked ready (Design round 46, the owner's
     /// answer). Whether it was one; anywhere else the key is Search requests'.
     pub(super) fn mark_ready_here(&mut self, cx: &mut Context<Self>) -> bool {

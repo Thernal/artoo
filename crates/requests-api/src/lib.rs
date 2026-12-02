@@ -309,6 +309,17 @@ pub fn rebase_way(skip_ci: bool) -> (&'static str, &'static str) {
     }
 }
 
+/// A reviewer of a request and where they stand, as the head and its `+N` menu say it (#256).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReviewerSeen {
+    pub name: String,
+    /// Their username, when the host named it and it differs from the name.
+    pub login: Option<String>,
+    /// `approved`, `requested changes`, `reviewing`.
+    pub said: &'static str,
+    pub icon: &'static str,
+}
+
 /// What a view of the requests asks the tab (`Acts`).
 pub enum Act {
     /// `a`: approve the request open, or take one's approval back.
@@ -356,6 +367,11 @@ pub enum Act {
     EditDescription,
     /// Its state chip's ▾ at a point: Mark as ready, or as a draft.
     StateMenu(Point<Pixels>),
+    /// The head's `+N` at a point: every reviewer with where they stand (#256).
+    ReviewersMenu {
+        at: Point<Pixels>,
+        reviewers: Vec<ReviewerSeen>,
+    },
     /// The diff shows line `line` of file `path` (`old`: the removed side).
     JumpToLine {
         path: String,

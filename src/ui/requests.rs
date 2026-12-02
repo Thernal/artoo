@@ -1381,6 +1381,7 @@ pub(super) fn acts_of(this: WeakEntity<Workspace>) -> Acts {
             Act::EditTitle => this.start_title_edit(cx),
             Act::EditDescription => this.start_description_edit(cx),
             Act::StateMenu(at) => this.state_menu(at, cx),
+            Act::ReviewersMenu { at, reviewers } => this.reviewers_menu(at, reviewers, cx),
             // The requests' own: answered before the tab is asked.
             Act::FoldCard(_) | Act::FoldHistory(_) => {}
             Act::CompareSince(ix) => this.compare_since(ix, cx),

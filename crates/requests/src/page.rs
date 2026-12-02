@@ -8,7 +8,7 @@ use crate::freshness::frames;
 use crate::requests::{Act, Acts, Requests};
 use crate::waiting::FADED;
 use artoo_hosts_api::{Details, Mr, MrState, Thread};
-use artoo_requests_api::OverviewComposer;
+use artoo_requests_api::{OverviewComposer, ReviewerSeen};
 use artoo_ui_kit::format::{self, plural};
 use artoo_ui_kit::fresh;
 use artoo_ui_kit::hover::{self, Hover};
@@ -160,7 +160,14 @@ impl Requests {
                     .overflow_y_scroll()
                     .track_scroll(&self.page.scroll)
                     .when(moving, |s| s.child(frames()))
-                    .child(self.overview_identity(m, title, edit, &look.facts))
+                    .child(self.overview_identity(
+                        m,
+                        title,
+                        edit,
+                        &look.facts,
+                        (!side_loading).then(|| self.reviewers_of(&d)),
+                        look.show.clone(),
+                    ))
                     .child(div().h(px(1.)).bg(theme::island_border()))
                     // The page scrolls as a whole: Description and Discussions as headed cards in the main
                     // column, Details beside them (round 41, P1).
@@ -198,7 +205,15 @@ impl Requests {
     /// Overview's head (Design M2): the title and its state on a line of their own; the branches on the next; then
     /// the facts as glyphs, each with its sentence in its tooltip — pipeline, approvals, how far your own review is,
     /// the versions — the author last, the one that changes (#190).
-    fn overview_identity(&self, m: &Mr, title: Title, edit: Option<Acts>, facts: &Facts) -> Div {
+    fn overview_identity(
+        &self,
+        m: &Mr,
+        title: Title,
+        edit: Option<Acts>,
+        facts: &Facts,
+        reviewers: Option<Vec<ReviewerSeen>>,
+        show: Acts,
+    ) -> Div {
         let mine = self.login.as_deref().is_some_and(|me| me == m.author_login);
         let author = if mine { "You" } else { m.author.as_str() };
         let glyph = |id: &'static str, icon: &'static str, color, text: String, tip: String| {
@@ -314,6 +329,12 @@ impl Requests {
                 .child(discussion::avatar(&m.author, mine, 16.))
                 .child(hover::cut(("page-author", m.iid), author.to_owned()).min_w_0()),
         );
+        // Who reviews, in the head, one line high (the owner, 2026-12-03: the Details column stood empty under
+        // them): the first faces, the rest behind `+N` (#256).
+        let row = match reviewers.filter(|r| !r.is_empty()) {
+            Some(reviewers) => row.child(divider()).child(reviewer_faces(reviewers, show)),
+            None => row,
+        };
         div()
             .px(px(24.))
             .pt(px(20.))
@@ -347,40 +368,45 @@ impl Requests {
             .child(div().pt(px(4.)).child(row))
     }
 
-    /// Details, the card at the right (round 41, P1): who reviews with where each stands as a glyph at the end of
-    /// a 24 px row, and the labels with the milestone as a flag chip among them. A part with nothing to say is
-    /// left out, and the card with it.
-    fn overview_details(&self, d: &Details) -> Option<AnyElement> {
+    /// Who reviews, with where each stands: those asked, then whoever approved or asked for changes without being
+    /// asked (GitHub drops an approving reviewer from the asked ones).
+    fn reviewers_of(&self, d: &Details) -> Vec<ReviewerSeen> {
         let approved = self
             .approvals
             .as_ref()
             .map(|a| a.by.clone())
             .unwrap_or_default();
-        // Who reviews: those asked, then whoever approved without being asked (GitHub drops an
-        // approving reviewer from the asked ones).
         let mut reviewers = d.reviewers.clone();
         for name in approved.iter().chain(&d.changes_requested) {
             if !reviewers.contains(name) {
                 reviewers.push(name.clone());
             }
         }
+        reviewers
+            .into_iter()
+            .map(|name| {
+                let (icon, said) = if approved.contains(&name) {
+                    ("circle-check", "approved")
+                } else if d.changes_requested.contains(&name) {
+                    ("circle-x", "requested changes")
+                } else {
+                    ("eye", "reviewing")
+                };
+                let login = self.login_of(&name).filter(|l| *l != name);
+                ReviewerSeen {
+                    name,
+                    login,
+                    said,
+                    icon,
+                }
+            })
+            .collect()
+    }
+
+    /// Details, the card at the right (round 41, P1): the labels with the milestone as a flag chip among them; who
+    /// reviews is in the head (#256). With nothing to say it is left out, and the cards take its room.
+    fn overview_details(&self, d: &Details) -> Option<AnyElement> {
         let mut blocks = Vec::new();
-        if !reviewers.is_empty() {
-            blocks.push(block(
-                "Reviewers",
-                reviewers.into_iter().enumerate().map(|(ix, r)| {
-                    let (icon, color, said) = if approved.contains(&r) {
-                        ("circle-check", theme::added(), "approved")
-                    } else if d.changes_requested.contains(&r) {
-                        ("circle-x", theme::warning(), "requested changes")
-                    } else {
-                        ("eye", theme::muted(), "reviewing")
-                    };
-                    let login = self.login_of(&r);
-                    reviewer_row(ix, r, login, icon, color, said).into_any_element()
-                }),
-            ));
-        }
         if !d.labels.is_empty() || d.milestone.is_some() {
             let chip = |c: Rgba| {
                 div()
@@ -705,31 +731,104 @@ fn block(title: &str, rows: impl IntoIterator<Item = AnyElement>) -> Div {
         .children(rows)
 }
 
-/// One of Details' reviewers: the face and the name, where they stand as a glyph at the end; the username and
-/// the word in the long hover.
-fn reviewer_row(
-    ix: usize,
-    name: String,
-    login: Option<String>,
-    icon: &'static str,
-    color: Rgba,
-    said: &str,
-) -> impl IntoElement {
-    let who = match login.as_deref().filter(|l| *l != name) {
-        Some(l) => format!("{name} (@{l})"),
-        None => name.clone(),
+/// How many faces the head shows before `+N` takes the rest.
+const FACES: usize = 4;
+
+/// A reviewer's state as a colour: approved green, changes asked for in warning, else none (still reviewing).
+fn reviewer_color(r: &ReviewerSeen) -> Option<Rgba> {
+    match r.said {
+        "approved" => Some(theme::added()),
+        "requested changes" => Some(theme::warning()),
+        _ => None,
+    }
+}
+
+/// A reviewer as a line of words: the name, the username, where they stand.
+fn reviewer_words(r: &ReviewerSeen) -> String {
+    match &r.login {
+        Some(login) => format!("{} (@{login}) · {}", r.name, r.said),
+        None => format!("{} · {}", r.name, r.said),
+    }
+}
+
+/// The head's reviewers (#256): their faces in a row, one line high, each with where they stand as a badge on
+/// its corner and in its tooltip; past `FACES`, the first `FACES - 1` and `+N`, whose tooltip names the rest and
+/// whose click lists every one.
+fn reviewer_faces(reviewers: Vec<ReviewerSeen>, show: Acts) -> Div {
+    let over = reviewers.len() > FACES;
+    let shown = if over { FACES - 1 } else { reviewers.len() };
+    let face = |ix: usize, r: &ReviewerSeen| {
+        div()
+            .id(("overview-reviewer", ix))
+            .relative()
+            .flex_none()
+            .child(discussion::avatar(&r.name, false, 18.))
+            .children(reviewer_color(r).map(|color| {
+                div()
+                    .absolute()
+                    .right(px(-3.))
+                    .bottom(px(-3.))
+                    .size(px(12.))
+                    .rounded_full()
+                    .bg(theme::editor())
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(icons::icon(r.icon).size(px(10.)).text_color(color))
+            }))
+            .tip(reviewer_words(r))
     };
+    let rest: Vec<String> = reviewers[shown..].iter().map(reviewer_words).collect();
     div()
-        .id(("overview-reviewer", ix))
-        .h(px(24.))
         .flex()
+        .flex_none()
         .items_center()
-        .gap(px(8.))
-        .child(discussion::avatar(&name, false, 18.))
-        .child(div().min_w_0().child(name))
-        .child(div().flex_1())
-        .child(icons::icon(icon).size(px(14.)).text_color(color))
-        .tip(format!("{who} · {said}"))
+        .gap(px(5.))
+        .child(
+            div()
+                .id("overview-reviewers")
+                .child(
+                    icons::icon("users")
+                        .size(px(14.))
+                        .text_color(theme::muted()),
+                )
+                .tip(plural(reviewers.len(), "reviewer")),
+        )
+        .children(
+            reviewers
+                .iter()
+                .take(shown)
+                .enumerate()
+                .map(|(ix, r)| face(ix, r)),
+        )
+        .children(over.then(|| {
+            let count = reviewers.len() - shown;
+            let all = reviewers.clone();
+            div()
+                .id("overview-reviewers-more")
+                .h(px(20.))
+                .px(px(6.))
+                .flex()
+                .items_center()
+                .rounded_full()
+                .bg(theme::hover())
+                .text_size(px(11.))
+                .text_color(theme::muted())
+                .cursor_pointer()
+                .hover(|s| s.text_color(theme::text()))
+                .child(format!("+{count}"))
+                .tip(rest.join("\n"))
+                .on_click(move |e: &ClickEvent, _, cx| {
+                    let at = e.position();
+                    show(
+                        Act::ReviewersMenu {
+                            at,
+                            reviewers: all.clone(),
+                        },
+                        cx,
+                    )
+                })
+        }))
 }
 
 #[cfg(test)]
