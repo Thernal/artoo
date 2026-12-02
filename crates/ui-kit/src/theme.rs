@@ -320,6 +320,12 @@ pub fn code(role: u32) -> Hsla {
 static ROLE_COLORS: RwLock<[Option<u32>; crate::highlight::role::ROLES.len()]> =
     RwLock::new([None; crate::highlight::role::ROLES.len()]);
 
+/// The terminal's colour `n` (0–15: black, red, green, yellow, blue, magenta, cyan, white, then the bright ones), the
+/// code theme's as the syntax is. `--ansi-<n>`
+pub fn ansi(n: usize) -> Rgba {
+    rgba(raw(T::Ansi0 as usize + n.min(15)))
+}
+
 /// The tint behind a removed line's pill or a failed check. `--danger-bg`
 pub fn danger_bg() -> Rgba {
     get(T::DangerBg)

@@ -12,7 +12,7 @@ use std::path::PathBuf;
 pub const ROLES: usize = role::ROLES.len();
 
 /// The tokens a theme sets, in the editor's order: (name, group, what it is for).
-pub const TOKENS: [(&str, &str, &str); 41] = [
+pub const TOKENS: [(&str, &str, &str); 57] = [
     ("background-01", "Surfaces", "the window"),
     ("background-02", "Surfaces", "lists, panels"),
     ("background-03", "Surfaces", "the diff"),
@@ -58,6 +58,22 @@ pub const TOKENS: [(&str, &str, &str); 41] = [
     ("code-06", "Code", "comment"),
     ("code-07", "Code", "member, tag"),
     ("code-08", "Code", "operator, escape"),
+    ("ansi-0", "Terminal", "black"),
+    ("ansi-1", "Terminal", "red"),
+    ("ansi-2", "Terminal", "green"),
+    ("ansi-3", "Terminal", "yellow"),
+    ("ansi-4", "Terminal", "blue"),
+    ("ansi-5", "Terminal", "magenta"),
+    ("ansi-6", "Terminal", "cyan"),
+    ("ansi-7", "Terminal", "white"),
+    ("ansi-8", "Terminal", "bright black"),
+    ("ansi-9", "Terminal", "bright red"),
+    ("ansi-10", "Terminal", "bright green"),
+    ("ansi-11", "Terminal", "bright yellow"),
+    ("ansi-12", "Terminal", "bright blue"),
+    ("ansi-13", "Terminal", "bright magenta"),
+    ("ansi-14", "Terminal", "bright cyan"),
+    ("ansi-15", "Terminal", "bright white"),
 ];
 
 /// A token's place in `TOKENS`. Every token of the layer has one, drawn with or not yet.
@@ -106,6 +122,22 @@ pub enum T {
     Code6,
     Code7,
     Code8,
+    Ansi0,
+    Ansi1,
+    Ansi2,
+    Ansi3,
+    Ansi4,
+    Ansi5,
+    Ansi6,
+    Ansi7,
+    Ansi8,
+    Ansi9,
+    Ansi10,
+    Ansi11,
+    Ansi12,
+    Ansi13,
+    Ansi14,
+    Ansi15,
 }
 
 /// The tokens the Code choice brings (#12 D, D16): the diff's tints and the syntax colours. The
@@ -144,6 +176,27 @@ pub const TEXT: [T; 16] = [
     T::Code6,
     T::Code7,
     T::Code8,
+];
+
+/// The terminal's sixteen colours (Design round 33, open question 7), in their order: black, red, green, yellow,
+/// blue, magenta, cyan, white, then the bright ones. Code tokens: they follow the Code choice, as the syntax does.
+pub const ANSI: [T; 16] = [
+    T::Ansi0,
+    T::Ansi1,
+    T::Ansi2,
+    T::Ansi3,
+    T::Ansi4,
+    T::Ansi5,
+    T::Ansi6,
+    T::Ansi7,
+    T::Ansi8,
+    T::Ansi9,
+    T::Ansi10,
+    T::Ansi11,
+    T::Ansi12,
+    T::Ansi13,
+    T::Ansi14,
+    T::Ansi15,
 ];
 
 /// The surfaces text is read on.
@@ -261,16 +314,18 @@ impl Theme {
         serde_json::to_string_pretty(&Value::Object(root)).unwrap_or_default() + "\n"
     }
 
-    /// The text tokens under 4.5:1 on some surface: (token, the lowest ratio, on which surface).
+    /// The text tokens under 4.5:1 on some surface: (token, the lowest ratio, on which surface). The terminal's
+    /// colours are read on its own surface alone, the diff's and a hovered row's.
     pub fn low_contrast(&self) -> Vec<(T, f32, T)> {
-        TEXT.iter()
-            .filter_map(|&t| {
-                let (ratio, on) = SURFACES
-                    .iter()
-                    .map(|&s| (contrast(self.get(t), self.get(s)), s))
-                    .min_by(|a, b| a.0.total_cmp(&b.0))?;
-                (ratio < 4.5).then_some((t, ratio, on))
-            })
+        let lowest = |t: T, on: &[T]| {
+            let (ratio, s) = on
+                .iter()
+                .map(|&s| (contrast(self.get(t), self.get(s)), s))
+                .min_by(|a, b| a.0.total_cmp(&b.0))?;
+            (ratio < 4.5).then_some((t, ratio, s))
+        };
+        (TEXT.iter().filter_map(|&t| lowest(t, &SURFACES)))
+            .chain(ansi_text(self.light()).filter_map(|t| lowest(t, &[T::Bg3, T::Bg4])))
             .collect()
     }
 }
@@ -547,12 +602,23 @@ pub fn read_folder() -> Vec<(PathBuf, String)> {
     files
 }
 
-/// The syntax colours of `code` under 4.5:1 where the Code choice draws them (D16): on `window`'s
+/// The terminal's colours read as text on a theme light (`light`) or dark: a dark theme's black and a light one's two
+/// whites are grounds a program paints behind text (Design, 2026-12-03), not text that needs 4.5:1.
+pub fn ansi_text(light: bool) -> impl Iterator<Item = T> {
+    let ground: &[T] = if light {
+        &[T::Ansi7, T::Ansi15]
+    } else {
+        &[T::Ansi0]
+    };
+    ANSI.into_iter().filter(move |t| !ground.contains(t))
+}
+
+/// The syntax and terminal colours of `code` under 4.5:1 where the Code choice draws them (D16): on `window`'s
 /// diff surface. (token, its ratio)
 pub fn code_on(code: &Theme, window: &Theme) -> Vec<(T, f32)> {
-    SYNTAX
-        .iter()
-        .map(|&t| (t, contrast(code.get(t), window.get(T::Bg3))))
+    (SYNTAX.into_iter())
+        .chain(ansi_text(window.light()))
+        .map(|t| (t, contrast(code.get(t), window.get(T::Bg3))))
         .filter(|(_, ratio)| *ratio < 4.5)
         .collect()
 }

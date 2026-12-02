@@ -41,6 +41,22 @@
     "code-06": "#8f8f8f",
     "code-07": "#f09a9a",
     "code-08": "#93d4d4",
-    "agent": "#c5b3ff"
+    "agent": "#c5b3ff",
+    "ansi-0": "#303030",
+    "ansi-1": "#ef8a8a",
+    "ansi-2": "#8cc78c",
+    "ansi-3": "#e9d59a",
+    "ansi-4": "#9cc0ff",
+    "ansi-5": "#c5b3ff",
+    "ansi-6": "#93d4d4",
+    "ansi-7": "#d0d0d0",
+    "ansi-8": "#949494",
+    "ansi-9": "#f6a5a5",
+    "ansi-10": "#a6d8a6",
+    "ansi-11": "#f2e2b3",
+    "ansi-12": "#b7d1ff",
+    "ansi-13": "#d6c9ff",
+    "ansi-14": "#addfdf",
+    "ansi-15": "#f2f2f2"
   }
 }
