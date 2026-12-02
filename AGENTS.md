@@ -93,6 +93,12 @@ Feature specs, UI mockups and design decisions: the sibling repo `../Design` —
 - **A plugin's themes** (#204): theme files a plugin hands `artoo_ui_kit::theme::add_plugin_themes` as it installs,
   read as the themes folder's (`artoo_core::themes::resolve_with`), listed under From plugins between the built-in ones
   and yours; one taking a name already taken is left out.
+- **What a terminal plugin needs** (#260, the plugin `thernal/artoo-terminal`): sixteen ANSI colours in every theme
+  (`--ansi-*`, `theme::ansi`); a field that takes every key but the app's ⌘ keys (`Parts::every_key`); a row in Open in
+  (`add_open_in`); a part asked before its item closes (`Parts::closing`, then `Frame::close_item`) and marking its row
+  (`Parts::row_mark`); a page's own way back in the bar's back slot (`BarParts::back`); Rename… of an item from its bar
+  (`Frame::rename_item`); a scope with no `label` lists its finds in ⌘K's All with no tab of its own. Each is additive:
+  a part that gives none of them keeps the app's own behaviour.
 - **A Cargo workspace (#165).** The root package is the app (`src/main.rs`, `src/ui/`);
   `crates/plugin-sdk` (`artoo-plugin-sdk`, #175) is what a plugin builds against: one shared library holding GPUI, its
   platform, the core, the kit and every contract, which the app links (`extern crate` in `main.rs`) so each is once in

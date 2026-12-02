@@ -6,6 +6,9 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **Room for a terminal.** Every theme carries sixteen terminal colours, and a plugin's page can take every key but
+  Artoo's ⌘ keys, ask before it closes, mark its row in the menu, add New terminal here to Open in, and list its own
+  finds — a terminal's saved commands — in ⌘K. The Terminal plugin uses them.
 - **Emoji from the composer.** ☺ beside the formatting buttons, or ⌃⌘E, opens the emoji picker; ↵ puts one where
   you are writing.
 - **Comments on a request's Overview.** Its discussions stand after the description as cards, with a comment box
