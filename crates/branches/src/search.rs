@@ -3,7 +3,7 @@
 //! the author or the id (⌘⇧C). A pick opens the branch's page, or the commit's.
 
 use artoo_branches_api::{BranchRoute, Branches, Selection};
-use artoo_core::rank::{rank, word_matches};
+use artoo_core::rank::{Prepared, rank};
 use artoo_core::route::Place;
 use artoo_shell_api::Services;
 use artoo_shell_api::search::{AllOf, Ask, Find, Opens, Search};
@@ -77,13 +77,16 @@ fn find(ask: Ask, branches: &dyn Branches, cx: &App) -> Vec<Find> {
 
 /// Every commit until something is typed (the All tab asks only once it is).
 fn find_commits(ask: Ask, branches: &dyn Branches, cx: &App) -> Vec<Find> {
-    let words: Vec<String> = ask.text.split_whitespace().map(str::to_lowercase).collect();
-    let matches = |hay: &str| words.iter().all(|w| word_matches(w, hay));
+    // The words read once for every commit (#247); an id is written out only for a first word that could start one.
+    let words = Prepared::new(ask.text);
+    let id = (ask.text.split_whitespace().next())
+        .map(str::to_lowercase)
+        .filter(|w| w.chars().all(|c| c.is_ascii_hexdigit()));
     let keep = |c: &artoo_core::git::CommitInfo| {
-        matches(&c.summary)
-            || matches(&c.author)
-            || words
-                .first()
+        words.matches(&c.summary)
+            || words.matches(&c.author)
+            || id
+                .as_ref()
                 .is_some_and(|w| c.id.to_string().starts_with(w.as_str()))
     };
     branches

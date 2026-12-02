@@ -45,8 +45,14 @@ fn rows(
     words: &[String],
     host: &Rc<dyn PaletteHost>,
 ) -> (Vec<AnyElement>, Option<usize>) {
-    let count = |group: &SharedString| items.iter().filter(|r| &r.group == group).count();
-    let counts: Vec<usize> = items.iter().map(|r| count(&r.group)).collect();
+    // Each group's size, counted once: thousands of rows must not be compared with each other at every frame (#247).
+    let counts: Vec<usize> = {
+        let mut sizes: std::collections::HashMap<&SharedString, usize> = Default::default();
+        for r in &items {
+            *sizes.entry(&r.group).or_default() += 1;
+        }
+        items.iter().map(|r| sizes[&r.group]).collect()
+    };
     let mut last = SharedString::default();
     let mut rows = Vec::new();
     let mut picked = None;

@@ -25,6 +25,9 @@ use std::rc::{Rc, Weak};
 /// The group ⌘K lists the page's commands under, nothing typed (#192).
 const HERE: &str = "Here";
 
+/// The most rows the window lists at once, whatever its scopes found.
+const SHOWN: usize = 400;
+
 /// A tab of search everywhere: the window's own, or one offered (`Parts::searches`), by its id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Scope {
@@ -446,9 +449,12 @@ impl Machine {
     ) {
         let this = cx.weak_entity();
         cx.defer(move |cx| {
-            let Some((items, counts)) = (this.upgrade()).and_then(|m| m.read(cx).found(cx)) else {
+            let Some((mut items, counts)) = (this.upgrade()).and_then(|m| m.read(cx).found(cx))
+            else {
                 return;
             };
+            // No more rows than one reads: a diff of thousands of files lists its first, the rest found by typing (#247).
+            items.truncate(SHOWN);
             this.update(cx, |m, cx| {
                 if let Some(p) = &mut m.open {
                     p.at = p.at.min(items.len().saturating_sub(1));

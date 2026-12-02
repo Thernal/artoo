@@ -181,12 +181,15 @@ impl Review {
             Some(data) => rows::matching_rows(data, &self.rows, &self.dterms),
             None => Vec::new(),
         };
-        // The file read in Code finds in its own lines (#206).
+        // The file read in Code finds in its own lines (#206), only while Code shows it (#248): one left read under a
+        // diff is not read again at each key (#247).
         self.file_matches = match &self.file_view {
-            Some(view) if !self.dterms.is_empty() => (view.text.iter().enumerate())
-                .filter(|(_, (line, _))| self.dterms.hits(line))
-                .map(|(n, _)| n)
-                .collect(),
+            Some(view) if !self.dterms.is_empty() && self.code_shown => {
+                (view.text.iter().enumerate())
+                    .filter(|(_, (line, _))| self.dterms.hits(line))
+                    .map(|(n, _)| n)
+                    .collect()
+            }
             _ => Vec::new(),
         };
         // Within the list it counts in: the file's lines in Code, else the diff's rows.

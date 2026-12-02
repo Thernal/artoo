@@ -1291,7 +1291,9 @@ mod tests {
         rv.set_find("fn".to_owned());
         // No diff rows hold it: no step goes into Code's lines unseen.
         assert!(!rv.step_match(true));
+        // Code on screen again: its lines are found once it is (`set_code_shown`).
         rv.code_shown = true;
+        rv.recompute_matches();
         assert!(rv.step_match(true));
         assert!(rv.file_lines_shown());
     }

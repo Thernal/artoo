@@ -133,6 +133,16 @@ impl Code {
     }
 }
 
+/// The files of the project at `root` for search everywhere: a plain folder's on disk, or the repository's.
+pub(crate) fn read_files(root: &std::path::Path, plain: bool) -> Vec<String> {
+    match plain {
+        true => files::on_disk(root, 200_000),
+        false => Repo::open(root)
+            .map(|r| r.all_files(200_000))
+            .unwrap_or_default(),
+    }
+}
+
 /// Each project's pinned tabs: a line per project, its key and then its tabs, apart by tabs.
 const PINS_FILE: &str = "code-pins.txt";
 
@@ -241,21 +251,17 @@ impl CodeSpace {
         }
     }
 
-    /// The project's files for search everywhere, read as it opens: the tree Code shows once it is read, else a
-    /// plain folder's files on disk or the repository's.
-    pub fn search_files(&self) -> Arc<Vec<String>> {
+    /// The project's files for search everywhere, as it opens: the tree Code shows once it is read (`Ok`), else
+    /// where to read them — its folder, and whether it is a plain one (`read_files`, in the background: a large
+    /// project's take a while, #247); nothing without a project.
+    pub fn search_files(&self) -> Result<Arc<Vec<String>>, Option<(PathBuf, bool)>> {
         let Some(root) = &self.root else {
-            return Arc::default();
+            return Err(None);
         };
         if !self.code.files.is_empty() {
-            return self.code.files.clone();
+            return Ok(self.code.files.clone());
         }
-        Arc::new(match self.plain {
-            true => files::on_disk(root, 200_000),
-            false => Repo::open(root)
-                .map(|r| r.all_files(200_000))
-                .unwrap_or_default(),
-        })
+        Err(Some((root.clone(), self.plain)))
     }
 
     /// Its pages as the shell draws them: a file, a folder, the project's own; the tree beside them.

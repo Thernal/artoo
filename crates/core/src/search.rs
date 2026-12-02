@@ -181,10 +181,27 @@ impl Terms {
     pub fn hits(&self, hay: &str) -> bool {
         match (&self.text, &self.regex) {
             (_, Some(re)) => self.matches(re, hay).next().is_some(),
-            (Some(text), None) => hay.to_lowercase().contains(text.as_str()),
+            (Some(text), None) => contains_folded(hay, text),
             (None, None) => false,
         }
     }
+}
+
+/// Whether `hay` holds `word` (lower case already), ignoring case; without allocating when both are ASCII, as most
+/// lines and names are — a find or a search reads every one of them at each key (#247).
+pub fn contains_folded(hay: &str, word: &str) -> bool {
+    if !(hay.is_ascii() && word.is_ascii()) {
+        return hay.to_lowercase().contains(word);
+    }
+    let (h, w) = (hay.as_bytes(), word.as_bytes());
+    let Some(&first) = w.first() else {
+        return true;
+    };
+    w.len() <= h.len()
+        && (0..=h.len() - w.len()).any(|i| {
+            h[i].to_ascii_lowercase() == first
+                && (h[i..i + w.len()].iter().zip(w)).all(|(a, b)| a.to_ascii_lowercase() == *b)
+        })
 }
 
 /// Whether the char before `at` in `bytes` and the one from `end` are not a word's (letters, digits, `_`).

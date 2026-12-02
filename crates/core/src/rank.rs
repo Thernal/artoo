@@ -5,45 +5,165 @@
 //! `pfmopenbanking` finds `self/pfm-history-open-banking-sheet`, `lvm` `LoginViewModel` — after
 //! every name that holds it as typed.
 
+use crate::search::contains_folded;
+
 /// A lower score is a better match; `None` when some word is missing.
 pub fn score(query: &str, hay: &str) -> Option<(u8, usize)> {
-    let hay_l = hay.to_lowercase();
-    let query = query.trim().to_lowercase();
-    let words: Vec<&str> = query.split_whitespace().collect();
-    if !words.iter().all(|w| word_matches(w, hay)) {
-        return None;
+    Prepared::new(query).score(hay)
+}
+
+/// A query read once for many names (`rank`): its words lower case, and the letters each is typed with. Most names
+/// match none of it, and are let go without a byte allocated (#247).
+pub struct Prepared {
+    query: String,
+    words: Vec<(String, Letters)>,
+}
+
+impl Prepared {
+    pub fn new(query: &str) -> Prepared {
+        let query = query.trim().to_lowercase();
+        let words = (query.split_whitespace())
+            .map(|w| (w.to_owned(), Letters::of(w)))
+            .collect();
+        Prepared { query, words }
     }
-    // A word found only by the starts of the name's words: after every name that holds them all.
-    if !words.iter().all(|w| hay_l.contains(w)) {
-        return Some((6, hay.len()));
+
+    /// `score` of `hay`.
+    pub fn score(&self, hay: &str) -> Option<(u8, usize)> {
+        let mut as_typed = true;
+        for (word, letters) in &self.words {
+            if contains_folded(hay, word) {
+                continue;
+            }
+            if !starts_in(letters, hay) {
+                return None;
+            }
+            as_typed = false;
+        }
+        // A word found only by the starts of the name's words: after every name that holds them all.
+        if !as_typed {
+            return Some((6, hay.len()));
+        }
+        let query = self.query.as_str();
+        let hay_l = hay.to_lowercase();
+        let last = hay_l.rsplit('/').next().unwrap_or(&hay_l);
+        let segments = || hay_l.split(['/', '-', '_', '.', ' ']);
+        let tier = if hay_l == query {
+            0
+        } else if last == query {
+            1
+        } else if hay_l.starts_with(query) || last.starts_with(query) {
+            2
+        } else if segments().any(|s| s == query) {
+            3
+        } else if segments().any(|s| s.starts_with(query)) {
+            4
+        } else {
+            5
+        };
+        Some((tier, hay.len()))
     }
-    let last = hay_l.rsplit('/').next().unwrap_or(&hay_l);
-    let segments: Vec<&str> = hay_l.split(['/', '-', '_', '.', ' ']).collect();
-    let tier = if hay_l == query {
-        0
-    } else if last == query {
-        1
-    } else if hay_l.starts_with(query.as_str()) || last.starts_with(query.as_str()) {
-        2
-    } else if segments.contains(&query.as_str()) {
-        3
-    } else if segments.iter().any(|s| s.starts_with(query.as_str())) {
-        4
-    } else {
-        5
-    };
-    Some((tier, hay.len()))
+
+    /// Whether every word is in `hay` (`word_matches`).
+    pub fn matches(&self, hay: &str) -> bool {
+        (self.words.iter())
+            .all(|(word, letters)| contains_folded(hay, word) || starts_in(letters, hay))
+    }
+}
+
+/// The letters and digits of a typed word, lower case: what the starts of a name's words are matched by; as bytes too
+/// when they are ASCII, for the names that are.
+struct Letters {
+    chars: Vec<char>,
+    ascii: Option<Vec<u8>>,
+}
+
+impl Letters {
+    fn of(word: &str) -> Letters {
+        let chars: Vec<char> = (word.chars().flat_map(char::to_lowercase))
+            .filter(|c| c.is_alphanumeric())
+            .collect();
+        let ascii =
+            (chars.iter().all(char::is_ascii)).then(|| chars.iter().map(|&c| c as u8).collect());
+        Letters { chars, ascii }
+    }
+}
+
+/// Whether `letters` (three or more) are the starts of `hay`'s words, in order; most names fail the cheaper test
+/// first, that the letters are in it in their order at all.
+fn starts_in(letters: &Letters, hay: &str) -> bool {
+    if letters.chars.len() < 3 {
+        return false;
+    }
+    if let Some(typed) = letters.ascii.as_deref().filter(|_| hay.is_ascii()) {
+        let hay = hay.as_bytes();
+        let mut want = typed.iter().peekable();
+        for b in hay {
+            if want.peek() == Some(&&b.to_ascii_lowercase()) {
+                want.next();
+            }
+        }
+        return want.peek().is_none() && ascii_starts(typed, hay, &ascii_words(hay));
+    }
+    let mut want = letters.chars.iter().peekable();
+    for c in hay.chars().flat_map(char::to_lowercase) {
+        if want.peek() == Some(&&c) {
+            want.next();
+        }
+    }
+    want.peek().is_none() && starts_match(&letters.chars, &words_of(hay))
+}
+
+/// `words_at` of an ASCII name, as ranges of it.
+fn ascii_words(hay: &[u8]) -> Vec<std::ops::Range<usize>> {
+    let mut words = Vec::new();
+    let mut start: Option<usize> = None;
+    let mut before: Option<u8> = None;
+    for (at, &b) in hay.iter().enumerate() {
+        if !b.is_ascii_alphanumeric() {
+            if let Some(s) = start.take() {
+                words.push(s..at);
+            }
+        } else {
+            let hump = b.is_ascii_uppercase()
+                && before.is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit());
+            match start {
+                Some(s) if hump => {
+                    words.push(s..at);
+                    start = Some(at);
+                }
+                Some(_) => {}
+                None => start = Some(at),
+            }
+        }
+        before = Some(b);
+    }
+    if let Some(s) = start {
+        words.push(s..hay.len());
+    }
+    words
+}
+
+/// `starts_match` of an ASCII name's words (`ascii_words`), the typed bytes lower case.
+fn ascii_starts(typed: &[u8], hay: &[u8], words: &[std::ops::Range<usize>]) -> bool {
+    if typed.is_empty() {
+        return true;
+    }
+    words.iter().enumerate().any(|(n, word)| {
+        let shared = (hay[word.clone()].iter().zip(typed))
+            .take_while(|(a, b)| a.to_ascii_lowercase() == **b)
+            .count();
+        (1..=shared)
+            .rev()
+            .any(|k| ascii_starts(&typed[k..], hay, &words[n + 1..]))
+    })
 }
 
 /// Whether the typed `word` is in `hay`: as typed (ignoring case), or — three letters or more —
 /// as the starts of `hay`'s words, in order (`pfmob`: **pfm**-**o**pen-**b**anking).
 pub fn word_matches(word: &str, hay: &str) -> bool {
     let word = word.to_lowercase();
-    if hay.to_lowercase().contains(&word) {
-        return true;
-    }
-    let typed: Vec<char> = word.chars().filter(|c| c.is_alphanumeric()).collect();
-    typed.len() >= 3 && starts_match(&typed, &words_of(hay))
+    contains_folded(hay, &word) || starts_in(&Letters::of(&word), hay)
 }
 
 /// Where the typed `word` matched `hay`, as byte ranges of `hay` — what a row marks (#191): each place it is found
@@ -143,9 +263,10 @@ pub fn rank<T>(
     query: &str,
     hay: impl Fn(&T) -> &str,
 ) -> Vec<T> {
+    let query = Prepared::new(query);
     let mut scored: Vec<((u8, usize), T)> = items
         .into_iter()
-        .filter_map(|item| Some((score(query, hay(&item))?, item)))
+        .filter_map(|item| Some((query.score(hay(&item))?, item)))
         .collect();
     scored.sort_by_key(|(s, _)| *s);
     scored.into_iter().map(|(_, item)| item).collect()
