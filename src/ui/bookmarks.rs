@@ -99,6 +99,10 @@ impl Workspace {
 
     /// B: the line under the last click gets a mark, or loses it.
     pub(super) fn toggle_bookmark(&mut self, cx: &mut Context<Self>) {
+        // A bookmark goes on a line on screen: in Code's file or the diff shown, never a hidden one (#252).
+        if !self.diff_on_screen(cx) && !self.code_file_shown(cx) {
+            return;
+        }
         let line = (self.rv().sel(cx))
             .filter(|s| !s.old)
             .map(|s| s.ends().0.line)

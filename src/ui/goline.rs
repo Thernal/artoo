@@ -40,7 +40,12 @@ impl Workspace {
             self.take_keyboard(Input::Part(artoo_review_api::GOLINE_INPUT), cx);
             return cx.notify();
         }
-        if self.diff_data(cx).is_none() || self.settings_open || self.compose.is_some() {
+        // A line of the diff on screen alone: never one loaded under Overview or Commits (#252).
+        if self.diff_data(cx).is_none()
+            || !self.diff_on_screen(cx)
+            || self.settings_open
+            || self.compose.is_some()
+        {
             return;
         }
         if let Some((old, first, last)) = self.rv().selected_lines(cx) {

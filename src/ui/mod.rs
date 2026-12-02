@@ -3232,7 +3232,8 @@ impl Workspace {
             self.start_dfind(cx);
         } else if (self.at_root_list() || self.at_inbox()) && !self.settings_open {
             self.start_field(lists::Field::Branches, cx);
-        } else if self.shown_diff(cx).is_some() && !self.settings_open {
+        } else if self.shown_diff(cx).is_some() && self.diff_on_screen(cx) && !self.settings_open {
+            // The diff on screen alone: one loaded under Overview or Commits is not found in (#252).
             self.start_dfind(cx);
         } else {
             self.start_find(cx);
@@ -3244,11 +3245,15 @@ impl Workspace {
     }
 
     fn next_change(&mut self, _: &NextChange, _: &mut Window, cx: &mut Context<Self>) {
-        self.step_change(true, cx);
+        if self.diff_on_screen(cx) {
+            self.step_change(true, cx);
+        }
     }
 
     fn previous_change(&mut self, _: &PreviousChange, _: &mut Window, cx: &mut Context<Self>) {
-        self.step_change(false, cx);
+        if self.diff_on_screen(cx) {
+            self.step_change(false, cx);
+        }
     }
 
     fn toggle_wrap(&mut self, _: &ToggleWrap, _: &mut Window, cx: &mut Context<Self>) {

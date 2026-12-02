@@ -55,7 +55,7 @@ impl Render for Summary {
         ) else {
             return div().into_any_element();
         };
-        let Some(diff) = review.shown(cx) else {
+        let Some(diff) = review.shown(cx).filter(|_| host.shows_notes(cx)) else {
             return div().into_any_element();
         };
         let (notes, chats) = (self.notes.read(cx), self.chats.read(cx));

@@ -623,6 +623,11 @@ impl Workspace {
             },
             branch: self.page_branch(cx),
             answers: compose.answers,
+            // Drawn in the section it is written in alone (#252).
+            page: Some(match compose.file {
+                Some(_) => crate::comment::IN_CODE.to_owned(),
+                None => self.diff_section(cx),
+            }),
             ..Default::default()
         };
         self.agents.add_comment(comment, cx);

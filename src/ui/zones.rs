@@ -163,7 +163,9 @@ impl Workspace {
                 },
                 cx,
             ),
-            _ => self.step_file(forward, cx),
+            // A diff loaded but not on screen keeps its file (#252).
+            _ if self.diff_on_screen(cx) => self.step_file(forward, cx),
+            _ => {}
         }
     }
 
@@ -254,6 +256,9 @@ impl Workspace {
 
     /// Home and End: the top or the bottom of the diff.
     pub(super) fn diff_edge(&mut self, end: bool, cx: &mut Context<Self>) {
+        if !self.diff_on_screen(cx) {
+            return;
+        }
         if end {
             self.diff_list(cx).scroll_to_end();
         } else {

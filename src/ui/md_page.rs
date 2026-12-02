@@ -201,6 +201,7 @@ impl Workspace {
                 .or_default()
                 .push(div().mt(px(8.)).child(composer).into_any_element());
         }
+        let section = self.diff_section(cx);
         for (p, old, first) in &self.rv().page_notes_open(cx) {
             let Some((first, last)) = span(*old, *first).filter(|_| p == path) else {
                 continue;
@@ -220,7 +221,7 @@ impl Workspace {
             notes.extend(
                 self.comments(cx)
                     .iter()
-                    .filter(|c| c.path == path && here(c.old, c.line))
+                    .filter(|c| c.path == path && here(c.old, c.line) && c.drawn_in(&section))
                     .map(|c| self.render_thread(c.id, 0., this.clone(), cx)),
             );
             under.entry((*old, first)).or_default().extend(

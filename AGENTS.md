@@ -20,6 +20,15 @@ Feature specs, UI mockups and design decisions: the sibling repo `../Design` —
   and ← → act on it (`setting_keys`, each row's act registered as it draws). Done sits at the left column's foot. A title-bar item (`TitleItem::id`) hides from its right click
   (`Settings::hidden_bar`, #205); the fetch status's right click retries or stops fetching. Tabs are as wide
   as the project's `.editorconfig` says, each review its own (`Review::tab`, `artoo_core::rows::tab_width_of`).
+- **Each section its own state** (#252): the tab's one review holds the diff loaded while Overview, a list of
+  commits or Code is on screen, and nothing on screen acts on it unseen. `Workspace::diff_on_screen` (`reviewed.rs`:
+  a Changes section, a commit's or a run's diff, two versions, a comparison, the working tree) gates V ⇧V ⌥⇧V, b,
+  h l n p, Home End, c's line and ⌘F's diff find. A comment for an agent keeps the section it was written in
+  (`Comment::page`: `code`, `request:<iid>`, `branches`; `Workspace::diff_section` reads the loaded diff's) and is
+  drawn there alone — in the diff's pins, a document page, Code's file and folder, an open page's drafts dot; one kept
+  before is drawn wherever its file is. The agents' notes are a branch's or the working tree's and show under
+  Branches alone (`Workspace::shows_notes`, `NotesHost::shows_notes` for the summary): never on a request with the
+  same head.
 - **Reading a file in Code** (#206, `crates/review/src/file_view.rs`): ⌘F finds in its lines (`Review::file_matches`,
   the diff's find bar and field; only while Code shows the file — `Review::code_shown`, said by the tab each frame:
   the file stays read under a request's diff, whose find is the diff's, #248), a minimap at its right (`render_minimap`: the file small — a line 4 px, a char 1.2 px, each

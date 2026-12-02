@@ -16,8 +16,40 @@ use gpui::{App, ClipboardItem, Context, WeakEntity, div, prelude::*};
 impl Workspace {
     /// Where `comment` sits in the open file now (`None` when it belongs to another file).
     pub(super) fn place_in_open_file(&self, comment: &Comment, cx: &App) -> Option<Place> {
+        if !comment.drawn_in(&self.diff_section(cx)) {
+            return None;
+        }
         let (path, data) = (self.current_path(cx)?, self.diff_data(cx)?);
         self.agents.place(comment, &path, &data, cx)
+    }
+
+    /// The section the diff loaded is of, as a comment keeps it (`Comment::page`, #252): a request's — its diff,
+    /// a commit or versions of it — or Branches'.
+    pub(super) fn diff_section(&self, cx: &App) -> String {
+        use super::nav::Page;
+        let request = match self.loaded_page(cx).as_ref().and_then(Page::from_route) {
+            Some(
+                Page::Request(iid)
+                | Page::RequestCommit(iid, _)
+                | Page::RequestCommits(iid, ..)
+                | Page::RequestVersions(iid, ..),
+            ) => Some(iid),
+            Some(_) => None,
+            None => match self.shown_diff(cx).as_ref().map(|d| &d.header) {
+                Some(super::Header::Compare { request, .. }) => *request,
+                _ => None,
+            },
+        };
+        request.map_or_else(
+            || crate::comment::IN_BRANCHES.to_owned(),
+            crate::comment::in_request,
+        )
+    }
+
+    /// Whether the agents' notes show on the diff loaded (#252): they are left on a branch or the working tree, and
+    /// show under Branches alone — never on a request whose head is the same commit, nor in Code.
+    pub(super) fn shows_notes(&self, cx: &App) -> bool {
+        self.diff_section(cx) == crate::comment::IN_BRANCHES
     }
 
     /// Follows the line of every agent comment on the diff shown whose text no longer matches, from the commit it

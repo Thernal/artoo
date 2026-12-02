@@ -222,12 +222,24 @@ impl Workspace {
             }
             _ => &open.paths,
         };
-        // Unsent drafts on its files, or a note a plugin says its item holds (an issue's).
-        let drafts = self
-            .comments(cx)
-            .iter()
-            .any(|c| c.state == crate::comment::State::Draft && paths.contains(&c.path))
-            || artoo_shell_api::spaces::has_note(cx, &open.item);
+        // Unsent drafts on its files written in its section (#252), or a note a plugin says its item holds (an
+        // issue's).
+        use super::nav::Page;
+        let section = match Page::from_route(&open.item) {
+            Some(
+                Page::Request(iid)
+                | Page::RequestCommit(iid, _)
+                | Page::RequestCommits(iid, ..)
+                | Page::RequestVersions(iid, ..),
+            ) => crate::comment::in_request(iid),
+            Some(Page::File(_) | Page::Folder(_)) => crate::comment::IN_CODE.to_owned(),
+            _ => crate::comment::IN_BRANCHES.to_owned(),
+        };
+        let drafts = self.comments(cx).iter().any(|c| {
+            c.state == crate::comment::State::Draft
+                && paths.contains(&c.path)
+                && c.drawn_in(&section)
+        }) || artoo_shell_api::spaces::has_note(cx, &open.item);
         let row =
             (pages.and_then(|p| (p.row)(&open.item, &open.page, cx))).unwrap_or_else(|| ItemRow {
                 icon: icons::icon("layers")

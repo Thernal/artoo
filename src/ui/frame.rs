@@ -595,9 +595,12 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::toggle_expand_all_action))
             .on_action(cx.listener(Self::toggle_rich_comments_action))
             .on_action(cx.listener(|this, _: &LeaveRequest, _, cx| this.leave_request(cx)))
-            .on_action(
-                cx.listener(|this, _: &ToggleAllReviewed, _, cx| this.toggle_all_reviewed(cx)),
-            )
+            .on_action(cx.listener(|this, _: &ToggleAllReviewed, _, cx| {
+                // ⌥⇧V marks the diff on screen alone (#252).
+                if this.diff_on_screen(cx) {
+                    this.toggle_all_reviewed(cx)
+                }
+            }))
             .on_action(cx.listener(|this, _: &NextRequest, _, cx| this.step_request(true, cx)))
             .on_action(cx.listener(|this, _: &PreviousRequest, _, cx| this.step_request(false, cx)))
             .on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, _, cx| {

@@ -114,7 +114,7 @@ impl Workspace {
 
     /// The notes on the changes the diff shows (`notes::shown`), by the page's branch.
     pub(super) fn notes_shown<'a>(&self, cx: &'a App) -> Vec<&'a Notes> {
-        let Some(diff) = self.shown_diff(cx) else {
+        let Some(diff) = self.shown_diff(cx).filter(|_| self.shows_notes(cx)) else {
             return Vec::new();
         };
         crate::notes::shown(self.agents.notes(cx), &shown(&diff), self.page_branch(cx))
@@ -277,6 +277,12 @@ pub(super) struct NotesHost(pub WeakEntity<Workspace>);
 impl view::NotesHost for NotesHost {
     fn branch(&self, cx: &App) -> Option<String> {
         self.0.upgrade()?.read(cx).page_branch(cx)
+    }
+
+    fn shows_notes(&self, cx: &App) -> bool {
+        self.0
+            .upgrade()
+            .is_some_and(|tab| tab.read(cx).shows_notes(cx))
     }
 
     fn rich(&self, cx: &App) -> bool {

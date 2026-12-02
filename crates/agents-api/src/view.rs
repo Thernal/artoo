@@ -89,6 +89,10 @@ pub trait NotesHost {
     /// The branch the page is of: a request's source, the branch open in Branches, else the one checked out.
     fn branch(&self, cx: &App) -> Option<String>;
 
+    /// Whether the diff loaded is one the notes are shown on (#252): a branch's or the working tree's under Branches,
+    /// never a request's with the same head.
+    fn shows_notes(&self, cx: &App) -> bool;
+
     /// Comments drawn as markdown.
     fn rich(&self, cx: &App) -> bool;
 

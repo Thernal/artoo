@@ -3,6 +3,7 @@
 //! range or merge request on this Mac; a file that changes in a newer version loses its mark.
 //! Designed in `../Design/mockups/ide-ideas/a-ideas.html` (1).
 
+use super::nav::{Page, Section};
 use super::{Header, Workspace};
 use artoo_review_api::ReviewState as State;
 use gpui::{App, Context};
@@ -59,8 +60,34 @@ impl Workspace {
         self.set_reviewed_many(&shown, !done, cx);
     }
 
+    /// Whether the diff loaded is on screen (#252): a request's or a branch's Changes, a commit's Changes, a page
+    /// that is a diff alone (a commit or a run of them, two versions, a comparison, the working tree, the main line
+    /// with a commit shown). On Overview, a list of commits, in Code or the Inbox a key never marks, bookmarks,
+    /// steps or finds in a diff that is not shown.
+    pub(super) fn diff_on_screen(&self, cx: &App) -> bool {
+        match self.shown_page() {
+            Some(Page::Request(_) | Page::Branch(_)) => {
+                self.page_section(cx).is_none_or(|s| s == Section::Changes)
+            }
+            Some(Page::BranchCommit(..)) => self.page_section(cx) == Some(Section::Changes),
+            Some(
+                Page::RequestCommit(..)
+                | Page::RequestCommits(..)
+                | Page::RequestVersions(..)
+                | Page::BranchCommits(..)
+                | Page::Versions(..)
+                | Page::Compare(..)
+                | Page::WorkingTree,
+            ) => true,
+            Some(Page::File(_) | Page::Folder(_)) | None => false,
+        }
+    }
+
     /// `⇧V`: marks or unmarks the open file.
     pub(super) fn toggle_reviewed(&mut self, cx: &mut Context<Self>) {
+        if !self.diff_on_screen(cx) {
+            return;
+        }
         let ix = self.diff_file(cx);
         let done = self.rv().review_state(ix, cx) == Some(State::Done);
         self.set_reviewed(ix, !done, cx);
@@ -68,7 +95,7 @@ impl Workspace {
 
     /// `v`: marks the open file read and opens the next one that is not.
     pub(super) fn mark_and_advance(&mut self, cx: &mut Context<Self>) {
-        if self.rv().review_scope(cx).is_none() {
+        if self.rv().review_scope(cx).is_none() || !self.diff_on_screen(cx) {
             return;
         }
         self.set_reviewed(self.diff_file(cx), true, cx);

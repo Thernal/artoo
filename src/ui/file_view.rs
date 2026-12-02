@@ -70,6 +70,7 @@ impl Workspace {
                 .comments(cx)
                 .iter()
                 .filter(|c| c.path == view.path && !c.old && !c.archived)
+                .filter(|c| c.drawn_in(crate::comment::IN_CODE))
                 .map(|c| (c.id, c.line, c.code.clone()))
                 .collect(),
             compose: self

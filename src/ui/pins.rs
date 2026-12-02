@@ -96,6 +96,7 @@ impl Workspace {
     /// What the agents' comments and notes, the request's discussions and pending comments, the composer and
     /// bookmarks put on file `path`'s lines (`pins.rs`).
     pub(super) fn pins_of(&self, path: &str, cx: &App) -> FilePins {
+        let section = self.diff_section(cx);
         let notes = self
             .notes_shown(cx)
             .into_iter()
@@ -112,7 +113,7 @@ impl Workspace {
         let comments = self
             .comments(cx)
             .iter()
-            .filter(|c| !c.archived && c.path == path)
+            .filter(|c| !c.archived && c.path == path && c.drawn_in(&section))
             .map(|c| Anchored {
                 id: c.id,
                 old: c.old,

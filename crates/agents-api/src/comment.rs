@@ -60,6 +60,31 @@ pub struct Comment {
     /// own kind, `line`: the file, line and code above, which are empty for a plugin's place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on: Option<On>,
+    /// The section it was written in (#252): `code` for a file or folder read in Code, `request:398` for a request's
+    /// diff, `branches` for one under Branches. It is drawn there alone; one kept before this is drawn wherever its
+    /// file is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<String>,
+}
+
+/// `Comment::page` of one written on a file or folder read in Code.
+pub const IN_CODE: &str = "code";
+
+/// `Comment::page` of one written on a diff under Branches: a branch, its commits, two refs compared, the working
+/// tree.
+pub const IN_BRANCHES: &str = "branches";
+
+/// `Comment::page` of one written on request `iid`'s diff, its commits or its versions.
+pub fn in_request(iid: u64) -> String {
+    format!("request:{iid}")
+}
+
+impl Comment {
+    /// Whether it is drawn in section `here` (a `Comment::page`): the one it was written in, or anywhere when that
+    /// was not kept.
+    pub fn drawn_in(&self, here: &str) -> bool {
+        self.page.as_deref().is_none_or(|page| page == here)
+    }
 }
 
 fn is_zero(n: &i64) -> bool {
@@ -466,6 +491,31 @@ pub fn export(repo: &str, comments: &[(Comment, Place)]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_comment_is_drawn_in_its_own_section_alone() {
+        let on = |page: Option<String>| Comment {
+            page,
+            ..Default::default()
+        };
+        let branch = on(Some(IN_BRANCHES.into()));
+        assert!(branch.drawn_in(IN_BRANCHES));
+        assert!(!branch.drawn_in(&in_request(398)));
+        assert!(!branch.drawn_in(IN_CODE));
+        let request = on(Some(in_request(398)));
+        assert!(request.drawn_in(&in_request(398)));
+        assert!(!request.drawn_in(&in_request(399)));
+        assert!(!request.drawn_in(IN_BRANCHES));
+        // One kept before sections were: wherever its file is.
+        assert!(on(None).drawn_in(IN_CODE) && on(None).drawn_in(&in_request(1)));
+        // Kept and read back with its section; one without reads none.
+        let json = serde_json::to_string(&request).unwrap();
+        assert_eq!(
+            serde_json::from_str::<Comment>(&json).unwrap().page,
+            request.page
+        );
+        assert!(!serde_json::to_string(&on(None)).unwrap().contains("page"));
+    }
 
     #[test]
     fn an_answer_is_said_short_under_its_question() {

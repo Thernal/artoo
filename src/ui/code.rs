@@ -115,7 +115,7 @@ impl Host for CodeHost {
         let notes: Vec<u64> = tab
             .comments(cx)
             .iter()
-            .filter(|c| c.path == prefix && !c.archived)
+            .filter(|c| c.path == prefix && !c.archived && c.drawn_in(crate::comment::IN_CODE))
             .map(|c| c.id)
             .collect();
         let mut drawn: Vec<AnyElement> = notes
