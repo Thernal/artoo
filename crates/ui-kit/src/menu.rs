@@ -316,8 +316,9 @@ pub struct Menu<A> {
     marks: motion::Marks,
     /// An entry clicked.
     run: OnEntry<A>,
-    /// The entry of the open panel whose second menu shows beside it: its group and its place in it.
-    sub: Option<(usize, usize)>,
+    /// The entries whose menus show beside them, one per level: in the open panel, then in each menu beside it — its
+    /// group and its place in it (Move to ▸ a group ▸ its subgroups, the owner, 2026-12-03).
+    sub: Vec<(usize, usize)>,
 }
 
 impl<A: Clone + 'static> Menu<A> {
@@ -327,7 +328,7 @@ impl<A: Clone + 'static> Menu<A> {
             leaving: None,
             marks: Default::default(),
             run,
-            sub: None,
+            sub: Vec::new(),
         }
     }
 
@@ -359,7 +360,7 @@ impl<A: Clone + 'static> Menu<A> {
                 plain: None,
                 width,
             });
-            self.sub = None;
+            self.sub.clear();
             self.leaving = None;
             cx.notify();
         }
@@ -382,7 +383,7 @@ impl<A: Clone + 'static> Menu<A> {
 
     /// It closes; it fades on its way out (#56, 5).
     pub fn close(&mut self, cx: &mut Context<Self>) {
-        self.sub = None;
+        self.sub.clear();
         if let Some(menu) = self.open.take() {
             self.leaving = Some(menu);
             self.marks.mark("menu");
@@ -411,12 +412,13 @@ impl<A: Clone + 'static> Menu<A> {
         window.defer(cx, move |window, cx| run(act, window, cx));
     }
 
-    /// The menu's panel at its place, and its top; `live`, its entries take clicks.
+    /// The menu's panel at its place, and its top; `live`, its entries take clicks; `level`, how many menus it is
+    /// beside (0 the menu itself), None one that opens none beside it.
     fn panel(
         menu: &Panel<A>,
         viewport: gpui::Size<Pixels>,
         live: bool,
-        top: bool,
+        level: Option<usize>,
         cx: &mut Context<Self>,
     ) -> (gpui::Div, f32) {
         let height = Self::height(menu);
@@ -590,11 +592,10 @@ impl<A: Clone + 'static> Menu<A> {
                         })
                         // On the open panel a row's hover shows its second menu beside it, or takes another's away;
                         // a click on a row with one opens it too.
-                        .when(live && top, |s| {
+                        .when_some(level.filter(|_| live), |s, level| {
                             let at = entry.subs.is_some().then_some((g, i));
                             s.on_hover(cx.listener(move |this, on: &bool, _, cx| {
-                                if *on && this.sub != at {
-                                    this.sub = at;
+                                if *on && this.sub_at(level, at) {
                                     cx.notify();
                                 }
                             }))
@@ -604,9 +605,9 @@ impl<A: Clone + 'static> Menu<A> {
                                 this.press(act.clone(), window, cx)
                             }))
                         })
-                        .when(live && top && entry.subs.is_some(), |s| {
+                        .when_some(level.filter(|_| live && entry.subs.is_some()), |s, level| {
                             s.on_click(cx.listener(move |this, _, _, cx| {
-                                this.sub = Some((g, i));
+                                this.sub_at(level, Some((g, i)));
                                 cx.notify();
                             }))
                         })
@@ -673,47 +674,66 @@ impl<A: Clone + 'static> Menu<A> {
         y
     }
 
-    /// The second menu of the entry hovered, beside its row: right of the panel, or left of it where the window
-    /// has no room.
-    fn second(
+    /// Entry `at` of the menu `level` deep hovered or clicked: the menus beside deeper ones go, and its own opens
+    /// (None: an entry with none). Whether anything changed.
+    fn sub_at(&mut self, level: usize, at: Option<(usize, usize)>) -> bool {
+        let was = self.sub.clone();
+        self.sub.truncate(level);
+        self.sub.extend(at);
+        was != self.sub
+    }
+
+    /// The menus beside the open panel, each beside the row it is of: right of the one before, or left of it where
+    /// the window has no room.
+    fn beside(
         &self,
         menu: &Panel<A>,
         viewport: gpui::Size<Pixels>,
         y: f32,
         cx: &mut Context<Self>,
-    ) -> Option<gpui::Div> {
-        let (g, i) = self.sub?;
-        let groups = menu.groups.get(g)?.get(i)?.subs.clone()?;
-        if groups.is_empty() {
-            return None;
-        }
+    ) -> Vec<gpui::Div> {
         let zoom = ui_zoom();
-        let width = if groups.iter().flatten().any(|e| e.under.is_some()) {
-            WIDTH + 40.
-        } else {
-            WIDTH
-        };
         let room = f32::from(viewport.width / zoom);
-        let x = (f32::from(menu.at.x / zoom))
-            .min(room - menu.width - EDGE)
-            .max(EDGE);
-        let right = x + menu.width - 4.;
-        let x = if right + width + EDGE <= room {
-            right
-        } else {
-            (x - width + 4.).max(EDGE)
-        };
-        let second = Panel {
-            at: gpui::point(
-                gpui::px(x * zoom),
-                gpui::px((y + Self::row_top(menu, g, i) - 7.) * zoom),
-            ),
-            titles: vec![None; groups.len()],
-            groups,
-            plain: None,
-            width,
-        };
-        Some(Self::panel(&second, viewport, true, false, cx).0)
+        let (mut panels, mut out, mut top): (Vec<Panel<A>>, Vec<gpui::Div>, f32) = (Vec::new(), Vec::new(), y);
+        for (level, &(g, i)) in self.sub.iter().enumerate() {
+            let parent = panels.last().unwrap_or(menu);
+            let Some(groups) = (parent.groups.get(g))
+                .and_then(|e| e.get(i))
+                .and_then(|e| e.subs.clone())
+                .filter(|groups| !groups.is_empty())
+            else {
+                break;
+            };
+            let width = if groups.iter().flatten().any(|e| e.under.is_some()) {
+                WIDTH + 40.
+            } else {
+                WIDTH
+            };
+            let x = (f32::from(parent.at.x / zoom))
+                .min(room - parent.width - EDGE)
+                .max(EDGE);
+            let right = x + parent.width - 4.;
+            let x = if right + width + EDGE <= room {
+                right
+            } else {
+                (x - width + 4.).max(EDGE)
+            };
+            let next = Panel {
+                at: gpui::point(
+                    gpui::px(x * zoom),
+                    gpui::px((top + Self::row_top(parent, g, i) - 7.) * zoom),
+                ),
+                titles: vec![None; groups.len()],
+                groups,
+                plain: None,
+                width,
+            };
+            panels.push(next);
+            let (panel, y) = Self::panel(panels.last().expect("pushed"), viewport, true, Some(level + 1), cx);
+            out.push(panel);
+            top = y;
+        }
+        out
     }
 }
 
@@ -725,7 +745,7 @@ impl<A: Clone + 'static> Render for Menu<A> {
             let Some(menu) = self.leaving.as_ref().filter(|_| self.marks.recent("menu")) else {
                 return div().into_any_element();
             };
-            let (panel, _) = Self::panel(menu, viewport, false, true, cx);
+            let (panel, _) = Self::panel(menu, viewport, false, None, cx);
             return motion::toward(
                 panel,
                 "menu-leaving",
@@ -736,8 +756,8 @@ impl<A: Clone + 'static> Render for Menu<A> {
             )
             .into_any_element();
         };
-        let (panel, y) = Self::panel(menu, viewport, true, true, cx);
-        let second = self.second(menu, viewport, y, cx);
+        let (panel, y) = Self::panel(menu, viewport, true, Some(0), cx);
+        let second = self.beside(menu, viewport, y, cx);
         div()
             .absolute()
             .size_full()

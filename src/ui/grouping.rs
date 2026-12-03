@@ -329,20 +329,11 @@ impl Workspace {
             if matches!(unit, Unit::Group(_)) && here.as_ref() != Some(&top) && goes(&top) {
                 entries.push(self.move_entry(&unit, top.clone(), label.to_owned()));
             }
-            for (depth, group) in groups.all(&top) {
-                let into = List::Group(group.id);
-                let name = format!("{}{}", "\u{2003}".repeat(depth), group.name);
-                // Each group with its folder, as the design's second menu (the owner, 2026-11-26).
-                if here.as_ref() == Some(&into) {
-                    entries.push(
-                        Entry::new(name, Act::new(|_, _, _| {}))
-                            .icon("folder")
-                            .checked(true),
-                    );
-                } else if goes(&into) {
-                    entries.push(self.move_entry(&unit, into, name).icon("folder"));
-                }
-            }
+            // Each group with its folder, as the design's second menu (the owner, 2026-11-26); one with subgroups
+            // opens them in a menu beside it on hover, itself first in it (the owner, 2026-12-03: not indented).
+            let all = groups.all(&top);
+            let mut at = 0;
+            entries.extend(self.move_level(&unit, &all, &mut at, 0, here.as_ref(), &goes));
             if !entries.is_empty() {
                 menu.push(entries);
             }
@@ -364,6 +355,53 @@ impl Workspace {
         menu
     }
 
+    /// The groups of `all` (the tree in its order, each with how deep it is) from `at` on that are `depth` deep, until
+    /// one less deep: each where `unit` may go or is, with its subgroups in a menu beside it.
+    fn move_level(
+        &self,
+        unit: &Unit,
+        all: &[(usize, &super::groups::Group)],
+        at: &mut usize,
+        depth: usize,
+        here: Option<&List>,
+        goes: &dyn Fn(&List) -> bool,
+    ) -> Vec<Entry> {
+        let mut out = Vec::new();
+        while let Some((d, group)) = all.get(*at).copied() {
+            if d < depth {
+                break;
+            }
+            *at += 1;
+            let into = List::Group(group.id);
+            let own = if here == Some(&into) {
+                Some(
+                    Entry::new(group.name.clone(), Act::new(|_, _, _| {}))
+                        .icon("folder")
+                        .checked(true),
+                )
+            } else {
+                goes(&into).then(|| {
+                    self.move_entry(unit, into, group.name.clone())
+                        .icon("folder")
+                })
+            };
+            let under = self.move_level(unit, all, at, d + 1, here, goes);
+            if under.is_empty() {
+                out.extend(own);
+                continue;
+            }
+            let mut subs = Vec::new();
+            subs.extend(own.map(|own| vec![own]));
+            subs.push(under);
+            out.push(
+                Entry::new(group.name.clone(), Act::new(|_, _, _| {}))
+                    .icon("folder")
+                    .subs(subs),
+            );
+        }
+        out
+    }
+
     fn move_entry(&self, unit: &Unit, into: List, name: String) -> Entry {
         let unit = unit.clone();
         Entry::new(
@@ -376,6 +414,8 @@ impl Workspace {
 
     /// A group's head right-clicked: New subgroup…, Rename…, Move to ▸, then Ungroup and Close pages.
     pub(super) fn group_context(&mut self, id: u64, at: Point<Pixels>, cx: &mut Context<Self>) {
+        // Groups go five deep at most: the deepest takes no subgroup.
+        let deepest = !self.nav.groups.takes_subgroup(id);
         let sub = Entry::new(
             "New subgroup\u{2026}",
             Act::new(move |this, _, cx| {
@@ -419,8 +459,11 @@ impl Workspace {
         } else {
             vec![ungroup, close]
         };
+        let first = (!deepest).then_some(sub).into_iter();
         let menu = vec![
-            vec![sub, rename, self.move_to_entry(Unit::Group(id), cx)],
+            first
+                .chain([rename, self.move_to_entry(Unit::Group(id), cx)])
+                .collect(),
             last,
         ];
         self.open_menu(at, menu, cx);

@@ -11,6 +11,9 @@ use serde::{Deserialize, Serialize};
 /// What a group is called until it is named.
 pub(super) const NEW: &str = "New group";
 
+/// How deep groups go: a group in a group, five times at most (the owner, 2026-12-03).
+pub const DEEPEST: usize = 5;
+
 /// A group's key in the menu, beside a page's route.
 const KEY: &str = "group=";
 
@@ -403,8 +406,41 @@ impl Groups {
         id
     }
 
+    /// How many groups `list` is inside: 0 a tab's top or the Groups tab's, 1 a top group's.
+    pub fn depth(&self, list: &List) -> usize {
+        let List::Group(id) = list else {
+            return 0;
+        };
+        match self.find(&Unit::Group(*id)) {
+            Some((up, _)) => 1 + self.depth(&up),
+            None => 1,
+        }
+    }
+
+    /// How many groups deep group `id` goes: 1 with none in it.
+    fn height(&self, id: u64) -> usize {
+        fn of(g: &Group) -> usize {
+            1 + (g.kids.iter())
+                .filter_map(|n| match n {
+                    Node::Group(g) => Some(of(g)),
+                    Node::Page(_) => None,
+                })
+                .max()
+                .unwrap_or(0)
+        }
+        self.get(id).map_or(1, of)
+    }
+
+    /// Whether group `id` may take a subgroup: groups go `DEEPEST` deep at most.
+    pub fn takes_subgroup(&self, id: u64) -> bool {
+        self.depth(&List::Group(id)) < DEEPEST
+    }
+
     /// A group with nothing in it yet at the bottom of group `id` (New subgroup…); its id.
     pub fn subgroup(&mut self, id: u64) -> Option<u64> {
+        if !self.takes_subgroup(id) {
+            return None;
+        }
         let group = self.fresh(NEW);
         let new = group.id;
         self.put(&List::Group(id), Node::Group(group), None)
@@ -474,6 +510,12 @@ impl Groups {
     ) -> Option<Option<u64>> {
         if let Unit::Group(id) = unit
             && self.within(list, *id)
+        {
+            return None;
+        }
+        // No deeper than `DEEPEST` groups, the group moved and what it holds counted.
+        if let Unit::Group(id) = unit
+            && self.depth(list) + self.height(*id) > DEEPEST
         {
             return None;
         }
@@ -800,6 +842,25 @@ mod tests {
         };
         assert!(group.kids.is_empty());
         assert!(g.any());
+    }
+
+    #[test]
+    fn groups_go_five_deep_at_most() {
+        let mut g = tree(&[mr(1)]);
+        let top = g.start(&requests(), &[]);
+        let mut deepest = top;
+        for _ in 1..DEEPEST {
+            deepest = g.subgroup(deepest).unwrap();
+        }
+        assert_eq!(g.depth(&List::Group(deepest)), DEEPEST);
+        assert!(!g.takes_subgroup(deepest) && g.subgroup(deepest).is_none());
+        // A group of two levels may not go under the fourth: it would stand six deep.
+        let other = g.start(&requests(), &[]);
+        g.subgroup(other).unwrap();
+        let fourth = g.find(&Unit::Group(deepest)).map(|(up, _)| up).unwrap();
+        assert!(g.plan(&Unit::Group(other), Target::List(fourth), &tab_of).is_none());
+        // A page goes anywhere.
+        assert!(g.plan(&Unit::Page(mr(1)), Target::List(List::Group(deepest)), &tab_of).is_some());
     }
 
     #[test]
