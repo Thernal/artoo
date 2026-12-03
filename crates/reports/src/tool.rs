@@ -11,6 +11,7 @@ use artoo_core::{applog, platform};
 use artoo_shell_api::{Frame, Parts, Toast, Tool};
 use artoo_ui_kit::controls::{bar_button, tool_foot};
 use artoo_ui_kit::input::{self, Edit, Lines, Look};
+use artoo_ui_kit::hover::Hover;
 use artoo_ui_kit::{ROW_RADIUS, format, hover, icons, px, theme};
 use gpui::{
     AnyElement, App, ClickEvent, Context, FontWeight, KeyDownEvent, MouseButton, SharedString,
@@ -42,10 +43,9 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
             spaces: &[],
             not_in: &[],
             on_pages: false,
-            // Not a window you work in: Help → Report a Problem…, ⌘K and ⌥⌘/ open it (#195).
-            stripe: false,
-            // The stripe's last.
-            order: 30,
+            // On the stripe after Agents (the owner, 2026-12-03); Help → Report a Problem…, ⌘K and ⌥⌘/ open it too.
+            stripe: true,
+            order: 25,
             badge: None,
             count: None,
             view: report.into(),
@@ -100,6 +100,8 @@ pub(crate) struct Report {
     ready: bool,
     /// Agents' drafts taken from the agents but not shown yet: the one in hand is never replaced.
     waiting: VecDeque<artoo_agents_api::ReportDraft>,
+    /// The issue as it goes, the log's lines in it, unfolded: it starts folded (the owner, 2026-12-03).
+    preview_open: bool,
 }
 
 /// An extra of a report: its words, whether it goes, and why not when it can't.
@@ -138,6 +140,7 @@ impl Report {
             sent: Vec::new(),
             ready: false,
             waiting: VecDeque::new(),
+            preview_open: false,
         }
     }
 
@@ -534,40 +537,50 @@ impl Report {
         })
     }
 
-    /// The issue as it goes: its title, then its body as text.
-    fn preview(&self, cx: &App) -> impl IntoElement + use<> {
+    /// The issue as it goes, folded to its head until opened: its title, then its body as text, the log in it.
+    fn preview(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let picture = self.draft.picture && self.picture.is_some();
         let mut body = self.body(cx);
         if picture {
             body.push_str("\n\n+ the window's picture");
         }
-        div()
+        let open = self.preview_open;
+        let head = div()
+            .id("report-preview-head")
+            .px(px(10.))
+            .py(px(6.))
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .cursor_pointer()
+            .hover(|s| s.bg(theme::hover()))
+            .when(open, |s| s.border_b_1().border_color(theme::island_border()))
+            .text_size(px(12.))
+            .text_color(theme::muted())
+            .child(
+                icons::icon(if open { "chevron" } else { "chevron-right" })
+                    .size(px(12.))
+                    .text_color(theme::muted()),
+            )
+            .child("Preview")
+            .tip("Paths, hosts and projects are taken out")
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.preview_open = !this.preview_open;
+                cx.notify();
+            }));
+        let panel = div()
             .flex()
             .flex_col()
             .rounded(px(ROW_RADIUS))
             .border_1()
             .border_color(theme::island_border())
             .bg(theme::panel())
-            .child(
-                div()
-                    .px(px(10.))
-                    .py(px(6.))
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(px(6.))
-                    .border_b_1()
-                    .border_color(theme::island_border())
-                    .text_size(px(11.))
-                    .text_color(theme::muted())
-                    .child(icons::icon("eye").size(px(13.)).text_color(theme::muted()))
-                    .child("The issue as it goes")
-                    .child(
-                        div()
-                            .text_color(theme::faint())
-                            .child("· paths ~/…, hosts <host>, projects <project>"),
-                    ),
-            )
+            .overflow_hidden()
+            .child(head);
+        if !open {
+            return panel;
+        }
+        panel
             .child(
                 div()
                     .px(px(10.))
@@ -744,12 +757,7 @@ impl Render for Report {
                     note(
                         "bot",
                         theme::agent(),
-                        format!(
-                            "{} more drafted report{} waiting: {} after this one is sent or cleared.",
-                            self.waiting.len(),
-                            if self.waiting.len() == 1 { "" } else { "s" },
-                            if self.waiting.len() == 1 { "it opens" } else { "the next opens" },
-                        ),
+                        format!("{} more drafted, next after this one", self.waiting.len()),
                     )
                     .into_any_element(),
                 );
@@ -795,13 +803,8 @@ impl Render for Report {
                         div()
                             .py(px(4.))
                             .text_size(px(12.))
-                            .child(crate::version())
-                            .child(
-                                div()
-                                    .text_size(px(11.))
-                                    .text_color(theme::faint())
-                                    .child("always — which build it is"),
-                            ),
+                            .text_color(theme::muted())
+                            .child(crate::version()),
                     )
                     .children(self.extras().into_iter().map(|e| extra_row(e, cx)))
                     .into_any_element(),
@@ -831,11 +834,6 @@ impl Render for Report {
                 .py(px(10.))
                 .border_t_1()
                 .border_color(theme::island_border())
-                .child(div().text_size(px(11.)).text_color(theme::faint()).child(if relay {
-                    "To the project's private reports."
-                } else {
-                    "The reports' relay is not set up yet: it opens GitHub's page of the project, filled in."
-                }))
                 .child(
                     div()
                         .flex()
@@ -966,14 +964,10 @@ fn extra_row(e: Extra, cx: &mut Context<Report>) -> impl IntoElement + use<> {
                             theme::text()
                         })
                         .child(e.what),
-                )
-                .child(
-                    div()
-                        .text_size(px(11.))
-                        .text_color(theme::faint())
-                        .child(e.why),
                 ),
         )
+        // Why it goes, in its long hover only (the owner, 2026-12-03: less to read).
+        .tip(e.why)
 }
 
 #[cfg(test)]
