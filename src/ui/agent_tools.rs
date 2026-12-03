@@ -48,6 +48,8 @@ const EDIT_GROUP: &str = r#"{"type": "object", "required": ["group"], "propertie
   "folded": {"type": "boolean", "description": "Folded to its head, or open."},
   "ungroup": {"type": "boolean", "description": "The group taken away, what it holds standing where it stood."},
   "close_pages": {"type": "boolean", "description": "Its pages closed, and the group with them."}}}"#;
+const REQUESTS: &str = r#"{"type": "object", "properties": {
+  "words": {"type": "string", "description": "Only those whose title, number, branch or author hold this, as the list's filter finds them."}}}"#;
 const COMMANDS: &str = r#"{"type": "object", "properties": {
   "words": {"type": "string", "description": "Only the commands whose words hold this."}}}"#;
 const RUN: &str = r#"{"type": "object", "required": ["id"], "properties": {
@@ -84,6 +86,12 @@ const TOOLS: &[(&str, &str, &str, Run)] = &[
         "Change a group of Artoo's menu on this project: rename it, move open pages into it, fold or open it, ungroup it (its pages stay), or close its pages.",
         EDIT_GROUP,
         Run::Tab(edit_group),
+    ),
+    (
+        "artoo.requests",
+        "The merge requests Artoo's list has on this project, as it groups them (yours to review first): each one's number, title, author, branches, whether it is a draft or has conflicts, and its comments. get_request reads one whole; artoo_open_page opens it.",
+        REQUESTS,
+        Run::Tab(requests),
     ),
     (
         "artoo.commands",
@@ -224,6 +232,69 @@ fn open_page_of(ws: &Workspace, text: &str) -> Result<Route, String> {
     Route::parse(text)
         .filter(|r| ws.nav.opened(r).is_some())
         .ok_or_else(|| format!("`{text}` is no page open here: artoo_pages lists them"))
+}
+
+/// The requests the list has, by its groups, the filter's words applied.
+fn requests(
+    ws: &mut Workspace,
+    args: &Value,
+    _: &mut Window,
+    cx: &mut Context<Workspace>,
+) -> Result<String, String> {
+    let api = ws.requests_api().ok_or(
+        "This project has no merge requests in Artoo: no remote, or no token for its host",
+    )?;
+    let words = args["words"].as_str().unwrap_or_default();
+    let shown = api.shown(words, cx);
+    if shown.is_empty() {
+        return Ok(match words.is_empty() {
+            true => "No merge request is listed".into(),
+            false => format!("No merge request holds {words}"),
+        });
+    }
+    let mut out = String::new();
+    let mut last = None;
+    for m in &shown {
+        let group = api.group_of(m, cx);
+        if last.as_ref() != Some(&group) {
+            out.push_str(&format!("{}\n", group_words(&group)));
+            last = Some(group);
+        }
+        let mut facts = vec![
+            format!("by {}", m.author),
+            format!("{} → {}", m.source, m.target),
+        ];
+        if m.draft {
+            facts.push("draft".into());
+        }
+        if m.conflicts {
+            facts.push("conflicts".into());
+        }
+        if m.comments > 0 {
+            facts.push(format!("{} comments", m.comments));
+        }
+        out.push_str(&format!(
+            "  !{} {} — {}\n",
+            m.iid,
+            m.title,
+            facts.join(" · ")
+        ));
+    }
+    Ok(out.trim_end().to_owned())
+}
+
+/// A group of the requests' list, as its head says it.
+fn group_words(group: &artoo_requests_api::Group) -> String {
+    use artoo_requests_api::Group as G;
+    match group {
+        G::You => "Your turn".into(),
+        G::Updated => "Your turn again".into(),
+        G::Reviewed => "Reviewed".into(),
+        G::Others => "Others'".into(),
+        G::Yours => "Yours".into(),
+        G::Author(who) => who.clone(),
+        other => format!("{other:?}"),
+    }
 }
 
 fn pages(
