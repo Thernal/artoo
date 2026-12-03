@@ -104,9 +104,19 @@ impl Workspace {
             .key("or double-click")
         };
         // Move to ▸ beside it (#246, Design round 48).
+        // Pin to every project after Move to (Design round 49).
+        let pin = {
+            let item = item.clone();
+            Entry::new(
+                "Pin to every project",
+                Act::new(move |this, _, cx| this.pin_page(&item, cx)),
+            )
+            .icon("pin")
+        };
         let first = vec![
             rename,
             self.move_to_entry(super::groups::Unit::Page(item.clone()), cx),
+            pin,
         ];
         groups.insert(0, first);
         groups.push(self.close_entries(item, cx));

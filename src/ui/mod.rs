@@ -60,6 +60,7 @@ mod pages;
 mod palette;
 mod palette_lists;
 mod parts;
+mod pinned;
 mod pins;
 mod rail;
 mod reactions;
@@ -256,6 +257,7 @@ actions!(
         SearchRequests,
         MarkReady,
         MoveRowUp,
+        PinPage,
         MoveRowDown,
         SearchActions,
         Compare,
@@ -291,6 +293,8 @@ fn offer_own(cx: &mut App) {
     commands::install(cx);
     settings::install(cx);
     agent_tools::install(cx);
+    // The pages pinned to every project: one list for the app (Design round 49).
+    cx.set_global(pinned::Pinned::load());
 }
 
 /// The window, once `install` has wired the crates in (`main.rs`).
@@ -1513,6 +1517,15 @@ pub struct Workspace {
     toasts: gpui::Entity<artoo_ui_kit::toast::Toasts<toast::Press>>,
     /// A link's target waiting for its repository to load (`goto.rs`).
     pending_link: Option<crate::links::Target>,
+    /// The pinned page of another project this tab shows, by its key (Design round 49, O1): that project's tab is
+    /// on screen, drawing this one's title bar, rail and menu around its page.
+    visiting: Option<artoo_core::route::Route>,
+    /// The tab this one is on screen for, showing its own pinned page with that tab's title bar, rail and menu.
+    host_tab: Option<gpui::WeakEntity<Workspace>>,
+    /// The pinned page this tab was opened to show for another, waiting for its pages to be read back.
+    visit_pending: Option<artoo_core::route::Route>,
+    /// The rows of the tab this menu is drawn inside, lent while it is drawn for it (`lend_rows`): its id and them.
+    lent: std::cell::RefCell<pinned::Lent>,
     /// The comment or line a link pointed at, waiting for the request's diff and discussions.
     spot: Option<goto::Spot>,
     /// What Settings → Keyboard is filtered by.
@@ -1714,6 +1727,8 @@ pub struct Workspace {
     >,
     /// The group of open pages being renamed in its head (#246), its name typed in `label_name` too.
     renaming_group: Option<u64>,
+    /// The group renamed is one of Pinned's (Design round 49), not of this project's tree.
+    pin_group_rename: bool,
     /// What features draw in this tab (#165): title-bar items, cards over it, Settings rows.
     parts: Vec<artoo_shell_api::Parts>,
     /// The tab's frame, as its parts see it, held for them — ⌘K's window holds it weakly (its handle is in the
@@ -1794,6 +1809,10 @@ impl Workspace {
             keys_exact: false,
             keys_changed_only: false,
             pending_link: None,
+            visiting: None,
+            host_tab: None,
+            visit_pending: None,
+            lent: Default::default(),
             spot: None,
             window: window.window_handle(),
             open_ask: None,
@@ -1868,6 +1887,7 @@ impl Workspace {
             page_names: storage::load_names(),
             renaming: None,
             renaming_group: None,
+            pin_group_rename: false,
             title_editing: None,
             saving_edit: None,
             proposal_plain: false,
@@ -2044,6 +2064,8 @@ impl Workspace {
             cx,
         );
         cx.observe_self(|this, cx| this.watch_inbox(cx)).detach();
+        cx.observe_global::<pinned::Pinned>(|this, cx| this.pinned_changed(cx))
+            .detach();
         cx.observe_window_activation(window, |this, window, cx| {
             // A ⌘ held into ⌘⇥ is let go elsewhere: the helpers leave with the window (#193).
             this.held_gen += 1;

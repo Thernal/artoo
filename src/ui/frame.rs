@@ -147,7 +147,13 @@ struct TitleGlue(gpui::WeakEntity<Workspace>);
 
 impl TitleGlue {
     fn tab(&self, cx: &mut App, f: impl FnOnce(&mut Workspace, &mut Context<Workspace>)) {
-        self.0.update(cx, f).ok();
+        // Showing another project's pinned page for this tab: what the title bar does is this tab's own again.
+        self.0
+            .update(cx, |this, cx| {
+                this.end_visit(cx);
+                f(this, cx)
+            })
+            .ok();
     }
 }
 
@@ -234,13 +240,16 @@ impl Render for Workspace {
         if let Some(requests) = self.requests_api() {
             requests.sync_reviews(cx);
         }
-        let title = match &self.root {
-            Some(root) => format!(
+        // Shown for another tab (a pinned page, Design round 49): its title bar, rail and menu are that tab's.
+        let host = self.host();
+        let title = match (&host, &self.root) {
+            (Some(host), _) => host.read(cx).title.clone(),
+            (None, Some(root)) => format!(
                 "Artoo — {} · {}",
                 crate::labels::project_name(root),
                 root.display()
             ),
-            None => "Artoo".to_owned(),
+            (None, None) => "Artoo".to_owned(),
         };
         if title != self.title {
             window.set_window_title(&title);
@@ -567,6 +576,7 @@ impl Render for Workspace {
                     cx.propagate();
                 }
             }))
+            .on_action(cx.listener(|this, _: &PinPage, _, cx| this.pin_shown(cx)))
             .on_action(cx.listener(|this, _: &MoveRowUp, _, cx| {
                 if !this.step_row(true, cx) {
                     cx.propagate();
@@ -634,7 +644,12 @@ impl Render for Workspace {
             .text_color(theme::text())
             .font_family(theme::ui_font())
             .text_size(px(13.))
-            .child(self.render_title_bar(cx))
+            .child(match &host {
+                Some(host) => {
+                    host.update(cx, |host, cx| host.render_title_bar(cx).into_any_element())
+                }
+                None => self.render_title_bar(cx).into_any_element(),
+            })
             .children(self.render_toasts(cx))
             .child(match self.root {
                 _ if self.setup_open(cx) => self.render_setup(cx),
@@ -642,10 +657,25 @@ impl Render for Workspace {
                 None => self.render_welcome(cx).into_any_element(),
                 Some(_) => frame::body(
                     frame::Body {
-                        rail: self
-                            .render_project_rail(cx)
-                            .map(IntoElement::into_any_element),
-                        spaces: self.render_spaces(cx).map(IntoElement::into_any_element),
+                        rail: match &host {
+                            Some(host) => host.update(cx, |host, cx| {
+                                host.render_project_rail(cx)
+                                    .map(IntoElement::into_any_element)
+                            }),
+                            None => self
+                                .render_project_rail(cx)
+                                .map(IntoElement::into_any_element),
+                        },
+                        spaces: match &host {
+                            Some(host) => {
+                                let (me, lent) = (cx.entity_id(), self.lend_rows(cx));
+                                host.update(cx, |host, cx| {
+                                    *host.lent.borrow_mut() = Some((me, lent));
+                                    host.render_spaces(cx).map(IntoElement::into_any_element)
+                                })
+                            }
+                            None => self.render_spaces(cx).map(IntoElement::into_any_element),
+                        },
                         page: {
                             let foot = self.render_link_foot(window, cx);
                             self.render_space(foot, cx)
@@ -667,6 +697,13 @@ impl Render for Workspace {
                     .shows()
                     .then(|| gpui::deferred(self.ctx_menu.clone()).with_priority(3)),
             )
+            // The menu drawn for the host is its: so is the menu its right click opens.
+            .children(host.as_ref().and_then(|host| {
+                let menu = host.read(cx).ctx_menu.clone();
+                menu.read(cx)
+                    .shows()
+                    .then(|| gpui::deferred(menu).with_priority(3))
+            }))
             // A key said a moment after the mouse did what it does (#193), over the page.
             .children(artoo_ui_kit::keys::hint())
             .children(self.render_mention_card(cx))

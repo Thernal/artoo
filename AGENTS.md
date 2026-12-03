@@ -540,6 +540,19 @@ formed from the app; when the owner asks for a change the design does not draw, 
   pages go home), Close pages; an empty group's Delete group in their place. A group stays when its last page
   leaves, empty, until deleted (#253). ⌃⌥↑ ⌃⌥↓ move the row on screen (the page, or the folded group's head it is under). Said with
   Undo (the tree and the pages closed, as they were): a group moved to Groups, the Groups tab gone. Kept in `nav.txt` as the line's `tree=` column (an earlier build's `groups=` is read into it).
+- **Pinned pages** (Design round 49, `docs/specs/shared-pages.md` in Design; `src/ui/pinned.rs`): a page pinned is
+  in every project's menu, under **Pinned** at its top (`spaces::PINNED`, offered while a page is pinned or a row is
+  dragged), as its own project left it. The app holds the list (`pinned::Pinned`, a global kept in `pinned.json`:
+  each pin its project, the page's route and label; the tree its rows stand in, whether it is folded), every tab drawing it; a pinned page stays
+  open in its project, hidden from its tabs (`Nav::pinned`, filtered by `open_tabs`), and comes back at its tab's
+  bottom when unpinned. A row is the page's own (the project's live row when it is open in a tab, else the label
+  kept) with its project's mark (`Open::mark`, 14 px, its tip the project); pointed at, × takes the mark's place.
+  Clicked in another project, the page's own tab comes up drawn as the visit (`Workspace::visit`): the host's title
+  bar, rail and menu (the host's `render_spaces` with the guest's rows lent, `lend_rows` — the drawing tab is never
+  read), the page bar marked (`PageBar::mark`) without ‹; the host's menu, title bar or rail ends it (`end_visit`).
+  × or ⌘W closes it in every project, Unpin takes it out — both said with Undo; a closed project's pin is closed
+  when it opens (`Pinned::closed`). Pin to every project: a row's menu, a page's ⋯, ⌘K (`shell.pin-page`). Pinned
+  groups are its own (`pin-group=` keys), a project's group dropped on Pinned pins its pages in one of its name.
 - **Editing your own request** (Design round 46; `src/ui/editing.rs`, `crates/core/src/request_edits.rs`): where
   the host lets you (`Details::can_edit`: the author, GitLab's Developer and up, GitHub's push — from the project's
   read kept 15 minutes, and the repository's shared with the merge state) an open request's title edits where it stands (pencil or double click, ↵

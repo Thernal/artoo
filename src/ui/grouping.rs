@@ -55,6 +55,8 @@ impl Workspace {
     pub(super) fn open_tabs(&self) -> Tabs {
         Tabs(
             (self.nav.open.iter())
+                // A pinned page stands under Pinned alone (Design round 49).
+                .filter(|o| !self.nav.pinned.contains(&o.item))
                 .map(|o| {
                     let tab = self.item_space(&o.item);
                     (
@@ -538,12 +540,17 @@ impl Workspace {
         };
         self.renaming = None;
         self.renaming_group = Some(id);
+        self.pin_group_rename = false;
         self.label_name = name;
         self.start_field(super::lists::Field::Rename, cx);
     }
 
     /// The name typed for a group, kept; empty, it is a new group's.
     pub(super) fn save_group_name(&mut self) {
+        // One of Pinned's is kept by `save_pinned_group_name`.
+        if self.pin_group_rename {
+            return;
+        }
         let Some(id) = self.renaming_group else {
             return;
         };

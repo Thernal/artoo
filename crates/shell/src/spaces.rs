@@ -609,7 +609,11 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                 // Its × shows while it is on screen or under the pointer, decided here and not by a hover style
                 // (`Places::hovered`).
                 let hovered = menu.places.hovered.clone();
-                let closes = on || hovered.borrow().as_ref() == Some(&row);
+                let pointed = hovered.borrow().as_ref() == Some(&row);
+                // A pinned page's × takes its mark's slot under the pointer alone (Design round 49, the owner's
+                // note): on screen, it shows its mark as the others do.
+                let marked = open.mark.is_some();
+                let closes = if marked { pointed } else { on || pointed };
                 let (pick, close, menu_row, rename) =
                     (host.clone(), host.clone(), host.clone(), host.clone());
                 let dot = |color: gpui::Rgba, tip: &'static str| {
@@ -739,13 +743,31 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                         (open.drafts && !editing).then(|| dot(theme::agent(), "Unsent drafts")),
                     )
                     .children((open.news && !editing).then(|| dot(theme::accent(), "New activity")))
+                    // A pinned page's mark, in the slot its × takes under the pointer.
+                    .children(
+                        open.mark
+                            .filter(|_| !editing && !closes)
+                            .map(|(mark, project)| {
+                                div()
+                                    .id(SharedString::from(format!("{row}-mark")))
+                                    .flex_none()
+                                    .size(px(16.))
+                                    .ml(px(4.))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(mark)
+                                    .tip(project)
+                            }),
+                    )
                     // Its room only while it shows: a row not on reads to the menu's edge (the design).
                     .when(!editing && closes, |s| {
                         s.child(
                             div()
                                 .id(SharedString::from(format!("{row}-close")))
                                 .flex_none()
-                                .size(px(18.))
+                                .size(px(if marked { 16. } else { 18. }))
+                                .when(marked, |s| s.ml(px(4.)))
                                 .flex()
                                 .items_center()
                                 .justify_center()
@@ -753,7 +775,14 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                                 .hover(|s| s.bg(theme::hover()))
                                 .child(icons::icon("x").size(px(12.)).text_color(theme::faint()))
                                 .tooltip_show_delay(hover::LONG)
-                                .tooltip(|_, cx| cx.new(|_| Tip("Close  ⌘W")).into())
+                                .tooltip(move |_, cx| {
+                                    let tip = if marked {
+                                        "Close in every project  ⌘W"
+                                    } else {
+                                        "Close  ⌘W"
+                                    };
+                                    cx.new(|_| Tip(tip)).into()
+                                })
                                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                                 .on_click(move |_: &ClickEvent, window, cx| {
                                     close.close(space, n, window, cx)
@@ -808,6 +837,13 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
             .child(line)
             .children(why)
             .children(opens)
+            // Pinned is the app's, over the project's tabs: a hairline under it (Design round 49).
+            .when(space == artoo_shell_api::spaces::PINNED && !foot, |s| {
+                s.pb(px(6.))
+                    .mb(px(6.))
+                    .border_b_1()
+                    .border_color(theme::island_border())
+            })
             .into_any_element()
     };
     let mut drawn = Some(

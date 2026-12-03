@@ -32,6 +32,10 @@ impl Space {
 /// its own, its tree under its row. The menu's end names it to take a group there (`SpacesHost::dropped_on`).
 pub const GROUPS: Space = Space("groups");
 
+/// The Pinned tab (Design round 49): the app's, the same in every project — the menu's first row while it holds a
+/// page, a hairline under it; its rows are pages of any project, each with its project's mark (`Open::mark`).
+pub const PINNED: Space = Space("pinned");
+
 /// A space as its owner offers it: its row in the menu, its place there until the developer drags it, and the
 /// action that goes to it, whose key the row's hover says.
 #[derive(Clone, Copy, Debug)]
@@ -204,6 +208,9 @@ pub struct Open {
     /// What a drag of the row carries and a drop on it names (`SpacesHost::dropped`); empty on a row that is not
     /// moved (Code's file).
     pub key: SharedString,
+    /// Its project's mark, a pinned page's (Design round 49): in a 16×16 slot at the row's end, its tooltip the
+    /// project's name; under the pointer the × takes the slot — never both, nothing moves.
+    pub mark: Option<(AnyElement, String)>,
 }
 
 /// A group's head in the menu.

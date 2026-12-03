@@ -459,6 +459,15 @@ fn page_bar(bar: PageBar, host: Rc<dyn BarHost>) -> AnyElement {
                 .tooltip(|_, cx| cx.new(|_| Tip("Back where you came from  ⌘[")).into())
                 .on_click(move |_: &ClickEvent, window, cx| back.back(window, cx))
         }))
+        // A pinned page of another project shown where you are: its project's mark starts the path.
+        .children(bar.mark.map(|(mark, tip)| {
+            div()
+                .id("bar-mark")
+                .flex_none()
+                .mr(px(-8.))
+                .child(mark)
+                .tip(tip)
+        }))
         .child(
             div()
                 .relative()

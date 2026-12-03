@@ -175,7 +175,7 @@ impl Drawn {
 
     /// The page item `item` opens on when nothing kept another: itself when it is a page (a request, a branch),
     /// none when no page draws it (a comparison, whose page is the one it was left on).
-    fn item_page(&self, item: &Route) -> Option<Route> {
+    pub(super) fn item_page(&self, item: &Route) -> Option<Route> {
         self.has(item).then(|| item.clone())
     }
 }
@@ -285,6 +285,9 @@ pub struct Nav {
     pending_show: Option<(Space, Option<Route>)>,
     /// The menu's open items picked with shift, the first the one it began from: ⌘W closes them.
     pub picked: Vec<Route>,
+    /// This project's pages pinned to every project (Design round 49): open here, drawn under Pinned and under no
+    /// tab of its own.
+    pub pinned: Vec<Route>,
     /// Loading what a page needs, or coming back to a moment: no new moment, no link.
     restoring: bool,
     /// The clock of `Opened::seen`.
@@ -307,6 +310,7 @@ impl Default for Nav {
             folded: HashSet::from([BRANCHES]),
             pending_show: None,
             picked: Vec::new(),
+            pinned: Vec::new(),
             restoring: false,
             tick: 0,
             closed: Vec::new(),
@@ -561,6 +565,10 @@ pub(super) fn named_label(label: &str, name: &str) -> String {
 
 impl Workspace {
     fn page_name_key(&self, item: &Route) -> Option<String> {
+        // A pinned page's row names its project's page (Design round 49).
+        if let Some((project, item)) = super::pinned::of_key(item) {
+            return Some(artoo_core::storage::name_key(&project, &item.text()));
+        }
         Some(artoo_core::storage::name_key(
             self.root.as_deref()?,
             &item.text(),
@@ -580,12 +588,14 @@ impl Workspace {
             .or_else(|| self.row_title(&item, cx))
             .unwrap_or_default();
         self.renaming_group = None;
+        self.pin_group_rename = false;
         self.renaming = Some(item);
         self.start_field(super::lists::Field::Rename, cx);
     }
 
     /// ↵: the name kept; empty, the page is called by its own words again.
     pub(super) fn save_rename(&mut self, cx: &mut Context<Self>) {
+        self.save_pinned_group_name(cx);
         self.save_group_name();
         if let Some(item) = self.renaming.clone()
             && let Some(key) = self.page_name_key(&item)
@@ -597,6 +607,15 @@ impl Workspace {
                 self.page_names.insert(key, name);
             }
             artoo_core::storage::save_names(&self.page_names);
+            // A pinned page of another project: its tab reads the names again.
+            if let Some((project, _)) = super::pinned::of_key(&item)
+                && let Some(tab) = self.tab_of_project(&project, &[cx.entity_id()], cx)
+            {
+                tab.update(cx, |tab, cx| {
+                    tab.page_names = artoo_core::storage::load_names();
+                    cx.notify();
+                });
+            }
         }
         self.cancel_rename(cx);
     }
@@ -605,6 +624,7 @@ impl Workspace {
     pub(super) fn cancel_rename(&mut self, cx: &mut Context<Self>) {
         self.renaming = None;
         self.renaming_group = None;
+        self.pin_group_rename = false;
         self.label_name.clear();
         if self.field == Some(super::lists::Field::Rename) {
             self.field = None;
@@ -976,6 +996,14 @@ impl Workspace {
             return;
         };
         self.keep_place(cx);
+        // Shown for another tab, the pinned page went elsewhere in its project: the project switches (O1).
+        if self.host_tab.is_some()
+            && !drawn
+                .item(&page)
+                .is_some_and(|i| self.nav.pinned.contains(&i))
+        {
+            self.leave_host(cx);
+        }
         self.nav.space = space;
         self.nav.pages.insert(space, page.clone());
         if let Some(item) = drawn.item(&page) {
@@ -1548,8 +1576,14 @@ impl Workspace {
         let drawn = self.drawn();
         let space = self.item_space(item);
         let neighbour = space.and_then(|space| self.neighbour_of(item, space));
-        if let Some(o) = self.nav.opened(item) {
-            self.remember_closed(o.page.clone());
+        if let Some(opened) = self.nav.opened(item).cloned() {
+            // A pinned page closes in every project, said with Undo (Design round 49): its Undo, not ⌘⇧T, brings
+            // it back.
+            if self.nav.pinned.contains(item) {
+                self.closed_pinned(opened, cx);
+            } else {
+                self.remember_closed(opened.page);
+            }
         }
         self.nav.open.retain(|o| &o.item != item);
         self.nav.groups.leave(item);
@@ -1722,6 +1756,8 @@ impl Workspace {
                 seen: 0,
             });
         }
+        // A page pinned stands under Pinned; one closed there while this project was not open is gone.
+        self.take_pinned(cx);
         // A page that did not come back is in no group; a group stays, kept as it was left.
         self.nav.groups = groups;
         self.sync_groups();
@@ -1744,6 +1780,8 @@ impl Workspace {
         } else {
             self.show(space, page, cx);
         }
+        // Opened to show its pinned page for another tab (Design round 49, O1).
+        self.show_pending_visit(cx);
     }
 
     fn nav_repo(&self) -> Option<String> {

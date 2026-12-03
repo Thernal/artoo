@@ -193,6 +193,11 @@ impl<T: Tab> Tabs<T> {
             .cloned()
     }
 
+    /// Every tab, in the window's order.
+    pub fn all(&self) -> &[Entity<T>] {
+        &self.tabs
+    }
+
     /// The tab at `ix`.
     pub fn tab(&self, ix: usize) -> Option<Entity<T>> {
         self.tabs.get(ix).cloned()

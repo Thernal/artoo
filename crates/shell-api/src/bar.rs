@@ -120,6 +120,9 @@ pub struct PageBar {
     pub from: Option<&'static str>,
     /// The page's own way back, at the bar's start (`BarParts::back`).
     pub back: Option<BarBack>,
+    /// Its project's mark before the path, with its tooltip: a pinned page of another project shown where you are
+    /// (Design round 49), which has no way back of its own.
+    pub mark: Option<(AnyElement, String)>,
     /// Narrow: the path is ‹, one level up (#80).
     pub up: bool,
     pub crumbs: Vec<Crumb>,

@@ -115,10 +115,28 @@ impl Workspace {
             links,
             folders,
         });
+        // Pin to every project, or Unpin, in ⋯ (Design round 49).
+        let pin_row = self.pin_bar_row(cx);
         Some(bar::page_bar(
             bar::PageBar {
-                from: from.map(|s| super::spaces::label(s, cx)),
-                back: parts.back.take(),
+                // A pinned page shown for another tab: no way back, its project's mark first (Design round 49).
+                from: from
+                    .filter(|_| self.host_tab.is_none())
+                    .map(|s| super::spaces::label(s, cx)),
+                back: parts.back.take().filter(|_| self.host_tab.is_none()),
+                mark: (self.root.as_ref())
+                    .filter(|_| self.host_tab.is_some())
+                    .map(|root| {
+                        let mark = artoo_shell_api::marks::of(root)
+                            .draw(14.)
+                            .rounded(px(4.))
+                            .text_size(px(8.));
+                        let name = crate::labels::project_name(root);
+                        (
+                            mark.into_any_element(),
+                            format!("{name}: this page's project"),
+                        )
+                    }),
                 up: false,
                 crumbs,
                 title_text: words::say(&name).into_owned(),
@@ -166,10 +184,11 @@ impl Workspace {
                     actions.append(&mut parts.actions);
                     actions
                 },
-                more_shown: !parts.more.is_empty(),
+                more_shown: !parts.more.is_empty() || pin_row.is_some(),
                 more: {
                     let mut more = self.more_of(page.as_ref(), cx);
                     more.append(&mut parts.more);
+                    more.extend(pin_row);
                     more
                 },
                 room: self.bar_room.clone(),
@@ -758,6 +777,24 @@ impl Workspace {
     }
 
     /// The rows only `⋯` holds, after the actions folded into it: a request's page on its host and its link (#186).
+    /// ⋯'s Pin to every project for the open page on screen, or Unpin when it is pinned (Design round 49).
+    fn pin_bar_row(&self, cx: &mut Context<Self>) -> Option<MenuItem> {
+        let root = self.root.clone()?;
+        let item = self.nav_page().and_then(|p| self.item_of(p))?;
+        self.nav.opened(&item)?;
+        let tab = cx.weak_entity();
+        Some(if self.nav.pinned.contains(&item) {
+            let key = super::pinned::key(&root, &item);
+            MenuItem::new("Unpin", on_tab(&tab, move |this, cx| this.unpin(&key, cx))).icon("pin")
+        } else {
+            MenuItem::new(
+                "Pin to every project",
+                on_tab(&tab, move |this, cx| this.pin_page(&item, cx)),
+            )
+            .icon("pin")
+        })
+    }
+
     fn more_of(&self, page: Option<&Page>, cx: &mut Context<Self>) -> Vec<MenuItem> {
         let Some(Page::Request(iid)) = page else {
             return Vec::new();

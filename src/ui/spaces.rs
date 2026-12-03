@@ -13,7 +13,7 @@ use super::{Workspace, icons, px, theme};
 use artoo_core::route::Route;
 use artoo_shell_api::ItemRow;
 use artoo_shell_api::spaces::{
-    self, DropAt, Drops, Head, Open, SpaceInfo, SpaceRow, SpacesHost, SpacesMenu, ordered,
+    self, DropAt, Drops, Head, Open, PINNED, SpaceInfo, SpaceRow, SpacesHost, SpacesMenu, ordered,
 };
 pub use artoo_shell_api::spaces::{GROUPS, Places, Space};
 
@@ -86,6 +86,8 @@ pub(super) struct OpenRow {
     head: Option<(u64, Head)>,
     /// How deep in groups it stands (Design round 48).
     depth: usize,
+    /// A pinned page's project mark, with the project's name (Design round 49).
+    mark: Option<(gpui::AnyElement, String)>,
 }
 
 impl OpenRow {
@@ -156,6 +158,7 @@ impl Workspace {
                 end: None,
                 head: None,
                 depth: 0,
+                mark: None,
             });
         }
         // The groups the page on screen is under: a folded one's head is marked for it.
@@ -198,10 +201,116 @@ impl Workspace {
                         },
                     )),
                     depth,
+                    mark: None,
                 }),
             }
         }
         rows
+    }
+
+    /// Pinned's rows (Design round 49): each page as its project's tab says it — this one, or another of the window
+    /// —, else as its row said when last drawn (its project closed); each with its project's mark, its × in the
+    /// mark's slot. On only while it is the page on screen here.
+    fn pinned_rows(
+        &self,
+        pinned: &super::pinned::Pinned,
+        me: gpui::EntityId,
+        cx: &App,
+    ) -> (Vec<OpenRow>, Vec<(std::path::PathBuf, Route, String)>) {
+        let (mut rows, mut relabel) = (Vec::new(), Vec::new());
+        // The tab this menu is drawn inside lent its own rows: it may not be read while it draws.
+        let (lender, mut lent) = self.lent.take().unzip();
+        for (depth, row) in pinned.rows() {
+            match row {
+                Row::Page(key) => {
+                    let Some(pin) = pinned.pin(key) else {
+                        continue;
+                    };
+                    let here = self.root.as_deref() == Some(pin.project.as_path());
+                    let lent_row = (lent.as_mut()).and_then(|rows| {
+                        Some(rows.remove(rows.iter().position(|(k, _)| k == key)?).1)
+                    });
+                    let drawn = if here {
+                        self.nav.opened(&pin.item).map(|o| self.item_row(o, cx))
+                    } else if lent_row.is_some() {
+                        lent_row
+                    } else {
+                        let skip: Vec<gpui::EntityId> = std::iter::once(me).chain(lender).collect();
+                        (self.tab_of_project(&pin.project, &skip, cx)).and_then(|tab| {
+                            let tab = tab.read(cx);
+                            tab.nav.opened(&pin.item).map(|o| tab.item_row(o, cx))
+                        })
+                    };
+                    // What it says now, kept for when its project is closed.
+                    if let Some(row) = &drawn
+                        && row.label != pin.label
+                    {
+                        relabel.push((pin.project.clone(), pin.item.clone(), row.label.clone()));
+                    }
+                    let mut row = drawn.unwrap_or_else(|| OpenRow {
+                        item: None,
+                        icon: icons::icon("layers")
+                            .size(px(14.))
+                            .text_color(theme::faint())
+                            .into_any_element(),
+                        label: pin.label.clone(),
+                        mono: false,
+                        tip: pin.label.clone(),
+                        on: false,
+                        drafts: false,
+                        preview: false,
+                        news: false,
+                        agent: None,
+                        call: None,
+                        call_line: None,
+                        end: None,
+                        head: None,
+                        depth: 0,
+                        mark: None,
+                    });
+                    let project = crate::labels::project_name(&pin.project);
+                    // While another project's page shows here, it alone is on.
+                    row.on = match &self.visiting {
+                        Some(visiting) => visiting == key,
+                        None => here && row.on,
+                    };
+                    row.item = Some(key.clone());
+                    row.depth = depth;
+                    row.tip = format!("{} · {project}  ⌘W closes", row.tip);
+                    let mark = artoo_shell_api::marks::of(&pin.project)
+                        .draw(14.)
+                        .rounded(px(4.))
+                        .text_size(px(8.));
+                    row.mark = Some((mark.into_any_element(), project));
+                    rows.push(row);
+                }
+                Row::Head(group) => rows.push(OpenRow {
+                    item: None,
+                    icon: div().into_any_element(),
+                    label: group.name.clone(),
+                    mono: false,
+                    tip: format!("{}  double-click renames", group.name),
+                    on: false,
+                    drafts: false,
+                    preview: false,
+                    news: false,
+                    agent: None,
+                    call: None,
+                    call_line: None,
+                    end: None,
+                    head: Some((
+                        group.id,
+                        Head {
+                            count: pinned.tree.pages(group.id).len(),
+                            shut: group.shut,
+                        },
+                    )),
+                    depth,
+                    mark: None,
+                }),
+            }
+        }
+        (rows, relabel)
     }
 
     /// Open page `open`'s row, as its tab's pages say it (`Pages::row`), one they say nothing of by its kind, with
@@ -296,6 +405,7 @@ impl Workspace {
             end: mark.end,
             head: None,
             depth: 0,
+            mark: None,
         }
     }
 
@@ -316,6 +426,10 @@ impl Workspace {
 
     /// The title of open item `item`'s row, without its number: what Rename… starts from.
     pub(super) fn row_title(&self, item: &Route, cx: &App) -> Option<String> {
+        // A pinned page's, as Pinned last drew it.
+        if let Some(pin) = super::pinned::of(cx).pin(item) {
+            return Some(super::nav::split_number(&pin.label).1.to_owned());
+        }
         let row = self.item_row(self.nav.opened(item)?, cx);
         Some(super::nav::split_number(&row.label).1.to_owned())
     }
@@ -494,6 +608,88 @@ impl Workspace {
         let (groups, tabs): (Groups, Tabs) = (self.synced_groups(), self.open_tabs());
         let dragged = spaces::dragging(cx).and_then(|key| Unit::read(&key));
         let dragged = dragged.as_ref();
+        // What Pinned's rows say now, kept once the menu is drawn.
+        let mut relabel = Vec::new();
+        // A row as the menu draws it, with what a drop on it does.
+        let to_open = |open: OpenRow, drops: Drops, pinned: bool, cx: &Context<Self>| Open {
+            // Each by the icon its owner draws: Code's file by its own (#95).
+            icon: open.icon,
+            picked: open
+                .item
+                .as_ref()
+                .is_some_and(|i| self.nav.picked.contains(i)),
+            agent: open.agent.map(|(letter, hue, waiting)| {
+                let badge = artoo_agents_api::view::chat_badge(letter, hue, false, cx)
+                    .size(px(14.))
+                    .text_size(px(8.));
+                (badge.into_any_element(), waiting)
+            }),
+            editing: match open.head {
+                Some((id, _)) => (self.renaming_group == Some(id)
+                    && self.pin_group_rename == pinned
+                    && self.field == Some(super::lists::Field::Rename))
+                .then(|| self.name_field(cx)),
+                None => open.item.as_ref().and_then(|i| self.rename_row(i, &*cx)),
+            },
+            key: match (&open.head, &open.item) {
+                (Some((id, _)), _) if pinned => super::pinned::unit_key(&Unit::Group(*id)).into(),
+                (Some((id, _)), _) => Unit::Group(*id).key().into(),
+                (None, Some(item)) => Unit::Page(item.clone()).key().into(),
+                (None, None) => Default::default(),
+            },
+            drops,
+            head: open.head.map(|(_, head)| head),
+            depth: open.depth,
+            label: open.label,
+            mono: open.mono,
+            tip: open.tip,
+            on: open.on,
+            drafts: open.drafts,
+            preview: open.preview,
+            news: open.news,
+            call: open.call,
+            call_line: open.call_line,
+            end: open.end,
+            mark: open.mark,
+        };
+        // Pinned, the app's, first while it holds a page (Design round 49).
+        // While nothing is pinned, a page or a group dragged finds Pinned at the top to take it (M2).
+        let dragging_row = dragged.is_some_and(|d| match d {
+            Unit::Page(item) => self.nav.opened(item).is_some(),
+            Unit::Group(_) => true,
+        });
+        if let Some(pinned) = (cx.try_global::<super::pinned::Pinned>())
+            .filter(|p| !p.is_empty() || dragging_row)
+            .cloned()
+        {
+            let (opens, words) = self.pinned_rows(&pinned, cx.entity_id(), cx);
+            relabel = words;
+            items.push((PINNED, opens.iter().map(OpenRow::kind).collect()));
+            rows.push(SpaceRow {
+                space: PINNED,
+                label: "Pinned",
+                icon: "pin",
+                key: String::new(),
+                missing: None,
+                inert: false,
+                waiting: 0,
+                shut: pinned.shut,
+                opens: (opens.into_iter())
+                    .map(|open| {
+                        let drops = match (&open.head, &open.item) {
+                            (Some((id, _)), _) => self.pinned_row_drops(&Unit::Group(*id), cx),
+                            (None, Some(key)) => {
+                                self.pinned_row_drops(&Unit::Page(key.clone()), cx)
+                            }
+                            (None, None) => Drops::default(),
+                        };
+                        to_open(open, drops, true, cx)
+                    })
+                    .collect(),
+                opens_moving: self.motion.recent(&format!("opens-{}", PINNED.id())),
+                drops: self.pinned_list_drops(cx),
+            });
+        }
         for info in ordered(&self.layout.spaces, &self.offered_spaces(cx)) {
             let space = info.space;
             // The key that goes there in force: one changed in Settings → Keyboard shows the new one.
@@ -508,31 +704,8 @@ impl Workspace {
             items.push((space, opens.iter().map(OpenRow::kind).collect()));
             let opens = opens
                 .into_iter()
-                .map(|open| Open {
-                    // Each by the icon its owner draws: Code's file by its own (#95).
-                    icon: open.icon,
-                    picked: open
-                        .item
-                        .as_ref()
-                        .is_some_and(|i| self.nav.picked.contains(i)),
-                    agent: open.agent.map(|(letter, hue, waiting)| {
-                        let badge = artoo_agents_api::view::chat_badge(letter, hue, false, cx)
-                            .size(px(14.))
-                            .text_size(px(8.));
-                        (badge.into_any_element(), waiting)
-                    }),
-                    editing: match open.head {
-                        Some((id, _)) => (self.renaming_group == Some(id)
-                            && self.field == Some(super::lists::Field::Rename))
-                        .then(|| self.name_field(cx)),
-                        None => open.item.as_ref().and_then(|i| self.rename_row(i, &*cx)),
-                    },
-                    key: match (&open.head, &open.item) {
-                        (Some((id, _)), _) => Unit::Group(*id).key().into(),
-                        (None, Some(item)) => Unit::Page(item.clone()).key().into(),
-                        (None, None) => Default::default(),
-                    },
-                    drops: match (&open.head, &open.item) {
+                .map(|open| {
+                    let drops = match (&open.head, &open.item) {
                         (Some((id, _)), _) => {
                             self.row_drops(&groups, &tabs, dragged, &Unit::Group(*id))
                         }
@@ -540,19 +713,11 @@ impl Workspace {
                             self.row_drops(&groups, &tabs, dragged, &Unit::Page(item.clone()))
                         }
                         (None, None) => Drops::default(),
-                    },
-                    head: open.head.map(|(_, head)| head),
-                    depth: open.depth,
-                    label: open.label,
-                    mono: open.mono,
-                    tip: open.tip,
-                    on: open.on,
-                    drafts: open.drafts,
-                    preview: open.preview,
-                    news: open.news,
-                    call: open.call,
-                    call_line: open.call_line,
-                    end: open.end,
+                    };
+                    // Another project's pinned page shows here: none of this tab's rows is on.
+                    let mut open = open;
+                    open.on &= self.visiting.is_none();
+                    to_open(open, drops, false, cx)
                 })
                 .collect();
             rows.push(SpaceRow {
@@ -592,6 +757,15 @@ impl Workspace {
                 drops: Drops::default(),
             })
             .collect();
+        if !relabel.is_empty() {
+            cx.defer(move |cx| {
+                super::pinned::change(cx, |pinned| {
+                    for (project, item, label) in &relabel {
+                        pinned.set_label(project, item, label);
+                    }
+                })
+            });
+        }
         let host = Rc::new(Glue {
             tab: cx.weak_entity(),
             items,
@@ -603,7 +777,7 @@ impl Workspace {
                 edge: (!self.menu_folded())
                     .then(|| self.handle(super::Split::Menu, cx).into_any_element()),
                 moving: self.motion.recent("places-fold"),
-                here: self.space(),
+                here: self.space().filter(|_| self.visiting.is_none()),
                 rows,
                 foot,
                 end: match dragged {
@@ -653,17 +827,31 @@ impl Glue {
 impl SpacesHost for Glue {
     fn go(&self, space: Space, _: &mut Window, cx: &mut App) {
         self.tab
-            .update(cx, |this, cx| this.go_space(space, cx))
+            .update(cx, |this, cx| {
+                // Pinned has no page: its row folds it (Design round 49).
+                if space == PINNED {
+                    return this.toggle_pinned(cx);
+                }
+                this.end_visit(cx);
+                this.go_space(space, cx)
+            })
             .ok();
     }
 
     fn toggle(&self, space: Space, _: &mut Window, cx: &mut App) {
         self.tab
-            .update(cx, |this, cx| this.toggle_open_items(space, cx))
+            .update(cx, |this, cx| match space {
+                PINNED => this.toggle_pinned(cx),
+                _ => this.toggle_open_items(space, cx),
+            })
             .ok();
     }
 
     fn moved(&self, from: Space, to: Space, _: &mut Window, cx: &mut App) {
+        // Pinned stays the menu's first row.
+        if from == PINNED || to == PINNED {
+            return;
+        }
         self.tab
             .update(cx, |this, cx| this.move_space(from, to, cx))
             .ok();
@@ -673,6 +861,17 @@ impl SpacesHost for Glue {
         let Some(item) = self.item(space, n) else {
             return;
         };
+        if space == PINNED {
+            self.tab
+                .update(cx, |this, cx| match item {
+                    Kind::Page(Some(key)) => this.open_pinned(&key, cx),
+                    Kind::Group(id) => this.fold_pinned_group(id, cx),
+                    Kind::Page(None) => {}
+                })
+                .ok();
+            return;
+        }
+        self.tab.update(cx, |this, cx| this.end_visit(cx)).ok();
         self.tab
             .update(cx, |this, cx| match item {
                 Kind::Page(Some(item)) if shift => this.pick_open(item, cx),
@@ -690,6 +889,14 @@ impl SpacesHost for Glue {
         let Some(item) = self.item(space, n) else {
             return;
         };
+        if space == PINNED {
+            if let Kind::Page(Some(key)) = item {
+                self.tab
+                    .update(cx, |this, cx| this.close_pinned(&key, cx))
+                    .ok();
+            }
+            return;
+        }
         self.tab
             .update(cx, |this, cx| match &item {
                 Kind::Page(Some(item)) => this.close_open(item, cx),
@@ -704,6 +911,19 @@ impl SpacesHost for Glue {
         let Some(item) = self.item(space, n) else {
             return;
         };
+        if space == PINNED {
+            self.tab
+                .update(cx, |this, cx| match item {
+                    Kind::Page(Some(key)) => this.rename_pinned(&key, cx),
+                    Kind::Group(id) => {
+                        this.fold_pinned_group(id, cx);
+                        this.start_pinned_group_rename(id, cx)
+                    }
+                    Kind::Page(None) => {}
+                })
+                .ok();
+            return;
+        }
         self.tab
             .update(cx, |this, cx| match item {
                 Kind::Page(Some(item)) => this.start_rename(item, cx),
@@ -719,13 +939,21 @@ impl SpacesHost for Glue {
 
     fn dropped(
         &self,
-        _: Space,
+        space: Space,
         from: SharedString,
         to: SharedString,
         at: DropAt,
         _: &mut Window,
         cx: &mut App,
     ) {
+        if space == PINNED {
+            self.tab
+                .update(cx, |this, cx| {
+                    this.dropped_in_pinned(&from, &to, at.into(), cx)
+                })
+                .ok();
+            return;
+        }
         self.tab
             .update(cx, |this, cx| {
                 if let Some(to) = Unit::read(&to) {
@@ -736,6 +964,12 @@ impl SpacesHost for Glue {
     }
 
     fn dropped_on(&self, from: SharedString, space: Space, _: &mut Window, cx: &mut App) {
+        if space == PINNED {
+            self.tab
+                .update(cx, |this, cx| this.dropped_on_pinned(&from, cx))
+                .ok();
+            return;
+        }
         let to = super::groups::Target::List(super::grouping::list_of(space));
         self.tab
             .update(cx, |this, cx| this.drop_unit(&from, to, cx))
@@ -750,6 +984,16 @@ impl SpacesHost for Glue {
 
     fn row_menu(&self, space: Space, n: usize, at: Point<Pixels>, _: &mut Window, cx: &mut App) {
         match self.item(space, n) {
+            Some(Kind::Page(Some(key))) if space == PINNED => {
+                self.tab
+                    .update(cx, |this, cx| this.pinned_context(&key, at, cx))
+                    .ok();
+            }
+            Some(Kind::Group(id)) if space == PINNED => {
+                self.tab
+                    .update(cx, |this, cx| this.pinned_group_context(id, at, cx))
+                    .ok();
+            }
             Some(Kind::Page(Some(item))) => {
                 self.tab
                     .update(cx, |this, cx| this.item_context(&item, at, cx))

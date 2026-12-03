@@ -17,6 +17,10 @@ impl TabsHost for Host {
     fn select(&self, ix: usize, window: &mut Window, cx: &mut App) {
         self.0
             .update(cx, |this, cx| {
+                // Showing another project's pinned page: the visit ends on the tab picked (Design round 49).
+                if this.visiting.is_some() {
+                    return this.end_visit_to(Some(ix), cx);
+                }
                 this.with_shell(window, cx, move |s, window, cx| s.select(ix, window, cx))
             })
             .ok();
@@ -70,7 +74,20 @@ impl Workspace {
             return None;
         }
         let host = self.tabs_host(cx);
-        Some(rail::rail(self.tabs.borrow().clone(), host, cx))
+        Some(rail::rail(self.rail_tabs(cx), host, cx))
+    }
+
+    /// The window's tabs as the rail and the title bar draw them: this one lit while it shows another project's
+    /// pinned page, whose tab is the one on screen (Design round 49).
+    pub(super) fn rail_tabs(&self, cx: &Context<Self>) -> Vec<TabInfo> {
+        let mut tabs = self.tabs.borrow().clone();
+        if self.visiting.is_some() {
+            let me = cx.entity_id().as_u64();
+            for tab in &mut tabs {
+                tab.active = tab.id == me;
+            }
+        }
+        tabs
     }
 
     /// The tabs in the title bar; None unless Settings → Appearance chose Tabs.
@@ -79,7 +96,7 @@ impl Workspace {
             return None;
         }
         let host = self.tabs_host(cx);
-        Some(rail::title_tabs(self.tabs.borrow().clone(), host, cx))
+        Some(rail::title_tabs(self.rail_tabs(cx), host, cx))
     }
 
     pub(super) fn tabs_host(&self, cx: &mut Context<Self>) -> Rc<dyn TabsHost> {

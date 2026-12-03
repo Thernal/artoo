@@ -654,6 +654,12 @@ pub(super) fn own() -> Vec<Action> {
             .icon("down")
             .order(at(48) + 3)
             .key("ctrl-alt-down", NOT_TYPING),
+        // The open page on screen to Pinned, or back under its tab (Design round 49).
+        Action::new("shell.pin-page", PinPage)
+            .heading(Heading::Move)
+            .words("Pin to every project")
+            .icon("pin")
+            .order(at(48) + 4),
         // In a comment box ⌘⇧P previews the markdown.
         Action::new("shell.search-actions", SearchActions)
             .heading(Heading::Find)
