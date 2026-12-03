@@ -1425,6 +1425,10 @@ impl artoo_requests_api::Requests for Handle {
         let (Some(view), Some(notices)) = (self.inbox(), self.notices()) else {
             return Vec::new();
         };
+        // Done lists the notices done, which no key acts on.
+        if view.read(cx).done {
+            return Vec::new();
+        }
         let parts = self.shown(cx);
         view.read(cx)
             .rows(notices.read(cx), answers, &parts, query, cx)
@@ -1432,8 +1436,11 @@ impl artoo_requests_api::Requests for Handle {
 
     fn inbox_current(&self, answers: artoo_requests_api::Answers, cx: &App) -> Option<InboxRow> {
         let parts = self.shown(cx);
-        self.inbox()?
-            .read(cx)
+        let view = self.inbox()?;
+        if view.read(cx).done {
+            return None;
+        }
+        view.read(cx)
             .current(self.notices()?.read(cx), answers, &parts, cx)
     }
 
@@ -1480,7 +1487,10 @@ impl artoo_requests_api::Requests for Handle {
 
     fn set_inbox_filter(&self, filter: InboxFilter, cx: &mut App) {
         if let Some(view) = self.inbox() {
-            view.update(cx, |v, _| v.filter = filter);
+            view.update(cx, |v, _| {
+                v.filter = filter;
+                v.done = false;
+            });
         }
     }
 
@@ -1524,7 +1534,7 @@ impl artoo_requests_api::Requests for Handle {
             v.filter,
             &counts,
             &sources,
-            (compact, v.all, self.inbox_first_reading(cx)),
+            (compact, v.all, self.inbox_first_reading(cx), v.done),
             &on,
         )
         .into_any_element()

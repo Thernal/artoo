@@ -196,6 +196,32 @@ pub struct Notices {
     pending_done: HashSet<String>,
     /// How current the list is, and what waits to be shown (round 41).
     pub current: current::Current,
+    /// The notices done in project `.0`, oldest first: the Inbox's Done lists them (the owner, 2026-12-03). Read from
+    /// disk the first time they are asked for.
+    archive: Option<(String, Vec<Notice>)>,
+}
+
+/// The most notices done kept per project.
+const ARCHIVED: usize = 300;
+
+/// Notice `n` done at its source: no read lists it again, and it is kept among the done ones of project `base`, written
+/// in the background.
+fn done_kept(ns: &mut Notices, n: &Notice, base: Option<&str>, cx: &mut gpui::Context<Notices>) {
+    ns.confirm_done(n, base);
+    if let Some(base) = base {
+        let (rows, base) = (ns.archive(n, base), base.to_owned());
+        let at = now_secs();
+        cx.background_executor()
+            .spawn(async move { crate::disk::write(crate::disk::DONE_FILE, &base, at, &rows) })
+            .detach();
+    }
+}
+
+/// Now, in seconds.
+fn now_secs() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
 }
 
 impl Notice {
@@ -221,6 +247,30 @@ impl Notice {
 }
 
 impl Notices {
+    /// The notices done in project `base`, oldest first.
+    pub fn archived(&mut self, base: &str) -> &[Notice] {
+        if self.archive.as_ref().is_none_or(|(of, _)| of != base) {
+            let kept = crate::disk::read::<Notice>(crate::disk::DONE_FILE, base)
+                .map(|(_, list)| list)
+                .unwrap_or_default();
+            self.archive = Some((base.to_owned(), kept));
+        }
+        self.archive.as_ref().map_or(&[], |(_, list)| list.as_slice())
+    }
+
+    /// Notice `n` done in project `base`: kept among the done ones, the newest last. What is to be written.
+    pub fn archive(&mut self, n: &Notice, base: &str) -> Vec<Notice> {
+        self.archived(base);
+        let Some((_, list)) = self.archive.as_mut() else {
+            return Vec::new();
+        };
+        list.retain(|m| m.key != n.key);
+        list.push(n.clone());
+        let over = list.len().saturating_sub(ARCHIVED);
+        list.drain(..over);
+        list.clone()
+    }
+
     /// Request `iid`'s discussions as last read, with the changes waiting on them, when it is one
     /// of those read.
     pub fn threads_of(&self, iid: u64) -> Option<&[Thread]> {
@@ -1096,7 +1146,7 @@ impl Requests {
             cx.on_app_quit(move |_, cx| {
                 let taken = work.take();
                 if taken.is_some() {
-                    notices.update(cx, |ns, _| ns.confirm_done(&n, base.as_deref()));
+                    notices.update(cx, |ns, cx| done_kept(ns, &n, base.as_deref(), cx));
                 }
                 cx.background_executor().spawn(async move {
                     if let Some(Some((id, host))) = taken {
@@ -1138,7 +1188,7 @@ impl Requests {
                 None => Ok(()),
             };
             match done {
-                Ok(()) => notices.update(cx, |ns, _| ns.confirm_done(&n, base.as_deref())),
+                Ok(()) => notices.update(cx, |ns, cx| done_kept(ns, &n, base.as_deref(), cx)),
                 Err(e) => {
                     if here(&this, cx) {
                         notices.update(cx, |ns, cx| {
@@ -1512,6 +1562,20 @@ pub(super) mod tests {
         assert_eq!(keys(&notices), [1, 2, 3]);
         assert_eq!(notices.at, 2, "the one put back is selected");
         assert!(notices.leaving(Instant::now()).is_empty());
+    }
+
+    #[test]
+    fn done_notices_are_kept_newest_last_once_each() {
+        let mut notices = Notices::default();
+        // A project no file has kept anything of.
+        let base = "host/archive-test-nothing-kept";
+        notices.archive(&todo_notice(1), base);
+        notices.archive(&todo_notice(2), base);
+        let kept = notices.archive(&todo_notice(1), base);
+        let keys: Vec<&str> = kept.iter().map(|n| n.key.as_str()).collect();
+        assert_eq!(keys, [todo_notice(2).key.as_str(), todo_notice(1).key.as_str()]);
+        assert_eq!(notices.archived(base).len(), 2);
+        assert!(notices.archived("host/other-archive-test").is_empty());
     }
 
     #[test]

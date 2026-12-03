@@ -45,8 +45,8 @@ pub fn filters(
     shown: InboxFilter,
     counts: &Counts,
     sources: &[SourceRow],
-    // `reading`: the first read, when each count is a tint (round 41).
-    (compact, all, reading): (bool, bool, bool),
+    // `reading`: the first read, when each count is a tint (round 41); `done`, Done listed.
+    (compact, all, reading, done): (bool, bool, bool, bool),
     on: &OnInbox,
 ) -> Div {
     let whys: Vec<(Option<Why>, &'static str, usize)> = std::iter::once((None, "All", counts.all))
@@ -92,7 +92,7 @@ pub fn filters(
                     Some(Why::Asks) => "inbox-asks",
                     Some(Why::Failures) => "inbox-failures",
                 };
-                chip(id, counted(name, new), shown.why == why)
+                chip(id, counted(name, new), shown.why == why && !done)
                     .when(reading, |s| {
                         s.flex()
                             .items_center()
@@ -143,6 +143,40 @@ pub fn filters(
         .child(what)
         .child(source)
         .child(all_projects(&layers, all))
+        .child(done_switch(&layers, done))
+}
+
+/// The switch to Done: the notices marked done, listed in place of the Inbox's; again, the Inbox.
+fn done_switch(view: &Entity<InboxView>, on: bool) -> Stateful<Div> {
+    let view = view.clone();
+    div()
+        .id("inbox-done")
+        .flex_none()
+        .h(px(28.))
+        .px(px(8.))
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .rounded(px(ROW_RADIUS))
+        .cursor_pointer()
+        .hover(|s| s.bg(theme::hover()))
+        .when(on, |s| s.bg(theme::selected()))
+        .text_size(px(12.))
+        .text_color(if on { theme::text() } else { theme::muted() })
+        .child(icons::icon("archive").size(px(15.)).text_color(if on {
+            theme::text()
+        } else {
+            theme::muted()
+        }))
+        .child("Done")
+        .tooltip_show_delay(artoo_ui_kit::hover::LONG)
+        .tooltip(|_, cx| cx.new(|_| Tip("The notifications marked done")).into())
+        .on_click(move |_: &ClickEvent, _, cx| {
+            view.update(cx, |v, cx| {
+                v.done = !v.done;
+                cx.notify();
+            })
+        })
 }
 
 /// The switch of the list's head: every project's rows, each naming its project, or this project's alone.

@@ -331,6 +331,8 @@ pub struct InboxView {
     pub filter: InboxFilter,
     /// All projects: the rows of every project's tab are listed, each naming its project.
     pub all: bool,
+    /// Done: the notices marked done in this project, newest first, in place of the list (the owner, 2026-12-03).
+    pub done: bool,
     /// By discussion id; `None` once read and not found (the commit is not here).
     pub excerpts: HashMap<String, Option<Excerpt>>,
     /// The discussion whose code is being read: its excerpt shimmers.

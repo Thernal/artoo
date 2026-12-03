@@ -112,6 +112,15 @@ impl InboxPage {
             let host = host.clone();
             Rc::new(move |event, cx| host.act(event, cx))
         };
+        // Done: the notices marked done in this project, in place of the list.
+        if self.view.read(cx).done {
+            let base = (self.requests.read(cx).web.as_ref()).map(|w| w.base.clone());
+            let done: Vec<Notice> = match base {
+                Some(base) => self.notices.update(cx, |ns, _| ns.archived(&base).to_vec()),
+                None => Vec::new(),
+            };
+            return done_list(done, &on);
+        }
         // The list's handle first: the tab draws it in its own update.
         let handle = (!host.narrow(cx)).then(|| self.frame.list_handle(cx));
         let cx: &App = cx;
@@ -435,4 +444,99 @@ impl InboxPage {
             }))
             .into_any_element()
     }
+}
+
+/// Done (the owner, 2026-12-03): the notices marked done in this project, newest first — what happened, the request,
+/// when —; a click opens the request.
+fn done_list(done: Vec<Notice>, on: &OnInbox) -> AnyElement {
+    use artoo_ui_kit::{ROW_RADIUS, controls, format, icons};
+    use gpui::{ClickEvent, FontWeight};
+    if done.is_empty() {
+        return island()
+            .flex_1()
+            .bg(theme::editor())
+            .child(controls::empty_state(
+                "archive",
+                "Nothing done yet".to_owned(),
+                "A notification you mark done (E) is kept here.".to_owned(),
+                None,
+            ))
+            .into_any_element();
+    }
+    let rows = done.into_iter().rev().enumerate().map(|(n, d)| {
+        let on = on.clone();
+        let iid = d.iid;
+        div()
+            .id(("inbox-done-row", n))
+            .mx(px(6.))
+            .px(px(10.))
+            .py(px(8.))
+            .flex()
+            .items_start()
+            .gap(px(10.))
+            .rounded(px(ROW_RADIUS))
+            .cursor_pointer()
+            .hover(|s| s.bg(theme::hover()))
+            .child(
+                icons::icon("circle-check")
+                    .mt(px(2.))
+                    .size(px(15.))
+                    .text_color(theme::added()),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .child(
+                        div()
+                            .flex()
+                            .gap(px(6.))
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(theme::muted())
+                                    .child(artoo_ui_kit::words::number(iid)),
+                            )
+                            .child(
+                                artoo_ui_kit::hover::cut(("inbox-done-title", n), d.title.clone())
+                                    .min_w_0()
+                                    .font_weight(FontWeight::MEDIUM),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme::muted())
+                            .child(d.says()),
+                    ),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .text_size(px(11.))
+                    .text_color(theme::faint())
+                    .child(format::short_ago(d.created)),
+            )
+            .on_click(move |_: &ClickEvent, _, cx| on(artoo_requests_api::InboxEvent::OpenRequest(iid), cx))
+    });
+    island()
+        .flex_1()
+        .bg(theme::editor())
+        .child(
+            div()
+                .id("inbox-done-list")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .py(px(6.))
+                .flex()
+                .flex_col()
+                .children(rows),
+        )
+        .into_any_element()
 }

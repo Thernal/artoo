@@ -214,6 +214,8 @@ pub enum InboxEvent {
     Menu { iid: u64, at: Point<Pixels> },
     /// Request `iid` ⌘/Ctrl-clicked: its page on the host, in the browser.
     OnWeb(u64),
+    /// Request `iid` opened from Done (a notice no longer listed).
+    OpenRequest(u64),
 }
 
 /// How the tab answers the Inbox's clicks.
