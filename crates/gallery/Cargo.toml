@@ -1,0 +1,17 @@
+[package]
+name = "artoo-gallery"
+description = "The snapshot gallery: Artoo's named states rendered offscreen, crossed by theme, size and data, and compared with the accepted pictures. A developer's tool: the app never depends on it, and no release builds it."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+serde_json.workspace = true
+# The accepted and new pictures compared pixel by pixel (already in GPUI's graph).
+image.workspace = true
+# The fixture's dates as the hosts write them (already in GPUI's graph).
+chrono.workspace = true
+# The seeds are written with the app's own types, so a change of their format breaks the build, not the picture.
+artoo-agents-api = { path = "../agents-api" }

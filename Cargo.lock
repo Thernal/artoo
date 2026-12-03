@@ -403,6 +403,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "artoo-gallery"
+version = "2.1.0"
+dependencies = [
+ "anyhow",
+ "artoo-agents-api",
+ "chrono",
+ "image",
+ "serde_json",
+]
+
+[[package]]
 name = "artoo-hosts"
 version = "2.1.0"
 dependencies = [
