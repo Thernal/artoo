@@ -846,7 +846,7 @@ pub fn list(rq: &Requests, look: &ListLook, acts: &Acts) -> Body {
             let count = groups.iter().filter(|o| *o == g).count();
             bands.push((rows.len(), g.clone(), count));
             let top = rows.is_empty();
-            rows.push(band(g.clone(), count, false, top, look, acts).into_any_element());
+            rows.push(band(g.clone(), count, false, top, folds(g), look, acts).into_any_element());
         }
         let is_picked = picked.is_some_and(|p| p.iid == m.iid);
         // Each row folds with its group, in size and alpha (#110): the group opens and shuts as
@@ -933,7 +933,7 @@ pub fn list(rq: &Requests, look: &ListLook, acts: &Acts) -> Body {
                 .top(px(push))
                 .left_0()
                 .right_0()
-                .child(band(g, count, true, true, look, acts))
+                .child(band(g.clone(), count, true, true, folds(&g), look, acts))
         });
     let rows = div()
         .relative()
@@ -1094,6 +1094,7 @@ fn band(
     count: usize,
     held: bool,
     top: bool,
+    shut: bool,
     look: &ListLook,
     acts: &Acts,
 ) -> impl IntoElement + use<> {
@@ -1101,6 +1102,13 @@ fn band(
     let corner = if flat() { 0. } else { ISLAND_RADIUS - 1. };
     let foldable = !look.filtering();
     let acts = acts.clone();
+    // It says it folds: a chevron before its name, which points down open and right shut, a darker band and its
+    // name in the muted ink, lit under the pointer (the owner, 2026-12-03: like Jira's, it did not look foldable).
+    let chevron = foldable.then(|| {
+        icons::icon(if shut { "chevron-right" } else { "chevron" })
+            .size(px(12.))
+            .text_color(theme::muted())
+    });
     div()
         .id(SharedString::from(format!(
             "{}-{}",
@@ -1120,8 +1128,36 @@ fn band(
         .text_size(px(12.))
         .line_height(px(16.))
         .text_color(theme::faint())
-        .child(hover::cut("heading", g.heading()).min_w_0())
-        .child(div().flex_none().child(count.to_string()))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .h(px(24.))
+                .mx(px(-8.))
+                .px(px(8.))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .rounded(px(ROW_RADIUS))
+                .bg(theme::base())
+                .when(foldable, |s| s.hover(|s| s.bg(theme::hover())))
+                .children(chevron)
+                .child(
+                    hover::cut("heading", g.heading())
+                        .min_w_0()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(theme::muted()),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .px(px(6.))
+                        .rounded_full()
+                        .bg(theme::hover())
+                        .text_size(px(11.))
+                        .child(count.to_string()),
+                ),
+        )
         .when(foldable, |s| {
             s.cursor_pointer().on_click(
                 // A double click folds or opens it once, as one click does.
