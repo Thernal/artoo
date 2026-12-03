@@ -33,6 +33,13 @@ pub struct Case {
     pub home: Vec<(String, String)>,
     /// The plugin it needs loaded: `tasks` or `terminal`.
     pub plugin: Option<&'static str>,
+    /// The branch checked out instead of `main`.
+    pub checkout: Option<&'static str>,
+    /// Folders copied into the case's own folder before it runs: from (relative to this repository), to (its name
+    /// there, `{work}/<name>` in a knob). A plugin's fixture written to by the plugin stays the case's.
+    pub copies: Vec<(&'static str, &'static str)>,
+    /// Files written in the case's own folder after the copies, over what they brought.
+    pub files: Vec<(String, String)>,
 }
 
 impl Case {
@@ -175,6 +182,9 @@ pub fn expand(scenes: &[Scene], breadth: Breadth, only: &[String]) -> Vec<Case> 
                         env: Vec::new(),
                         home: Vec::new(),
                         plugin: None,
+                        checkout: None,
+                        copies: Vec::new(),
+                        files: Vec::new(),
                     };
                     (scene.setup)(&mut case);
                     for (axis, value, apply) in combo {
@@ -182,7 +192,8 @@ pub fn expand(scenes: &[Scene], breadth: Breadth, only: &[String]) -> Vec<Case> 
                         apply(&mut case);
                     }
                     let values: Vec<&str> = case.values.iter().map(|(_, v)| *v).collect();
-                    case.id = format!("{}--{}", scene.name, values.join("--"));
+                    // A file name on every system: a value's `:` (`plugins:installed`) as `-`.
+                    case.id = format!("{}--{}", scene.name, values.join("--")).replace(':', "-");
                     out.push(case);
                 }
             }

@@ -28,6 +28,51 @@ fn keys(c: &mut Case, keys: &str) {
     c.set(KEYS, keys);
 }
 
+/// Merge request `iid` open on its Overview.
+fn request(c: &mut Case, iid: u64) {
+    c.set("ARTOO_SNAPSHOT_MR", iid.to_string());
+}
+
+/// The login request's changes: its view model, three pushes, discussions on its lines. ⌃⇥ twice: Overview, Commits,
+/// Changes.
+fn changes(c: &mut Case) {
+    request(c, 398);
+    keys(c, "ctrl-tab ctrl-tab");
+}
+
+const VM: &str = "app/src/main/kotlin/com/acme/payments/login/LoginViewModel.kt";
+
+/// Files open in Code, the last previewed: opening them is going to Code, so no key goes there after.
+fn code(c: &mut Case, files: &str) {
+    c.set("ARTOO_SNAPSHOT_CODE", files);
+    c.env.retain(|(k, _)| k != KEYS);
+}
+
+/// A choice of values of one knob, each its own picture.
+fn knob(name: &'static str, key: &'static str, items: &[(&'static str, &'static str)]) -> Axis {
+    let mut axis = Axis::new(name);
+    for (value, set) in items {
+        let set = *set;
+        axis = axis.value(value, move |c: &mut Case| c.set(key, set));
+    }
+    axis
+}
+
+/// The Tasks plugin loaded on a copy of its fixture.
+fn tasks(c: &mut Case) {
+    c.plugin = Some("tasks");
+    c.copies.push(("../Tasks/fixtures", "tasks-fixture"));
+    c.set("ARTOO_TASKS_FIXTURE", "{work}/tasks-fixture");
+    // The project reads the invented Jira, as `projects.txt` links them: the repository, with and without its `/`.
+    c.files.push((
+        "tasks-fixture/projects.txt".into(),
+        "{repo}\tacme.atlassian.net\n{repo}/\tacme.atlassian.net\n".into(),
+    ));
+}
+
+/// A window as tall as a laptop's screen lets it be, to see more of a long page.
+const TALL: (u32, u32) = (1480, 1080);
+
 pub fn all() -> Vec<Scene> {
     vec![
         Scene::new("welcome", "No repository open: the welcome.", |c| {
@@ -144,6 +189,247 @@ pub fn all() -> Vec<Scene> {
                 c.view("toast-notice");
                 c.view("toast-error");
                 c.set("ARTOO_SNAPSHOT_SOURCES", "1");
+            }),
+        ),
+        Scene::new(
+            "requests/discussions",
+            "The login request's Overview whole: discussions on older pushes outdated, one resolved, the cards' actions.",
+            |c| {
+                request(c, 398);
+                c.size = TALL;
+            },
+        ),
+        Scene::new(
+            "requests/changes",
+            "A merge request's changes, every way the diff is drawn.",
+            changes,
+        )
+        .cross(views("layout", &["split", "unified"]))
+        .cross(views("marks", &["lines", "words", "structural", "underlined"])),
+        Scene::new(
+            "requests/changes-more",
+            "A merge request's changes with one more thing: wrapped, whole file, whitespace, one file at a time, the folds, \
+             a comment written, the line's menu, a reply sent, between pushes.",
+            changes,
+        )
+        .cross(
+            views(
+                "with",
+                &[
+                    "wrap",
+                    "all-lines",
+                    "whitespace",
+                    "one-file",
+                    "fold-changes",
+                    "linemenu",
+                    "hover-note",
+                    "reaction-grid",
+                    "changes",
+                    "interdiff",
+                ],
+            )
+            .value("versions", |c| c.set("ARTOO_SNAPSHOT_VERSIONS", "1"))
+            .value("find", |c| c.set("ARTOO_SNAPSHOT_FIND", "password")),
+        ),
+        Scene::new(
+            "branches/commented",
+            "A commit's diff with comments being written: a comment, one with a screenshot uploading, an agent asking \
+             back with a plan, a notice on the line.",
+            |c| c.set("ARTOO_SNAPSHOT_COMMIT", "{sha:Retry transient network failures}"),
+        )
+        .cross(views(
+            "with",
+            &["comments", "attachments", "agent-form", "notice"],
+        )),
+        Scene::new(
+            "requests/create",
+            "A new merge request for a branch that has none, and each of its lists.",
+            |c| c.checkout = Some("fix/money-rounding"),
+        )
+        .cross({
+            let mut form = views("form", &["create"]);
+            for list in ["create-templates", "create-labels", "create-milestone"] {
+                form = form.value(list, move |c| {
+                    c.view("create");
+                    c.view(list);
+                });
+            }
+            form
+        }),
+        Scene::new(
+            "requests/merge",
+            "Merge's card on a request ready to merge, and on one with conflicts.",
+            |c| c.view("merge"),
+        )
+        .cross(
+            Axis::new("request")
+                .value("412-ready", |c| request(c, 412))
+                .value("399-conflicts", |c| request(c, 399)),
+        ),
+        Scene::new(
+            "branches/more",
+            "Branches with one more thing: the working tree, two commits as one diff, the folds, two refs compared, \
+             a search, the rendered document's comments.",
+            |c| c.world = c.world.clone().with_changes(),
+        )
+        .cross(
+            views(
+                "with",
+                &[
+                    "worktree",
+                    "commit-run",
+                    "fold-versions",
+                    "fold-commits",
+                    "page-comment",
+                    "page-notes",
+                ],
+            )
+            .value("compare", |c| {
+                c.set("ARTOO_SNAPSHOT_COMPARE", "main,feature/login-state")
+            })
+            .value("search", |c| c.set("ARTOO_SNAPSHOT_SEARCH", "login")),
+        ),
+        Scene::new(
+            "code/more",
+            "Code with one more thing: its tabs, what is beside a folder, the outline, the keys a held ⌘ shows.",
+            |c| keys(c, "ctrl-cmd-2"),
+        )
+        .cross(
+            Axis::new("with")
+                .value("code-tabs", |c| code(c, &format!("README.md,{VM}")))
+                .value("code-beside", |c| {
+                    code(c, VM);
+                    c.view("code-beside");
+                })
+                .value("tool-outline", |c| {
+                    code(c, VM);
+                    c.view("tool-outline");
+                })
+                .value("fold-places", |c| c.view("fold-places"))
+                .value("held-cmd", |c| c.set("ARTOO_SNAPSHOT_HELD", "cmd"))
+                .value("held-ctrl-cmd", |c| c.set("ARTOO_SNAPSHOT_HELD", "ctrl-cmd")),
+        ),
+        Scene::new(
+            "look",
+            "The window's look: projects as tabs, flat panes, every space's pages unfolded, a page renamed.",
+            |_| {},
+        )
+        .cross(
+            views("look", &["rail-tabs", "flat", "opens"])
+                .value("rename-edit", |c| {
+                    c.view("opens");
+                    c.view("rename-edit");
+                })
+                .value("renamed", |c| {
+                    c.view("opens");
+                    c.view("renamed");
+                }),
+        ),
+        Scene::new(
+            "settings/more",
+            "Settings' other sections and states: agents, about, keys by a key, the ways to the host, the accounts, \
+             a theme edited, the theme's palette, the faces.",
+            |_| {},
+        )
+        .cross(
+            views(
+                "section",
+                &[
+                    "agents",
+                    "settings:about",
+                    "keys-by",
+                    "ways-settings",
+                    "theme-palette",
+                ],
+            )
+            .value("theme-edit", |c| c.view("theme-edit:night"))
+            .value("faces", |c| {
+                c.view("appearance");
+                c.set("ARTOO_SNAPSHOT_MENU", "faces");
+            }),
+        ),
+        Scene::new(
+            "palette",
+            "The palette: everything, a query typed, two refs to compare.",
+            |_| {},
+        )
+        .cross(knob(
+            "query",
+            "ARTOO_SNAPSHOT_PALETTE",
+            &[("empty", ""), ("login", "login"), ("compare", "compare:main")],
+        )),
+        Scene::new(
+            "cards",
+            "The cards over the window: an update, a plugin that crashed, an image whole, the agent to send to.",
+            |_| {},
+        )
+        .cross(
+            views("card", &["plugin-crash", "image-viewer"])
+                .value("update", |c| {
+                    crate::seeds::releases(c);
+                    c.view("update");
+                })
+                .value("update-commits", |c| {
+                    crate::seeds::releases(c);
+                    c.view("update-commits");
+                })
+                .value("send", |c| {
+                    crate::seeds::agent_comments(c);
+                    c.view("send");
+                }),
+        ),
+        Scene::new(
+            "plugins",
+            "The plugins' page: the market, those installed, local ones, offline, loading.",
+            |_| {},
+        )
+        .cross(views(
+            "tab",
+            &[
+                "plugins:",
+                "plugins:installed",
+                "plugins:local",
+                "plugins:offline",
+                "plugins:loading",
+                "plugins:team",
+            ],
+        )),
+        Scene::new(
+            "welcome/more",
+            "The welcome's own pages: clone a repository, connect a host.",
+            |c| c.repo = Repo::None,
+        )
+        .cross(views("page", &["welcome-clone", "welcome-connect"])),
+        Scene::new(
+            "plugin/tasks",
+            "The Tasks plugin on its fixture (an invented Jira and Trello, `../Tasks/fixtures`): the space, a board, \
+             its columns, an issue, its workflow, the drafts, the connect card, the tracker's own search.",
+            tasks,
+        )
+        .cross(
+            views(
+                "page",
+                &[
+                    "tasks:",
+                    "tasks:board",
+                    "tasks:columns",
+                    "tasks:issue=PAY-412",
+                    "tasks:workflow=PAY-412",
+                    "tasks:drafts",
+                ],
+            )
+            // The connect card shows on a project that reads no tracker yet.
+            .value("tasks:connect", |c| {
+                c.files.clear();
+                c.view("tasks:connect");
+            })
+            .value("tasks:connect-jira", |c| {
+                c.files.clear();
+                c.view("tasks:connect-jira");
+            })
+            .value("search-jira", |c| {
+                c.set("ARTOO_SNAPSHOT_PALETTE", "refund");
+                c.set("ARTOO_SNAPSHOT_MOTION", "3000");
             }),
         ),
         Scene::new("menus", "The menus a click opens.", |_| {}).cross(views(

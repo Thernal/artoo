@@ -128,16 +128,31 @@ fn draw(ctx: &Ctx, case: &Case, built: Option<&repo::Built>) -> Result<PathBuf> 
     let home = work.join("home");
     let fixture = work.join("fixture");
     let repo = work.join("payments-service");
+    // ssh, the hosts' CLIs, the IDEs and the keychain answered from an empty folder (each a no): ssh reads the
+    // account's own home whatever HOME says, and would ask the network.
+    let ssh = work.join("ssh");
     std::fs::create_dir_all(&home)?;
     std::fs::create_dir_all(&fixture)?;
-    // A seed names the case's repository by `{repo}`, and by `{repo_key}` as the app keys its files: the path as
-    // git gives the working tree, with its last `/`, each character not a letter or a digit an `_`.
+    std::fs::create_dir_all(&ssh)?;
+    // A seed or a knob names the case's repository by `{repo}`, and by `{repo_key}` as the app keys its files: the
+    // path as git gives the working tree, with its last `/`, each character not a letter or a digit an `_`; its home
+    // by `{home}`.
     let path = repo.display().to_string();
+    let home_path = home.display().to_string();
+    let work_path = work.display().to_string();
     let key: String = format!("{path}/")
         .chars()
         .map(|c| if c.is_alphanumeric() { c } else { '_' })
         .collect();
-    let fill = |s: &str| s.replace("{repo_key}", &key).replace("{repo}", &path);
+    // And a commit of main by its message: `{sha:Tidy the README}`.
+    let fill = |s: &str| {
+        let s = s
+            .replace("{repo_key}", &key)
+            .replace("{repo}", &path)
+            .replace("{home}", &home_path)
+            .replace("{work}", &work_path);
+        built.map_or(s.clone(), |b| b.shas(&s))
+    };
     for (path, body) in &case.home {
         let (path, body) = (fill(path), fill(body));
         let file = home.join(path);
@@ -145,6 +160,17 @@ fn draw(ctx: &Ctx, case: &Case, built: Option<&repo::Built>) -> Result<PathBuf> 
             std::fs::create_dir_all(dir)?;
         }
         std::fs::write(file, body)?;
+    }
+    for (from, to) in &case.copies {
+        repo::copy(&ctx.root.join(from), &work.join(to))
+            .with_context(|| format!("{from} copied for the case"))?;
+    }
+    for (path, body) in &case.files {
+        let file = work.join(fill(path));
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::fs::write(file, fill(body))?;
     }
     let png = picture(&ctx.pictures(), case);
     if let Some(dir) = png.parent() {
@@ -169,18 +195,22 @@ fn draw(ctx: &Ctx, case: &Case, built: Option<&repo::Built>) -> Result<PathBuf> 
             format!("{}x{}", case.size.0, case.size.1),
         )
         .env("ARTOO_MR_FIXTURE", &fixture)
+        .env("ARTOO_SSH_FIXTURE", &ssh)
         .stdin(Stdio::null());
     let mut view = vec![format!("theme:{}", case.theme)];
     view.extend(case.view.iter().cloned());
     command.env("ARTOO_SNAPSHOT_VIEW", view.join(","));
     for (key, value) in &case.env {
-        command.env(key, value);
+        command.env(key, fill(value));
     }
     if let Some(lib) = plugin {
         command.env("ARTOO_PLUGIN_DEV", lib);
     }
     if let (Repo::Fixture, Some(b)) = (&case.repo, built) {
         repo::copy(&b.dir, &repo)?;
+        if let Some(branch) = case.checkout {
+            repo::checkout(&repo, branch)?;
+        }
         host::write_fixture(&fixture, &case.world, b)?;
         command.arg(&repo);
     }

@@ -245,10 +245,22 @@ fn history() -> Vec<Commit> {
         (
             KESTREL,
             "Retry transient network failures".into(),
-            vec![f(
-                "docs/network.md",
-                "# Network\n\nRetries: three, half a second apart.\n",
-            )],
+            vec![
+                f(
+                    "docs/network.md",
+                    "# Network\n\nRetries: three, half a second apart.\n",
+                ),
+                // A commit of code, for a diff of a language (Branches' comments).
+                f(
+                    "app/src/main/kotlin/com/acme/payments/network/Retry.kt",
+                    &RETRY
+                        .replace("repeat(times - 1) {", "repeat(times - 1) { attempt ->")
+                        .replace(
+                            "        delay(500)",
+                            "        log(\"retry ${attempt + 1} of $times\")\n        delay(500)",
+                        ),
+                ),
+            ],
             9 * DAY,
         ),
         (

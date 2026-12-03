@@ -237,3 +237,35 @@ fn a_manifests_dependencies_are_read_without_its_dev_dependencies() {
         ["artoo-core", "artoo-hosts", "artoo-agents"]
     );
 }
+
+/// The snapshot gallery (`artoo-gallery`, the owner, 2026-12-03) is a developer's tool: a binary of its own that no
+/// crate and not the app depends on, never published, so nothing of it reaches a release.
+#[test]
+fn the_gallery_stays_a_developers_tool() {
+    const GALLERY: &str = "artoo-gallery";
+    let app =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml")).unwrap();
+    assert!(
+        !depends_on(&app).iter().any(|d| d == GALLERY),
+        "the app depends on {GALLERY}"
+    );
+    let all = crates();
+    let users: Vec<&str> = (all.iter())
+        .filter(|c| c.deps.iter().any(|d| d == GALLERY))
+        .map(|c| c.name.as_str())
+        .collect();
+    assert!(users.is_empty(), "{GALLERY} is depended on by {users:?}");
+    let gallery = all
+        .iter()
+        .find(|c| c.name == GALLERY)
+        .expect("crates/gallery");
+    let manifest = std::fs::read_to_string(gallery.dir.join("Cargo.toml")).unwrap();
+    assert!(
+        manifest.lines().any(|l| l.trim() == "publish = false"),
+        "{GALLERY} must say publish = false"
+    );
+    assert!(
+        !gallery.dir.join("src/lib.rs").exists(),
+        "{GALLERY} is a binary, with no library to depend on"
+    );
+}

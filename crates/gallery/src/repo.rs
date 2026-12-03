@@ -25,6 +25,19 @@ pub struct Built {
     pub dir: PathBuf,
     /// Each request's pushes, oldest first.
     pub pushes: BTreeMap<u64, Vec<Pushed>>,
+    /// The commits on `main`, each message and its hash.
+    pub commits: Vec<(String, String)>,
+}
+
+impl Built {
+    /// `text` with each `{sha:<message>}` the hash of main's commit with that message.
+    pub fn shas(&self, text: &str) -> String {
+        let mut out = text.to_owned();
+        for (message, hash) in &self.commits {
+            out = out.replace(&format!("{{sha:{message}}}"), hash);
+        }
+        out
+    }
 }
 
 struct Git<'a> {
@@ -101,10 +114,12 @@ pub fn build(dir: &Path, world: &World) -> Result<Built> {
     git.run(&["config", "commit.gpgsign", "false"])?;
     git.run(&["remote", "add", "origin", REMOTE])?;
     write_all(dir, &world.files)?;
-    let first = git.commit(crate::world::SOREN, "Start the payments service", 30 * DAY)?;
+    let start = "Start the payments service";
+    let first = git.commit(crate::world::SOREN, start, 30 * DAY)?;
+    let mut commits = vec![(start.to_owned(), first.clone())];
     for (who, message, files, ago) in &world.history {
         write_all(dir, files)?;
-        git.commit(*who, message, *ago)?;
+        commits.push((message.clone(), git.commit(*who, message, *ago)?));
     }
     let mut pushes = BTreeMap::new();
     for r in &world.requests {
@@ -135,7 +150,13 @@ pub fn build(dir: &Path, world: &World) -> Result<Built> {
     Ok(Built {
         dir: dir.to_owned(),
         pushes,
+        commits,
     })
+}
+
+/// `branch` checked out in the repository at `dir`.
+pub fn checkout(dir: &Path, branch: &str) -> Result<()> {
+    Git { dir }.run(&["checkout", "-q", branch]).map(|_| ())
 }
 
 /// A copy of the built repository for one case: the app may touch the index, and cases run side by side.

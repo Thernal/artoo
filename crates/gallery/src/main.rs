@@ -9,6 +9,10 @@
 //! cargo run -p artoo-gallery -- accept   [--only words]   (the last render becomes the accepted pictures)
 //! cargo run -p artoo-gallery -- list     (the cases a render would draw)
 //! ```
+//!
+//! `--plugins` also draws the plugins' scenes, each plugin built against this snapshot build first (`../Tasks`; a
+//! plugin loads only into the SDK build it was built with). The Terminal plugin has none: its terminal runs the
+//! account's own shell in the account's own home, which no case's home can stand in for.
 
 mod compare;
 mod host;
@@ -94,6 +98,56 @@ fn plugins(root: &Path) -> std::collections::BTreeMap<&'static str, PathBuf> {
     found
 }
 
+/// Builds each plugin repository beside this one against the snapshot app just built: a plugin loads only into the
+/// build of the SDK it was built with. The SDK is the app's own (`artoo sdk-build`, its `target/debug/deps`), as an
+/// unpacked SDK folder under `target/gallery/sdk` (`ARTOO_SDK`, the plugins' `scripts/build.sh`).
+fn build_plugins(root: &Path) -> Result<()> {
+    let sdk = root.join("target/gallery/sdk");
+    std::fs::create_dir_all(&sdk)?;
+    let deps = sdk.join("deps");
+    let _ = std::fs::remove_file(&deps);
+    std::os::unix::fs::symlink(root.join("target/debug/deps"), &deps)?;
+    let text = |mut c: Command| -> Result<String> {
+        let out = c.output()?;
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+    };
+    let mut build = Command::new(root.join("target/debug/artoo"));
+    build.arg("sdk-build");
+    let mut rustc = Command::new("rustc");
+    rustc.arg("-V");
+    std::fs::write(
+        sdk.join("sdk.txt"),
+        format!(
+            "version={}\ntarget=aarch64-apple-darwin\nrustc={}\nbuild={}\n",
+            env!("CARGO_PKG_VERSION"),
+            text(rustc)?,
+            text(build)?
+        ),
+    )?;
+    for repo in ["Tasks", "Terminal"] {
+        let dir = root.join("..").join(repo);
+        if !dir.join("scripts/build.sh").exists() {
+            continue;
+        }
+        eprintln!("Building the {repo} plugin against it …");
+        let out = Command::new("sh")
+            .args(["scripts/build.sh", "debug"])
+            .env("ARTOO_SDK", &sdk)
+            .current_dir(&dir)
+            .output()?;
+        if !out.status.success() {
+            let text = String::from_utf8_lossy(&out.stderr);
+            let errors: Vec<&str> = text
+                .lines()
+                .filter(|l| l.starts_with("error"))
+                .take(20)
+                .collect();
+            bail!("the {repo} plugin's build failed:\n{}", errors.join("\n"));
+        }
+    }
+    Ok(())
+}
+
 fn build(root: &Path) -> Result<()> {
     eprintln!("Building the snapshot app (cargo build --features snapshot) …");
     let out = Command::new(env!("CARGO"))
@@ -157,7 +211,8 @@ fn go() -> Result<ExitCode> {
         "accept" => {
             let pictures = ctx.pictures();
             let mut n = 0;
-            for c in cases(&o) {
+            // Every case the last render drew, the plugins' too.
+            for c in scene::expand(&scenes::all(), o.breadth, &o.only) {
                 let from = run::picture(&pictures, &c);
                 if !from.exists() {
                     continue;
@@ -176,6 +231,9 @@ fn go() -> Result<ExitCode> {
             let check = o.command == "check";
             if o.build {
                 build(&root)?;
+                if o.plugins {
+                    build_plugins(&root)?;
+                }
             }
             let cases = cases(&o);
             eprintln!("{} cases, {} at a time", cases.len(), ctx.jobs);
@@ -195,6 +253,13 @@ fn go() -> Result<ExitCode> {
                     || matches!(verdict, Some(ref v) if *v != compare::Verdict::Same)
                 {
                     bad += 1;
+                    let what = match (&outcome.why, &verdict) {
+                        (Some(why), _) => why.clone(),
+                        (None, Some(compare::Verdict::Changed(n))) => format!("{n} px changed"),
+                        (None, Some(compare::Verdict::Resized)) => "resized".to_owned(),
+                        _ => "new".to_owned(),
+                    };
+                    eprintln!("  {}: {what}", case.id);
                 }
                 entries.push(page::Entry {
                     id: case.id.clone(),

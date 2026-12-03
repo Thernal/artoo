@@ -7,7 +7,7 @@ use crate::world::{HOUR, MIN, NOW};
 
 use artoo_agents_api::comment::{Comment, State};
 
-const VM: &str = "app/src/main/kotlin/com/acme/payments/login/LoginViewModel.kt";
+pub const VM: &str = "app/src/main/kotlin/com/acme/payments/login/LoginViewModel.kt";
 
 #[allow(clippy::too_many_arguments)]
 fn comment(
@@ -89,4 +89,26 @@ pub fn agent_comments(c: &mut Case) {
         "comments/{repo_key}.json",
         serde_json::to_string_pretty(&list).unwrap_or_default(),
     );
+}
+
+/// A newer release than the app, as GitHub lists it (`ARTOO_RELEASES_FIXTURE`): its notes, then its commits.
+pub fn releases(c: &mut Case) {
+    let body = "Pages remember where you left them, and the Agents window lists the drafts no session has taken.\n\n\
+                ### Commits\n\n\
+                - feat(pages): a page reopens where it was left\n\
+                - feat(agents): the drafts not sent, listed first\n\
+                - fix(requests): an approval box no longer aborts the debug build\n";
+    let list = serde_json::json!([{
+        "tag_name": "release/v99.0.0",
+        "body": body,
+        "html_url": "https://github.example.com/acme/artoo/releases/tag/release/v99.0.0",
+        "draft": false,
+        "prerelease": false,
+        "published_at": crate::host::when(2 * HOUR),
+    }]);
+    c.home.push((
+        "releases.json".to_owned(),
+        serde_json::to_string_pretty(&list).unwrap_or_default(),
+    ));
+    c.set("ARTOO_RELEASES_FIXTURE", "{home}/releases.json");
 }
