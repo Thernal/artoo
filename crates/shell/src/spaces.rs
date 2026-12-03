@@ -461,7 +461,8 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                         .flex_1()
                         .min_w_0()
                         .map(|d| match moving {
-                            true => d.overflow_hidden().whitespace_nowrap(),
+                            // Only while the menu moves, its edge closing over the name; at rest it is cut with `…`.
+                            true => d.overflow_hidden().whitespace_nowrap(), // clip: the moving edge
                             false => d.cut_in_tip(),
                         })
                         .child(words::say(label).into_owned()),

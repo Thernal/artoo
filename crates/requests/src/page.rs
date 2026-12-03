@@ -197,6 +197,7 @@ impl Requests {
     /// Overview's head (Design M2): the title and its state on a line of their own; the branches on the next; then
     /// the facts as glyphs, each with its sentence in its tooltip — pipeline, approvals, how far your own review is,
     /// the versions — the author last, the one that changes (#190).
+    #[allow(clippy::too_many_arguments)]
     fn overview_identity(
         &self,
         m: &Mr,
