@@ -289,6 +289,9 @@ pub struct Nav {
     restoring: bool,
     /// The clock of `Opened::seen`.
     tick: u64,
+    /// The pages ⌘W closed, the last last, each with when: ⌘⇧T opens the newest again, unless a project's tab was
+    /// closed after it.
+    pub closed: Vec<(Route, std::time::Instant)>,
 }
 
 impl Default for Nav {
@@ -306,6 +309,7 @@ impl Default for Nav {
             picked: Vec::new(),
             restoring: false,
             tick: 0,
+            closed: Vec::new(),
         }
     }
 }
@@ -1537,10 +1541,16 @@ impl Workspace {
         }
     }
 
-    /// Open item `item` closed without asking its part (`Frame::close_item`).
+    /// Open item `item` closed without asking its part (`Frame::close_item`). The one on screen gives its place to
+    /// the page after it in the menu, else the one before it; the space's root only when none is left (the owner,
+    /// 2026-12-03).
     pub(super) fn close_now(&mut self, item: &Route, cx: &mut Context<Self>) {
         let drawn = self.drawn();
         let space = self.item_space(item);
+        let neighbour = space.and_then(|space| self.neighbour_of(item, space));
+        if let Some(o) = self.nav.opened(item) {
+            self.remember_closed(o.page.clone());
+        }
         self.nav.open.retain(|o| &o.item != item);
         self.nav.groups.leave(item);
         self.nav.picked.retain(|o| o != item);
@@ -1558,11 +1568,56 @@ impl Workspace {
             }
             if space == self.nav.space {
                 self.nav.from = None;
-                self.show(space, None, cx);
+                match neighbour {
+                    Some(next) => self.show_open(&next, cx),
+                    None => self.show(space, None, cx),
+                }
             }
         }
         self.save_nav();
         cx.notify();
+    }
+
+    /// The open page under `space` that takes `item`'s place: the next in the menu's order, else the one before.
+    fn neighbour_of(&self, item: &Route, space: Space) -> Option<Route> {
+        let order: Vec<Route> = (self.synced_groups().order().into_iter())
+            .filter(|r| self.item_space(r) == Some(space))
+            .collect();
+        let at = order.iter().position(|r| r == item)?;
+        (order.get(at + 1))
+            .or_else(|| at.checked_sub(1).and_then(|i| order.get(i)))
+            .cloned()
+    }
+
+    /// Page `page` closed now, for ⌘⇧T; twenty are kept.
+    pub(super) fn remember_closed(&mut self, page: Route) {
+        self.nav.closed.retain(|(p, _)| *p != page);
+        self.nav.closed.push((page, std::time::Instant::now()));
+        let over = self.nav.closed.len().saturating_sub(20);
+        self.nav.closed.drain(..over);
+    }
+
+    /// ⌘⇧T: the page closed last opened again where it was, when it was closed after the last project's tab
+    /// (`tab_at`). Whether one was.
+    pub(super) fn reopen_page(
+        &mut self,
+        tab_at: Option<std::time::Instant>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some((page, at)) = self.nav.closed.last().cloned() else {
+            return false;
+        };
+        if tab_at.is_some_and(|tab| tab > at) {
+            return false;
+        }
+        self.nav.closed.pop();
+        let page = reopened(page);
+        let Some(space) = self.drawn().space(&page) else {
+            return self.reopen_page(tab_at, cx);
+        };
+        self.nav.from = None;
+        self.show(space, Some(page), cx);
+        true
     }
 
     /// ⌘W: closes the open items picked in the menu, else what is open on screen — a request, a
@@ -1578,6 +1633,8 @@ impl Workspace {
             Page::from_route(page),
             Some(Page::File(_) | Page::Folder(_))
         ) {
+            let page = page.clone();
+            self.remember_closed(page);
             return self.close_code_tab(cx);
         }
         match self.item_of(page) {

@@ -495,7 +495,12 @@ impl Render for Workspace {
                 })
             }))
             .on_action(cx.listener(|this, _: &ReopenTab, window, cx| {
-                this.with_shell(window, cx, |s, window, cx| s.reopen(window, cx))
+                // Whichever was closed last: a page of this tab (⌘W), else a project's tab (⇧⌘W).
+                let tab_at = (this.shell.as_ref().and_then(gpui::WeakEntity::upgrade))
+                    .and_then(|s| s.read(cx).closed_at());
+                if !this.reopen_page(tab_at, cx) {
+                    this.with_shell(window, cx, |s, window, cx| s.reopen(window, cx))
+                }
             }))
             .on_action(cx.listener(|this, _: &NextTab, window, cx| {
                 this.with_shell(window, cx, |s, window, cx| s.step(true, window, cx))

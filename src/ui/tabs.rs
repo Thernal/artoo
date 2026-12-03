@@ -44,6 +44,8 @@ pub struct Tabs<T: Tab> {
     /// The folder each tab was opened on: what it has open until it has loaded.
     asked: HashMap<EntityId, PathBuf>,
     closed: Vec<PathBuf>,
+    /// When the last of `closed` was closed: ⌘⇧T opens again whichever was closed last, a tab or a page.
+    closed_at: Option<std::time::Instant>,
     model: TabModel,
     /// The session as last written, so it is written again only when it changes.
     saved: String,
@@ -66,6 +68,7 @@ impl<T: Tab> Tabs<T> {
             shown: HashMap::new(),
             asked: HashMap::new(),
             closed: Vec::new(),
+            closed_at: None,
             model: Rc::default(),
             saved: String::new(),
             primary,
@@ -268,6 +271,9 @@ impl<T: Tab> Tabs<T> {
         }
         // The tab being closed may be mid-update (a click inside it): only its path is read.
         let root = self.tabs[ix].read(cx).root();
+        if root.is_some() {
+            self.closed_at = Some(std::time::Instant::now());
+        }
         self.closed.extend(root);
         let gone = self.tabs.remove(ix);
         self.shown.remove(&gone.entity_id());
@@ -317,6 +323,11 @@ impl<T: Tab> Tabs<T> {
         self.tabs.insert(to, tab);
         self.active = self.tabs.iter().position(|t| *t == active).unwrap_or(0);
         cx.notify();
+    }
+
+    /// When the tab ⌘⇧T would open again was closed; none while none is.
+    pub fn closed_at(&self) -> Option<std::time::Instant> {
+        self.closed_at.filter(|_| !self.closed.is_empty())
     }
 
     pub fn reopen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
