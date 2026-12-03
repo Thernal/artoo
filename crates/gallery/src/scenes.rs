@@ -58,6 +58,27 @@ fn knob(name: &'static str, key: &'static str, items: &[(&'static str, &'static 
     axis
 }
 
+/// A row of the open pages right-clicked (`request:<number>`, `group:<name>`, at `@x,y` where the seeded row is in
+/// window points), then the second menus a pointer
+/// resting on each of `path`'s labels opens (`Move to>Refunds`), none when it is empty.
+fn row_menu(c: &mut Case, row: &str, path: &str) {
+    c.set("ARTOO_SNAPSHOT_MENU", row);
+    if !path.is_empty() {
+        c.set("ARTOO_SNAPSHOT_SUBMENU", path);
+    }
+}
+
+/// The Terminal plugin loaded: in a snapshot it runs zsh as "you" in the case's home, whose `.zshrc` (read last) gives
+/// a prompt of the folder alone and keeps no history. Its views act 2.5 s after they open: the keys wait for them.
+fn terminal(c: &mut Case) {
+    c.plugin = Some("terminal");
+    c.home.push((
+        ".zshrc".into(),
+        "PROMPT='%1~ %# '\nRPROMPT=''\nunset HISTFILE\n".into(),
+    ));
+    keys(c, "wait wait wait");
+}
+
 /// The Tasks plugin loaded on a copy of its fixture.
 fn tasks(c: &mut Case) {
     c.plugin = Some("tasks");
@@ -431,6 +452,91 @@ pub fn all() -> Vec<Scene> {
                 c.set("ARTOO_SNAPSHOT_PALETTE", "refund");
                 c.set("ARTOO_SNAPSHOT_MOTION", "3000");
             }),
+        ),
+        Scene::new(
+            "plugin/terminal",
+            "The Terminal plugin in the project's folder, zsh as \"you\" in the case's own home: a shell at its prompt, a \
+             command's output, find in it, the list of terminals, saving a command, a comment on its output, closing \
+             one that runs.",
+            terminal,
+        )
+        .cross({
+            const LOG: &str = "terminal:new=git+--no-pager+log+--oneline";
+            Axis::new("page")
+                .value("shell", |c| c.view("terminal:new="))
+                .value("log", |c| c.view(LOG))
+                .value("status", |c| c.view("terminal:new=git+status"))
+                .value("find", |c| c.view(format!("{LOG}&find=retry")))
+                .value("list", |c| c.view(format!("{LOG}&list")))
+                .value("save", |c| c.view(format!("{LOG}&save")))
+                .value("comment", |c| c.view(format!("{LOG}&comment")))
+                .value("close-running", |c| {
+                    c.view("terminal:new=sleep+600&close")
+                })
+        }),
+        Scene::new(
+            "motion",
+            "Each motion held at a share of its way (`ARTOO_SNAPSHOT_MOTION_AT`), on request 398: what the keys or \
+             the menu start once the views are drawn at rest (or from the keys' `hold`), as a strip from 0 to 1.",
+            |c| request(c, 398),
+        )
+        .cross(
+            Axis::new("moving")
+                // On Changes, where the side panel is: ⌃⇥ twice, at rest.
+                .value("side-shuts", |c| keys(c, "ctrl-tab ctrl-tab wait hold cmd-j"))
+                .value("side-opens", |c| {
+                    c.data("layout.txt", "side=requests:false\n");
+                    keys(c, "ctrl-tab ctrl-tab wait hold cmd-j");
+                })
+                .value("menu-folds", |c| keys(c, "cmd-b"))
+                .value("zen", |c| keys(c, "cmd-."))
+                // The Discussions window, ⇧⌘D on Changes.
+                .value("tool-opens", |c| {
+                    keys(c, "ctrl-tab ctrl-tab wait hold cmd-shift-d")
+                })
+                // The open request's row right-clicked.
+                .value("menu-opens", |c| {
+                    c.set("ARTOO_SNAPSHOT_MENU", "request:398@170,192")
+                })
+                .value("toast", |c| c.view("toast-success")),
+        )
+        .cross(knob(
+            "at",
+            "ARTOO_SNAPSHOT_MOTION_AT",
+            &[
+                ("0", "0"),
+                ("0.25", "0.25"),
+                ("0.5", "0.5"),
+                ("0.75", "0.75"),
+                ("1", "1"),
+            ],
+        )),
+        Scene::new(
+            "groups",
+            "Pages in groups three deep, from `nav.txt` (Refunds ▸ Ledger ▸ Rates, Docs folded): the menu of open \
+             pages, a page's and a group's right click, and Move to ▸ a group ▸ its subgroups, each second menu \
+             opened as a pointer resting on its row would open it.",
+            crate::seeds::groups,
+        )
+        .cross(
+            Axis::new("menu")
+                .value("none", |_| {})
+                .value("page", |c| row_menu(c, "request:405@180,432", ""))
+                .value("page-move-to", |c| row_menu(c, "request:405@180,432", "Move to"))
+                .value("page-into-refunds", |c| {
+                    row_menu(c, "request:405@180,432", "Move to>Refunds")
+                })
+                .value("page-into-ledger", |c| {
+                    row_menu(c, "request:405@180,432", "Move to>Refunds>Ledger")
+                })
+                .value("grouped-page", |c| {
+                    row_menu(c, "request:386@200,342", "Move to>Refunds>Ledger")
+                })
+                .value("group", |c| row_menu(c, "group:Ledger@170,252", ""))
+                .value("group-move-to", |c| row_menu(c, "group:Rates@190,312", "Move to"))
+                .value("group-into-refunds", |c| {
+                    row_menu(c, "group:Rates@190,312", "Move to>Refunds")
+                }),
         ),
         Scene::new("menus", "The menus a click opens.", |_| {}).cross(views(
             "menu",

@@ -10,9 +10,9 @@
 //! cargo run -p artoo-gallery -- list     (the cases a render would draw)
 //! ```
 //!
-//! `--plugins` also draws the plugins' scenes, each plugin built against this snapshot build first (`../Tasks`; a
-//! plugin loads only into the SDK build it was built with). The Terminal plugin has none: its terminal runs the
-//! account's own shell in the account's own home, which no case's home can stand in for.
+//! `--plugins` also draws the plugins' scenes, each plugin built against this snapshot build first (`../Tasks`,
+//! `../Terminal`; a plugin loads only into the SDK build it was built with). In a snapshot the Terminal plugin runs
+//! zsh as "you" in the case's own home, its clock pinned: never the account's shell, files or history.
 
 mod compare;
 mod host;

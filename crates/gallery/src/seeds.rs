@@ -91,6 +91,33 @@ pub fn agent_comments(c: &mut Case) {
     );
 }
 
+/// Six requests open under Merge requests (`nav.txt`, #246), on request 398's page, in groups three deep: Refunds
+/// holding a page and Ledger, Ledger holding a page and Rates; Docs folded; 398 and 405 in no group.
+pub fn groups(c: &mut Case) {
+    let page = |n: u64| format!("requests.request{{\"number\":{n}}}");
+    let tree = serde_json::json!({
+        "tabs": [["requests", [
+            {"name": "Refunds", "kids": [
+                page(412),
+                {"name": "Ledger", "kids": [page(390), {"name": "Rates", "kids": [page(386)]}]},
+            ]},
+            {"name": "Docs", "shut": true, "kids": [page(399)]},
+        ]]],
+        "shared": [],
+    });
+    let open: Vec<String> = [398, 412, 390, 386, 399, 405].map(page).to_vec();
+    // The project, the space on screen (Merge requests, the fourth kept), each kept space's page, the open pages,
+    // their groups.
+    c.data(
+        "nav.txt",
+        format!(
+            "{{repo_key}}\t3\t-\t-\t-\t{}\t{}\ttree={tree}\n",
+            page(398),
+            open.join(" ")
+        ),
+    );
+}
+
 /// A newer release than the app, as GitHub lists it (`ARTOO_RELEASES_FIXTURE`): its notes, then its commits.
 pub fn releases(c: &mut Case) {
     let body = "Pages remember where you left them, and the Agents window lists the drafts no session has taken.\n\n\
