@@ -106,7 +106,10 @@ fn build_plugins(root: &Path) -> Result<()> {
     std::fs::create_dir_all(&sdk)?;
     let deps = sdk.join("deps");
     let _ = std::fs::remove_file(&deps);
+    #[cfg(unix)]
     std::os::unix::fs::symlink(root.join("target/debug/deps"), &deps)?;
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_dir(root.join("target/debug/deps"), &deps)?;
     let text = |mut c: Command| -> Result<String> {
         let out = c.output()?;
         Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
