@@ -1287,7 +1287,13 @@ impl Workspace {
                     connecting.take_keyboard(cx);
                 }
             }
-            _ => self.show_pages(space, None, false, cx),
+            _ => {
+                self.show_pages(space, None, false, cx);
+                // A plugin's list takes the keys as Branches' and the requests' do: ↑ ↓ pick, ↵ opens.
+                if self.at_root_list() {
+                    self.zone = zones::Zone::List;
+                }
+            }
         }
     }
 

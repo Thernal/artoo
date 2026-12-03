@@ -110,8 +110,21 @@ impl Workspace {
         self.set_zone(zones[next], cx);
     }
 
+    /// The zone that has the keyboard, kept to one on screen: a zone the page left (Commits after a plugin's space
+    /// was entered, the list after an item opened) gives the keys to the first there is, so ↑ ↓ ↵ never act on
+    /// nothing.
+    pub(super) fn settle_zone(&mut self, cx: &mut Context<Self>) {
+        let zones = self.zones(cx);
+        if !zones.contains(&self.zone)
+            && let Some(first) = zones.first()
+        {
+            self.zone = *first;
+        }
+    }
+
     /// ↑ and ↓ in the zone that has the keyboard.
     pub(super) fn zone_vertical(&mut self, down: bool, cx: &mut Context<Self>) {
+        self.settle_zone(cx);
         // The New merge request card's From or Into list (#159).
         if self.step_branch_list(down, cx) {
             return;
@@ -197,6 +210,7 @@ impl Workspace {
         if self.inbox && self.zone != Zone::Tool {
             return self.inbox_open(cx);
         }
+        self.settle_zone(cx);
         // A space's list: what is selected in it opens (#71).
         if self.at_root_list() && self.zone == Zone::List {
             return self.open_pick(cx);
@@ -309,8 +323,8 @@ impl Workspace {
                 branches.pick_row(picked, cx);
             }
         } else if let Some(keys) = self.list_keys() {
-            // Another space's list (a plugin's) moves its own pick.
-            (keys.step)(down, cx);
+            // Another space's list (a plugin's) moves its own pick, after this update: a plugin reads the tab.
+            cx.defer(move |cx| (keys.step)(down, cx));
         }
         cx.notify();
     }
@@ -338,7 +352,7 @@ impl Workspace {
                 self.open_branch_row(row, cx);
             }
         } else if let Some(keys) = self.list_keys() {
-            (keys.open)(cx);
+            cx.defer(move |cx| (keys.open)(cx));
         }
     }
 
