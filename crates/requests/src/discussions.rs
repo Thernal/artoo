@@ -773,6 +773,21 @@ impl Requests {
             );
         }
         end.extend(note_count(ix, t.notes.len()));
+        // Outdated is not done: it is resolved here as an open one is (the owner, 2026-12-03).
+        if t.resolvable {
+            let resolve = acts.clone();
+            end.push(
+                small_button(
+                    ("outdated-resolve", ix),
+                    if t.resolved { "Reopen" } else { "Resolve" },
+                )
+                .on_click(move |_: &ClickEvent, _, cx| {
+                    cx.stop_propagation();
+                    resolve(Act::ToggleResolved(ix), cx)
+                })
+                .into_any_element(),
+            );
+        }
         let me = self.login.as_deref();
         card(
             ("comment-old", ix),
