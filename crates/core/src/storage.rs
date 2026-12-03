@@ -246,10 +246,16 @@ impl Default for Layout {
     }
 }
 
+/// The spaces whose side panel starts hidden, the menu listing what it holds: Terminal's list of terminals (its design,
+/// round 42: "hidden, the menu is the list"; the owner, 2026-12-03: the terminal as wide as the design draws it).
+const SIDE_HIDDEN_FIRST: &[&str] = &["terminal"];
+
 impl Layout {
-    /// Whether the side panel is shown in space `space`.
+    /// Whether the side panel is shown in space `space`: as ⌘J left it there, else as the app's, but hidden at first
+    /// where the menu lists what it would (`SIDE_HIDDEN_FIRST`).
     pub fn side_in(&self, space: &str) -> bool {
-        self.side.get(space).copied().unwrap_or(self.show_sidebar)
+        (self.side.get(space).copied())
+            .unwrap_or(self.show_sidebar && !SIDE_HIDDEN_FIRST.contains(&space))
     }
 
     pub fn load() -> Self {
@@ -784,5 +790,14 @@ mod tests {
             Layout::parse("files=abc\nnope\nwidth=3\n"),
             Layout::default()
         );
+    }
+
+    #[test]
+    fn the_terminals_list_starts_hidden_and_keeps_what_cmd_j_left() {
+        let mut layout = Layout::default();
+        assert!(layout.side_in("code"));
+        assert!(!layout.side_in("terminal"));
+        layout.side.insert("terminal".into(), true);
+        assert!(layout.side_in("terminal"));
     }
 }
