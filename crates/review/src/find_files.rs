@@ -622,7 +622,29 @@ impl Review {
                         .child(
                             option("ffind-regex", ".*", f.regex, "Regular expression  ⌥R")
                                 .on_click(act(|rv, cx| rv.find_files_toggle(Toggle::Regex, cx))),
-                        ),
+                        )
+                        // The same words in the search everywhere, its tabs the filters: the requests, the
+                        // tasks, the commits too (the owner, 2026-12-03).
+                        .child({
+                            let (frame, query) = (frame.clone(), f.query.clone());
+                            option(
+                                "ffind-all",
+                                "All",
+                                false,
+                                "Search everywhere — requests, tasks, commits too  ⌘K",
+                            )
+                            .on_click(move |_, _, cx| {
+                                let Some(window) = frame
+                                    .services()
+                                    .get::<Rc<dyn artoo_shell_api::search::SearchWindow>>()
+                                else {
+                                    return;
+                                };
+                                frame.show_tool(None, cx);
+                                window.search(artoo_shell_api::search::ALL, cx);
+                                window.type_text(&query, cx);
+                            })
+                        }),
                 ),
         );
         Some(

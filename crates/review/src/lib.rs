@@ -31,6 +31,7 @@ mod review;
 mod reviewed;
 mod select;
 mod stack;
+mod text_scope;
 mod toolbar;
 mod zen;
 
@@ -66,6 +67,7 @@ fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts {
     services.set(item::view(review.clone(), &frame, cx));
     Parts {
         tool: Some(find_files::tool(review.clone(), frame.clone(), cx)),
+        searches: vec![text_scope::scope(review.clone(), frame.clone())],
         inputs: vec![
             find::input(review.clone()),
             goline::input(review.clone()),
