@@ -235,12 +235,9 @@ impl Workspace {
             (pages.path)(route, &self.drawing(cx), cx)
         });
         said.unwrap_or_else(|| {
-            let project = (self.root.as_deref())
-                .map(crate::labels::project_name)
-                .unwrap_or_default();
             PagePath {
                 up: Vec::new(),
-                name: space_root(space, &project, cx),
+                name: space_root(space, cx),
                 mono: false,
                 hover: None,
                 count: None,
@@ -1077,11 +1074,9 @@ fn title(
 }
 
 /// A root's name: the space's, Code's the project's.
-fn space_root(space: Space, project: &str, cx: &App) -> String {
-    match space {
-        CODE => project.to_owned(),
-        _ => super::spaces::label(space, cx).to_owned(),
-    }
+/// A space's root page's name: the space's own (the project is the title bar's to name: the owner, 2026-12-03).
+fn space_root(space: Space, cx: &App) -> String {
+    super::spaces::label(space, cx).to_owned()
 }
 
 impl Workspace {

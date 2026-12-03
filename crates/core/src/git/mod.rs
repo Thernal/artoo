@@ -475,17 +475,21 @@ impl Repo {
                     .collect()
             })
             .unwrap_or_default();
+        // What git ignores is listed too (the owner, 2026-12-03: `.idea` was nowhere): a file as itself, a folder as
+        // `folder/`, its files read only once it is opened (`files::unread`, `files::inside`).
         if let Ok(statuses) = self.inner.statuses(Some(
             git2::StatusOptions::new()
                 .include_untracked(true)
                 .recurse_untracked_dirs(true)
-                .include_ignored(false),
+                .include_ignored(true)
+                .recurse_ignored_dirs(false),
         )) {
             out.extend(
                 statuses
                     .iter()
-                    .filter(|s| s.status().contains(git2::Status::WT_NEW))
-                    .filter_map(|s| s.path().ok().map(str::to_owned)),
+                    .filter(|s| s.status().intersects(git2::Status::WT_NEW | git2::Status::IGNORED))
+                    .filter_map(|s| s.path().ok().map(str::to_owned))
+                    .filter(|p| !crate::files::never(p.trim_end_matches('/').rsplit('/').next().unwrap_or(p))),
             );
         }
         out.sort_unstable();

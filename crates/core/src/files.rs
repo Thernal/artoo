@@ -5,11 +5,43 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-/// Folders never listed: git's own, and what tools rebuild.
-const SKIPPED: [&str; 5] = [".git", "node_modules", "target", ".gradle", ".DS_Store"];
+/// Folders not walked: what tools rebuild. They are listed as `folder/`, read once opened (`unread`).
+const SKIPPED: [&str; 3] = ["node_modules", "target", ".gradle"];
 
-/// A plain folder's files, relative, `/`-separated and sorted, up to `limit`; the names its
-/// top `.gitignore` lists by name (`build/`, `*.log`, `secrets.txt`) are left out.
+/// Never listed: git's own folder and the Finder's leftovers.
+pub fn never(name: &str) -> bool {
+    matches!(name, ".git" | ".DS_Store")
+}
+
+/// A folder listed by its name alone, `folder/`: what is in it is read when it is opened (`inside`).
+pub fn unread(files: &[String], dir: &str) -> bool {
+    let marker = format!("{dir}/");
+    files.binary_search(&marker).is_ok_and(|at| {
+        files
+            .get(at + 1)
+            .is_none_or(|next| !next.starts_with(&marker))
+    })
+}
+
+/// What folder `dir` (relative to `root`) holds on disk, one level: its files, its folders as `folder/`.
+pub fn inside(root: &Path, dir: &str) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(root.join(dir)) else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = entries
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            let slash = if e.file_type().ok()?.is_dir() { "/" } else { "" };
+            (!never(&name)).then(|| format!("{dir}/{name}{slash}"))
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// A plain folder's files, relative, `/`-separated and sorted, up to `limit`; the folders its top `.gitignore`
+/// lists by name (`build/`) and what tools rebuild are listed as `folder/`, unread (`unread`).
 pub fn on_disk(root: &Path, limit: usize) -> Vec<String> {
     let ignored =
         Ignore::parse(&std::fs::read_to_string(root.join(".gitignore")).unwrap_or_default());
@@ -26,19 +58,20 @@ pub fn on_disk(root: &Path, limit: usize) -> Vec<String> {
                 let is_dir = e.file_type().ok()?.is_dir();
                 Some((name, is_dir))
             })
-            .filter(|(name, is_dir)| {
-                !SKIPPED.contains(&name.as_str()) && !ignored.skips(name, *is_dir)
-            })
+            .filter(|(name, _)| !never(name))
             .collect();
         names.sort();
         for (name, is_dir) in names {
+            let walked = !SKIPPED.contains(&name.as_str()) && !ignored.skips(&name, true);
             let path = if dir.is_empty() {
                 name
             } else {
                 format!("{dir}/{name}")
             };
-            if is_dir {
+            if is_dir && walked {
                 dirs.push(path);
+            } else if is_dir && out.len() < limit {
+                out.push(format!("{path}/"));
             } else if out.len() < limit {
                 out.push(path);
             }
@@ -102,17 +135,26 @@ pub struct Row {
     pub depth: usize,
     /// A folder, and whether it is open.
     pub folder: Option<bool>,
+    /// In a folder listed unread (`unread`): what git ignores, or a tool rebuilds — drawn fainter.
+    pub aside: bool,
 }
 
 /// The tree's rows for `files` (sorted, `/`-separated) with the folders in `open` unfolded:
 /// each level its folders first, then its files.
 pub fn rows(files: &[String], open: &HashSet<String>) -> Vec<Row> {
     let mut out = Vec::new();
-    level(files, "", 0, open, &mut out);
+    level(files, "", 0, open, false, &mut out);
     out
 }
 
-fn level(files: &[String], dir: &str, depth: usize, open: &HashSet<String>, out: &mut Vec<Row>) {
+fn level(
+    files: &[String],
+    dir: &str,
+    depth: usize,
+    open: &HashSet<String>,
+    aside: bool,
+    out: &mut Vec<Row>,
+) {
     let prefix = if dir.is_empty() {
         String::new()
     } else {
@@ -127,6 +169,7 @@ fn level(files: &[String], dir: &str, depth: usize, open: &HashSet<String>, out:
                     folders.push(folder);
                 }
             }
+            None if f.is_empty() => {}
             None => here.push(f),
         }
     }
@@ -141,11 +184,13 @@ fn level(files: &[String], dir: &str, depth: usize, open: &HashSet<String>, out:
             name = format!("{name}/{only}");
         }
         let is_open = open.contains(&path);
+        let aside = aside || files.binary_search(&format!("{path}/")).is_ok();
         out.push(Row {
             path: path.clone(),
             name,
             depth,
             folder: Some(is_open),
+            aside,
         });
         if is_open {
             let inside: Vec<String> = files
@@ -153,7 +198,7 @@ fn level(files: &[String], dir: &str, depth: usize, open: &HashSet<String>, out:
                 .filter(|f| f.starts_with(&format!("{path}/")))
                 .cloned()
                 .collect();
-            level(&inside, &path, depth + 1, open, out);
+            level(&inside, &path, depth + 1, open, aside, out);
         }
     }
     for name in here {
@@ -162,6 +207,7 @@ fn level(files: &[String], dir: &str, depth: usize, open: &HashSet<String>, out:
             name: name.to_owned(),
             depth,
             folder: None,
+            aside,
         });
     }
 }
@@ -281,6 +327,37 @@ mod tests {
     }
 
     #[test]
+    fn an_unread_folder_is_a_row_and_opens_once_read() {
+        let mut all = files(&[".idea/", "app/a.kt", "build/"]);
+        let open: HashSet<String> = [".idea".to_owned()].into();
+        let names = |all: &[String]| -> Vec<(String, bool)> {
+            rows(all, &open)
+                .into_iter()
+                .map(|r| (r.name, r.aside))
+                .collect()
+        };
+        assert!(unread(&all, ".idea") && unread(&all, "build") && !unread(&all, "app"));
+        assert_eq!(
+            names(&all),
+            [(".idea", true), ("app", false), ("build", true)].map(|(n, a)| (n.to_owned(), a))
+        );
+        all.extend(files(&[".idea/misc.xml", ".idea/libraries/"]));
+        all.sort();
+        assert!(!unread(&all, ".idea") && unread(&all, ".idea/libraries"));
+        assert_eq!(
+            names(&all),
+            [
+                (".idea", true),
+                ("libraries", true),
+                ("misc.xml", true),
+                ("app", false),
+                ("build", true)
+            ]
+            .map(|(n, a)| (n.to_owned(), a))
+        );
+    }
+
+    #[test]
     fn a_gitignore_is_read_by_name() {
         let ignore = Ignore::parse("# build\nbuild/\n*.log\n/secrets.txt\nsrc/**/gen\n!keep.log\n");
         assert!(ignore.skips("build", true));
@@ -303,7 +380,7 @@ mod tests {
     }
 
     #[test]
-    fn a_plain_folder_is_walked_without_what_it_ignores() {
+    fn a_plain_folder_lists_what_it_ignores_unread() {
         let dir = std::env::temp_dir().join(format!("artoo-files-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         for f in [
@@ -320,7 +397,7 @@ mod tests {
         std::fs::write(dir.join(".gitignore"), "build/\n*.log\n").unwrap();
         assert_eq!(
             on_disk(&dir, 100),
-            files(&[".gitignore", "README.md", "notes/a.md"])
+            files(&[".gitignore", "README.md", "build/", "notes/a.md", "x.log"])
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

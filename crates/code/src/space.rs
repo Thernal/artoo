@@ -133,10 +133,20 @@ impl Code {
     }
 }
 
+/// The tree's files without the folders listed unread (`files::unread`): what search and the other spaces see.
+fn listed(files: &Arc<Vec<String>>) -> Arc<Vec<String>> {
+    match files.iter().any(|f| f.ends_with('/')) {
+        true => Arc::new(files.iter().filter(|f| !f.ends_with('/')).cloned().collect()),
+        false => files.clone(),
+    }
+}
+
 /// The files of the project at `root` for search everywhere: a plain folder's on disk, or the repository's.
 pub(crate) fn read_files(root: &std::path::Path, plain: bool) -> Vec<String> {
     match plain {
-        true => files::on_disk(root, 200_000),
+        true => (files::on_disk(root, 200_000).into_iter())
+            .filter(|f| !f.ends_with('/'))
+            .collect(),
         false => Repo::open(root)
             .map(|r| r.all_files(200_000))
             .unwrap_or_default(),
@@ -259,7 +269,7 @@ impl CodeSpace {
             return Err(None);
         };
         if !self.code.files.is_empty() {
-            return Ok(self.code.files.clone());
+            return Ok(listed(&self.code.files));
         }
         Err(Some((root.clone(), self.plain)))
     }
@@ -357,20 +367,15 @@ impl CodeSpace {
         })
     }
 
-    /// The bar's path to a file or a folder: Code, the project, each folder above it a way up (its page); the
-    /// whole path in its long hover, the file's revision and length with it; a file's revision, a folder's files
-    /// counted after it.
+    /// The bar's path to a file or a folder: Code, each folder above it a way up (its page); the whole path in its
+    /// long hover, the file's revision and length with it; a file's revision, a folder's files counted after it. The
+    /// project is the title bar's to name (the owner, 2026-12-03: it was said three times).
     fn path_of(&self, route: &Route, cx: &App) -> Option<PagePath> {
         let page = Page::from_route(route)?;
         let (Page::File(path) | Page::Folder(path)) = &page;
-        let project = self
-            .root
-            .as_deref()
-            .map(artoo_core::labels::project_name)
-            .unwrap_or_default();
         let mut parts: Vec<&str> = path.split('/').collect();
         let name = parts.pop().unwrap_or_default().to_owned();
-        let mut up = vec![PathUp::new("Code", None), PathUp::new(project, None)];
+        let mut up = vec![PathUp::new("Code", None)];
         let mut above = String::new();
         for part in parts {
             if !above.is_empty() {
@@ -402,7 +407,7 @@ impl CodeSpace {
                     .code
                     .files
                     .iter()
-                    .filter(|f| f.starts_with(&inside))
+                    .filter(|f| f.starts_with(&inside) && !f.ends_with('/'))
                     .count();
                 (
                     format!("{path}/"),
@@ -489,7 +494,33 @@ impl CodeSpace {
     fn reveal_folder(&mut self, path: &str) -> bool {
         self.code.reveal(path);
         self.code.preview_folder(path);
-        self.code.open.insert(path.to_owned())
+        let folded = self.code.open.insert(path.to_owned());
+        self.read_unread(path);
+        folded
+    }
+
+    /// Folder `path` and those above it read from disk where they were listed unread (`files::unread`): what git
+    /// ignores, or a tool rebuilds, is read as it is opened.
+    fn read_unread(&mut self, path: &str) {
+        let (Some(root), None) = (&self.root, self.code.at()) else {
+            return;
+        };
+        let mut found: Vec<String> = Vec::new();
+        let ends = path.match_indices('/').map(|(at, _)| at).chain([path.len()]);
+        for end in ends {
+            let dir = &path[..end];
+            if files::unread(&self.code.files, dir) || found.iter().any(|f| *f == format!("{dir}/")) {
+                found.extend(files::inside(root, dir));
+            }
+        }
+        if found.is_empty() {
+            return;
+        }
+        let mut all = (*self.code.files).clone();
+        all.extend(found);
+        all.sort();
+        all.dedup();
+        self.code.files = Arc::new(all);
     }
 
     /// Tab `key` on screen: its file or its folder's page.
@@ -718,6 +749,11 @@ impl CodeSpace {
                 if this.code.read_at == Some(at) {
                     this.code.task = None;
                     (this.code.files, this.code.readme) = (Arc::new(read.0), read.1);
+                    // The unread folders open stay read, read again.
+                    let open: Vec<String> = this.code.open.iter().cloned().collect();
+                    for dir in open {
+                        this.read_unread(&dir);
+                    }
                     cx.notify();
                 }
             })
@@ -818,13 +854,10 @@ impl CodeSpace {
         }
     }
 
-    /// The project's tree, `width` wide: its name and the revision chip, Go to file, the folders and files.
+    /// The project's tree, `width` wide: Files and the revision chip, Go to file, the folders and files. The project
+    /// is the title bar's to name.
     fn render_tree(&self, width: f32, cx: &mut Context<Self>) -> Div {
-        let project = self
-            .root
-            .as_deref()
-            .map(|r| artoo_core::labels::project_name(r).to_uppercase())
-            .unwrap_or_default();
+        let project = "FILES";
         let rows = files::rows(&self.code.files, &self.code.open);
         let shown = match &self.shown {
             Some(Page::File(path) | Page::Folder(path)) => Some(path.clone()),
@@ -927,14 +960,13 @@ impl CodeSpace {
             .h(px(26.))
             .pl(px(8. + row.depth as f32 * 14.))
             .gap(px(6.))
-            // A folder's icon, a file's plain one (the design's rows, the owner, 2026-11-26).
+            // What git ignores, or a tool rebuilds, fainter, as IDEs draw it.
+            .when(row.aside && !selected, |s| s.opacity(0.55))
+            // A folder's icon, a file's by its type as the page's header has it (the owner, 2026-12-03: the plain
+            // one said nothing).
             .child(match row.folder {
                 Some(_) => icons::folder_icon(&row.path, 16.),
-                None => icons::icon("file")
-                    .flex_none()
-                    .size(px(15.))
-                    .text_color(theme::muted())
-                    .into_any_element(),
+                None => icons::file_icon(&row.path, 16.),
             })
             .child(
                 div()
@@ -973,6 +1005,7 @@ impl CodeSpace {
                             }
                             if !this.code.open.remove(&fold) {
                                 this.code.open.insert(fold.clone());
+                                this.read_unread(&fold);
                                 this.host.tree_opening(fold.clone(), cx);
                             }
                             cx.notify();
@@ -1412,6 +1445,7 @@ impl CodeSpace {
                 Some((dir, _)) => {
                     folders.insert(dir.to_owned());
                 }
+                None if f.is_empty() => {}
                 None => here.push(f.to_owned()),
             }
         }
@@ -1773,7 +1807,7 @@ impl Handle {
 
 impl artoo_code_api::Code for Handle {
     fn files(&self, cx: &App) -> Arc<Vec<String>> {
-        self.read(cx, |c| c.code.files.clone())
+        self.read(cx, |c| listed(&c.code.files))
     }
 
     fn revision(&self, cx: &App) -> Option<(String, Oid)> {
