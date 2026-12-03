@@ -898,7 +898,7 @@ fn line_chip(
 }
 
 /// A small bordered button in the window: Reply…, Resolve, Comment on the request.
-fn small_button(id: impl Into<gpui::ElementId>, label: &'static str) -> gpui::Stateful<gpui::Div> {
+pub(crate) fn small_button(id: impl Into<gpui::ElementId>, label: &'static str) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .flex_none()

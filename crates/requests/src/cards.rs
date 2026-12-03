@@ -43,6 +43,9 @@ struct Card {
     open: Opener,
     /// The discussion's place among the request's, for Reply (#255); none for a pending comment or one on its way.
     thread: Option<usize>,
+    /// It may be resolved, and is.
+    resolvable: bool,
+    resolved: bool,
 }
 
 impl Requests {
@@ -114,6 +117,8 @@ impl Requests {
                 folded: self.page.folded.contains(&t.id),
                 open,
                 thread: at.filter(|_| !crate::waiting::is_temp_thread(&t.id)),
+                resolvable: t.resolvable,
+                resolved: t.resolved,
             };
             let card = self
                 .draw_card(("overview-thread", ix), card, &show, base, cx)
@@ -167,6 +172,8 @@ impl Requests {
                 id: key,
                 open,
                 thread: None,
+                resolvable: false,
+                resolved: false,
             };
             cards.push(
                 self.draw_card(("overview-pending", ix), card, &show, base, cx)
@@ -257,6 +264,8 @@ impl Requests {
             folded,
             open,
             thread,
+            resolvable,
+            resolved,
         } = card;
         let fold = {
             let (acts, key) = (acts.clone(), key.clone());
@@ -435,38 +444,6 @@ impl Requests {
                         .child(notes.to_string())
                         .tip(plural(notes, "note"))
                 }))
-                // Reply, here: its composer opens under the card (#255); in the warning's colour, saying so, while
-                // the discussion waits on you.
-                .children(thread.map(|ix| {
-                    let acts = acts.clone();
-                    let color = if yours {
-                        theme::warning()
-                    } else {
-                        theme::muted()
-                    };
-                    div()
-                        .id(("overview-reply", id.1))
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .gap(px(4.))
-                        .px(px(6.))
-                        .h(px(20.))
-                        .rounded(px(4.))
-                        .text_color(color)
-                        .hover(|s| s.bg(theme::hover()))
-                        .child(icons::icon("reply").size(px(12.)).text_color(color))
-                        .child("Reply")
-                        .tip(if yours {
-                            "Waiting on you"
-                        } else {
-                            "Reply here"
-                        })
-                        .on_click(move |_: &ClickEvent, _, cx| {
-                            cx.stop_propagation();
-                            acts(Act::OverviewReply(ix), cx)
-                        })
-                }))
                 .children(place.turn.filter(|_| !(yours && thread.is_some())).map(
                     |(icon, said)| {
                         let color = if icon == "reply" {
@@ -482,6 +459,54 @@ impl Requests {
                     },
                 )),
         )
+        // As a general discussion is in the Discussions window (the owner, 2026-12-03): a Reply… field, whose
+        // composer opens under the card (#255) — ringed in the warning's colour while the discussion waits on you —
+        // and Resolve beside it.
+        .children(thread.map(|ix| {
+            let (reply, resolve) = (acts.clone(), acts.clone());
+            div()
+                .pt(px(2.))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .child(
+                    div()
+                        .id(("overview-reply", id.1))
+                        .flex_1()
+                        .min_w_0()
+                        .h(px(28.))
+                        .px(px(8.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(ROW_RADIUS))
+                        .border_1()
+                        .border_color(if yours {
+                            theme::warning()
+                        } else {
+                            theme::island_border()
+                        })
+                        .bg(theme::editor())
+                        .cursor_text()
+                        .text_size(px(12.))
+                        .text_color(theme::faint())
+                        .child(if yours { "Reply — waiting on you…" } else { "Reply…" })
+                        .on_click(move |_: &ClickEvent, _, cx| {
+                            cx.stop_propagation();
+                            reply(Act::OverviewReply(ix), cx)
+                        }),
+                )
+                .children(resolvable.then(|| {
+                    crate::discussions::small_button(
+                        ("overview-resolve", id.1),
+                        if resolved { "Reopen" } else { "Resolve" },
+                    )
+                    .h(px(28.))
+                    .on_click(move |_: &ClickEvent, _, cx| {
+                        cx.stop_propagation();
+                        resolve(Act::ToggleResolved(ix), cx)
+                    })
+                }))
+        }))
         .on_click(move |_: &ClickEvent, _, cx| open(cx))
     }
 }
