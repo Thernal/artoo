@@ -145,9 +145,12 @@ pub fn view(groups: &[(Group, Vec<&Comment>)], look: &Rc<Look>, cx: &App) -> Vec
     let mut out = Vec::new();
     for (group, list) in groups {
         let open = !look.folded.contains(group);
-        out.push(heading(*group, list.len(), open, look));
+        // Each keeps its own height: the scrolling column shrank them to fit as a group opened (the owner,
+        // 2026-12-03: Done's heading changed size as it folded and opened).
+        let whole = |e: AnyElement| div().flex_none().child(e).into_any_element();
+        out.push(whole(heading(*group, list.len(), open, look)));
         if open {
-            out.extend(list.iter().map(|c| card(c, *group, look, cx)));
+            out.extend(list.iter().map(|c| whole(card(c, *group, look, cx))));
         }
     }
     out
