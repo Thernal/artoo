@@ -278,7 +278,7 @@ pub(super) fn change<R>(cx: &mut gpui::App, change: impl FnOnce(&mut Pinned) -> 
 
 use super::Workspace;
 use super::nav::Opened;
-use gpui::{App, BorrowAppContext, Context, Entity, EntityId};
+use gpui::{App, BorrowAppContext, Context, Entity, EntityId, Window};
 
 impl Workspace {
     /// The list changed, here or in another tab: this project's pinned pages leave its tabs; one unpinned comes back
@@ -500,9 +500,57 @@ impl Workspace {
             .collect()
     }
 
+    /// Pinned's row `key`, just pinned from here, lit a moment: its ring, then its fade (Design round 49).
+    fn light_pin(&mut self, key: Route, cx: &mut Context<Self>) {
+        self.pin_lit = Some((key, std::time::Instant::now()));
+        cx.spawn(async move |this, cx| {
+            let lit = artoo_shell_api::spaces::LIT + artoo_shell_api::spaces::LIT_FADE;
+            cx.background_executor().timer(lit).await;
+            this.update(cx, |this, cx| {
+                this.pin_lit = None;
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Whether Pinned's row `key` is lit, just pinned from here.
+    pub(super) fn pin_lit(&self, key: &Route) -> bool {
+        (self.pin_lit.as_ref()).is_some_and(|(lit, at)| {
+            lit == key
+                && at.elapsed() < artoo_shell_api::spaces::LIT + artoo_shell_api::spaces::LIT_FADE
+        })
+    }
+
     /// The tab this one is on screen for, while it shows its pinned page there.
     pub(super) fn host(&self) -> Option<Entity<Workspace>> {
         self.host_tab.as_ref()?.upgrade()
+    }
+
+    /// A key of the tab rather than of the page (⌘1–9, ⌃⇥, ⌘T, ⌘⇧W, ⌘], the open pages' steps, the project's name):
+    /// while this tab is on screen for another, showing its pinned page there (Design round 49, O1), the key is that
+    /// tab's — its page comes back and the key acts there. Every other key, ⌘K and the searches too, is the page's
+    /// you see.
+    pub(super) fn tab_key<A: gpui::Action + Clone>(
+        act: fn(&mut Workspace, &A, &mut Window, &mut Context<Workspace>),
+        cx: &Context<Self>,
+    ) -> impl Fn(&A, &mut Window, &mut App) + 'static {
+        cx.listener(move |this, key: &A, window, cx| {
+            let Some(host) = this.host() else {
+                return act(this, key, window, cx);
+            };
+            host.update(cx, |host, cx| host.end_visit(cx));
+            // After the visit ended (`end_visit` puts the host back on screen first).
+            let (key, host, window) = (key.clone(), host.downgrade(), window.window_handle());
+            cx.defer(move |cx| {
+                window
+                    .update(cx, |_, window, cx| {
+                        host.update(cx, |host, cx| act(host, &key, window, cx)).ok();
+                    })
+                    .ok();
+            });
+        })
     }
 }
 
@@ -535,6 +583,7 @@ impl Workspace {
             pinned.shut = false;
             pinned.add(&root, item, &label)
         }) {
+            self.light_pin(key(&root, item), cx);
             self.said_with_undo(
                 format!("{} pinned to every project", short(&label)),
                 before,
@@ -865,8 +914,21 @@ impl Workspace {
     /// What a drop of the row being dragged does on Pinned's row `row`: Pinned's own rows move in its tree.
     pub(super) fn pinned_row_drops(&self, row: &Unit, cx: &App) -> artoo_shell_api::spaces::Drops {
         use super::groups::At;
-        let dragged = artoo_shell_api::spaces::dragging(cx).and_then(|key| unit_of(&key));
-        let Some(from) = dragged.filter(|d| d != row) else {
+        let Some(key) = artoo_shell_api::spaces::dragging(cx) else {
+            return Default::default();
+        };
+        // A page of this project's tabs: pinned, then placed by the drop as in any tab (round 48) — into a group,
+        // at an edge, or a group made with a page.
+        if let Some(Unit::Page(item)) = Unit::read(&key).filter(|_| unit_of(&key).is_none())
+            && self.nav.opened(&item).is_some()
+        {
+            return artoo_shell_api::spaces::Drops {
+                before: true,
+                after: matches!(row, Unit::Page(_)),
+                onto: true,
+            };
+        }
+        let Some(from) = unit_of(&key).filter(|d| d != row) else {
             return Default::default();
         };
         let tree = of(cx).tree;
@@ -964,7 +1026,8 @@ impl Workspace {
         );
     }
 
-    /// A row of Pinned dropped on another of its rows: moved in Pinned's tree.
+    /// A row dropped on a row of Pinned: one of Pinned's moved in its tree; a page of this project's tabs pinned and
+    /// placed there.
     pub(super) fn dropped_in_pinned(
         &mut self,
         from: &str,
@@ -972,8 +1035,19 @@ impl Workspace {
         at: super::groups::At,
         cx: &mut Context<Self>,
     ) {
-        let (Some(from), Some(to)) = (unit_of(from), unit_of(to)) else {
+        let Some(to) = unit_of(to) else {
             return;
+        };
+        let from = match unit_of(from) {
+            Some(from) => from,
+            // A page of this project's tabs: pinned first, then placed where it was dropped.
+            None => match (Unit::read(from), self.root.clone()) {
+                (Some(Unit::Page(item)), Some(root)) if self.nav.opened(&item).is_some() => {
+                    self.pin_page(&item, cx);
+                    Unit::Page(key(&root, &item))
+                }
+                _ => return,
+            },
         };
         let made = change(cx, |pinned| {
             let plan = pinned.tree.plan(&from, Target::Row(to, at), &tab_of)?;

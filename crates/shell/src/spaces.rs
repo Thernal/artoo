@@ -13,8 +13,8 @@ use artoo_ui_kit::monogram::{initials, monogram};
 use artoo_ui_kit::motion::{self};
 use artoo_ui_kit::{ROW_RADIUS, icons, px, theme, words};
 use gpui::{
-    AnyElement, ClickEvent, Context, FontWeight, MouseButton, MouseDownEvent, Render, SharedString,
-    Window, canvas, div, point, prelude::*,
+    AnimationExt as _, AnyElement, ClickEvent, Context, FontWeight, MouseButton, MouseDownEvent,
+    Render, SharedString, Window, canvas, div, point, prelude::*,
 };
 use std::rc::Rc;
 
@@ -686,6 +686,38 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                             .bg(gpui::transparent_black())
                             .text_color(theme::text())
                     })
+                    // Just pinned: the focus ring a moment, then a fade (Design round 49).
+                    .when(open.lit, |s| {
+                        let (lit, fade) = (
+                            artoo_shell_api::spaces::LIT.as_secs_f32(),
+                            artoo_shell_api::spaces::LIT_FADE.as_secs_f32(),
+                        );
+                        s.child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .bottom_0()
+                                .left(px(-1.))
+                                .right_0()
+                                .rounded(px(ROW_RADIUS))
+                                .border_2()
+                                .border_color(theme::accent())
+                                .with_animation(
+                                    SharedString::from(format!("{row}-lit")),
+                                    gpui::Animation::new(std::time::Duration::from_secs_f32(
+                                        lit + fade,
+                                    )),
+                                    move |ring, t| {
+                                        let at = t * (lit + fade);
+                                        ring.opacity(if at < lit {
+                                            1.
+                                        } else {
+                                            1. - (at - lit) / fade
+                                        })
+                                    },
+                                ),
+                        )
+                    })
                     .child(open.icon)
                     // The row's long hover holds the whole of it; renamed, the field takes its place.
                     .child(match open.editing {
@@ -880,6 +912,30 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                 )
             })
     });
+    // Over the first row, while nothing is pinned and the row dragged would be: the line a reorder draws (Design
+    // round 49). Over the rows, it moves none of them.
+    let top = menu.top.onto.then(|| {
+        let host = host.clone();
+        div()
+            .id("menu-top-drop")
+            .absolute()
+            .top(px(4.))
+            .left(px(EDGE))
+            .right(px(EDGE))
+            .h(px(EDGE_ZONE))
+            .border_t_2()
+            .border_color(gpui::transparent_black())
+            .can_drop(|dragged, _, _| dragged.is::<DragRow>())
+            .drag_over::<DragRow>(|s, _, _, _| s.border_color(theme::accent()))
+            .on_drop(move |dragged: &DragRow, window, cx| {
+                host.dropped_on(
+                    dragged.key.clone(),
+                    artoo_shell_api::spaces::PINNED,
+                    window,
+                    cx,
+                )
+            })
+    });
     let tabs = menu.tabs;
     let list = div()
         .id("places")
@@ -986,6 +1042,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
         }))
         .children(under.into_iter().flatten())
         .children(end)
+        .children(top)
         // A narrow window's side panel, folded into this column (#80).
         .children(menu.panel_icons);
     // The foot's rows, under the list and apart from it: they stay when the list scrolls (#176).

@@ -349,8 +349,14 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::find_commits_action))
             .on_action(cx.listener(Self::search_here_action))
             .on_action(cx.listener(Self::filter_files_action))
-            .on_action(cx.listener(Self::go_back_action))
-            .on_action(cx.listener(Self::go_forward_action))
+            .on_action(
+                cx.listener(|this, back: &GoBack, window, cx| match this.host() {
+                    // Shown for another tab: back is that tab's page, as it was before the pinned page was clicked.
+                    Some(host) => host.update(cx, |host, cx| host.end_visit(cx)),
+                    None => this.go_back_action(back, window, cx),
+                }),
+            )
+            .on_action(Self::tab_key(Self::go_forward_action, cx))
             .on_action(cx.listener(Self::toggle_sidebar))
             .on_action(cx.listener(Self::toggle_files))
             .on_action(cx.listener(Self::toggle_requests))
@@ -390,11 +396,14 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &OpenIn, _, cx| this.open_in(cx)))
             .on_action(cx.listener(|this, _: &RevealInFinder, _, cx| this.reveal_target(cx)))
             .on_action(cx.listener(|this, _: &ShowShortcuts, _, cx| this.toggle_shortcuts(cx)))
-            .on_action(cx.listener(|this, _: &NameProject, _, cx| {
-                if let Some(root) = this.root.clone() {
-                    this.open_label(labeling::Target::Project(root), cx)
-                }
-            }))
+            .on_action(Self::tab_key(
+                |this, _: &NameProject, _, cx| {
+                    if let Some(root) = this.root.clone() {
+                        this.open_label(labeling::Target::Project(root), cx)
+                    }
+                },
+                cx,
+            ))
             .on_action(cx.listener(|this, _: &NextThread, _, cx| {
                 // ⇧N: a note on the agent's form in view, else the next discussion (#10 C).
                 match this.acting_agent_form(cx) {
@@ -466,10 +475,14 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(|this, _: &NextSection, _, cx| this.step_section(true, cx)))
             .on_action(cx.listener(|this, _: &PreviousSection, _, cx| this.step_section(false, cx)))
-            .on_action(cx.listener(|this, _: &NextOpenItem, _, cx| this.step_open_item(true, cx)))
-            .on_action(
-                cx.listener(|this, _: &PreviousOpenItem, _, cx| this.step_open_item(false, cx)),
-            )
+            .on_action(Self::tab_key(
+                |this, _: &NextOpenItem, _, cx| this.step_open_item(true, cx),
+                cx,
+            ))
+            .on_action(Self::tab_key(
+                |this, _: &PreviousOpenItem, _, cx| this.step_open_item(false, cx),
+                cx,
+            ))
             .on_action(cx.listener(|this, _: &FoldMenu, _, cx| this.toggle_menu(cx)))
             .on_action(cx.listener(|this, _: &NextZone, _, cx| this.step_zone(true, cx)))
             .on_action(cx.listener(|this, _: &PreviousZone, _, cx| this.step_zone(false, cx)))
@@ -494,57 +507,97 @@ impl Render for Workspace {
             .on_action(
                 cx.listener(|this, _: &FocusDiffZone, _, cx| this.set_zone(zones::Zone::Diff, cx)),
             )
-            .on_action(
-                cx.listener(|this, _: &NewTab, _, cx| this.search(palette_lists::PROJECTS, cx)),
-            )
+            .on_action(Self::tab_key(
+                |this, _: &NewTab, _, cx| this.search(palette_lists::PROJECTS, cx),
+                cx,
+            ))
             .on_action(cx.listener(|this, _: &CloseItem, _, cx| this.close_shown(cx)))
-            .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
-                this.with_shell(window, cx, |s, window, cx| {
-                    let active = s.active_ix();
-                    s.close(active, window, cx)
-                })
-            }))
-            .on_action(cx.listener(|this, _: &ReopenTab, window, cx| {
-                // Whichever was closed last: a page of this tab (⌘W), else a project's tab (⇧⌘W).
-                let tab_at = (this.shell.as_ref().and_then(gpui::WeakEntity::upgrade))
-                    .and_then(|s| s.read(cx).closed_at());
-                if !this.reopen_page(tab_at, cx) {
-                    this.with_shell(window, cx, |s, window, cx| s.reopen(window, cx))
-                }
-            }))
-            .on_action(cx.listener(|this, _: &NextTab, window, cx| {
-                this.with_shell(window, cx, |s, window, cx| s.step(true, window, cx))
-            }))
-            .on_action(cx.listener(|this, _: &PreviousTab, window, cx| {
-                this.with_shell(window, cx, |s, window, cx| s.step(false, window, cx))
-            }))
-            .on_action(cx.listener(|this, _: &Tab1, window, cx| {
-                this.with_shell(window, cx, |s, window, cx| s.select(0, window, cx))
-            }))
-            .on_action(cx.listener(|this, _: &Tab2, window, cx| {
-                this.with_shell(window, cx, |s, window, cx| s.select(1, window, cx))
-            }))
-            .on_action(cx.listener(|this, _: &Tab3, window, cx| {
-                this.with_shell(window, cx, |s, window, cx| s.select(2, window, cx))
-            }))
-            .on_action(cx.listener(|this, _: &Tab4, window, cx| {
-                this.with_shell(window, cx, |s, window, cx| s.select(3, window, cx))
-            }))
-            .on_action(cx.listener(|this, _: &Tab5, window, cx| {
-                this.with_shell(window, cx, |s, window, cx| s.select(4, window, cx))
-            }))
-            .on_action(cx.listener(|this, _: &Tab6, window, cx| {
-                this.with_shell(window, cx, |s, window, cx| s.select(5, window, cx))
-            }))
-            .on_action(cx.listener(|this, _: &Tab7, window, cx| {
-                this.with_shell(window, cx, |s, window, cx| s.select(6, window, cx))
-            }))
-            .on_action(cx.listener(|this, _: &Tab8, window, cx| {
-                this.with_shell(window, cx, |s, window, cx| s.select(7, window, cx))
-            }))
-            .on_action(cx.listener(|this, _: &Tab9, window, cx| {
-                this.with_shell(window, cx, |s, window, cx| s.select(8, window, cx))
-            }))
+            .on_action(Self::tab_key(
+                |this, _: &CloseTab, window, cx| {
+                    this.with_shell(window, cx, |s, window, cx| {
+                        let active = s.active_ix();
+                        s.close(active, window, cx)
+                    })
+                },
+                cx,
+            ))
+            .on_action(Self::tab_key(
+                |this, _: &ReopenTab, window, cx| {
+                    // Whichever was closed last: a page of this tab (⌘W), else a project's tab (⇧⌘W).
+                    let tab_at = (this.shell.as_ref().and_then(gpui::WeakEntity::upgrade))
+                        .and_then(|s| s.read(cx).closed_at());
+                    if !this.reopen_page(tab_at, cx) {
+                        this.with_shell(window, cx, |s, window, cx| s.reopen(window, cx))
+                    }
+                },
+                cx,
+            ))
+            .on_action(Self::tab_key(
+                |this, _: &NextTab, window, cx| {
+                    this.with_shell(window, cx, |s, window, cx| s.step(true, window, cx))
+                },
+                cx,
+            ))
+            .on_action(Self::tab_key(
+                |this, _: &PreviousTab, window, cx| {
+                    this.with_shell(window, cx, |s, window, cx| s.step(false, window, cx))
+                },
+                cx,
+            ))
+            .on_action(Self::tab_key(
+                |this, _: &Tab1, window, cx| {
+                    this.with_shell(window, cx, |s, window, cx| s.select(0, window, cx))
+                },
+                cx,
+            ))
+            .on_action(Self::tab_key(
+                |this, _: &Tab2, window, cx| {
+                    this.with_shell(window, cx, |s, window, cx| s.select(1, window, cx))
+                },
+                cx,
+            ))
+            .on_action(Self::tab_key(
+                |this, _: &Tab3, window, cx| {
+                    this.with_shell(window, cx, |s, window, cx| s.select(2, window, cx))
+                },
+                cx,
+            ))
+            .on_action(Self::tab_key(
+                |this, _: &Tab4, window, cx| {
+                    this.with_shell(window, cx, |s, window, cx| s.select(3, window, cx))
+                },
+                cx,
+            ))
+            .on_action(Self::tab_key(
+                |this, _: &Tab5, window, cx| {
+                    this.with_shell(window, cx, |s, window, cx| s.select(4, window, cx))
+                },
+                cx,
+            ))
+            .on_action(Self::tab_key(
+                |this, _: &Tab6, window, cx| {
+                    this.with_shell(window, cx, |s, window, cx| s.select(5, window, cx))
+                },
+                cx,
+            ))
+            .on_action(Self::tab_key(
+                |this, _: &Tab7, window, cx| {
+                    this.with_shell(window, cx, |s, window, cx| s.select(6, window, cx))
+                },
+                cx,
+            ))
+            .on_action(Self::tab_key(
+                |this, _: &Tab8, window, cx| {
+                    this.with_shell(window, cx, |s, window, cx| s.select(7, window, cx))
+                },
+                cx,
+            ))
+            .on_action(Self::tab_key(
+                |this, _: &Tab9, window, cx| {
+                    this.with_shell(window, cx, |s, window, cx| s.select(8, window, cx))
+                },
+                cx,
+            ))
             .on_action(cx.listener(Self::open_palette_action))
             .on_action(
                 cx.listener(|this, _: &SearchFiles, _, cx| this.search(artoo_code_api::SEARCH, cx)),

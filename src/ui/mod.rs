@@ -1729,6 +1729,8 @@ pub struct Workspace {
     renaming_group: Option<u64>,
     /// The group renamed is one of Pinned's (Design round 49), not of this project's tree.
     pin_group_rename: bool,
+    /// The Pinned row just pinned from here, and when: lit a moment (`pin_lit`).
+    pin_lit: Option<(artoo_core::route::Route, std::time::Instant)>,
     /// What features draw in this tab (#165): title-bar items, cards over it, Settings rows.
     parts: Vec<artoo_shell_api::Parts>,
     /// The tab's frame, as its parts see it, held for them — ⌘K's window holds it weakly (its handle is in the
@@ -1888,6 +1890,7 @@ impl Workspace {
             renaming: None,
             renaming_group: None,
             pin_group_rename: false,
+            pin_lit: None,
             title_editing: None,
             saving_edit: None,
             proposal_plain: false,

@@ -612,6 +612,10 @@ impl Workspace {
         let mut relabel = Vec::new();
         // A row as the menu draws it, with what a drop on it does.
         let to_open = |open: OpenRow, drops: Drops, pinned: bool, cx: &Context<Self>| Open {
+            // Just pinned here: lit a moment (Design round 49).
+            lit: pinned
+                && open.head.is_none()
+                && (open.item.as_ref()).is_some_and(|key| self.pin_lit(key)),
             // Each by the icon its owner draws: Code's file by its own (#95).
             icon: open.icon,
             picked: open
@@ -652,16 +656,18 @@ impl Workspace {
             end: open.end,
             mark: open.mark,
         };
-        // Pinned, the app's, first while it holds a page (Design round 49).
-        // While nothing is pinned, a page or a group dragged finds Pinned at the top to take it (M2).
+        // Pinned, the app's, first while it holds a page (Design round 49). While nothing is pinned, a page or a
+        // group dragged finds a line at the menu's top to pin it by: no row comes, nothing moves (M2).
         let dragging_row = dragged.is_some_and(|d| match d {
             Unit::Page(item) => self.nav.opened(item).is_some(),
             Unit::Group(_) => true,
         });
-        if let Some(pinned) = (cx.try_global::<super::pinned::Pinned>())
-            .filter(|p| !p.is_empty() || dragging_row)
-            .cloned()
-        {
+        let pinned_now = cx.try_global::<super::pinned::Pinned>().cloned();
+        let top = match &pinned_now {
+            Some(pinned) if pinned.is_empty() && dragging_row => self.pinned_list_drops(cx),
+            _ => Drops::default(),
+        };
+        if let Some(pinned) = pinned_now.filter(|p| !p.is_empty()) {
             let (opens, words) = self.pinned_rows(&pinned, cx.entity_id(), cx);
             relabel = words;
             items.push((PINNED, opens.iter().map(OpenRow::kind).collect()));
@@ -784,6 +790,7 @@ impl Workspace {
                     Some(Unit::Group(_)) => self.list_drops(&groups, &tabs, dragged, GROUPS),
                     _ => Drops::default(),
                 },
+                top,
                 // The projects inside the menu of spaces went (#205).
                 projects: Vec::new(),
                 tabs: self.tabs_host(cx),

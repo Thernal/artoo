@@ -549,9 +549,14 @@ formed from the app; when the owner asks for a change the design does not draw, 
   kept) with its project's mark (`Open::mark`, 14 px, its tip the project); pointed at, × takes the mark's place.
   Clicked in another project, the page's own tab comes up drawn as the visit (`Workspace::visit`): the host's title
   bar, rail and menu (the host's `render_spaces` with the guest's rows lent, `lend_rows` — the drawing tab is never
-  read), the page bar marked (`PageBar::mark`) without ‹; the host's menu, title bar or rail ends it (`end_visit`).
+  read), the page bar marked (`PageBar::mark`) without ‹; the host's menu, title bar or rail ends it (`end_visit`). Keys
+  are the page's you see, ⌘K and the searches too; the tab's own (⌘1–9, ⌃⇥, ⌘T, ⌘⇧W, ⌘], the open pages' steps, the
+  project's name — bound with `tab_key`) end the visit and act in the host; ⌘[ ends it alone.
   × or ⌘W closes it in every project, Unpin takes it out — both said with Undo; a closed project's pin is closed
-  when it opens (`Pinned::closed`). Pin to every project: a row's menu, a page's ⋯, ⌘K (`shell.pin-page`). Pinned
+  when it opens (`Pinned::closed`). Pin to every project: a row's menu, a page's ⋯, ⌘K (`shell.pin-page`); the row pinned from here is lit a moment
+  (`Open::lit`: the focus ring `LIT`, then a `LIT_FADE` fade). While nothing is pinned, a row dragged finds a line at
+  the menu's top (`SpacesMenu::top`): no row comes, nothing moves, Pinned appears on the drop. A page of a tab
+  dropped on a row of Pinned is pinned and placed there, a group of Pinned taking it. Pinned
   groups are its own (`pin-group=` keys), a project's group dropped on Pinned pins its pages in one of its name.
 - **Editing your own request** (Design round 46; `src/ui/editing.rs`, `crates/core/src/request_edits.rs`): where
   the host lets you (`Details::can_edit`: the author, GitLab's Developer and up, GitHub's push — from the project's

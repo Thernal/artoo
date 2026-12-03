@@ -211,7 +211,14 @@ pub struct Open {
     /// Its project's mark, a pinned page's (Design round 49): in a 16×16 slot at the row's end, its tooltip the
     /// project's name; under the pointer the × takes the slot — never both, nothing moves.
     pub mark: Option<(AnyElement, String)>,
+    /// Lit for a moment, just pinned (Design round 49): the focus ring for `LIT`, then gone in `LIT_FADE`.
+    pub lit: bool,
 }
+
+/// How long a row just pinned is lit (`Open::lit`) before its ring fades.
+pub const LIT: std::time::Duration = std::time::Duration::from_millis(1200);
+/// The lit ring's fade.
+pub const LIT_FADE: std::time::Duration = std::time::Duration::from_millis(150);
 
 /// A group's head in the menu.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -297,6 +304,9 @@ pub struct SpacesMenu<'a> {
     pub foot: Vec<SpaceRow>,
     /// The place after the last space, while a group dragged there would go to the Groups tab (Design round 48).
     pub end: Drops,
+    /// The menu's top, over its first row, while nothing is pinned and a row dragged there would be (Design round
+    /// 49): an insertion line, nothing moving; dropped, the row is pinned (`SpacesHost::dropped_on` with `PINNED`).
+    pub top: Drops,
     /// Menu mode: the window's projects, the spaces under the active one's row (X13).
     pub projects: Vec<(usize, TabInfo)>,
     pub tabs: Rc<dyn TabsHost>,
