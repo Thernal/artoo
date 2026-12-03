@@ -264,10 +264,17 @@ fn branch_row(
         .find(|b| b.is_head)
         .map(|b| b.name.clone());
     let mut card = None;
+    // The row's glyph is faint but the working tree's: clean in green, with changes in amber.
+    let mut glyph = theme::faint();
     let (id, icon, line1, line2): (SharedString, &'static str, AnyElement, Option<AnyElement>) =
         match row {
             BranchRow::WorkingTree => {
                 let files = h.roots.tree.as_ref().map(|t| &t.1);
+                glyph = if look.changes == 0 {
+                    theme::added()
+                } else {
+                    theme::warning()
+                };
                 let line1 = div()
                     .flex()
                     .items_center()
@@ -284,19 +291,26 @@ fn branch_row(
                             .into_any_element()
                     })
                     .child(div().flex_1())
+                    // The branch checked out as a chip in the accent (the owner, 2026-12-03: plain grey words
+                    // said too little).
                     .children(head_name.filter(|_| room.second()).map(|n| {
                         div()
                             .flex_none()
+                            .h(px(20.))
+                            .px(px(7.))
                             .flex()
                             .items_center()
                             .gap(px(4.))
+                            .rounded_full()
+                            .bg(artoo_ui_kit::monogram::tint(theme::accent()))
                             .text_size(px(11.))
-                            .text_color(theme::faint())
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(theme::accent())
                             .font_family(theme::code_font())
                             .child(
                                 icons::icon("branch")
                                     .size(px(12.))
-                                    .text_color(theme::faint()),
+                                    .text_color(theme::accent()),
                             )
                             .child(n)
                     }))
@@ -317,7 +331,12 @@ fn branch_row(
                         .children((more > 0).then(|| div().flex_none().child(format!("+{more}"))))
                         .into_any_element()
                 });
-                ("branch-row-wt".into(), "files", line1, line2)
+                let icon = if look.changes == 0 {
+                    "circle-check"
+                } else {
+                    "files"
+                };
+                ("branch-row-wt".into(), icon, line1, line2)
             }
             BranchRow::Draft(ix) => {
                 let Some(d) = h.roots.drafts.get(ix) else {
@@ -548,7 +567,7 @@ fn branch_row(
                 icons::icon(icon)
                     .mt(px(2.))
                     .size(px(15.))
-                    .text_color(theme::faint()),
+                    .text_color(glyph),
             )
             .child(
                 div()
