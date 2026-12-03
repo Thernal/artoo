@@ -439,11 +439,16 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
             )
             .when(named, |s| {
                 // The names fade in as the menu widens, and out as it narrows (#56, 2).
+                // Moving, the name is clipped by the menu's edge, not cut again with `…` at every frame (the owner,
+                // 2026-12-03: the fold shook).
                 s.child(motion::toward(
                     div()
                         .flex_1()
                         .min_w_0()
-                        .cut_in_tip()
+                        .map(|d| match moving {
+                            true => d.overflow_hidden().whitespace_nowrap(),
+                            false => d.cut_in_tip(),
+                        })
                         .child(words::say(label).into_owned()),
                     (id.clone(), 1usize),
                     !folded,
@@ -765,10 +770,12 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
             .collect::<Vec<_>>();
         // What is open under it folds away and back in size and alpha (#110), the space
         // above it inside, so none is left at the end.
+        // The menu folding or unfolding moves them too: they grow back in as it widens (the owner, 2026-12-03: they
+        // came back in one jump).
         let opens = motion::folding(
             menu.folds,
             menu.heights,
-            row.opens_moving,
+            row.opens_moving || moving,
             format!("{id}-opens"),
             shows,
             div()
@@ -942,15 +949,21 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
             .border_color(theme::island_border())
             .children(foot)
     });
+    // While it folds or unfolds, what is in it keeps the open width and the menu's edge clips it: nothing in it is
+    // laid out again at every frame (the owner, 2026-12-03: the fold shook).
     let list = div()
         .flex_none()
         .flex()
         .flex_col()
+        .map(|d| match moving {
+            true => d.w(px(open)),
+            false => d.w_full(),
+        })
         .child(list)
         .children(foot);
     // Folding to icons narrows it (#56, 2); zen slides it away (16).
     let list = motion::toward(
-        list,
+        div().flex_none().flex().overflow_hidden().child(list),
         "places-fold",
         !folded,
         false,
