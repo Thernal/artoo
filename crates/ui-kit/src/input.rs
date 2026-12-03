@@ -394,7 +394,12 @@ pub fn field(
         // the keyboard.
         let over = |c: Div| {
             let at = div().absolute().left_0().top_0().flex();
-            if look.wrap { at.pt(px(2.)) } else { at.bottom_0().items_center() }.child(c)
+            if look.wrap {
+                at.pt(px(2.))
+            } else {
+                at.bottom_0().items_center()
+            }
+            .child(c)
         };
         return row
             .relative()

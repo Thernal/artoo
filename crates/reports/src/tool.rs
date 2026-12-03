@@ -10,8 +10,8 @@ use artoo_core::textedit::TextEdit;
 use artoo_core::{applog, platform};
 use artoo_shell_api::{Frame, Parts, Toast, Tool};
 use artoo_ui_kit::controls::{bar_button, tool_foot};
-use artoo_ui_kit::input::{self, Edit, Lines, Look};
 use artoo_ui_kit::hover::Hover;
+use artoo_ui_kit::input::{self, Edit, Lines, Look};
 use artoo_ui_kit::{ROW_RADIUS, format, hover, icons, px, theme};
 use gpui::{
     AnyElement, App, ClickEvent, Context, FontWeight, KeyDownEvent, MouseButton, SharedString,
@@ -554,7 +554,9 @@ impl Report {
             .gap(px(6.))
             .cursor_pointer()
             .hover(|s| s.bg(theme::hover()))
-            .when(open, |s| s.border_b_1().border_color(theme::island_border()))
+            .when(open, |s| {
+                s.border_b_1().border_color(theme::island_border())
+            })
             .text_size(px(12.))
             .text_color(theme::muted())
             .child(
@@ -951,20 +953,15 @@ fn extra_row(e: Extra, cx: &mut Context<Report>) -> impl IntoElement + use<> {
                 .child(if e.on { "✓" } else { "" }),
         )
         .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .child(
-                    div()
-                        .text_color(if e.fixed && !e.on {
-                            theme::faint()
-                        } else {
-                            theme::text()
-                        })
-                        .child(e.what),
-                ),
+            div().flex_1().min_w_0().flex().flex_col().child(
+                div()
+                    .text_color(if e.fixed && !e.on {
+                        theme::faint()
+                    } else {
+                        theme::text()
+                    })
+                    .child(e.what),
+            ),
         )
         // Why it goes, in its long hover only (the owner, 2026-12-03: less to read).
         .tip(e.why)

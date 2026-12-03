@@ -139,7 +139,13 @@ impl Code {
 /// The tree's files without the folders listed unread (`files::unread`): what search and the other spaces see.
 fn listed(files: &Arc<Vec<String>>) -> Arc<Vec<String>> {
     match files.iter().any(|f| f.ends_with('/')) {
-        true => Arc::new(files.iter().filter(|f| !f.ends_with('/')).cloned().collect()),
+        true => Arc::new(
+            files
+                .iter()
+                .filter(|f| !f.ends_with('/'))
+                .cloned()
+                .collect(),
+        ),
         false => files.clone(),
     }
 }
@@ -528,10 +534,14 @@ impl CodeSpace {
             return;
         };
         let mut found: Vec<String> = Vec::new();
-        let ends = path.match_indices('/').map(|(at, _)| at).chain([path.len()]);
+        let ends = path
+            .match_indices('/')
+            .map(|(at, _)| at)
+            .chain([path.len()]);
         for end in ends {
             let dir = &path[..end];
-            if files::unread(&self.code.files, dir) || found.iter().any(|f| *f == format!("{dir}/")) {
+            if files::unread(&self.code.files, dir) || found.iter().any(|f| *f == format!("{dir}/"))
+            {
                 found.extend(files::inside(root, dir));
             }
         }

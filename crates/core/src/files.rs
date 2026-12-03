@@ -32,7 +32,11 @@ pub fn inside(root: &Path, dir: &str) -> Vec<String> {
         .flatten()
         .filter_map(|e| {
             let name = e.file_name().into_string().ok()?;
-            let slash = if e.file_type().ok()?.is_dir() { "/" } else { "" };
+            let slash = if e.file_type().ok()?.is_dir() {
+                "/"
+            } else {
+                ""
+            };
             (!never(&name)).then(|| format!("{dir}/{name}{slash}"))
         })
         .collect();

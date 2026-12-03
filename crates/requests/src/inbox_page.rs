@@ -522,7 +522,9 @@ fn done_list(done: Vec<Notice>, on: &OnInbox) -> AnyElement {
                     .text_color(theme::faint())
                     .child(format::short_ago(d.created)),
             )
-            .on_click(move |_: &ClickEvent, _, cx| on(artoo_requests_api::InboxEvent::OpenRequest(iid), cx))
+            .on_click(move |_: &ClickEvent, _, cx| {
+                on(artoo_requests_api::InboxEvent::OpenRequest(iid), cx)
+            })
     });
     island()
         .flex_1()

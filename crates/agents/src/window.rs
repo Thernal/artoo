@@ -400,10 +400,11 @@ impl AgentsWindow {
     /// Every draft not sent, whatever chat it goes to, under `Drafts N`: where it is and its first line; a click goes
     /// to it. None without any.
     fn unsent(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let mut drafts: Vec<artoo_agents_api::comment::Comment> = (self.comments.read(cx).list.iter())
-            .filter(|c| c.state == State::Draft && !c.archived)
-            .cloned()
-            .collect();
+        let mut drafts: Vec<artoo_agents_api::comment::Comment> =
+            (self.comments.read(cx).list.iter())
+                .filter(|c| c.state == State::Draft && !c.archived)
+                .cloned()
+                .collect();
         if drafts.is_empty() {
             return None;
         }
@@ -437,14 +438,24 @@ impl AgentsWindow {
                         .text_size(px(11.))
                         .text_color(theme::faint())
                         .child(icons::icon("file").size(px(12.)).text_color(theme::faint()))
-                        .child(div().min_w_0().cut_in_tip().font_family(theme::code_font()).child(place))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .cut_in_tip()
+                                .font_family(theme::code_font())
+                                .child(place),
+                        )
                         .children(c.branch.clone().filter(|b| !b.is_empty()).map(|b| {
                             div()
                                 .flex_none()
                                 .flex()
                                 .items_center()
                                 .gap(px(3.))
-                                .child(icons::icon("branch").size(px(11.)).text_color(theme::faint()))
+                                .child(
+                                    icons::icon("branch")
+                                        .size(px(11.))
+                                        .text_color(theme::faint()),
+                                )
                                 .child(b)
                         })),
                 )
@@ -461,7 +472,13 @@ impl AgentsWindow {
                     }
                 })
         });
-        let count = self.comments.read(cx).list.iter().filter(|c| c.state == State::Draft && !c.archived).count();
+        let count = self
+            .comments
+            .read(cx)
+            .list
+            .iter()
+            .filter(|c| c.state == State::Draft && !c.archived)
+            .count();
         Some(
             div()
                 .flex_none()

@@ -487,9 +487,16 @@ impl Repo {
             out.extend(
                 statuses
                     .iter()
-                    .filter(|s| s.status().intersects(git2::Status::WT_NEW | git2::Status::IGNORED))
+                    .filter(|s| {
+                        s.status()
+                            .intersects(git2::Status::WT_NEW | git2::Status::IGNORED)
+                    })
                     .filter_map(|s| s.path().ok().map(str::to_owned))
-                    .filter(|p| !crate::files::never(p.trim_end_matches('/').rsplit('/').next().unwrap_or(p))),
+                    .filter(|p| {
+                        !crate::files::never(
+                            p.trim_end_matches('/').rsplit('/').next().unwrap_or(p),
+                        )
+                    }),
             );
         }
         out.sort_unstable();

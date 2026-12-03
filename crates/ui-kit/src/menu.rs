@@ -605,12 +605,15 @@ impl<A: Clone + 'static> Menu<A> {
                                 this.press(act.clone(), window, cx)
                             }))
                         })
-                        .when_some(level.filter(|_| live && entry.subs.is_some()), |s, level| {
-                            s.on_click(cx.listener(move |this, _, _, cx| {
-                                this.sub_at(level, Some((g, i)));
-                                cx.notify();
-                            }))
-                        })
+                        .when_some(
+                            level.filter(|_| live && entry.subs.is_some()),
+                            |s, level| {
+                                s.on_click(cx.listener(move |this, _, _, cx| {
+                                    this.sub_at(level, Some((g, i)));
+                                    cx.notify();
+                                }))
+                            },
+                        )
                 }))
         });
         let panel = div()
@@ -694,7 +697,8 @@ impl<A: Clone + 'static> Menu<A> {
     ) -> Vec<gpui::Div> {
         let zoom = ui_zoom();
         let room = f32::from(viewport.width / zoom);
-        let (mut panels, mut out, mut top): (Vec<Panel<A>>, Vec<gpui::Div>, f32) = (Vec::new(), Vec::new(), y);
+        let (mut panels, mut out, mut top): (Vec<Panel<A>>, Vec<gpui::Div>, f32) =
+            (Vec::new(), Vec::new(), y);
         for (level, &(g, i)) in self.sub.iter().enumerate() {
             let parent = panels.last().unwrap_or(menu);
             let Some(groups) = (parent.groups.get(g))
@@ -729,7 +733,13 @@ impl<A: Clone + 'static> Menu<A> {
                 width,
             };
             panels.push(next);
-            let (panel, y) = Self::panel(panels.last().expect("pushed"), viewport, true, Some(level + 1), cx);
+            let (panel, y) = Self::panel(
+                panels.last().expect("pushed"),
+                viewport,
+                true,
+                Some(level + 1),
+                cx,
+            );
             out.push(panel);
             top = y;
         }

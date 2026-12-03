@@ -255,7 +255,9 @@ impl Notices {
                 .unwrap_or_default();
             self.archive = Some((base.to_owned(), kept));
         }
-        self.archive.as_ref().map_or(&[], |(_, list)| list.as_slice())
+        self.archive
+            .as_ref()
+            .map_or(&[], |(_, list)| list.as_slice())
     }
 
     /// Notice `n` done in project `base`: kept among the done ones, the newest last. What is to be written.
@@ -1573,7 +1575,10 @@ pub(super) mod tests {
         notices.archive(&todo_notice(2), base);
         let kept = notices.archive(&todo_notice(1), base);
         let keys: Vec<&str> = kept.iter().map(|n| n.key.as_str()).collect();
-        assert_eq!(keys, [todo_notice(2).key.as_str(), todo_notice(1).key.as_str()]);
+        assert_eq!(
+            keys,
+            [todo_notice(2).key.as_str(), todo_notice(1).key.as_str()]
+        );
         assert_eq!(notices.archived(base).len(), 2);
         assert!(notices.archived("host/other-archive-test").is_empty());
     }

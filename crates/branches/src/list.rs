@@ -563,12 +563,7 @@ fn branch_row(
             .cursor_pointer()
             .when(picked, |s| s.bg(theme::selected()))
             .when(!picked, |s| s.hover(|s| s.bg(theme::hover())))
-            .child(
-                icons::icon(icon)
-                    .mt(px(2.))
-                    .size(px(15.))
-                    .text_color(glyph),
-            )
+            .child(icons::icon(icon).mt(px(2.)).size(px(15.)).text_color(glyph))
             .child(
                 div()
                     .flex_1()

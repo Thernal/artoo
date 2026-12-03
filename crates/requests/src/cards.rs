@@ -489,7 +489,11 @@ impl Requests {
                         .cursor_text()
                         .text_size(px(12.))
                         .text_color(theme::faint())
-                        .child(if yours { "Reply — waiting on you…" } else { "Reply…" })
+                        .child(if yours {
+                            "Reply — waiting on you…"
+                        } else {
+                            "Reply…"
+                        })
                         .on_click(move |_: &ClickEvent, _, cx| {
                             cx.stop_propagation();
                             reply(Act::OverviewReply(ix), cx)

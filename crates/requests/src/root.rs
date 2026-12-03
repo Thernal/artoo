@@ -336,7 +336,6 @@ fn row(item: &Route, services: &Services, cx: &App) -> Option<ItemRow> {
     })
 }
 
-
 /// The space's own page is its list; a route of theirs, an item's screen.
 fn screen(route: Option<&Route>) -> Screen {
     if route.is_some() {
