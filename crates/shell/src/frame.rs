@@ -141,7 +141,9 @@ fn body(body: Body) -> AnyElement {
         // The stripe sits on the window's right edge; zen has none.
         .pr(px(if zen { gap() } else { 0. }))
         .pb(px(gap()))
-        // Zen slides the rail away and back (#56, 16).
+        // Zen slides the rail away and back (#56, 16). Shown, it sits on the window's left edge as the stripe sits on
+        // its right, the left gap taken back (the owner, 2026-12-03: the project's tile stood off the edge); away, the
+        // gap keeps the page off the edge.
         .children(body.rail.map(|rail| {
             motion::toward(
                 div().flex_none().flex().overflow_hidden().child(rail),
@@ -149,7 +151,7 @@ fn body(body: Body) -> AnyElement {
                 !zen,
                 moving,
                 motion::BASE,
-                |rail, v| rail.max_w(px(48. * v)).opacity(v),
+                |rail, v| rail.max_w(px(48. * v)).ml(px(-gap() * v)).opacity(v),
             )
         }))
         .children(body.spaces)

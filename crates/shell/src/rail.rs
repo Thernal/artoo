@@ -166,10 +166,10 @@ fn rail(tabs: Vec<TabInfo>, host: Rc<dyn TabsHost>) -> impl IntoElement {
         let from = if from < n { from } else { ix };
         div()
             .absolute()
-            .left(px(-2.))
+            .left_0()
             .w(px(3.))
             .h(px(18.))
-            .rounded_full()
+            .rounded_r(px(2.))
             .bg(theme::text())
             .with_spring(
                 "rail-marker",
