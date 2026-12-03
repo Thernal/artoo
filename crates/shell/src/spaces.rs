@@ -306,6 +306,18 @@ fn reveal(places: &Places, key: String) -> impl IntoElement + use<> {
     .size_full()
 }
 
+/// A space's hue in the menu: the app's own by their colour roles, a plugin's by its name.
+fn space_hue(name: &str) -> gpui::Rgba {
+    match name {
+        "inbox" => theme::accent(),
+        "code" => theme::renamed(),
+        "requests" => theme::agent(),
+        "branches" => theme::added(),
+        "groups" => theme::muted(),
+        other => artoo_ui_kit::monogram::hue(other),
+    }
+}
+
 /// The menu's renderer, installed by `install`.
 pub(crate) struct Renderer;
 
@@ -425,18 +437,21 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                     .map(|cap| cap.right(px(30.)).bottom(px(8.))),
             )
             .group(id.clone())
-            .child(
+            // Each space's icon in its own hue, so the eye tells the rows apart (the owner, 2026-12-03); the foot's
+            // stay plain.
+            .child({
+                let hue = (!foot).then(|| space_hue(space.name()));
                 icons::icon(row.icon)
                     .size(px(17.))
-                    .text_color(if within {
-                        theme::text()
-                    } else {
-                        theme::muted()
+                    .text_color(match hue {
+                        Some(hue) => hue,
+                        None if within => theme::text(),
+                        None => theme::muted(),
                     })
-                    .when(!row.inert, |s| {
+                    .when(!row.inert && hue.is_none(), |s| {
                         s.group_hover(id.clone(), |s| s.text_color(theme::text()))
-                    }),
-            )
+                    })
+            })
             .when(named, |s| {
                 // The names fade in as the menu widens, and out as it narrows (#56, 2).
                 // Moving, the name is clipped by the menu's edge, not cut again with `…` at every frame (the owner,

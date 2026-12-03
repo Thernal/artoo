@@ -311,14 +311,24 @@ fn row(item: &Route, services: &Services, cx: &App) -> Option<ItemRow> {
     let m = requests.as_ref().and_then(|r| r.find(number, cx));
     let title = m.as_ref().map(|m| m.title.clone()).unwrap_or_default();
     // One merged or closed since stays here, saying so, until closed (#114).
-    let state = m
+    let state = (m.as_ref())
         .map(|m| m.state)
         .filter(|s| *s != artoo_core::mr::MrState::Opened)
         .map(|s| format!(" · {}", s.word().to_lowercase()))
         .unwrap_or_default();
     let label = format!("{} {title}{state}", words::number(number));
+    // Its icon says where it stands: open in green, a draft faint, merged in purple, closed in red.
+    let tint = match m.as_ref().map(|m| (m.state, m.draft)) {
+        Some((artoo_core::mr::MrState::Merged, _)) => theme::agent(),
+        Some((artoo_core::mr::MrState::Closed, _)) => theme::removed(),
+        Some((_, true)) | None => theme::faint(),
+        Some(_) => theme::added(),
+    };
     Some(ItemRow {
-        icon: row_icon("pull-request"),
+        icon: artoo_ui_kit::icons::icon("pull-request")
+            .size(px(14.))
+            .text_color(tint)
+            .into_any_element(),
         tip: label.clone(),
         label,
         mono: false,
@@ -326,13 +336,6 @@ fn row(item: &Route, services: &Services, cx: &App) -> Option<ItemRow> {
     })
 }
 
-/// A row's icon in the menu, as the menu draws its rows'.
-fn row_icon(name: &'static str) -> AnyElement {
-    artoo_ui_kit::icons::icon(name)
-        .size(px(14.))
-        .text_color(theme::faint())
-        .into_any_element()
-}
 
 /// The space's own page is its list; a route of theirs, an item's screen.
 fn screen(route: Option<&Route>) -> Screen {
