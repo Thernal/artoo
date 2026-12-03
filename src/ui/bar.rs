@@ -234,15 +234,13 @@ impl Workspace {
             let pages = self.pages_drawing(space, Some(route))?;
             (pages.path)(route, &self.drawing(cx), cx)
         });
-        said.unwrap_or_else(|| {
-            PagePath {
-                up: Vec::new(),
-                name: space_root(space, cx),
-                mono: false,
-                hover: None,
-                count: None,
-                title: None,
-            }
+        said.unwrap_or_else(|| PagePath {
+            up: Vec::new(),
+            name: space_root(space, cx),
+            mono: false,
+            hover: None,
+            count: None,
+            title: None,
         })
     }
 

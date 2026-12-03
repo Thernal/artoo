@@ -59,27 +59,23 @@ impl Preset {
     fn changes(self) -> &'static [(&'static str, &'static [&'static str])] {
         match self {
             Preset::Artoo => &[],
-            // Go to File ⌘⇧O, Find Action ⌘⇧A, File Structure ⌘F12, Find in Files ⌘⇧F (the
-            // commit search keeps ⌘⇧C), Hide All Tool Windows ⌘⇧F12, Synchronize ⌥⌘Y (X55).
+            // Go to File ⌘⇧O, Find Action ⌘⇧A, File Structure ⌘F12, Hide All Tool Windows ⌘⇧F12,
+            // Synchronize ⌥⌘Y (X55). ⌘⇧F is Search here in every preset: in Code, Find in Files.
             Preset::AndroidStudio => &[
                 ("SearchFiles", &["cmd-shift-o"]),
                 ("SearchActions", &["cmd-shift-a"]),
                 ("ShowStructure", &["cmd-f12"]),
                 // ⇧⌘A is Find Action there: the Agents window takes ⌥⇧⌘A.
                 ("ToggleAgents", &["cmd-alt-shift-a"]),
-                ("FindInFiles", &["cmd-shift-f"]),
-                ("FindCommits", &[]),
                 ("FocusDiff", &["cmd-shift-f12"]),
                 ("Refresh", &["cmd-alt-y"]),
             ],
-            // Toggle Side Bar ⌘B (the menu folds with ⌥⌘0 there), Open Recent ⌃R, Find in Files
-            // ⌘⇧F, Go Back ⌃− and Go Forward ⌃⇧− beside ⌘[ ⌘].
+            // Toggle Side Bar ⌘B (the menu folds with ⌥⌘0 there), Open Recent ⌃R, Go Back ⌃− and
+            // Go Forward ⌃⇧− beside ⌘[ ⌘]; ⌘⇧F is Search here, in Code Find in Files.
             Preset::VsCode => &[
                 ("ToggleSidebar", &["cmd-b"]),
                 ("FoldMenu", &["cmd-alt-0"]),
                 ("OpenRecent", &["ctrl-r"]),
-                ("FindInFiles", &["cmd-shift-f"]),
-                ("FindCommits", &[]),
                 ("GoBack", &["ctrl--", "cmd-["]),
                 ("GoForward", &["ctrl-shift--", "cmd-]"]),
             ],

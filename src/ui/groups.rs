@@ -858,9 +858,19 @@ mod tests {
         let other = g.start(&requests(), &[]);
         g.subgroup(other).unwrap();
         let fourth = g.find(&Unit::Group(deepest)).map(|(up, _)| up).unwrap();
-        assert!(g.plan(&Unit::Group(other), Target::List(fourth), &tab_of).is_none());
+        assert!(
+            g.plan(&Unit::Group(other), Target::List(fourth), &tab_of)
+                .is_none()
+        );
         // A page goes anywhere.
-        assert!(g.plan(&Unit::Page(mr(1)), Target::List(List::Group(deepest)), &tab_of).is_some());
+        assert!(
+            g.plan(
+                &Unit::Page(mr(1)),
+                Target::List(List::Group(deepest)),
+                &tab_of
+            )
+            .is_some()
+        );
     }
 
     #[test]

@@ -139,9 +139,18 @@ pub(super) fn own() -> Vec<Action> {
             .words("Search commits")
             .icon("commit")
             .order(at(28))
-            .key("cmd-shift-f", TAB)
             .menu(Bar::File, "Find Commits…")
             .at(3, 0),
+        // The page's own domain searched: the code, the requests, the tracker, the commits — never everything, which
+        // is ⌘K's (the owner, 2026-12-03).
+        Action::new("shell.search-here", SearchHere)
+            .heading(Heading::Find)
+            .words("Search here — this page's code, requests, tasks or commits")
+            .icon("search")
+            .order(at(28) + 1)
+            .key("cmd-shift-f", TAB)
+            .menu(Bar::File, "Search Here…")
+            .at(3, 2),
         Action::new("review.filter-files", FilterFiles)
             .heading(Heading::Find)
             .words("Filter files by path")

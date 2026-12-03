@@ -338,6 +338,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::open_settings_action))
             .on_action(cx.listener(Self::find_action))
             .on_action(cx.listener(Self::find_commits_action))
+            .on_action(cx.listener(Self::search_here_action))
             .on_action(cx.listener(Self::filter_files_action))
             .on_action(cx.listener(Self::go_back_action))
             .on_action(cx.listener(Self::go_forward_action))

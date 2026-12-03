@@ -86,7 +86,10 @@ const GROUPS: &[Group] = &[
             ("⌘⇧R  ⌘⇧P", "find a merge request · an action"),
             ("⌘F", "find in the diff · filter a space's list"),
             ("⌘⌥F", "search all files of the diff"),
-            ("⌘⇧F", "search commits"),
+            (
+                "⌘⇧F",
+                "search here: the code, the requests, the tasks, the commits",
+            ),
             (
                 "⌥⌘P",
                 "filter the changed files by path; in Code, pin the tab",

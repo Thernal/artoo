@@ -142,6 +142,7 @@ actions!(
         NextMatch,
         PreviousMatch,
         FindCommits,
+        SearchHere,
         FilterFiles,
         GoBack,
         GoForward,
@@ -3257,6 +3258,27 @@ impl Workspace {
 
     fn find_commits_action(&mut self, _: &FindCommits, _: &mut Window, cx: &mut Context<Self>) {
         self.start_find(cx);
+    }
+
+    /// ⌘⇧F: the search of the page's own domain, never everything (that is ⌘K's): Code the code, the requests and
+    /// the Inbox the requests, Branches the commits, a plugin's space the scope it offers by its own id (Tasks its
+    /// tracker); elsewhere the code (the owner, 2026-12-03).
+    fn search_here_action(&mut self, _: &SearchHere, _: &mut Window, cx: &mut Context<Self>) {
+        let space = self.nav.space;
+        if space == spaces::REQUESTS || space == spaces::INBOX {
+            return self.search(artoo_requests_api::SEARCH, cx);
+        }
+        if space == spaces::BRANCHES {
+            return self.start_find(cx);
+        }
+        let own = (self.parts.iter())
+            .flat_map(|p| p.searches.iter())
+            .find(|s| s.id == space.name() && !s.label.is_empty())
+            .map(|s| s.id);
+        match own {
+            Some(id) => self.search(id, cx),
+            None => self.search_repository(cx),
+        }
     }
 
     fn next_change(&mut self, _: &NextChange, _: &mut Window, cx: &mut Context<Self>) {

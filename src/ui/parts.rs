@@ -380,7 +380,8 @@ impl Workspace {
             false => at,
         };
         self.side_room.set((folded, at));
-        let room_moving = at.is_some_and(|at| at.elapsed() < motion::BASE + std::time::Duration::from_millis(80));
+        let room_moving =
+            at.is_some_and(|at| at.elapsed() < motion::BASE + std::time::Duration::from_millis(80));
         let beside = (!folded || room_moving) && (self.side_on() || self.motion.recent("side"));
         let route = self.nav_page().cloned();
         // An item's Overview or Commits is a page of its own, nothing beside it (#73, #74).
