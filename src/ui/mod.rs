@@ -1529,6 +1529,9 @@ pub struct Workspace {
     zen: Option<bool>,
     /// Zen shows one file at a time, at a reading width (⌥⌘., #55).
     zen_one: bool,
+    /// The side panel last drawn folded for room, and when that last changed: it slides out as the tool window takes
+    /// its room, and back in (the owner, 2026-12-03: it vanished in one frame).
+    side_room: std::cell::Cell<(bool, Option<std::time::Instant>)>,
     /// The pending comment ⌥N / ⌥P is on.
     draft_at: Option<usize>,
     title: String,
@@ -1758,6 +1761,7 @@ impl Workspace {
             draft_at: None,
             zen: None,
             zen_one: false,
+            side_room: Default::default(),
             recording: None,
             note_sel: None,
             note_unit: None,

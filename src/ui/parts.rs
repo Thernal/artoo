@@ -369,8 +369,19 @@ impl Workspace {
     /// side panel —, the tool window after them. Narrow, the panel opens over the page (#80).
     pub(super) fn render_pages(&self, pages: &Pages, cx: &mut Context<Self>) -> Div {
         let width = self.layout.sidebar;
-        let beside =
-            !self.side_folded() && (self.side_on() || self.motion.recent("side"));
+        // Folded for room as the tool window opens, or back as it closes: it slides as ⌘J slides it.
+        let folded = self.side_folded();
+        let (was, at) = self.side_room.get();
+        let at = match was != folded {
+            true => {
+                motion::redraw_after(cx);
+                Some(std::time::Instant::now())
+            }
+            false => at,
+        };
+        self.side_room.set((folded, at));
+        let room_moving = at.is_some_and(|at| at.elapsed() < motion::BASE + std::time::Duration::from_millis(80));
+        let beside = (!folded || room_moving) && (self.side_on() || self.motion.recent("side"));
         let route = self.nav_page().cloned();
         // An item's Overview or Commits is a page of its own, nothing beside it (#73, #74).
         let tab_page = matches!(
@@ -427,8 +438,8 @@ impl Workspace {
                                 .child(side)
                                 .child(self.handle(super::Split::Sidebar, cx)),
                             SharedString::from(format!("{}-side-pane", pages.space)),
-                            self.side_on(),
-                            self.motion.recent("side"),
+                            self.side_on() && !folded,
+                            self.motion.recent("side") || room_moving,
                             motion::BASE,
                             move |pane, v| pane.max_w(px(room * v)).opacity(v),
                         )
