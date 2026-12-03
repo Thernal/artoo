@@ -19,7 +19,7 @@ pub use artoo_agents_api::view::{Act, AgentsHost};
 use artoo_shell_api::{Badge, Frame, ListKey, MenuItem, Tool};
 use artoo_ui_kit::discussion::{self, Kind as Button};
 use artoo_ui_kit::format::{self, plural};
-use artoo_ui_kit::hover::{self, CutInTip};
+use artoo_ui_kit::hover::{self, CutInTip, Hover};
 use artoo_ui_kit::input::{self, Area};
 use artoo_ui_kit::{ROW_RADIUS, icons, px, theme};
 use gpui::{
@@ -397,6 +397,103 @@ impl AgentsWindow {
             .into_any_element()
     }
 
+    /// Every draft not sent, whatever chat it goes to, under `Drafts N`: where it is and its first line; a click goes
+    /// to it. None without any.
+    fn unsent(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let mut drafts: Vec<artoo_agents_api::comment::Comment> = (self.comments.read(cx).list.iter())
+            .filter(|c| c.state == State::Draft && !c.archived)
+            .cloned()
+            .collect();
+        if drafts.is_empty() {
+            return None;
+        }
+        drafts.sort_by_key(|c| std::cmp::Reverse(c.written));
+        let host = self.host();
+        let rows = drafts.into_iter().enumerate().map(|(n, c)| {
+            let host = host.clone();
+            let id = c.id;
+            let name = c.path.rsplit('/').next().unwrap_or(&c.path).to_owned();
+            let place = if c.path.is_empty() {
+                "General".to_owned()
+            } else {
+                format!("{name}:{}", c.line)
+            };
+            div()
+                .id(("agents-unsent", n))
+                .mx(px(8.))
+                .px(px(8.))
+                .py(px(6.))
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .rounded(px(ROW_RADIUS))
+                .cursor_pointer()
+                .hover(|s| s.bg(theme::hover()))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .text_size(px(11.))
+                        .text_color(theme::faint())
+                        .child(icons::icon("file").size(px(12.)).text_color(theme::faint()))
+                        .child(div().min_w_0().cut_in_tip().font_family(theme::code_font()).child(place))
+                        .children(c.branch.clone().filter(|b| !b.is_empty()).map(|b| {
+                            div()
+                                .flex_none()
+                                .flex()
+                                .items_center()
+                                .gap(px(3.))
+                                .child(icons::icon("branch").size(px(11.)).text_color(theme::faint()))
+                                .child(b)
+                        })),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .cut_in_tip()
+                        .child(format::one_line(&c.body, false)),
+                )
+                .tip(c.path.clone())
+                .on_click(move |_: &ClickEvent, _, cx| {
+                    if let Some(host) = &host {
+                        host.act(Act::Show(id), cx)
+                    }
+                })
+        });
+        let count = self.comments.read(cx).list.iter().filter(|c| c.state == State::Draft && !c.archived).count();
+        Some(
+            div()
+                .flex_none()
+                .flex()
+                .flex_col()
+                .pb(px(6.))
+                .border_b_1()
+                .border_color(theme::island_border())
+                .child(
+                    div()
+                        .px(px(16.))
+                        .pt(px(10.))
+                        .pb(px(4.))
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .text_size(px(12.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(theme::agent())
+                        .child(format!("Drafts {count}"))
+                        .child(
+                            div()
+                                .font_weight(FontWeight::NORMAL)
+                                .text_color(theme::faint())
+                                .child("not sent — an agent's session takes them"),
+                        ),
+                )
+                .children(rows)
+                .into_any_element(),
+        )
+    }
+
     /// The list: its head counts the sessions and those waiting; the ended ones come under `Ended today`.
     fn list(&self, list: &[Session], cx: &mut Context<Self>) -> AnyElement {
         let head = sessions::summary(list);
@@ -418,11 +515,13 @@ impl AgentsWindow {
             }
             rows.push(self.row(ix, s, cx));
         }
+        let unsent = self.unsent(cx);
         div()
             .flex_1()
             .min_h_0()
             .flex()
             .flex_col()
+            .children(unsent)
             .children(head.map(|head| {
                 div()
                     .flex_none()
@@ -772,7 +871,19 @@ impl Render for AgentsWindow {
             }
         }
         let body = if list.is_empty() {
-            self.empty()
+            // Drafts written with no session to take them are listed, not hidden behind the stripe's count (the
+            // owner, 2026-12-03: "2 drafts" could not be found).
+            match self.unsent(cx) {
+                Some(unsent) => div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .child(unsent)
+                    .child(self.empty())
+                    .into_any_element(),
+                None => self.empty(),
+            }
         } else if let Some(open) = self.open_session(&list) {
             let others = list
                 .iter()
