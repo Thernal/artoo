@@ -390,9 +390,16 @@ pub fn field(
     let row = div().flex_1().min_w_0().flex().items_center();
     if text.is_empty() {
         let shown = super::keys::text(placeholder).into_owned();
+        // The caret stands over the placeholder's start: beside it, it pushed the words aside as the field took
+        // the keyboard.
+        let over = |c: Div| {
+            let at = div().absolute().left_0().top_0().flex();
+            if look.wrap { at.pt(px(2.)) } else { at.bottom_0().items_center() }.child(c)
+        };
         return row
-            .children(active.then(caret))
-            .child(cut_unless_wrapped(look.wrap, placeholder, shown).text_color(theme::faint()));
+            .relative()
+            .child(cut_unless_wrapped(look.wrap, placeholder, shown).text_color(theme::faint()))
+            .children(active.then(|| over(caret())));
     }
     if !active {
         let shown = if look.mask {
