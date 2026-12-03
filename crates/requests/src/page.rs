@@ -18,10 +18,7 @@ use gpui::{AnyElement, App, ClickEvent, Div, FontWeight, Rgba, SharedString, div
 use std::rc::Rc;
 use std::time::Instant;
 
-/// Details' column beside the cards, and the widest the cards' column grows (round 41, P1: headed cards as on
-/// the Tasks issue page).
-const SIDE: f32 = 264.;
-/// The widest the cards grow, Details beside them.
+/// The widest the cards grow (round 41, P1: headed cards as on the Tasks issue page).
 const MAIN_MAX: f32 = 960.;
 /// A card's header, as the Tasks page draws its sections.
 const CARD_HEAD: f32 = 40.;
@@ -144,12 +141,7 @@ impl Requests {
                 cx,
             ),
         };
-        let details = match side_loading {
-            true => Some(
-                card("Details", None, tinted(&[70., 130., 120., 60., 100.])).into_any_element(),
-            ),
-            false => self.overview_details(&d),
-        };
+        let details = (!side_loading).then(|| self.overview_labels(&d)).flatten();
         island()
             .flex_1()
             .min_w_0()
@@ -168,19 +160,18 @@ impl Requests {
                         edit,
                         &look.facts,
                         (!side_loading).then(|| self.reviewers_of(&d)),
+                        details,
                         look.show.clone(),
                     ))
                     .child(div().h(px(1.)).bg(theme::island_border()))
-                    // The page scrolls as a whole: Description and Discussions as headed cards in the main
-                    // column, Details beside them (round 41, P1).
-                    // Details right beside the cards, never across an empty strip (the owner, 2026-11-26): the
-                    // cards take the room up to the side's, the two together no wider than they read well.
+                    // The page scrolls as a whole: Description and Discussions as headed cards, no wider than they
+                    // read well; the labels are the head's (round 41, P1; the owner, 2026-12-03).
                     .child(
                         div()
                             .flex()
                             .items_start()
                             .gap(px(24.))
-                            .max_w(px(MAIN_MAX + 24. + SIDE + 48.))
+                            .max_w(px(MAIN_MAX + 48.))
                             .px(px(24.))
                             .pt(px(20.))
                             .pb(px(24.))
@@ -197,8 +188,7 @@ impl Requests {
                                         ))
                                         .child(discussions),
                                 ),
-                            )
-                            .children(details.map(|d| div().flex_none().w(px(SIDE)).child(d))),
+                            ),
                     ),
             )
             .into_any_element()
@@ -214,6 +204,7 @@ impl Requests {
         edit: Option<Acts>,
         facts: &Facts,
         reviewers: Option<Vec<ReviewerSeen>>,
+        labels: Option<AnyElement>,
         show: Acts,
     ) -> Div {
         let mine = self.login.as_deref().is_some_and(|me| me == m.author_login);
@@ -368,6 +359,9 @@ impl Requests {
             // Merged: into what, by whom, when and its commit.
             .children((m.state == MrState::Merged).then(|| crate::list::merged_line(m)))
             .child(div().pt(px(4.)).child(row))
+            // The labels and the milestone under the facts, items of the head (the owner, 2026-12-03: the Details
+            // column beside the cards left its lower right empty).
+            .children(labels)
     }
 
     /// Who reviews, with where each stands: those asked, then whoever approved or asked for changes without being
@@ -405,9 +399,9 @@ impl Requests {
             .collect()
     }
 
-    /// Details, the card at the right (round 41, P1): the labels with the milestone as a flag chip among them; who
-    /// reviews is in the head (#256). With nothing to say it is left out, and the cards take its room.
-    fn overview_details(&self, d: &Details) -> Option<AnyElement> {
+    /// The labels, the milestone a flag chip among them, as a line of the head under its facts (round 41, P1; who
+    /// reviews is in the facts, #256). None without any.
+    fn overview_labels(&self, d: &Details) -> Option<AnyElement> {
         let mut blocks = Vec::new();
         if !d.labels.is_empty() || d.milestone.is_some() {
             let chip = |c: Rgba| {
@@ -424,12 +418,13 @@ impl Requests {
                     .text_size(px(11.))
                     .text_color(theme::text())
             };
-            blocks.push(block(
-                "Labels",
-                [div()
+            blocks.push(
+                div()
                     .flex()
                     .flex_wrap()
+                    .items_center()
                     .gap(px(6.))
+                    .child(icons::icon("tag").size(px(14.)).text_color(theme::muted()))
                     .children(d.labels.iter().map(|l| {
                         chip(l.color.map_or_else(theme::muted, gpui::rgb)).child(l.name.clone())
                     }))
@@ -445,25 +440,10 @@ impl Requests {
                             .child(title.clone())
                             .tip(tip)
                     }))
-                    .into_any_element()],
-            ));
+                    .into_any_element(),
+            );
         }
-        if blocks.is_empty() {
-            return None;
-        }
-        Some(
-            card(
-                "Details",
-                None,
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(16.))
-                    .text_size(px(12.))
-                    .children(blocks),
-            )
-            .into_any_element(),
-        )
+        blocks.pop()
     }
 
     /// A request's identity in words, for a long hover: its number and title, whose it is and
@@ -715,22 +695,6 @@ fn paragraph_row(k: u32, drawn: AnyElement, note: Option<AnyElement>, show: Acts
         )
         .children(note)
         .into_any_element()
-}
-
-/// A block of Details: its heading over its rows.
-fn block(title: &str, rows: impl IntoIterator<Item = AnyElement>) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(8.))
-        .child(
-            div()
-                .text_size(px(11.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(theme::faint())
-                .child(title.to_uppercase()),
-        )
-        .children(rows)
 }
 
 /// How many faces the head shows before `+N` takes the rest.
