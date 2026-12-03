@@ -4,6 +4,32 @@ What is new in each release of Artoo. A release's notes on GitHub are its sectio
 (`.github/release-notes.sh`); a release tag whose version has no section here does not build. Write what changed
 for someone using the app, not for someone reading the code; the commits follow anyway.
 
+## Unreleased
+
+- **Search the code from ⌘K.** ⌘K has a Code tab, and its All lists the lines of the repository's files that hold
+  the words. ⌘⇧F searches the page's own kind of thing: the code in Code, the requests in Merge requests and the
+  Inbox, the commits in Branches, the tracker in Tasks.
+- **A calmer menu.** ⌘B folds without shaking, and the pages under a space grow back as it opens. The spaces carry
+  their icons in their own colours, and a request's page shows its state's colour. The side panel slides out when a
+  tool window takes its room. ⌘J hides it in one space and keeps it shown in the others.
+- **Move to, one level at a time.** A group's subgroups open beside it on hover. Groups go five deep at most.
+- **Pages close as you expect.** ⌘W shows the next open page, never the space's start while a page is left; ⌘⇧T
+  opens again the page you closed last.
+- **Requests.** A group's heading in the list says it folds. Labels and the milestone are a line of the head, with no
+  empty column beside the cards. A discussion's card ends with Reply and Resolve, and an outdated one can be resolved.
+- **Inbox.** A notification you looked at is read. Those you mark done stay under the Inbox's Done, newest first.
+- **Code.** The tree shows ignored folders such as build and .idea faded, gives each file its type's icon, and opens
+  and folds its folders smoothly.
+- **Branches.** The working tree's row says clean or changes in colour, and the branch checked out is a chip.
+- **Agents.** The Agents window lists every unsent draft, even with no session open, and Done keeps its size as it
+  folds. An agent can list the project's merge requests, and, with the Terminal plugin, list, open and read its
+  terminals and type a command into one waiting at its prompt.
+- **Report a problem** sits on the right stripe after Agents, with less to read and its log folded until opened.
+- **Smaller things.** The project rail sits on the window's edge. An empty field's caret stands over its placeholder.
+  A plugin's list takes ↑ ↓ ↵ as Branches' does. The Terminal space opens with its list hidden, so a terminal has the
+  whole width.
+- **Plugins.** The plugin SDK is 4.0.0: plugins are built again for this release.
+
 ## 2.1.0 — 2026-12-03
 
 - **Smooth on large projects.** ⌘K and search everywhere stay smooth on a project of tens of thousands of files, and a
