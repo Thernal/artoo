@@ -767,6 +767,8 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                                     on,
                                     ..Default::default()
                                 };
+                                // Times from the snapshot's clock: written an hour ago, answered since.
+                                let now = artoo_core::clock::now();
                                 let comment = crate::comment::Comment {
                                     id: 7,
                                     path: path.clone(),
@@ -774,13 +776,14 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                                     code: data.side(false).line(line).0.to_owned(),
                                     body: "Keep the last form so Retry can resend it.".into(),
                                     at: "7c5758f".into(),
+                                    written: now - 3600,
                                     state: State::Sent,
                                     sent: Some(Sent {
                                         session: "s".into(),
                                         title: "Claude · payments-service".into(),
                                         batch: "b".into(),
                                         delivered: true,
-                                        at: 0,
+                                        at: now - 3500,
                                     }),
                                     // An earlier question, answered, before the one asked now.
                                     replies: vec![
@@ -794,7 +797,7 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                                                     step("From the form", false),
                                                 ],
                                             }),
-                                            at: 0,
+                                            at: now - 3000,
                                             answered: Some(Answered {
                                                 picks: vec![0],
                                                 note: "Keep the toast short.".into(),
@@ -817,7 +820,7 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                                                 ),
                                             ],
                                         }),
-                                        at: 0,
+                                        at: now - 300,
                                         answered: None,
                                     },
                                     ],
@@ -1176,19 +1179,34 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
             ws.update(cx, |this, cx| this.open_merge(cx));
             wait(500).await;
         }
-        // Code's tabs: the project's pins, a file kept and one previewed, before the keys (#20).
-        if std::env::var("ARTOO_SNAPSHOT_VIEW").is_ok_and(|v| v.contains("code-tabs")) {
+        // Files open in Code, before the keys: `ARTOO_SNAPSHOT_CODE=README.md,src/main.rs` keeps each and previews the
+        // last; `code-tabs` alone is this repository's README and main (#20).
+        let code = std::env::var("ARTOO_SNAPSHOT_CODE").ok().or_else(|| {
+            std::env::var("ARTOO_SNAPSHOT_VIEW")
+                .is_ok_and(|v| v.contains("code-tabs"))
+                .then(|| "README.md,src/main.rs".to_owned())
+        });
+        if let Some(code) = &code {
+            let files: Vec<&str> = (code.split(',').map(str::trim))
+                .filter(|f| !f.is_empty())
+                .collect();
             ws.update(cx, |this, cx| {
-                this.open_code_file("README.md".into(), false, cx);
-                this.open_code_file("src/main.rs".into(), true, cx);
+                for (ix, file) in files.iter().enumerate() {
+                    let preview = files.len() > 1 && ix + 1 == files.len();
+                    this.open_code_file((*file).into(), preview, cx);
+                }
             });
             wait(1500).await;
         }
-        // What is beside a folder of Code's path, its list open under `src/ui` (#132).
+        // What is beside a folder of Code's path, its list open under the folder of the last file open
+        // (`ARTOO_SNAPSHOT_CODE`), or under `src/ui` (#132).
         if std::env::var("ARTOO_SNAPSHOT_VIEW").is_ok_and(|v| v.contains("code-beside")) {
+            let file = (code.as_deref().and_then(|c| c.rsplit(',').next()))
+                .map_or("src/ui/bar.rs".to_owned(), |f| f.trim().to_owned());
+            let folder = (file.rsplit_once('/')).map_or(String::new(), |(dir, _)| dir.to_owned());
             ws.update(cx, |this, cx| {
-                this.open_code_file("src/ui/bar.rs".into(), true, cx);
-                this.open_beside("src/ui".into(), cx);
+                this.open_code_file(file, true, cx);
+                this.open_beside(folder, cx);
             });
             wait(1500).await;
         }
