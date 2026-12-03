@@ -38,6 +38,9 @@ pub struct Code {
     /// The folder a click on its row just unfolded: the same double click's second click leaves
     /// it open rather than folding it again.
     unfolded_now: Option<String>,
+    /// The folder last folded or unfolded, whether open, when, and how many times one has moved: its rows fade in
+    /// on their way in, and out on their way out (the owner, 2026-12-03: folders opened in one jump).
+    moved: Option<(String, bool, std::time::Instant, u64)>,
     /// The files and folders kept open as tabs, in order — a folder's with a slash after it
     /// (`relay/`, the developer, 2026-10-23: a folder page no longer hides the files' tabs);
     /// `preview` is the one the next click replaces.
@@ -484,19 +487,38 @@ impl CodeSpace {
 
     /// Folder `path`'s page opens (#97), unfolded in the tree, in the preview tab.
     fn open_folder(&mut self, path: String, cx: &mut Context<Self>) {
-        if self.reveal_folder(&path) {
+        if self.reveal_folder(&path, cx) {
             self.host.tree_opening(path.clone(), cx);
         }
         self.frame.open(FolderRoute { path }.route(), cx);
     }
 
     /// Folder `path` shown in the tree, unfolded, and in the preview tab: whether it was folded.
-    fn reveal_folder(&mut self, path: &str) -> bool {
+    fn reveal_folder(&mut self, path: &str, cx: &mut Context<Self>) -> bool {
         self.code.reveal(path);
         self.code.preview_folder(path);
         let folded = self.code.open.insert(path.to_owned());
         self.read_unread(path);
+        if folded {
+            self.mark_moved(path, true, cx);
+        }
         folded
+    }
+
+    /// Folder `path` folded or unfolded now: its rows drawn on their way in or out.
+    fn mark_moved(&mut self, path: &str, open: bool, cx: &mut Context<Self>) {
+        if cx.reduce_motion() {
+            return;
+        }
+        let n = self.code.moved.as_ref().map_or(0, |m| m.3 + 1);
+        self.code.moved = Some((path.to_owned(), open, std::time::Instant::now(), n));
+        artoo_ui_kit::motion::redraw_after(cx);
+    }
+
+    /// The folder on its way open or shut, while it moves.
+    fn moving(&self) -> Option<(&str, bool, u64)> {
+        let (path, open, at, n) = self.code.moved.as_ref()?;
+        (at.elapsed() < artoo_ui_kit::motion::BASE).then_some((path.as_str(), *open, *n))
     }
 
     /// Folder `path` and those above it read from disk where they were listed unread (`files::unread`): what git
@@ -858,7 +880,15 @@ impl CodeSpace {
     /// is the title bar's to name.
     fn render_tree(&self, width: f32, cx: &mut Context<Self>) -> Div {
         let project = "FILES";
-        let rows = files::rows(&self.code.files, &self.code.open);
+        // A folder on its way shut keeps its rows a moment, fading out.
+        let rows = match self.moving() {
+            Some((path, false, _)) => {
+                let mut open = self.code.open.clone();
+                open.insert(path.to_owned());
+                files::rows(&self.code.files, &open)
+            }
+            _ => files::rows(&self.code.files, &self.code.open),
+        };
         let shown = match &self.shown {
             Some(Page::File(path) | Page::Folder(path)) => Some(path.clone()),
             _ => None,
@@ -874,6 +904,21 @@ impl CodeSpace {
                     .map(|(n, row)| {
                         let path = row.path.clone();
                         let drawn = this.render_tree_row(row, shown.as_deref(), n, cx);
+                        let drawn = match this.moving() {
+                            Some((folder, open, k)) if path.starts_with(&format!("{folder}/")) => {
+                                artoo_ui_kit::motion::appear(
+                                    div().child(drawn),
+                                    SharedString::from(format!("tree-move-{k}-{path}")),
+                                    artoo_ui_kit::motion::BASE,
+                                    move |d, v| {
+                                        let v = if open { v } else { 1. - v };
+                                        d.opacity(v).mt(px(-6. * (1. - v)))
+                                    },
+                                )
+                                .into_any_element()
+                            }
+                            _ => drawn,
+                        };
                         this.host.tree_row(&path, drawn, cx)
                     })
                     .collect::<Vec<_>>()
@@ -1003,11 +1048,13 @@ impl CodeSpace {
                             if e.click_count() > 1 {
                                 return;
                             }
-                            if !this.code.open.remove(&fold) {
+                            let open = !this.code.open.remove(&fold);
+                            if open {
                                 this.code.open.insert(fold.clone());
                                 this.read_unread(&fold);
                                 this.host.tree_opening(fold.clone(), cx);
                             }
+                            this.mark_moved(&fold, open, cx);
                             cx.notify();
                         }))
                         .into_any_element()
@@ -1033,6 +1080,7 @@ impl CodeSpace {
                     if e.click_count() > 1 {
                         if this.code.unfolded_now.take().as_deref() != Some(path.as_str()) {
                             this.code.open.remove(&path);
+                            this.mark_moved(&path, false, cx);
                             cx.notify();
                         }
                         return;
@@ -1838,7 +1886,7 @@ impl artoo_code_api::Code for Handle {
     }
 
     fn reveal_folder(&self, path: &str, cx: &mut App) -> bool {
-        self.update(cx, |c, _| c.reveal_folder(path))
+        self.update(cx, |c, cx| c.reveal_folder(path, cx))
     }
 
     fn pin_shown(&self, cx: &mut App) -> bool {
