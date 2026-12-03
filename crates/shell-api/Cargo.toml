@@ -2,7 +2,7 @@
 name = "artoo-shell-api"
 description = "The shell's contract (#165): what a feature adds to the window and asks of it."
 # The plugin SDK's version, not the app's (#259, `sdk.lock`): every crate the SDK holds has it.
-version = "3.0.0"
+version = "4.0.0"
 edition.workspace = true
 license.workspace = true
 publish = false
