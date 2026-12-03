@@ -119,7 +119,7 @@ impl Workspace {
     /// The tool window floats over the diff instead of taking its width when, the side panel folded first, the diff
     /// would still fall under 480 px beside it (#80, #195).
     pub(super) fn tool_floats(&self) -> bool {
-        let side = self.layout.show_sidebar && !self.side_folded();
+        let side = self.side_on() && !self.side_folded();
         self.diff_room(side, true) < super::narrow::ROOM
     }
 

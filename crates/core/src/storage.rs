@@ -210,8 +210,10 @@ pub struct Layout {
     pub sidebar: f32,
     /// Height of the branch list.
     pub branches: f32,
-    /// The side panel is shown (⌥⌘1). Its sections' folds are their features' (`panel.txt`).
+    /// The side panel is shown (⌘J) in a space never toggled. Its sections' folds are their features' (`panel.txt`).
     pub show_sidebar: bool,
+    /// Each space's own ⌘J, by its name, once toggled there (the owner, 2026-12-03: kept per space).
+    pub side: std::collections::BTreeMap<String, bool>,
     /// The menu of spaces is folded to icons.
     pub fold_places: bool,
     /// Its width open, its edge dragged (#186).
@@ -233,6 +235,7 @@ impl Default for Layout {
             sidebar: 300.,
             branches: 180.,
             show_sidebar: true,
+            side: Default::default(),
             fold_places: false,
             menu: 216.,
             tool: String::new(),
@@ -244,6 +247,11 @@ impl Default for Layout {
 }
 
 impl Layout {
+    /// Whether the side panel is shown in space `space`.
+    pub fn side_in(&self, space: &str) -> bool {
+        self.side.get(space).copied().unwrap_or(self.show_sidebar)
+    }
+
     pub fn load() -> Self {
         Self::parse(&read(LAYOUT))
     }
@@ -257,6 +265,11 @@ impl Layout {
         for (key, value) in pairs(text) {
             match key {
                 "show_sidebar" => layout.show_sidebar = value != "false",
+                "side" => {
+                    layout.side = (value.split(',').filter_map(|p| p.split_once(':')))
+                        .map(|(space, on)| (space.to_owned(), on != "false"))
+                        .collect();
+                }
                 "fold_places" => layout.fold_places = value == "true",
                 "tool" => layout.tool = value.to_owned(),
                 "spaces" => layout.spaces = value.to_owned(),
@@ -285,6 +298,10 @@ impl std::fmt::Display for Layout {
         writeln!(f, "sidebar={}", self.sidebar)?;
         writeln!(f, "branches={}", self.branches)?;
         writeln!(f, "show_sidebar={}", self.show_sidebar)?;
+        let side: Vec<String> = (self.side.iter())
+            .map(|(space, on)| format!("{space}:{on}"))
+            .collect();
+        writeln!(f, "side={}", side.join(","))?;
         writeln!(f, "fold_places={}", self.fold_places)?;
         writeln!(f, "menu={}", self.menu)?;
         writeln!(f, "tool={}", self.tool)?;
@@ -753,6 +770,7 @@ mod tests {
             sidebar: 400.,
             branches: 120.,
             show_sidebar: false,
+            side: [("code".to_owned(), true), ("inbox".to_owned(), false)].into(),
             fold_places: true,
             menu: 300.,
             tool: "agents".into(),

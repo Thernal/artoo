@@ -92,12 +92,12 @@ impl Workspace {
     /// The side panel folded into the menu's column: the window under 1 100 px, or the diff under 480 px with it
     /// beside (#195) — it folds before the tool window floats.
     pub(super) fn side_folded(&self) -> bool {
-        self.compact() || (self.layout.show_sidebar && self.diff_room(true, true) < ROOM)
+        self.compact() || (self.side_on() && self.diff_room(true, true) < ROOM)
     }
 
     /// The side panel docked beside the page: shown, and room for it.
     pub(super) fn side_docked(&self) -> bool {
-        self.layout.show_sidebar && !self.side_folded()
+        self.side_on() && !self.side_folded()
     }
 
     /// The side panel as a drawer over the content: folded, and it opened.
@@ -146,7 +146,7 @@ impl Workspace {
     /// 2026-10-23). Icons in the folded menu; named in the open one.
     pub(super) fn render_panel_icons(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let narrow = self.side_folded();
-        if !narrow && self.layout.show_sidebar {
+        if !narrow && self.side_on() {
             return None;
         }
         let panels = self.side_icons(cx);
@@ -222,7 +222,7 @@ impl Workspace {
 
     /// The side panel hidden with ⌘J comes back, the keyboard in `zone`.
     fn show_side(&mut self, zone: Option<Zone>, cx: &mut Context<Self>) {
-        self.layout.show_sidebar = true;
+        self.set_side(true);
         self.save_layout();
         self.mark_motion("side", cx);
         if let Some(zone) = zone {
@@ -234,7 +234,7 @@ impl Workspace {
     /// The side panel brought on screen for a key into one of its lists, as ⌃2 ⌃3 do: back beside the page when
     /// ⌘J hid it, the drawer when the window has no room for it; nothing while it is on screen.
     pub(super) fn bring_side(&mut self, cx: &mut Context<Self>) {
-        if !self.layout.show_sidebar && !self.side_folded() {
+        if !self.side_on() && !self.side_folded() {
             self.show_side(None, cx);
         }
         if self.side_folded() && !self.narrowed.drawer {

@@ -1525,8 +1525,8 @@ pub struct Workspace {
     overview_reply: Option<usize>,
     /// The action whose new key Settings → Keyboard is waiting for.
     recording: Option<&'static str>,
-    /// Zen (⌘.): what the branches and files islands were before it hid them.
-    zen: Option<(bool, bool)>,
+    /// Zen (⌘.): whether Changes was open before it folded them; the side panel hides while it lasts.
+    zen: Option<bool>,
     /// Zen shows one file at a time, at a reading width (⌥⌘., #55).
     zen_one: bool,
     /// The pending comment ⌥N / ⌥P is on.
@@ -3000,7 +3000,8 @@ impl Workspace {
         if self.side_folded() && !self.side_icons(cx).is_empty() {
             return self.toggle_drawer(None, cx);
         }
-        self.layout.show_sidebar = !self.layout.show_sidebar;
+        let on = !self.side_on();
+        self.set_side(on);
         self.save_layout();
         self.mark_motion("side", cx);
         cx.notify();
@@ -3033,19 +3034,25 @@ impl Workspace {
     /// folds Changes, which the review keeps) only for a while, and saving that started the next
     /// launch with them hidden when the app was quit in zen (the developer, 2026-10-23).
     pub(super) fn save_layout(&self) {
-        let mut layout = self.layout.clone();
-        if let Some((sidebar, _)) = self.zen {
-            layout.show_sidebar = sidebar;
-        }
-        layout.save();
+        self.layout.save();
+    }
+
+    /// The side panel is shown on this space (⌘J, kept per space); never in zen.
+    pub(super) fn side_on(&self) -> bool {
+        self.zen.is_none() && self.layout.side_in(self.nav.space.name())
+    }
+
+    /// ⌘J on the space on screen.
+    pub(super) fn set_side(&mut self, on: bool) {
+        let space = self.nav.space.name().to_owned();
+        self.layout.side.insert(space, on);
     }
 
     /// ⌘.: zen — the diff alone, without the rail, with a line of the keys that move a review on;
     /// pressed again, the islands come back as they were.
     fn focus_diff(&mut self, _: &FocusDiff, _: &mut Window, cx: &mut Context<Self>) {
         match self.zen.take() {
-            Some((sidebar, files)) => {
-                self.layout.show_sidebar = sidebar;
+            Some(files) => {
                 self.rv().open_changes(files, true, false, cx);
                 // One file at a time goes with it: every file in one scroll again.
                 if std::mem::take(&mut self.zen_one) {
@@ -3053,8 +3060,7 @@ impl Workspace {
                 }
             }
             None => {
-                self.zen = Some((self.layout.show_sidebar, self.rv().changes_open(cx)));
-                self.layout.show_sidebar = false;
+                self.zen = Some(self.rv().changes_open(cx));
                 self.rv().open_changes(false, false, false, cx);
             }
         }

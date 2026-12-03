@@ -126,7 +126,7 @@ impl Workspace {
     /// with (#152), and the request opens.
     pub(super) fn created(&mut self, iid: u64, source: &str, cx: &mut Context<Self>) {
         self.agent_requests.retain(|(_, d)| d.source != source);
-        self.layout.show_sidebar = true;
+        self.set_side(true);
         self.open_request(iid, cx);
         cx.notify();
     }

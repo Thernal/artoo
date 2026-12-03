@@ -370,7 +370,7 @@ impl Workspace {
     pub(super) fn render_pages(&self, pages: &Pages, cx: &mut Context<Self>) -> Div {
         let width = self.layout.sidebar;
         let beside =
-            !self.side_folded() && (self.layout.show_sidebar || self.motion.recent("side"));
+            !self.side_folded() && (self.side_on() || self.motion.recent("side"));
         let route = self.nav_page().cloned();
         // An item's Overview or Commits is a page of its own, nothing beside it (#73, #74).
         let tab_page = matches!(
@@ -427,7 +427,7 @@ impl Workspace {
                                 .child(side)
                                 .child(self.handle(super::Split::Sidebar, cx)),
                             SharedString::from(format!("{}-side-pane", pages.space)),
-                            self.layout.show_sidebar,
+                            self.side_on(),
                             self.motion.recent("side"),
                             motion::BASE,
                             move |pane, v| pane.max_w(px(room * v)).opacity(v),
