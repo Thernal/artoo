@@ -7,7 +7,7 @@ use super::px;
 use super::{Workspace, format, theme};
 use crate::storage;
 use gpui::{ClickEvent, Context, Task, div, prelude::*};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 const INTERVAL: Duration = Duration::from_secs(300);
 /// A focus gain fetches only when the last fetch is older than this.
@@ -36,9 +36,7 @@ pub struct Fetch {
 }
 
 fn now() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs() as i64)
+    artoo_core::clock::now()
 }
 
 impl Workspace {
@@ -128,6 +126,14 @@ impl Workspace {
             return;
         };
         if !self.fetch.enabled || self.fetch.running {
+            return;
+        }
+        // A snapshot on the hosts' fixture asks no network: the fetch is done at once, at the snapshot's now (the
+        // gallery's pictures read the same each run).
+        if artoo_core::storage::snapshot_run() && std::env::var_os("ARTOO_MR_FIXTURE").is_some() {
+            self.fetch.last = Some(now());
+            self.fetch.error = None;
+            cx.notify();
             return;
         }
         self.fetch.running = true;

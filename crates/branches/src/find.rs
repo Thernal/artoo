@@ -15,7 +15,6 @@ use gpui::{
 };
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The search's field as an input of the tab's (`artoo_shell_api::Input`).
 pub use artoo_branches_api::SEARCH_INPUT as INPUT;
@@ -53,9 +52,7 @@ impl Find {
 const QUALIFIERS: [&str; 3] = ["author:", "path:", "since:"];
 
 fn now() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs() as i64)
+    artoo_core::clock::now()
 }
 
 impl History {

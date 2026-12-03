@@ -2,6 +2,7 @@
 
 pub mod anchor;
 pub mod applog;
+pub mod clock;
 pub mod codeowners;
 pub mod editor;
 pub mod emoji;

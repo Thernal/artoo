@@ -1,12 +1,8 @@
 //! Small text helpers for the views.
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
-/// Now, in seconds since the epoch.
+/// Now, in seconds since the epoch: the clock times are told by (`artoo_core::clock`).
 pub fn now() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs() as i64)
+    artoo_core::clock::now()
 }
 
 /// "just now", "5 min ago", "3 h ago", "2 d ago", then the date.

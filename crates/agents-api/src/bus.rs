@@ -43,9 +43,7 @@ pub struct Chat {
 
 /// Seconds since the epoch, as everything on the bus is stamped.
 pub fn now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs() as i64)
+    artoo_core::clock::now()
 }
 
 /// A window of Artoo while it runs (#153): its process and the projects open in its tabs. The

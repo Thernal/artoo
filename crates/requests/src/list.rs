@@ -812,7 +812,7 @@ pub fn list(rq: &Requests, look: &ListLook, acts: &Acts) -> Body {
     }
     let groups: Vec<Group> = match past {
         Some(_) if banded => {
-            let now = chrono::Local::now();
+            let now = artoo_core::clock::local();
             shown.iter().map(|m| day_of(merged_time(m), &now)).collect()
         }
         Some(_) => vec![Group::All; shown.len()],
