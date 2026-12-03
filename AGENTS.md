@@ -2,6 +2,9 @@
 
 What Artoo is and what it does: `README.md`.
 Feature specs, UI mockups and design decisions: the sibling repo `../Design` — a new feature starts there.
+**The app leads, the design system follows** (the owner, 2026-12-03): the design system exists and is kept, but it is
+formed from the app; when the owner asks for a change the design does not draw, the app takes it, and `../Design`
+(its tokens, `design/app/`, the specs) is brought to the app afterwards, never the app held back to the design.
 
 - **Everything written here is English** — code, comments, docs, commits.
 - **One HTTP seam** (audit step 1): every call to a host goes through `artoo_core::http::send` (`crates/core/src/http.rs`), the only place that runs `curl` (`-sS --connect-timeout 5 --max-time <t> --compressed -D - -K -`, the token on stdin; `HttpError` says Offline / Timeout / TLS by curl's exit). A test replaces the transport with `http::with_transport` and records the requests. Each host keeps its own status-to-sentence mapping.
