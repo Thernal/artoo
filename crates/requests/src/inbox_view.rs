@@ -20,8 +20,8 @@ use artoo_ui_kit::motion;
 use artoo_ui_kit::room::Heights;
 use artoo_ui_kit::{ROW_RADIUS, format, fresh, gap, icons, island, monogram, px, theme, words};
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, Bounds, ClickEvent, Div, Entity, FontWeight,
-    MouseButton, MouseDownEvent, Pixels, SharedString, Stateful, canvas, div, prelude::*,
+    AnyElement, App, Bounds, ClickEvent, Div, Entity, FontWeight, MouseButton, MouseDownEvent,
+    Pixels, SharedString, Stateful, canvas, div, prelude::*,
 };
 use std::cell::Cell;
 use std::rc::Rc;
@@ -936,7 +936,7 @@ pub fn gone_row(n: &Notice, source: &str, wide: bool, heights: &Heights) -> AnyE
     let height = format!("inbox-gone-{}", n.key);
     let heights = heights.clone();
     let total = motion::DONE_FADE + motion::DONE_CLOSE;
-    div()
+    let gone = div()
         // Its own ids: the row now at its place has the same ones.
         .id(SharedString::from(height.clone()))
         .flex_none()
@@ -947,23 +947,23 @@ pub fn gone_row(n: &Notice, source: &str, wide: bool, heights: &Heights) -> AnyE
                 .flex_none()
                 .child(row)
                 .child(heights.measure(height.clone())),
-        )
-        .with_animation(
-            SharedString::from(format!("{height}-going")),
-            Animation::new(total),
-            move |gone, t| {
-                let at = total.mul_f32(t);
-                let fade = at.div_duration_f32(motion::DONE_FADE).min(1.);
-                let close = (at.saturating_sub(motion::DONE_FADE))
-                    .div_duration_f32(motion::DONE_CLOSE)
-                    .min(1.);
-                let tall = heights.get(&height);
-                gone.opacity(1. - motion::ease(fade)).when(close > 0., |g| {
-                    g.max_h(gpui::px(tall * (1. - motion::ease(close))))
-                })
-            },
-        )
-        .into_any_element()
+        );
+    motion::play(
+        gone,
+        SharedString::from(format!("{height}-going")),
+        total,
+        move |gone, t| {
+            let at = total.mul_f32(t);
+            let fade = at.div_duration_f32(motion::DONE_FADE).min(1.);
+            let close = (at.saturating_sub(motion::DONE_FADE))
+                .div_duration_f32(motion::DONE_CLOSE)
+                .min(1.);
+            let tall = heights.get(&height);
+            gone.opacity(1. - motion::ease(fade)).when(close > 0., |g| {
+                g.max_h(gpui::px(tall * (1. - motion::ease(close))))
+            })
+        },
+    )
 }
 
 /// A part's row (a plugin's, #196), drawn as a notice's is: a person's face, or its source's mark, with the badge its

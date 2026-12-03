@@ -9,8 +9,7 @@ use artoo_ui_kit::hover::{self, CutInTip, Hover, Tip, TipOwned};
 use artoo_ui_kit::monogram::{initials, monogram};
 use artoo_ui_kit::{ROW_RADIUS, format, icons, keys, motion, px, theme};
 use gpui::{
-    AnimationExt as _, ClickEvent, Context, FontWeight, MouseButton, MouseDownEvent, Rgba, Window,
-    div, prelude::*,
+    ClickEvent, Context, FontWeight, MouseButton, MouseDownEvent, Rgba, Window, div, prelude::*,
 };
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
@@ -164,20 +163,21 @@ fn rail(tabs: Vec<TabInfo>, host: Rc<dyn TabsHost>) -> impl IntoElement {
     let marker = active.map(|ix| {
         let from = MARKED.swap(ix, Relaxed);
         let from = if from < n { from } else { ix };
-        div()
+        let marker = div()
             .absolute()
             .left_0()
             .w(px(3.))
             .h(px(18.))
             .rounded_r(px(2.))
-            .bg(theme::text())
-            .with_spring(
-                "rail-marker",
-                gpui::SpringAnimation::new(motion::spring(motion::BASE))
-                    .to(marker_top(ix))
-                    .from(marker_top(from)),
-                |marker, top| marker.top(px(top)),
-            )
+            .bg(theme::text());
+        motion::toward_from(
+            marker,
+            "rail-marker",
+            marker_top(from),
+            marker_top(ix),
+            motion::BASE,
+            |marker, top| marker.top(px(top)),
+        )
     });
     div()
         .relative()

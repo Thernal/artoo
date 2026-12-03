@@ -677,6 +677,30 @@ impl<A: Clone + 'static> Menu<A> {
         y
     }
 
+    /// The menus beside the open panel that a pointer resting on each of `labels` in turn would open (`Move to`,
+    /// then a group's name): a snapshot draws them without a pointer. It stops at a label no menu of that level has.
+    #[cfg(feature = "snapshot")]
+    pub fn show_subs(&mut self, labels: &[&str], cx: &mut Context<Self>) {
+        let Some(panel) = self.open.as_ref() else {
+            return;
+        };
+        let mut groups = panel.groups.clone();
+        self.sub.clear();
+        for label in labels {
+            let found = (groups.iter().enumerate()).find_map(|(g, entries)| {
+                (entries.iter().enumerate())
+                    .find(|(_, e)| e.label == *label && e.subs.is_some())
+                    .map(|(i, e)| ((g, i), e.subs.clone().unwrap_or_default()))
+            });
+            let Some((at, subs)) = found else {
+                break;
+            };
+            self.sub.push(at);
+            groups = subs;
+        }
+        cx.notify();
+    }
+
     /// Entry `at` of the menu `level` deep hovered or clicked: the menus beside deeper ones go, and its own opens
     /// (None: an entry with none). Whether anything changed.
     fn sub_at(&mut self, level: usize, at: Option<(usize, usize)>) -> bool {

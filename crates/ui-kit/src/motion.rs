@@ -5,9 +5,17 @@
 //! plays once from its first frame. Nothing waits for a motion: the state changes at once, only
 //! the drawing follows. All of it stops while GPUI's reduce motion is set — macOS Reduce motion,
 //! Settings → Appearance → Animations off, or a snapshot, which draws the end state.
+//!
+//! A snapshot may hold every motion at one share of its way instead (`ARTOO_SNAPSHOT_MOTION_AT`, 0…1): what starts
+//! moving after `hold` — which the snapshot calls before its keys, all at rest — is drawn there and stays, whatever
+//! the clock says, so the frame is the same on every run.
 
-use gpui::{Animation, AnimationExt, App, ElementId, IntoElement, SpringAnimation, SpringConfig};
+use gpui::{
+    Animation, AnimationExt, AnyElement, App, Element, ElementId, GlobalElementId,
+    InspectorElementId, IntoElement, LayoutId, SpringAnimation, SpringConfig, Window,
+};
 use std::collections::HashMap;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
@@ -52,6 +60,42 @@ pub fn refresh(cx: &mut App) {
         && std::env::var_os("ARTOO_SNAPSHOT").is_some()
         && std::env::var_os("ARTOO_SNAPSHOT_MOTION").is_none();
     cx.set_reduce_motion(!ON.load(Relaxed) || snapshot || crate::platform::reduce_motion());
+}
+
+/// The share of its way a snapshot holds every motion at (`ARTOO_SNAPSHOT_MOTION_AT`, 0…1): the snapshot build's
+/// alone, none in any other.
+pub fn held() -> Option<f32> {
+    #[cfg(feature = "snapshot")]
+    {
+        static AT: OnceLock<Option<f32>> = OnceLock::new();
+        *AT.get_or_init(|| {
+            std::env::var_os("ARTOO_SNAPSHOT")?;
+            let at = std::env::var("ARTOO_SNAPSHOT_MOTION_AT").ok()?;
+            at.trim().parse::<f32>().ok().map(|v| v.clamp(0., 1.))
+        })
+    }
+    #[cfg(not(feature = "snapshot"))]
+    None
+}
+
+/// When `hold` was called.
+static HOLD: OnceLock<Instant> = OnceLock::new();
+
+/// From now on, a motion that starts is held at `held`'s share of its way; what moved before is at its end. Nothing
+/// unless a snapshot holds motion.
+pub fn hold() {
+    if held().is_some() {
+        let _ = HOLD.set(Instant::now());
+    }
+}
+
+/// Whether what began moving at `at` is still on its way: for its motion's time, or for good once it began after
+/// `hold`.
+fn on_its_way(at: Instant) -> bool {
+    match held() {
+        Some(_) => HOLD.get().is_some_and(|from| at >= *from),
+        None => at.elapsed() < BASE + Duration::from_millis(80),
+    }
 }
 
 /// `--motion-ease`, cubic-bezier(0.2, 0, 0.2, 1), at time `t` (0…1).
@@ -105,13 +149,22 @@ pub fn toward<E: IntoElement + 'static>(
     entering: bool,
     duration: Duration,
     draw: impl FnOnce(E, f32) -> E + 'static,
-) -> impl IntoElement {
+) -> AnyElement {
     let target = if on { 1f32 } else { 0. };
+    if held().is_some() {
+        let way = Way::To {
+            to: target,
+            from: entering.then_some(1. - target),
+        };
+        return Held::new(element, id, way, draw).into_any_element();
+    }
     let mut spring = SpringAnimation::new(spring(duration)).to(target);
     if entering {
         spring = spring.from(1. - target);
     }
-    element.with_spring(id, spring, move |e, v| draw(e, settle(v)))
+    element
+        .with_spring(id, spring, move |e, v| draw(e, settle(v)))
+        .into_any_element()
 }
 
 /// `element` on its way to `value` (a share, a position); `draw` gets where it is.
@@ -121,8 +174,37 @@ pub fn toward_value<E: IntoElement + 'static>(
     value: f32,
     duration: Duration,
     draw: impl FnOnce(E, f32) -> E + 'static,
-) -> impl IntoElement {
-    element.with_spring(id, SpringAnimation::new(spring(duration)).to(value), draw)
+) -> AnyElement {
+    if held().is_some() {
+        let way = Way::To {
+            to: value,
+            from: None,
+        };
+        return Held::new(element, id, way, draw).into_any_element();
+    }
+    element
+        .with_spring(id, SpringAnimation::new(spring(duration)).to(value), draw)
+        .into_any_element()
+}
+
+/// `toward_value`, coming from `from` when first drawn (the rail's marker, from the project before).
+pub fn toward_from<E: IntoElement + 'static>(
+    element: E,
+    id: impl Into<ElementId>,
+    from: f32,
+    value: f32,
+    duration: Duration,
+    draw: impl FnOnce(E, f32) -> E + 'static,
+) -> AnyElement {
+    if held().is_some() {
+        let way = Way::To {
+            to: value,
+            from: Some(from),
+        };
+        return Held::new(element, id, way, draw).into_any_element();
+    }
+    let spring = SpringAnimation::new(spring(duration)).to(value).from(from);
+    element.with_spring(id, spring, draw).into_any_element()
 }
 
 /// When things last opened or closed, to draw them coming and going: a pane closed stays drawn on
@@ -132,15 +214,16 @@ pub struct Marks(HashMap<String, Instant>);
 
 impl Marks {
     pub fn mark(&mut self, key: impl Into<String>) {
-        self.0.retain(|_, at| at.elapsed() < Duration::from_secs(2));
+        // Held, a mark lasts: what it set moving stays on its way.
+        if held().is_none() {
+            self.0.retain(|_, at| at.elapsed() < Duration::from_secs(2));
+        }
         self.0.insert(key.into(), Instant::now());
     }
 
     /// Changed within its motion's time.
     pub fn recent(&self, key: &str) -> bool {
-        self.0
-            .get(key)
-            .is_some_and(|at| at.elapsed() < BASE + Duration::from_millis(80))
+        self.0.get(key).is_some_and(|at| on_its_way(*at))
     }
 }
 
@@ -172,7 +255,7 @@ impl Folds {
             *shut = None;
         }
         *was = open;
-        shut.is_some_and(|at| at.elapsed() < BASE + Duration::from_millis(80))
+        shut.is_some_and(on_its_way)
     }
 }
 
@@ -182,8 +265,180 @@ pub fn appear<E: IntoElement + 'static>(
     id: impl Into<ElementId>,
     duration: Duration,
     draw: impl Fn(E, f32) -> E + 'static,
-) -> impl IntoElement {
-    element.with_animation(id, Animation::new(duration).with_easing(ease), draw)
+) -> AnyElement {
+    if held().is_some() {
+        return Held::new(element, id, Way::Once, draw).into_any_element();
+    }
+    element
+        .with_animation(id, Animation::new(duration).with_easing(ease), draw)
+        .into_any_element()
+}
+
+/// `element` played once from its first frame: `draw` gets the share of `duration` gone, 0…1, on no curve (a done
+/// row's fade, then its gap closing, each timed by the caller).
+pub fn play<E: IntoElement + 'static>(
+    element: E,
+    id: impl Into<ElementId>,
+    duration: Duration,
+    draw: impl Fn(E, f32) -> E + 'static,
+) -> AnyElement {
+    if held().is_some() {
+        return Held::new(element, id, Way::Once, draw).into_any_element();
+    }
+    element
+        .with_animation(id, Animation::new(duration), draw)
+        .into_any_element()
+}
+
+/// How a held motion goes.
+#[derive(Clone, Copy)]
+enum Way {
+    /// To `to`: from where it was drawn, or from `from` when first drawn after `hold` (one entering).
+    To { to: f32, from: Option<f32> },
+    /// 0 to 1 once, from its first frame.
+    Once,
+}
+
+/// Where a held motion is: from `from` to `to`, at the held share while `moving`, else at `to`.
+#[derive(Clone, Copy)]
+struct Where {
+    from: f32,
+    to: f32,
+    moving: bool,
+}
+
+impl Way {
+    /// Where it is now, drawn at `was` last: what starts after `hold` (`holding`) is on its way from there for good,
+    /// what started before is at rest.
+    fn next(self, was: Option<Where>, holding: bool, share: f32) -> Where {
+        match (self, was) {
+            (Way::Once, Some(was)) => was,
+            (Way::Once, None) => Where {
+                from: 0.,
+                to: 1.,
+                moving: holding,
+            },
+            (Way::To { to, from }, None) => Where {
+                from: from.filter(|_| holding).unwrap_or(to),
+                to,
+                moving: holding && from.is_some(),
+            },
+            (Way::To { to, .. }, Some(was)) if was.to != to => Where {
+                from: was.at(share),
+                to,
+                moving: holding,
+            },
+            (Way::To { .. }, Some(was)) => was,
+        }
+    }
+}
+
+impl Where {
+    fn at(&self, share: f32) -> f32 {
+        if self.moving {
+            mix(self.from, self.to, share)
+        } else {
+            self.to
+        }
+    }
+}
+
+/// An element whose motion a snapshot holds (`held`): where it came from is kept in its element's state, as GPUI's
+/// spring keeps its own, and it is drawn at the held share of the way, frame after frame.
+struct Held<E> {
+    id: ElementId,
+    element: Option<E>,
+    way: Way,
+    draw: Option<Box<dyn FnOnce(E, f32) -> E>>,
+}
+
+impl<E: IntoElement + 'static> Held<E> {
+    fn new(
+        element: E,
+        id: impl Into<ElementId>,
+        way: Way,
+        draw: impl FnOnce(E, f32) -> E + 'static,
+    ) -> Self {
+        Held {
+            id: id.into(),
+            element: Some(element),
+            way,
+            draw: Some(Box::new(draw)),
+        }
+    }
+}
+
+impl<E: IntoElement + 'static> IntoElement for Held<E> {
+    type Element = Self;
+
+    fn into_element(self) -> Self::Element {
+        self
+    }
+}
+
+impl<E: IntoElement + 'static> Element for Held<E> {
+    type RequestLayoutState = AnyElement;
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        Some(self.id.clone())
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        global_id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        let share = held().unwrap_or(1.);
+        // What starts before `hold` is at rest at once: the snapshot's views, not its keys.
+        let holding = HOLD.get().is_some();
+        let way = self.way;
+        let element = self.element.take().expect("drawn once");
+        let draw = self.draw.take().expect("drawn once");
+        let state = |was: Option<Where>| way.next(was, holding, share);
+        match global_id {
+            Some(id) => window.with_element_state(id, |was: Option<Where>, window| {
+                let now = state(was);
+                let mut element = draw(element, now.at(share)).into_any_element();
+                ((element.request_layout(window, cx), element), now)
+            }),
+            None => {
+                let mut element = draw(element, state(None).at(share)).into_any_element();
+                (element.request_layout(window, cx), element)
+            }
+        }
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        _bounds: gpui::Bounds<gpui::Pixels>,
+        element: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self::PrepaintState {
+        element.prepaint(window, cx);
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        _bounds: gpui::Bounds<gpui::Pixels>,
+        element: &mut Self::RequestLayoutState,
+        _: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        element.paint(window, cx);
+    }
 }
 
 /// A still skeleton in place of "Loading…" (#56, 18): `lines` tints of code-like lengths. Never
@@ -339,6 +594,34 @@ mod tests {
         assert!(folds.shutting("b", false));
         folds.0.borrow_mut().get_mut("b").unwrap().1 = Some(Instant::now() - BASE * 2);
         assert!(!folds.shutting("b", false));
+    }
+
+    #[test]
+    fn a_held_motion_starts_after_hold_and_stays_at_its_share() {
+        let (on, off) = (
+            Way::To { to: 1., from: None },
+            Way::To { to: 0., from: None },
+        );
+        // First drawn, it is where it goes, held or not.
+        let first = on.next(None, true, 0.25);
+        assert_eq!(first.at(0.25), 1.);
+        // Turned off before `hold`: at rest at once.
+        assert_eq!(off.next(Some(first), false, 0.25).at(0.25), 0.);
+        // After it: a quarter of the way from 1 to 0, and there frame after frame.
+        let moving = off.next(Some(first), true, 0.25);
+        assert_eq!(moving.at(0.25), 0.75);
+        assert_eq!(off.next(Some(moving), true, 0.25).at(0.25), 0.75);
+        // Turned back midway, it goes back from where it is.
+        assert_eq!(on.next(Some(moving), true, 0.5).from, 0.5);
+        // One entering comes from its other end; one appearing from nothing, unless it came before `hold`.
+        let entering = Way::To {
+            to: 1.,
+            from: Some(0.),
+        };
+        assert_eq!(entering.next(None, true, 0.25).at(0.25), 0.25);
+        assert_eq!(entering.next(None, false, 0.25).at(0.25), 1.);
+        assert_eq!(Way::Once.next(None, true, 0.25).at(0.25), 0.25);
+        assert_eq!(Way::Once.next(None, false, 0.25).at(0.25), 1.);
     }
 
     #[test]

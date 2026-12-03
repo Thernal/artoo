@@ -584,6 +584,20 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
         return;
     };
     let ws = shell.read(cx).first();
+    // The pointer away from the window: GPUI starts it where the screen's is, and a row under it would draw hovered
+    // (a diff line's +) in one picture and not the next. A snapshot's hover is asked for (`ARTOO_SNAPSHOT_HOVER`).
+    window
+        .update(cx, |_, window, cx| {
+            window.dispatch_event(
+                gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent {
+                    position: gpui::point(gpui::px(-1000.), gpui::px(-1000.)),
+                    pressed_button: None,
+                    modifiers: gpui::Modifiers::default(),
+                }),
+                cx,
+            );
+        })
+        .ok();
     cx.spawn(async move |cx| {
         let executor = cx.background_executor().clone();
         let wait = |ms| executor.timer(std::time::Duration::from_millis(ms));
@@ -1223,6 +1237,16 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                 Held::Cmd
             }));
         }
+        // Every motion held at a share of its way (`ARTOO_SNAPSHOT_MOTION_AT=0.5`, #56): what the views set is drawn
+        // at rest first, then what the keys and everything after them start moving stays at that share — or from a
+        // `hold` among the keys, the ones before it at rest too (`ctrl-tab ctrl-tab wait hold cmd-j`).
+        let hold_key = std::env::var("ARTOO_SNAPSHOT_KEYS")
+            .is_ok_and(|k| k.split_whitespace().any(|k| k == "hold"));
+        if artoo_ui_kit::motion::held().is_some() && !hold_key {
+            cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+                .ok();
+            artoo_ui_kit::motion::hold();
+        }
         if let Ok(keys) = std::env::var("ARTOO_SNAPSHOT_KEYS") {
             // Keystrokes sent to the window itself (not the keyboard), e.g. `right right cmd-t`.
             // `wait` gives a diff a second to load before the next key.
@@ -1238,6 +1262,12 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
             for (n, key) in keys.iter().enumerate() {
                 if *key == "wait" {
                     wait(1000).await;
+                    continue;
+                }
+                if *key == "hold" {
+                    cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+                        .ok();
+                    artoo_ui_kit::motion::hold();
                     continue;
                 }
                 if let Ok(keystroke) = gpui::Keystroke::parse(key) {
@@ -1387,6 +1417,22 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
         if std::env::var("ARTOO_SNAPSHOT_MENU").as_deref() == Ok("faces") {
             ws.update(cx, |this, cx| {
                 this.open_faces(false, gpui::point(gpui::px(760.), gpui::px(200.)), cx)
+            });
+            wait(600).await;
+        }
+        // A row's menu in the menu of open pages (#246): `request:<number>`, `group:<name>`.
+        if let Ok(row) = std::env::var("ARTOO_SNAPSHOT_MENU")
+            && (row.starts_with("request:") || row.starts_with("group:"))
+        {
+            ws.update(cx, |this, cx| this.snapshot_row_menu(&row, cx));
+            wait(600).await;
+        }
+        // The menus beside the open one, as a pointer resting on each label in turn opens them, with no pointer:
+        // `Move to>Refunds>Ledger`.
+        if let Ok(path) = std::env::var("ARTOO_SNAPSHOT_SUBMENU") {
+            ws.update(cx, |this, cx| {
+                let labels: Vec<&str> = path.split('>').map(str::trim).collect();
+                this.ctx_menu.update(cx, |m, cx| m.show_subs(&labels, cx));
             });
             wait(600).await;
         }

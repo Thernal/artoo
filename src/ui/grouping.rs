@@ -471,6 +471,33 @@ impl Workspace {
         self.open_menu(at, menu, cx);
     }
 
+    /// A row of the open pages right-clicked, for a snapshot (`ARTOO_SNAPSHOT_MENU`): `request:<number>` a request's
+    /// menu, `group:<name>` a group's; at `@x,y` after it (window points), where the row is, else beside the menu
+    /// of spaces.
+    #[cfg(feature = "snapshot")]
+    pub(super) fn snapshot_row_menu(&mut self, row: &str, cx: &mut Context<Self>) {
+        use artoo_core::route::Place;
+        let (row, at) = row.split_once('@').unwrap_or((row, ""));
+        let (x, y) = (at.split_once(','))
+            .and_then(|(x, y)| Some((x.trim().parse().ok()?, y.trim().parse().ok()?)))
+            .unwrap_or((200., 240.));
+        let at = gpui::point(gpui::px(x), gpui::px(y));
+        if let Some(number) = row.strip_prefix("request:").and_then(|n| n.parse().ok()) {
+            let item = artoo_requests_api::RequestRoute { number }.route();
+            self.item_context(&item, at, cx);
+        } else if let Some(name) = row.strip_prefix("group:") {
+            let groups = self.synced_groups();
+            let id = (self.menu_tops(cx).into_iter()).find_map(|(top, _)| {
+                (groups.all(&top).into_iter())
+                    .find(|(_, g)| g.name == name)
+                    .map(|(_, g)| g.id)
+            });
+            if let Some(id) = id {
+                self.group_context(id, at, cx);
+            }
+        }
+    }
+
     /// A space's row right-clicked: New group…, an empty group at the bottom of its list, its name typed (#253).
     pub(super) fn space_context(
         &mut self,

@@ -24,7 +24,14 @@ fn main() {
     // An explicit path opens just that folder (a repository or not, #75); without one the window comes back as it was
     // left (the tabs of the last session), or offers to open one.
     // What an agent runs in its chat (`claude mcp add artoo -- <this> mcp`): no window.
-    artoo_core::set_commit(env!("ARTOO_COMMIT"));
+    // A snapshot is the same build on every commit: the gallery compares its pictures across them (Settings → About,
+    // a report's form).
+    let snapshot = cfg!(feature = "snapshot") && std::env::var_os("ARTOO_SNAPSHOT").is_some();
+    artoo_core::set_commit(if snapshot {
+        "0000000"
+    } else {
+        env!("ARTOO_COMMIT")
+    });
     artoo_core::set_version(env!("CARGO_PKG_VERSION"));
     applog::catch_panics();
     match std::env::args().nth(1).as_deref() {
