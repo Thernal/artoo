@@ -150,9 +150,7 @@ impl Requests {
                     .into_any_element();
             }
             // One you may not approve: who did stands in a button's box, quiet, as Merged does in Merge's.
-            bar_button("approval", "", "", false)
-                .cursor_default()
-                .hover(|s| s)
+            artoo_ui_kit::controls::bar_box("approval")
                 .text_color(theme::muted())
                 .child(
                     icons::icon("check")

@@ -95,7 +95,13 @@ pub fn drop_button(id: &'static str, primary: bool) -> gpui::Stateful<gpui::Div>
         .child(icons::icon("chevron").size(px(13.)).text_color(ink))
 }
 
-fn button_frame(id: &'static str, primary: bool) -> gpui::Stateful<gpui::Div> {
+/// `bar_button`'s box, quiet: no hover and no pointer, for what stands in a button's place and is not one (who
+/// approved, where you may not approve). A hover is set once: GPUI refuses a second.
+pub fn bar_box(id: &'static str) -> gpui::Stateful<gpui::Div> {
+    frame(id).border_1().border_color(theme::island_border())
+}
+
+fn frame(id: &'static str) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .flex_none()
@@ -105,8 +111,12 @@ fn button_frame(id: &'static str, primary: bool) -> gpui::Stateful<gpui::Div> {
         .items_center()
         .gap_2()
         .rounded(px(ROW_RADIUS))
-        .cursor_pointer()
         .text_size(px(13.))
+}
+
+fn button_frame(id: &'static str, primary: bool) -> gpui::Stateful<gpui::Div> {
+    frame(id)
+        .cursor_pointer()
         .when(primary, |s| {
             s.bg(theme::accent())
                 .text_color(theme::on_accent())
