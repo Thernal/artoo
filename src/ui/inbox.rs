@@ -86,8 +86,12 @@ impl Workspace {
         };
         requests.inbox_pick(Some(row), cx);
         match row {
-            // The code its discussion is on, read once.
-            InboxRow::Notice(_) => requests.read_excerpt(cx),
+            // The code its discussion is on, read once; looked at, it is read, as an answer and a part's row are
+            // (the owner, 2026-12-03: one opened in the Inbox kept its dot).
+            InboxRow::Notice(ix) => {
+                requests.read_excerpt(cx);
+                requests.open_notice(ix, cx);
+            }
             InboxRow::Agent(id) => {
                 // Looked at: read, until the agent writes again.
                 if let Some(a) = (self.agents.inbox_answers(cx).into_iter()).find(|a| a.id == id) {
