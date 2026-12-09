@@ -112,8 +112,9 @@ struct Sized {
 }
 
 /// A canvas over the left that sets how many of the `foldable` crumbs fold into `…`: the fewest with which the path,
-/// the title and the count fit the room the left may take (`BarRoom::avail`, as last drawn). The bar is drawn again
-/// on the next frame when it changed. It draws nothing and takes no pointer.
+/// the title and the count fit the room the left may take (`BarRoom::avail`, as last drawn); with every one folded
+/// and still no room, the count gives way (`BarRoom::count_gone`) before the title is cut. The bar is drawn again on
+/// the next frame when either changed. It draws nothing and takes no pointer.
 fn fit(
     room: Rc<BarRoom>,
     crumbs: Vec<Sized>,
@@ -125,7 +126,7 @@ fn fit(
     canvas(
         move |_, window, _| {
             let avail = room.avail.get();
-            if foldable.is_empty() || avail <= 0. {
+            if (foldable.is_empty() && count.is_none()) || avail <= 0. {
                 return;
             }
             let style = window.text_style();
@@ -155,9 +156,9 @@ fn fit(
             if up {
                 fixed += 8. + width("‹", false, false, size) + 6.;
             }
-            if let Some(count) = &count {
-                fixed += 10. + width(count, false, false, gpui::px(12.));
-            }
+            let count_width = (count.as_ref())
+                .map_or(0., |count| 10. + width(count, false, false, gpui::px(12.)));
+            fixed += count_width;
             let dots = width("…", false, false, size) + sep;
             let all: f32 = crumbs.iter().map(own).sum();
             let mut need = fixed + all;
@@ -169,7 +170,9 @@ fn fit(
                 }
                 k += 1;
             }
-            if room.folded.replace(k) != k {
+            // Only when it does not fit: the folders' margin would take a count that just fits.
+            let gone = count_width > 0. && need > avail + 0.5;
+            if room.folded.replace(k) != k || room.count_gone.replace(gone) != gone {
                 window.request_animation_frame();
             }
         },
@@ -199,6 +202,7 @@ fn page_bar(bar: PageBar, host: Rc<dyn BarHost>) -> AnyElement {
         .filter(|&n| bar.crumbs[n].folder && Some(n) != last_folder)
         .collect();
     let gone = bar.room.folded.get().min(foldable.len());
+    let count_gone = bar.room.count_gone.get();
     let gone: Vec<usize> = foldable[..gone].to_vec();
     let sized: Vec<Sized> = bar
         .crumbs
@@ -497,7 +501,7 @@ fn page_bar(bar: PageBar, host: Rc<dyn BarHost>) -> AnyElement {
                 }))
                 .children(crumbs)
                 .child(bar.title)
-                .children(bar.count.map(|n| {
+                .children(bar.count.filter(|_| !count_gone).map(|n| {
                     div()
                         .flex_none()
                         .ml(px(4.))

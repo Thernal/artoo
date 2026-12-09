@@ -75,6 +75,9 @@ pub struct BarRoom {
     pub avail: Cell<f32>,
     /// How many of the path's middle folders are folded into `…` (#16).
     pub folded: Cell<usize>,
+    /// The faint count after a root's name gave way, the left having no room for both: the name is never cut for it
+    /// (the owner, 2026-12-05: the Inbox clipped for "Nothing new").
+    pub count_gone: Cell<bool>,
     /// The page the left was seen whole on: another forgets it.
     page: RefCell<String>,
 }
@@ -85,6 +88,7 @@ impl BarRoom {
         if *self.page.borrow() != page {
             self.page.replace(page);
             self.left_whole.set(None);
+            self.count_gone.set(false);
         }
     }
 }

@@ -413,7 +413,7 @@ formed from the app; when the owner asks for a change the design does not draw, 
   the host or the comment counted as read (`Notices::confirm_done`) — a host takes no Done back.
 - **A bar never clips** (#186): what does not fit the page bar folds into its `⋯`, never cut off at the edge, in its
   order (`BarAction::fold_order`, #188: a request's Merge, then its Description, then its pipeline; the last first
-  among the same), the title cut last. Each action is a `bar::BarAction` with its row in `⋯` (`folds`; the approval
+  among the same), the title cut last — a root's faint count (`Nothing new`) gives way before it (`BarRoom::count_gone`, #266). Each action is a `bar::BarAction` with its row in `⋯` (`folds`; the approval
   never folds), those after the title `PageBar::lead`, a page's
   rows only `⋯` holds are `PageBar::more` (a request's Open in GitLab, Copy link); the frame measures the bar as drawn
   (`BarRoom`) and decides at the next frame. Labels shorten before anything folds (#187): an action's short form
