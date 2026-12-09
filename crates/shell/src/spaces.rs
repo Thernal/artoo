@@ -22,11 +22,13 @@ use std::rc::Rc;
 const ICONS: f32 = 52.;
 /// The menu's side padding, folded or open.
 const EDGE: f32 = 6.;
-/// A space's icon (17 px) from its row's start: centred in the folded menu, as far in open, and
-/// further under a project.
+/// A space's icon (17 px) from its row's start: centred in the folded menu, as far in open — ⌘B moves no icon
+/// sideways (the owner, 2026-12-05: a pixel's shift was felt) —, and further under a project.
 const CENTRED: f32 = (ICONS - 2. * EDGE - 17.) / 2.;
-const INSET: f32 = 10.;
+const INSET: f32 = CENTRED;
 const NESTED: f32 = 28.;
+/// What is open under a space, its tree's line, from where the space's icon starts.
+const UNDER: f32 = 7.;
 
 /// A space being dragged in the menu.
 #[derive(Clone, Copy)]
@@ -202,7 +204,7 @@ fn group_head(
         .relative()
         .flex_none()
         .h(px(28.))
-        .ml(px(if nested { 35. } else { 17. }))
+        .ml(px(UNDER + if nested { NESTED } else { INSET }))
         // Its chevron nearer the rows in it, as the design's tree stands.
         .pl(px(14. + indent(open.depth)))
         .pr(px(8.))
@@ -645,7 +647,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                     })
                     .flex_none()
                     .min_h(px(28.))
-                    .ml(px(if nested { 35. } else { 17. }))
+                    .ml(px(UNDER + if nested { NESTED } else { INSET }))
                     .pl(px(12. + indent(depth)))
                     .pr(px(6.))
                     .relative()
