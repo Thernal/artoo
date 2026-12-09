@@ -94,6 +94,17 @@ pub fn write_fixture(dir: &Path, world: &World, built: &Built) -> Result<()> {
             row["merge_commit_sha"] = json!(head);
         }
         write(dir, &format!("mr-{}.json", r.iid), &row)?;
+        if r.state == State::Opened {
+            // What GitLab says of merging it, read by Merge's card and the page's Merge (`merge_state`): a conflict
+            // as GitLab words one, else nothing in the way.
+            let status = if r.conflicts { "conflict" } else { "mergeable" };
+            let merge = json!({
+                "detailed_merge_status": status,
+                "has_conflicts": r.conflicts,
+                "user": { "can_merge": true },
+            });
+            write(dir, &format!("merge-{}.json", r.iid), &merge)?;
+        }
         match r.state {
             State::Opened => open.push(row),
             State::Merged => merged.push(row),
