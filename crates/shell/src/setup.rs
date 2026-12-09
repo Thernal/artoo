@@ -78,7 +78,7 @@ impl Machine {
     fn due(&self, cx: &App) -> Vec<usize> {
         let seen = storage::read("setup.txt");
         let keys = self.keys();
-        let unseen = unseen(&keys, &seen, !storage::read("settings.txt").is_empty());
+        let unseen = unseen(&keys, &seen, used_before());
         if seen.is_empty() && unseen.is_empty() {
             keep_seen(&keys, &keys);
         }
@@ -93,6 +93,19 @@ impl Machine {
         due.sort();
         due
     }
+}
+
+/// Whether Artoo kept settings before this run started: read once, at install, before a window writes its own (the
+/// first tab saves `settings.txt` as it opens, so a later read would take every first start for an old user's).
+static USED_BEFORE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+/// Reads `USED_BEFORE` now, as the app installs.
+pub(crate) fn note_start() {
+    used_before();
+}
+
+fn used_before() -> bool {
+    *USED_BEFORE.get_or_init(|| !storage::read("settings.txt").is_empty())
 }
 
 /// The keys of `offered` in `text` (`setup.txt`: a part's key a line).

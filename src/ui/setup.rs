@@ -98,12 +98,14 @@ impl Workspace {
         cx.notify();
     }
 
-    /// The first start: the parts due, if any; Settings goes.
+    /// The first start: the parts due, if any, before anything else — Settings and the keyboard card go (Set up has
+    /// its own Keys).
     pub(super) fn open_setup_due(&mut self, cx: &mut Context<Self>) {
         if let Some(set_up) = self.setup_page() {
             set_up.open_due(cx);
             if set_up.is_open(cx) {
                 self.settings_open = false;
+                self.shortcuts = false;
                 cx.notify();
             }
         }

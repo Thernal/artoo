@@ -42,6 +42,7 @@ pub fn install(cx: &mut gpui::App) {
     artoo_shell_api::add_parts(cx, search_window::parts);
     // Clone from a URL, a way into the welcome in every tab.
     artoo_shell_api::add_parts(cx, clone::parts);
-    // Set up in every tab, its handle in the tab's services.
+    // Set up in every tab, its handle in the tab's services; whether Artoo was used before, read before a tab writes.
+    setup::note_start();
     artoo_shell_api::add_parts(cx, setup::parts);
 }
