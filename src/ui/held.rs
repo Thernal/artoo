@@ -6,8 +6,7 @@ use super::Workspace;
 use gpui::Context;
 
 impl Workspace {
-    /// ⌘ (or ⌃⌘) held alone for a moment: the keys of what is on screen show over it, until it is let go —
-    /// Settings → Keyboard's helpers on (#193).
+    /// ⌘ (or ⌃⌘) held alone for a moment: the keys of what is on screen show over it, until it is let go (#193).
     pub(super) fn modifiers_changed(
         &mut self,
         event: &gpui::ModifiersChangedEvent,
@@ -21,7 +20,6 @@ impl Workspace {
         // A name under the pointer in Code's file is underlined while ⌘ is held (#207).
         self.rv().cmd_held(m.platform, cx);
         let want = match (m.platform, m.control, m.alt || m.shift || m.function) {
-            _ if !self.settings.key_helpers => None,
             (true, false, false) => Some(Held::Cmd),
             (true, true, false) => Some(Held::CtrlCmd),
             _ => None,

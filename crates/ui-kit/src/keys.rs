@@ -200,8 +200,8 @@ pub fn caps(spec: &str, on: On) -> Div {
     }
 }
 
-/// Whether the keyboard's hints show now: ⌘ held a moment, the helpers on. A row of hints (`↑↓ choose ↵ connect`)
-/// keeps its room and shows only then (`hint_row`).
+/// Whether the keyboard's hints show now: ⌘ held a moment. A row of hints (`↑↓ choose ↵ connect`) keeps its room and
+/// shows only then (`hint_row`).
 pub fn showing() -> bool {
     held() == Some(Held::Cmd)
 }
@@ -338,7 +338,7 @@ thread_local! {
     static HELD: std::cell::Cell<Option<Held>> = const { std::cell::Cell::new(None) };
 }
 
-/// The modifiers held now, as the helpers show them; none while the helpers are off.
+/// The modifiers held now, as the helpers show them.
 pub fn held() -> Option<Held> {
     HELD.with(std::cell::Cell::get)
 }
@@ -360,24 +360,14 @@ struct Taught {
 }
 
 thread_local! {
-    /// Settings → Keyboard's helpers, as the window last drew them.
-    static HELPERS: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
     static TAUGHT: std::cell::RefCell<Taught> =
         const { std::cell::RefCell::new(Taught { now: None, keys: Vec::new() }) };
 }
 
-/// The keyboard helpers on or off, as Settings → Keyboard says (#193).
-pub fn set_helpers(on: bool) {
-    HELPERS.with(|h| h.set(on));
-}
-
 /// The mouse did what key `spec` does (`what`, as its tooltip says it): a hint at the window's foot says the key a
-/// moment, once a run for each key, while the helpers are on (#193, "a brief hint after the mouse did what a key
+/// moment, once a run for each key (#193, "a brief hint after the mouse did what a key
 /// does"). The window draws again when it has gone.
 pub fn teach(what: &str, spec: &str, window: &mut gpui::Window, cx: &mut gpui::App) {
-    if !HELPERS.with(std::cell::Cell::get) {
-        return;
-    }
     let fresh = TAUGHT.with(|t| {
         let mut t = t.borrow_mut();
         if t.keys.iter().any(|k| k == spec) {

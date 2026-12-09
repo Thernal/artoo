@@ -455,17 +455,6 @@ impl Workspace {
         row_keys(cx, DOCK, Some(|this, _, cx| this.flip_dock_count(cx)), None);
         row_keys(
             cx,
-            HELPERS,
-            Some(|this, _, cx| {
-                this.change_settings(
-                    |this| this.settings.key_helpers = !this.settings.key_helpers,
-                    cx,
-                )
-            }),
-            None,
-        );
-        row_keys(
-            cx,
             UPDATES,
             Some(|this, _, cx| {
                 this.change_settings(
@@ -595,7 +584,6 @@ impl Workspace {
             Own::row(SETTINGS_FILES, 20, folder, None),
             // The rows of the sections drawn by hand, as search shows them (#203).
             Own::named(SYSTEM_NOTES, 10, self.notice_system_row(cx)),
-            Own::named(HELPERS, 10, self.key_helpers_row(cx).into_any_element()),
             Own::row_to(
                 UPDATES,
                 5,
@@ -1052,10 +1040,9 @@ const DOCK: Named = Named::new(
     super::notice_settings::DOCK_COUNT,
 )
 .words("badge");
-const HELPERS: Named = Named::new(KEYBOARD, "Keyboard helpers").words("keys caps hints shortcuts");
 
 /// What those sections hold that is a list, not a row: found by their words and opened (#203).
-const DRAWN: [Named; 5] = [
+const DRAWN: [Named; 4] = [
     SYSTEM_NOTES,
     DOCK,
     Named::new(
@@ -1063,7 +1050,6 @@ const DRAWN: [Named; 5] = [
         "Notices by their source",
     )
     .words("inbox toast system kinds"),
-    HELPERS,
     Named::new(KEYBOARD, "Keys of every action").words("shortcuts keymap bindings"),
 ];
 
@@ -1286,7 +1272,6 @@ impl Workspace {
             .filter(|s| entries.iter().any(|e| e.name == *s))
             .or(entries.first().map(|e| e.name));
         let presets = self.key_presets_group(cx);
-        let helpers = self.key_helpers_row(cx);
         let by_keys = self.recording == Some(BY_KEYS);
         let tools = div()
             .flex()
@@ -1550,7 +1535,6 @@ impl Workspace {
         div()
             .flex()
             .flex_col()
-            .child(helpers)
             .child(tools)
             .child(div().pb(px(8.)).child(self.render_field(
                 "keys-filter",
@@ -1570,55 +1554,6 @@ impl Workspace {
                     .text_color(theme::muted())
                     .child("No action by that name or key.")
             }))
-    }
-
-    /// Settings → Keyboard's first row (#193): the keyboard helpers, the keys over what is on screen while ⌘ is held.
-    fn key_helpers_row(&self, cx: &mut Context<Self>) -> gpui::Div {
-        let on = self.settings.key_helpers;
-        // Framed as every row of Settings is (#203).
-        artoo_ui_kit::controls::setting_frame(&HELPERS.label.into(), div())
-            .mb(px(12.))
-            .px(px(12.))
-            .py(px(8.))
-            .rounded(px(8.))
-            .bg(theme::panel())
-            .flex()
-            .items_center()
-            .gap_3()
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .child(artoo_ui_kit::controls::found_marked(HELPERS.label))
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(theme::muted())
-                            .child(keys_said(
-                                "Keys while ⌘ or ⌃⌘ is held · a hint after the mouse",
-                            )),
-                    )
-                    .children(
-                        artoo_ui_kit::controls::found_by(HELPERS.label, HELPERS.label).map(
-                            |word| {
-                                div()
-                                    .text_size(px(11.))
-                                    .text_color(theme::faint())
-                                    .child(artoo_ui_kit::controls::found_marked(word))
-                            },
-                        ),
-                    ),
-            )
-            .child(switch("key-helpers", on).on_click(cx.listener(
-                |this, _: &ClickEvent, _, cx| {
-                    this.change_settings(
-                        |this| this.settings.key_helpers = !this.settings.key_helpers,
-                        cx,
-                    )
-                },
-            )))
     }
 
     /// The key pressed while Settings → Keyboard waits for one.
@@ -1736,11 +1671,6 @@ fn heading(
     named
         .get(name)
         .map_or(artoo_shell_api::Heading::App, |n| n.heading)
-}
-
-/// `text` with its keys in this OS's words.
-fn keys_said(text: &str) -> String {
-    super::keys::text(text).into_owned()
 }
 
 /// `Title Case Words` as a sentence: the first word as it is, the others lower case but a name's (`GitLab`, `PR`).
