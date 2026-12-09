@@ -244,8 +244,8 @@ fn title_tabs(tabs: Vec<TabInfo>, host: Rc<dyn TabsHost>) -> gpui::AnyElement {
                 .flex()
                 .items_center()
                 .gap(px(8.))
-                .pl(px(4.))
-                .pr(px(6.))
+                .pl(px(8.))
+                .pr(px(4.))
                 .rounded(px(ROW_RADIUS))
                 .cursor_pointer()
                 .tooltip_show_delay(hover::LONG)
@@ -268,27 +268,6 @@ fn title_tabs(tabs: Vec<TabInfo>, host: Rc<dyn TabsHost>) -> gpui::AnyElement {
                     s.text_color(theme::muted())
                         .hover(|s| s.bg(theme::hover()).text_color(theme::text()))
                 })
-                .child(
-                    div()
-                        .id(("tab-close", ix))
-                        .flex_none()
-                        .w(px(18.))
-                        .h(px(18.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(px(4.))
-                        .text_size(px(12.))
-                        .text_color(theme::faint())
-                        .when(!tab.active, |s| {
-                            s.invisible().group_hover(group, |s| s.visible())
-                        })
-                        .hover(|s| s.bg(theme::hover()).text_color(theme::text()))
-                        .child("×")
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .tip(keys::text(&format!("Close {}  ⇧⌘W", tab.title)).into_owned())
-                        .on_click(move |_: &ClickEvent, window, cx| close.close(ix, window, cx)),
-                )
                 .child(monogram(&mark, hue, 18.))
                 // A name cut in its middle keeps what it ends in; the tab's own tooltip says it whole, with its key.
                 .child(
@@ -320,6 +299,28 @@ fn title_tabs(tabs: Vec<TabInfo>, host: Rc<dyn TabsHost>) -> gpui::AnyElement {
                         .flex_none()
                         .size(px(6.))
                         .rounded_full()
+                // Its ✕ at its end, as a browser's tab has it (the owner, 2026-12-05).
+                .child(
+                    div()
+                        .id(("tab-close", ix))
+                        .flex_none()
+                        .w(px(18.))
+                        .h(px(18.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(4.))
+                        .text_size(px(12.))
+                        .text_color(theme::faint())
+                        .when(!tab.active, |s| {
+                            s.invisible().group_hover(group, |s| s.visible())
+                        })
+                        .hover(|s| s.bg(theme::hover()).text_color(theme::text()))
+                        .child("×")
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .tip(keys::text(&format!("Close {}  ⇧⌘W", tab.title)).into_owned())
+                        .on_click(move |_: &ClickEvent, window, cx| close.close(ix, window, cx)),
+                )
                         .bg(theme::accent())
                 }))
                 // Dragged onto another tab, it takes that place, as on the rail.
