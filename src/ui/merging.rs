@@ -205,8 +205,9 @@ impl Workspace {
     }
 }
 
-/// A reason in the way as a row says it: its glyph and a value short enough for one line — `1/2`, `2`, `lint` —,
-/// else its words; the whole sentence is the Merge button's tooltip.
+/// A reason in the way as a row says it: its glyph and a value short enough for one line — `1/2`, `2`, `lint`,
+/// `with main` —, else its words; the whole sentence is the value's tooltip and the Merge button's. A row's end never
+/// gives way, so a value as long as a sentence cut the reason's own name to `…` (`Conflicts`).
 fn reason_look(what: &str, detail: &str) -> (&'static str, String) {
     let first = |text: &str| {
         text.split_whitespace()
@@ -227,6 +228,13 @@ fn reason_look(what: &str, detail: &str) -> (&'static str, String) {
         }
         "Discussions" => ("message", first(detail)),
         "Pipeline" => ("circle-x", first(detail)),
-        _ => ("circle-slash", detail.to_owned()),
+        // `with main: resolve them on the host`: what is in the way, not what to do.
+        _ => (
+            "circle-slash",
+            detail
+                .split_once(": ")
+                .map_or(detail, |(what, _)| what)
+                .to_owned(),
+        ),
     }
 }
