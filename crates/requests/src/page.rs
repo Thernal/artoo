@@ -235,11 +235,19 @@ impl Requests {
             .gap(px(14.))
             .text_size(px(13.))
             .text_color(theme::muted());
+        // A divider between two facts, never before the first: it would push the first one's icon off the column
+        // the branch's and the labels' icons start.
+        let mut any = false;
+        let then = |row: Div, any: &mut bool| {
+            let row = if *any { row.child(divider()) } else { row };
+            *any = true;
+            row
+        };
         if let Some(p) = &self.pipeline {
             let (icon, color) = pipeline_icon(p);
             let (_, said, _) = pipeline_word(p);
             let (_, short, _) = pipeline_short(p);
-            row = row.child(glyph(
+            row = then(row, &mut any).child(glyph(
                 "overview-pipeline",
                 icon,
                 color,
@@ -265,7 +273,7 @@ impl Requests {
             })
         });
         if let Some((count, said)) = approvals {
-            row = row.child(divider()).child(
+            row = then(row, &mut any).child(
                 div()
                     .when(self.approval_waits(), |s| s.opacity(FADED))
                     .child(glyph(
@@ -279,7 +287,7 @@ impl Requests {
         }
         // Your own marks, not the team's state (#190); a tint where they will stand while the diff is read.
         if facts.reviewed.is_none() && facts.diff_reading {
-            row = row.child(divider()).child(
+            row = then(row, &mut any).child(
                 div()
                     .flex_none()
                     .flex()
@@ -290,7 +298,7 @@ impl Requests {
             );
         }
         if let Some((done, total)) = facts.reviewed {
-            row = row.child(divider()).child(glyph(
+            row = then(row, &mut any).child(glyph(
                 "overview-reviewed",
                 "eye",
                 theme::muted(),
@@ -306,7 +314,7 @@ impl Requests {
                 Some((at, latest)) => format!("You reviewed {at}; the latest is {latest}"),
                 None => format!("The latest version is {}", facts.versions),
             };
-            row = row.child(divider()).child(glyph(
+            row = then(row, &mut any).child(glyph(
                 "overview-versions",
                 "layers",
                 theme::muted(),
@@ -314,7 +322,7 @@ impl Requests {
                 format!("{said} · {}", plural(facts.commits, "commit")),
             ));
         }
-        let row = row.child(divider()).child(
+        let row = then(row, &mut any).child(
             div()
                 .flex()
                 .items_center()
@@ -326,7 +334,7 @@ impl Requests {
         // Who reviews, in the head, one line high (the owner, 2026-12-03: the Details column stood empty under
         // them): the first faces, the rest behind `+N` (#256).
         let row = match reviewers.filter(|r| !r.is_empty()) {
-            Some(reviewers) => row.child(divider()).child(reviewer_faces(reviewers, show)),
+            Some(reviewers) => then(row, &mut any).child(reviewer_faces(reviewers, show)),
             None => row,
         };
         div()
