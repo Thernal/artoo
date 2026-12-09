@@ -322,8 +322,16 @@ fn act_of(item: &Item, cx: &App) -> Act {
         None => None,
     };
     if let Some(p) = &item.plugin {
+        // One being written turns on and off as an installed one does (the owner, 2026-12-05), by the id it is built
+        // with; nothing to update. One not built yet, or refused, says why on its page.
         if item.tab == Tab::Local {
-            return Act::Nothing;
+            let on = !loaded.off.contains(&p.id());
+            return match &p.state {
+                _ if p.stamp.is_none() => Act::Nothing,
+                State::Refused(_) => Act::Nothing,
+                State::Struck if !on => Act::Switch(false, Some("Ended Artoo twice")),
+                _ => Act::Switch(on, None),
+            };
         }
         let id = p.id();
         if let Some(act) = done_act(&id) {
@@ -646,7 +654,7 @@ impl Page {
         }
         if let Some(p) = &item.plugin
             && p.stamp.is_some()
-            && item.tab == Tab::Installed
+            && (item.tab == Tab::Installed || matches!(act, Act::Switch(..)))
         {
             let off = cx.global::<Loaded>().off.contains(&p.id());
             first.push(MenuItem::new(
@@ -657,7 +665,11 @@ impl Page {
                     }
                 }),
             ));
-            first.push(MenuItem::new("Remove", on(item, |_, i, cx| remove(i, cx))).icon("trash"));
+            if item.tab == Tab::Installed {
+                first.push(
+                    MenuItem::new("Remove", on(item, |_, i, cx| remove(i, cx))).icon("trash"),
+                );
+            }
         }
         let mut groups = vec![first];
         if let Some(url) = repository_url(item) {
@@ -1564,11 +1576,30 @@ impl Page {
                 Some(p) => matches!(&p.origin, Origin::Local(e) if loaded.local.contains(e)),
                 None => true,
             };
+            // Turn off · on beside it while it is built and loaded, as an installed one has it.
+            let flip = match (act, &item.plugin) {
+                (Act::Switch(on, _), Some(p)) => {
+                    let id = p.id();
+                    Some(
+                        outline_button(if *on { "Turn off" } else { "Turn on" })
+                            .id("plugin-flip")
+                            .on_click(move |_: &ClickEvent, _, cx| state::flip(&id, cx)),
+                    )
+                }
+                _ => None,
+            };
             return match removable {
-                true => outline_button("Remove from this list")
-                    .id("plugin-unlist")
-                    .on_click(move |_: &ClickEvent, _, cx| remove(&i1, cx))
+                true => div()
+                    .flex()
+                    .gap(px(8.))
+                    .children(flip)
+                    .child(
+                        outline_button("Remove from this list")
+                            .id("plugin-unlist")
+                            .on_click(move |_: &ClickEvent, _, cx| remove(&i1, cx)),
+                    )
                     .into_any_element(),
+                false if flip.is_some() => div().children(flip).into_any_element(),
                 false if matches!(&item.plugin, Some(p) if p.origin == Origin::Env) => {
                     div().into_any_element()
                 }

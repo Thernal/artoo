@@ -141,7 +141,7 @@ formed from the app; when the owner asks for a change the design does not draw, 
   installed ones' updates read at the start and daily; a release's asset `<id>-sdk<N>-<target>.zip` for every Artoo whose plugin SDK is `N`, else
   `<id>-<artoo-version>-<target>.zip` for this Artoo; an author asked about once, `plugins-trusted.txt`), and what is installed, updated or removed is staged in
   `plugins-staged/` and applied at the next start. Its Local tab is for a plugin being written: `plugins-local.txt` lists a library, a folder of them or
-  a plugin's project (the newest of what it built under `target/`), read at the start beside `ARTOO_PLUGIN_DEV`.
+  a plugin's project (the newest of what it built under `target/`), read at the start beside `ARTOO_PLUGIN_DEV`; each turns on and off as an installed one does, by its id in `plugins.txt` (#273).
   `Artoo sdk-build` prints the identity a plugin built against this app must name (`ARTOO_SDK_BUILD`). The SDK has a
   version of its own, not the app's (#259): every crate it holds (`artoo-plugin-sdk` and its path dependencies) writes
   `version = "N.0.0"`, so an Artoo release that leaves them alone builds the very same SDK — checked: an app version
