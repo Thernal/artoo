@@ -240,8 +240,8 @@ fn drawn(
     }
 }
 
-/// One block of a changed document (#11), drawn at a page's sizes: headings as a README has them,
-/// images from `pictures`, the diff's marks on words and list items.
+/// One block of a changed document (#11): headings as a request's description has them, images from `pictures`,
+/// the diff's marks on words and list items.
 pub fn doc_block(
     block: &Block,
     key: impl Into<SharedString>,
@@ -561,43 +561,29 @@ fn picture_row(images: &[(String, String)], ctx: &mut Ctx) -> Option<AnyElement>
 }
 
 fn block(block: &Block, ctx: &mut Ctx) -> AnyElement {
-    let doc = ctx.doc.is_some();
     match block {
         Block::Paragraph(i) => pictures(i, ctx).unwrap_or_else(|| inline(i, ctx)),
-        Block::Heading(level, i) if doc => div()
-            .font_weight(FontWeight::BOLD)
-            .text_size(px(match level {
-                1 => 24.,
-                2 => 18.,
-                3 => 15.,
-                _ => 14.,
-            }))
-            .line_height(px(match level {
-                1 => 30.,
-                2 => 24.,
-                _ => 20.,
-            }))
-            .when(*level <= 2, |s| {
-                s.pb(px(4.))
-                    .border_b_1()
-                    .border_color(theme::island_border())
-            })
-            .child(inline(i, ctx))
-            .into_any_element(),
-        Block::Heading(level, i) => div()
-            .font_weight(FontWeight::BOLD)
-            .text_size(px(match level {
-                1 => 16.,
-                2 => 14.,
-                _ => 13.,
-            }))
-            .line_height(px(match level {
-                1 => 22.,
-                2 => 20.,
-                _ => 18.,
-            }))
-            .child(inline(i, ctx))
-            .into_any_element(),
+        // A document's as a request's description has them, a size up as the page's text is (the owner, 2026-12-05:
+        // markdown read in Branches as requests show it), no README's rules under them.
+        Block::Heading(level, i) => {
+            let up = if ctx.doc.is_some() { 1. } else { 0. };
+            div()
+                .font_weight(FontWeight::BOLD)
+                .text_size(px(up
+                    + match level {
+                        1 => 16.,
+                        2 => 14.,
+                        _ => 13.,
+                    }))
+                .line_height(px(up
+                    + match level {
+                        1 => 22.,
+                        2 => 20.,
+                        _ => 18.,
+                    }))
+                .child(inline(i, ctx))
+                .into_any_element()
+        }
         Block::Code { lang, text, marks } => code_block(lang, text, marks, ctx),
         Block::Quote(blocks) => blocks_of(blocks, ctx)
             .pl(px(10.))
