@@ -57,6 +57,10 @@ fn button(b: Button, toggle: OnTool) -> impl IntoElement {
         what,
         ..
     } = b;
+    // ⌘ held: its key over it (#193), the one its tip ends with.
+    let cap = (tip.split_once("  ").map(|(_, key)| key.trim()))
+        .filter(|key| !key.is_empty())
+        .and_then(keys::held_cap);
     div()
         .id(id)
         .relative()
@@ -102,6 +106,7 @@ fn button(b: Button, toggle: OnTool) -> impl IntoElement {
             };
             cx.new(|_| TipOwned(tip.into())).into()
         })
+        .children(cap)
         .on_click(move |_: &ClickEvent, window, cx| toggle(id, window, cx))
 }
 

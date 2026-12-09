@@ -1,6 +1,7 @@
-//! The keyboard helpers (#193): ⌘ held a moment shows the keys of what is on screen over their controls — the
-//! repositories' ⌘1…, the title bar's ⌘B ⌘[ ⌘] —, ⌃⌘ the spaces'. The state is the kit's
-//! (`artoo_ui_kit::keys::held`), read as things are drawn; Settings → Keyboard turns them off.
+//! The keyboard helpers (#193), always on: ⌘ held a moment, alone or with ⌃, shows every key of what is on screen over
+//! its control, whether it has ⌘ or not — the repositories' ⌘1…, the title bar's ⌘B ⌘[ ⌘] and ⌘,, Open ⌘T, the
+//! spaces' ⌃⌘1… and Plugins' ⌃⌘0, the pages ⌥⌘→ ⌥⌘← step to, a request's sections' ⌥1…, the tool windows'. The state
+//! is the kit's (`artoo_ui_kit::keys::held`), read as things are drawn.
 
 use super::Workspace;
 use gpui::Context;

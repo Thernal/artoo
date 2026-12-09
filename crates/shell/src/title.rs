@@ -104,7 +104,7 @@ fn title_bar(bar: TitleBar, host: Rc<dyn TitleHost>) -> impl IntoElement {
                         keys::teach(folding, "⌘B", window, cx)
                     })
                     .relative()
-                    .children(keys::held_cap("⌘B", keys::Held::Cmd))
+                    .children(keys::held_cap("⌘B"))
                 }))
                 .child(
                     // Its tip says where it goes, by name (#194).
@@ -136,7 +136,7 @@ fn title_bar(bar: TitleBar, host: Rc<dyn TitleHost>) -> impl IntoElement {
                         back_menu.back_menu(e.position, window, cx)
                     })
                     .relative()
-                    .children(keys::held_cap("⌘[", keys::Held::Cmd)),
+                    .children(keys::held_cap("⌘[")),
                 )
                 .child(
                     nav_button("go-forward", "forward", "Forward  ⌘]".into(), bar.forward)
@@ -145,7 +145,7 @@ fn title_bar(bar: TitleBar, host: Rc<dyn TitleHost>) -> impl IntoElement {
                             keys::teach("Forward", "⌘]", window, cx)
                         })
                         .relative()
-                        .children(keys::held_cap("⌘]", keys::Held::Cmd)),
+                        .children(keys::held_cap("⌘]")),
                 ),
         )
         .children(bar.tabs)
@@ -252,6 +252,8 @@ fn title_bar(bar: TitleBar, host: Rc<dyn TitleHost>) -> impl IntoElement {
                 .child(
                     icon_button("settings-open", "settings", "Settings  ⌘,")
                         .flex_none()
+                        .relative()
+                        .children(keys::held_cap("⌘,"))
                         .on_click(move |_, window, cx| settings.settings(window, cx)),
                 ),
         )

@@ -80,9 +80,11 @@ pub(crate) fn install(plugins: Vec<Plugin>, crash: Option<Crash>, cx: &mut App) 
     );
     add_action(
         cx,
+        // After the spaces' ⌃⌘1… (the plugins' spaces take ⌃⌘5 and on), so ⌘ held shows the foot's key too.
         Action::new(page::GO, page::OpenPlugins)
             .words("Browse plugins")
-            .order(90),
+            .order(90)
+            .key("ctrl-cmd-0", artoo_shell_api::when::TAB),
     );
     // ⌘F returns to the page's own search, where the app's find would go to a list's filter.
     add_action(

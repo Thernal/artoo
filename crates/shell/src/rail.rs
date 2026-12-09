@@ -126,12 +126,7 @@ fn rail(tabs: Vec<TabInfo>, host: Rc<dyn TabsHost>) -> impl IntoElement {
             // ⌘ held: its key over it (#193).
             .children(
                 (ix < 9)
-                    .then(|| {
-                        artoo_ui_kit::keys::held_cap(
-                            &format!("⌘{}", ix + 1),
-                            artoo_ui_kit::keys::Held::Cmd,
-                        )
-                    })
+                    .then(|| artoo_ui_kit::keys::held_cap(&format!("⌘{}", ix + 1)))
                     .flatten(),
             )
             .tooltip_show_delay(hover::LONG)
@@ -193,6 +188,7 @@ fn rail(tabs: Vec<TabInfo>, host: Rc<dyn TabsHost>) -> impl IntoElement {
         .child(
             div()
                 .id("project-add")
+                .relative()
                 .size(px(34.))
                 .flex()
                 .items_center()
@@ -204,6 +200,8 @@ fn rail(tabs: Vec<TabInfo>, host: Rc<dyn TabsHost>) -> impl IntoElement {
                 .cursor_pointer()
                 .hover(|s| s.bg(theme::hover()))
                 .child(icons::icon("open").size(px(16.)).text_color(theme::muted()))
+                // ⌘ held: its key over it (#193).
+                .children(keys::held_cap("⌘T"))
                 .tooltip_show_delay(hover::LONG)
                 .tooltip(|_, cx| {
                     cx.new(|_| TipOwned(keys::text("Open a repository  ⌘T").into_owned().into()))
@@ -299,6 +297,8 @@ fn title_tabs(tabs: Vec<TabInfo>, host: Rc<dyn TabsHost>) -> gpui::AnyElement {
                         .flex_none()
                         .size(px(6.))
                         .rounded_full()
+                        .bg(theme::accent())
+                }))
                 // Its ✕ at its end, as a browser's tab has it (the owner, 2026-12-05).
                 .child(
                     div()
@@ -321,8 +321,6 @@ fn title_tabs(tabs: Vec<TabInfo>, host: Rc<dyn TabsHost>) -> gpui::AnyElement {
                         .tip(keys::text(&format!("Close {}  ⇧⌘W", tab.title)).into_owned())
                         .on_click(move |_: &ClickEvent, window, cx| close.close(ix, window, cx)),
                 )
-                        .bg(theme::accent())
-                }))
                 // Dragged onto another tab, it takes that place, as on the rail.
                 .drag_over::<DragProject>(|s, _, _, _| s.bg(theme::selected()))
                 .on_drag(DragProject(ix), {

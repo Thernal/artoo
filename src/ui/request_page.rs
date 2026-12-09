@@ -58,10 +58,10 @@ impl Workspace {
                     None => section.label().to_owned(),
                 };
                 // Their keys (#191); ⌃⇥ walks them all.
-                let tip = match section {
-                    Section::Overview => "Overview ⌥1 · ⌘I",
-                    Section::Commits => "Commits ⌥2",
-                    Section::Changes => "Changes ⌥3",
+                let (tip, key) = match section {
+                    Section::Overview => ("Overview ⌥1 · ⌘I", "⌥1"),
+                    Section::Commits => ("Commits ⌥2", "⌥2"),
+                    Section::Changes => ("Changes ⌥3", "⌥3"),
                 };
                 group.child(
                     artoo_ui_kit::controls::chip(
@@ -75,6 +75,9 @@ impl Workspace {
                             .gap(artoo_ui_kit::px(5.))
                             .child(artoo_ui_kit::fresh::tint(artoo_ui_kit::px(10.).into(), 10.))
                     })
+                    // ⌘ held: its key over it, ⌘ or not (#193).
+                    .relative()
+                    .children(artoo_ui_kit::keys::held_cap(key))
                     .tooltip_show_delay(artoo_ui_kit::hover::LONG)
                     .tooltip(move |_, cx| cx.new(|_| artoo_ui_kit::hover::Tip(tip)).into())
                     .on_click(cx.listener(
@@ -106,6 +109,13 @@ impl Workspace {
                         SharedString::from(format!("section-{name}")),
                         label,
                         on == changes,
+                    )
+                    // ⌘ held: ⌃⇥ over the one it turns to (#193).
+                    .relative()
+                    .children(
+                        (on != changes)
+                            .then(|| artoo_ui_kit::keys::held_cap("⌃⇥"))
+                            .flatten(),
                     )
                     .tooltip_show_delay(artoo_ui_kit::hover::LONG)
                     .tooltip(move |_, cx| cx.new(|_| artoo_ui_kit::hover::Tip(tip)).into())

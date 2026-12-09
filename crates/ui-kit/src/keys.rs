@@ -194,7 +194,7 @@ pub enum On {
 /// shows them). Absolute: it takes no room in the control it is put in.
 pub fn caps(spec: &str, on: On) -> Div {
     let _ = on;
-    match held_cap(spec, Held::Cmd) {
+    match held_cap(spec) {
         Some(cap) => cap,
         None => div().absolute().size_0(),
     }
@@ -203,7 +203,7 @@ pub fn caps(spec: &str, on: On) -> Div {
 /// Whether the keyboard's hints show now: ⌘ held a moment. A row of hints (`↑↓ choose ↵ connect`) keeps its room and
 /// shows only then (`hint_row`).
 pub fn showing() -> bool {
-    held() == Some(Held::Cmd)
+    held().is_some()
 }
 
 /// A row of hints, words and their keys (`caps_shown`): drawn while ⌘ is held, its room kept otherwise.
@@ -326,8 +326,9 @@ mod tests {
     }
 }
 
-/// What the keyboard helpers show (#193): the keys of what is on screen while ⌘ is held a moment, or ⌃⌘ (the
-/// spaces'). Kept for the window as the theme is: drawing reads it without a context.
+/// What the keyboard helpers show (#193): every key of what is on screen while ⌘ is held a moment, alone or with ⌃ —
+/// a key with no ⌘ in it too (the owner, 2026-12-05: ⌘ held shows every shortcut). Kept for the window as the theme
+/// is: drawing reads it without a context.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Held {
     Cmd,
@@ -424,10 +425,10 @@ pub fn hint() -> Option<Div> {
     )
 }
 
-/// `spec` as a cap over a control's corner while `when` is held (#193): placed over what is there, so nothing
-/// moves. The control it is put in must be `relative`.
-pub fn held_cap(spec: &str, when: Held) -> Option<Div> {
-    (held() == Some(when)).then(|| {
+/// `spec` as a cap over a control's corner while ⌘ is held (#193), whatever modifiers `spec` has: placed over what is
+/// there, so nothing moves. The control it is put in must be `relative`.
+pub fn held_cap(spec: &str) -> Option<Div> {
+    held().is_some().then(|| {
         div()
             .absolute()
             .right(px(-3.))

@@ -1830,6 +1830,32 @@ impl Workspace {
         self.show_open(&items[to], cx);
     }
 
+    /// The items ⌥⌘→ and ⌥⌘← step to from the page on screen (`step_open_item`), for the menu to show their keys over
+    /// them while ⌘ is held (#193): none in Code, whose tabs it steps, nor where there is nowhere else to go.
+    pub(super) fn open_steps(&self) -> (Option<Route>, Option<Route>) {
+        let space = self.nav.space;
+        if space == CODE {
+            return (None, None);
+        }
+        let items: Vec<Route> = (self.open_items(space).into_iter())
+            .map(|o| o.item.clone())
+            .collect();
+        let n = items.len();
+        let at = (self.page_of(space))
+            .and_then(|p| self.item_of(p))
+            .and_then(|i| items.iter().position(|x| *x == i));
+        let (next, previous) = match at {
+            Some(at) => ((at + 1) % n, (at + n - 1) % n),
+            None if n > 0 => (0, n - 1),
+            None => return (None, None),
+        };
+        let other = |to: usize| (Some(to) != at).then(|| items[to].clone());
+        let next_item = other(next);
+        // Two open: both keys go to the other one, which says ⌥⌘→ alone.
+        let previous_item = other(previous).filter(|p| Some(p) != next_item.as_ref());
+        (next_item, previous_item)
+    }
+
     /// The open items of `space`, oldest first.
     pub(super) fn open_items(&self, space: Space) -> Vec<&Opened> {
         let drawn = self.drawn();

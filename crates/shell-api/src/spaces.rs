@@ -213,6 +213,8 @@ pub struct Open {
     pub mark: Option<(AnyElement, String)>,
     /// Lit for a moment, just pinned (Design round 49): the focus ring for `LIT`, then gone in `LIT_FADE`.
     pub lit: bool,
+    /// The key that steps to it from the page on screen (`⌥⌘→`), shown over it while ⌘ is held (#193).
+    pub held: Option<&'static str>,
 }
 
 /// How long a row just pinned is lit (`Open::lit`) before its ring fades.

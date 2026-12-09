@@ -610,8 +610,21 @@ impl Workspace {
         let dragged = dragged.as_ref();
         // What Pinned's rows say now, kept once the menu is drawn.
         let mut relabel = Vec::new();
+        let (next, previous) = self.open_steps();
         // A row as the menu draws it, with what a drop on it does.
         let to_open = |open: OpenRow, drops: Drops, pinned: bool, cx: &Context<Self>| Open {
+            // ⌘ held: the key that steps to it from the page on screen (#193), on its row in its space alone.
+            held: (open.item.as_ref())
+                .filter(|_| !pinned && open.head.is_none())
+                .and_then(|item| {
+                    if next.as_ref() == Some(item) {
+                        Some("⌥⌘→")
+                    } else if previous.as_ref() == Some(item) {
+                        Some("⌥⌘←")
+                    } else {
+                        None
+                    }
+                }),
             // Just pinned here: lit a moment (Design round 49).
             lit: pinned
                 && open.head.is_none()

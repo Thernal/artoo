@@ -429,12 +429,10 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                 s.cursor_pointer()
                     .hover(|s| s.bg(theme::hover()).text_color(theme::text()))
             })
-            // ⌃⌘ held: its key over it (#193).
+            // ⌘ held: its key over it (#193).
             .children(
                 (!row.key.is_empty())
-                    .then(|| {
-                        artoo_ui_kit::keys::held_cap(&row.key, artoo_ui_kit::keys::Held::CtrlCmd)
-                    })
+                    .then(|| artoo_ui_kit::keys::held_cap(&row.key))
                     .flatten()
                     .map(|cap| cap.right(px(30.)).bottom(px(8.))),
             )
@@ -688,6 +686,12 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                             .bg(gpui::transparent_black())
                             .text_color(theme::text())
                     })
+                    // ⌘ held: the key that steps to it, where the space's row has its own (#193).
+                    .children(
+                        (open.held)
+                            .and_then(artoo_ui_kit::keys::held_cap)
+                            .map(|cap| cap.right(px(30.)).bottom(px(6.))),
+                    )
                     // Just pinned: the focus ring a moment, then a fade (Design round 49).
                     .when(open.lit, |s| {
                         let (lit, fade) = (
