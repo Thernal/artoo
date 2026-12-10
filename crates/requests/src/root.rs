@@ -238,6 +238,14 @@ impl RootPage {
                 self.frame
                     .list_page(div().into_any_element(), div().into_any_element(), cx)
             }
+            // An empty list takes the page, with no preview beside it (Design round 69 A2); one a filter empties keeps
+            // its place, so typing does not move the page.
+            list::Body::Empty(empty) if filter.trim().is_empty() => island()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .child(empty)
+                .into_any_element(),
             list::Body::Empty(empty) => {
                 self.frame
                     .list_page(empty.into_any_element(), freshness::unselected(), cx)

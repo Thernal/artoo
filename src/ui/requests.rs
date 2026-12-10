@@ -1518,6 +1518,13 @@ pub(super) fn acts_of(this: WeakEntity<Workspace>) -> Acts {
                 this.load_requests(cx);
                 cx.notify();
             }
+            Act::EveryState => {
+                if let Some(requests) = this.requests_api() {
+                    requests.set_every_state(cx);
+                }
+                cx.notify();
+            }
+            Act::NewRequest => this.open_create(None, cx),
             Act::RenewToken => {
                 this.settings_section = super::settings::REQUESTS;
                 this.open_settings(cx);

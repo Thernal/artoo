@@ -1086,7 +1086,7 @@ fn empty(rq: &Requests, look: &ListLook, acts: &Acts) -> Div {
             more.then(|| show_all("Show all")),
         );
     }
-    freshness::nothing(rq.scope)
+    freshness::nothing(rq.scope, acts)
 }
 
 /// A group's band in the requests list: its name and count as a quiet caption (a click anywhere on it folds the

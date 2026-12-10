@@ -212,16 +212,51 @@ pub(crate) fn failed(rq: &Requests, acts: &Acts) -> Div {
 }
 
 /// The list pane when an answer holds nothing of this tab's.
-pub(crate) fn nothing(scope: Scope) -> Div {
+pub(crate) fn nothing(scope: Scope, acts: &Acts) -> Div {
+    use artoo_ui_kit::components::{Kind, Size, button_with};
     let (title, why) = match scope {
         Scope::ReviewMe => (
-            "Nothing needs your review".to_owned(),
-            Some("No open request is waiting for you".to_owned()),
+            "Nothing needs your review",
+            "No open request is waiting for you.",
         ),
-        Scope::Mine => ("None of yours is open".to_owned(), None),
-        Scope::All => (words::say("No open merge requests").into_owned(), None),
+        Scope::Mine => ("None of yours is open", "Requests you open show here."),
+        Scope::All => (
+            "No open merge requests",
+            "Requests you open, or are asked to review, show here.",
+        ),
     };
-    message(title, why, None)
+    // Its glyph, what shows here and the ways out (Design round 69 A2): every state, or a new request.
+    let (every, new) = (acts.clone(), acts.clone());
+    let ways = div()
+        .flex()
+        .gap(px(8.))
+        .pt(px(4.))
+        .child(
+            button_with(
+                "empty-every-state",
+                Kind::Outlined,
+                Size::Row,
+                None,
+                "Every state",
+            )
+            .on_click(move |_: &ClickEvent, _, cx| every(Act::EveryState, cx)),
+        )
+        .child(
+            button_with(
+                "empty-new-request",
+                Kind::Primary,
+                Size::Row,
+                Some("plus"),
+                "New merge request",
+            )
+            .on_click(move |_: &ClickEvent, _, cx| new(Act::NewRequest, cx)),
+        );
+    artoo_ui_kit::controls::empty_state(
+        "pull-request",
+        words::say(title).into_owned(),
+        why.to_owned(),
+        Some(ways.into_any_element()),
+    )
 }
 
 /// A tint of `width` standing for a line of text `size` tall, centred in a box of the line's height.

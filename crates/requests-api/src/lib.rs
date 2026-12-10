@@ -434,6 +434,10 @@ pub enum Act {
     RetryPast,
     /// Every request listed again: the scope All, the filter cleared.
     ShowAll,
+    /// Every state listed, the open, the merged and the closed (the empty list's way out, Design round 69 A2).
+    EveryState,
+    /// The New merge request form, for the branch checked out.
+    NewRequest,
     /// The open list read again.
     Relist,
     /// Settings, at the requests' token.
