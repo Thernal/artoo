@@ -1529,38 +1529,6 @@ fn counted(
         .tip(tip)
 }
 
-/// A count in a preview's actions (Design M1): its glyph and its number in a 28 px button, what it counts in its
-/// tooltip. It keeps its place whatever the text; it opens the request, as Open does.
-fn count_chip(
-    id: &'static str,
-    icon: &'static str,
-    count: String,
-    tip: String,
-    iid: u64,
-    acts: &Acts,
-) -> impl IntoElement + use<> {
-    let acts = acts.clone();
-    div()
-        .id((id, iid))
-        .flex_none()
-        .h(px(28.))
-        .px(px(10.))
-        .flex()
-        .items_center()
-        .gap(px(5.))
-        .rounded(px(ROW_RADIUS))
-        .border_1()
-        .border_color(theme::island_border())
-        .text_size(px(13.))
-        .text_color(theme::muted())
-        .cursor_pointer()
-        .hover(|s| s.bg(theme::hover()))
-        .child(icons::icon(icon).size(px(14.)).text_color(theme::muted()))
-        .child(count)
-        .tip(tip)
-        .on_click(move |_: &ClickEvent, _, cx| acts(Act::OpenRequest { iid, note: None }, cx))
-}
-
 /// The request picked (#189, Design L3, M1): its head — number, pipeline, approvals, the author's face and name on
 /// one line —; its title; the description; its branches on a line of their own; Open and the counts that keep
 /// their place, a tooltip each. One of yours with discussions waiting for you says them in place of the description
@@ -1577,7 +1545,7 @@ fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
     let preview = rq.rows.preview(iid);
     let author = if mine { "You" } else { m.author.as_str() };
     let (menu, web) = (acts.clone(), rq.web.clone());
-    let mut head = div()
+    let head = div()
         .flex()
         .items_center()
         .gap(px(10.))
@@ -1613,58 +1581,17 @@ fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
                     },
                 ),
         );
-    if let Some(p) = pipeline {
-        let (name, color) = crate::bar::pipeline_icon(p);
-        let (_, said, _) = crate::bar::pipeline_word(p);
-        let (_, short, _) = crate::bar::pipeline_short(p);
-        // A passed one is its glyph alone; any other says its word in a pill.
-        let passed = p.status == "success";
-        head = head.child(
-            div()
-                .id(("preview-pipeline", iid))
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(px(4.))
-                .text_color(color)
-                .when(!passed, |s| {
-                    s.h(px(22.)).px(px(8.)).rounded_full().bg(theme::hover())
-                })
-                .child(
-                    icons::icon(name)
-                        .size(px(if passed { 14. } else { 13. }))
-                        .text_color(color),
-                )
-                .when(!passed, |s| s.child(short))
-                .tip(format!("Pipeline {said}")),
-        );
-    }
-    if let Some((a, count)) = approvals.and_then(|a| Some((a, approvals_count(a)?))) {
-        let mut said = approvals_words(a)
-            .map(|w| format!("{w} approvals"))
-            .unwrap_or_default();
-        if !a.by.is_empty() {
-            said = format!("{said} · {}", a.by.join(", "));
-        }
-        head = head.child(
-            div()
-                .id(("preview-approvals", iid))
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(px(4.))
-                .child(
-                    icons::icon("circle-check")
-                        .size(px(14.))
-                        .text_color(theme::muted()),
-                )
-                .child(count)
-                .tip(said),
-        );
-    }
+    // Design round 69 A1: the number and who, Open alone at the top with ⋯ for the copies; the title; the branches;
+    // the description; the facts as labelled rows.
     let head = head
         .child(discussion::avatar(author, mine, 16.))
         .child(hover::cut(("preview-author", iid), author.to_owned()).min_w_0())
+        .child(
+            div()
+                .flex_none()
+                .text_color(theme::faint())
+                .child(format!("\u{b7} {}", format::ago(m.updated))),
+        )
         .child(div().flex_1())
         // A closed one: what became of it, and when (#114); a merged one says it under its title.
         .children((m.state == MrState::Closed).then(|| {
@@ -1673,6 +1600,24 @@ fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
                 .child(format!("{} {}", m.state.word(), format::ago(m.updated)))
         }))
         .children((m.state == MrState::Merged).then(|| tag("Merged", theme::accent())));
+    let more = {
+        let menu = acts.clone();
+        artoo_ui_kit::components::icon_button(
+            ("preview-more", iid),
+            "ellipsis",
+            artoo_ui_kit::components::Size::Row,
+        )
+        .tip("More: copy the link, open in the browser")
+        .on_click(move |e: &ClickEvent, _, cx| {
+            menu(
+                Act::RequestContext {
+                    iid,
+                    at: e.position(),
+                },
+                cx,
+            )
+        })
+    };
     let title = div()
         .text_size(px(19.))
         .line_height(px(26.))
@@ -1699,54 +1644,79 @@ fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
                 .font_family(theme::code_font()),
         )
         .tip(format!("{} into {}", m.source, m.target));
-    // The counts: files changed since you viewed (else the diff's files), the open discussions, the files reviewed.
-    let (open_threads, _) = discussions(threads);
-    let size = facts.and_then(|f| f.size);
-    let mut chips: Vec<AnyElement> = Vec::new();
-    match (look.seen(iid), preview.and_then(|p| p.since)) {
-        (Seen::Earlier, Some((viewed, n))) if n > 0 => chips.push(
-            count_chip(
-                "preview-files",
-                "files",
-                n.to_string(),
-                format!("{} changed since you viewed v{viewed}", plural(n, "file")),
-                iid,
-                acts,
+    let waiting = if open && mine {
+        rq.waiting_for_me(threads)
+    } else {
+        Vec::new()
+    };
+    // The facts, each a labelled row (A1): the pipeline, the approvals, the changes, the files reviewed, the
+    // discussions; one not known yet is left out.
+    let fact = |label: &'static str, value: AnyElement| {
+        div()
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .min_h(px(24.))
+            .text_size(px(12.))
+            .child(
+                div()
+                    .w(px(112.))
+                    .flex_none()
+                    .text_color(theme::muted())
+                    .child(label),
             )
-            .into_any_element(),
-        ),
-        _ => {
-            if let Some((files, added, removed, commits)) = size {
-                chips.push(
-                    count_chip(
-                        "preview-files",
-                        "files",
-                        files.to_string(),
-                        format!(
-                            "{} +{added} −{removed} in {}",
-                            plural(files, "file"),
-                            plural(commits, "commit")
-                        ),
-                        iid,
-                        acts,
-                    )
-                    .into_any_element(),
-                );
-            }
-        }
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .text_color(theme::body())
+                    .child(value),
+            )
+    };
+    let text = |words: String| div().child(words).into_any_element();
+    let mut facts_rows: Vec<Div> = Vec::new();
+    if let Some(p) = pipeline {
+        let (name, color) = crate::bar::pipeline_icon(p);
+        let (_, said, _) = crate::bar::pipeline_word(p);
+        facts_rows.push(fact(
+            "Pipeline",
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .child(icons::icon(name).size(px(14.)).text_color(color))
+                .child(capital(&said))
+                .into_any_element(),
+        ));
     }
-    if open_threads > 0 {
-        chips.push(
-            count_chip(
-                "preview-threads",
-                "message",
-                open_threads.to_string(),
-                thread_words(open_threads),
-                iid,
-                acts,
+    if let Some(said) = approvals.and_then(|a| {
+        let words = approvals_words(a)?;
+        Some(match a.by.is_empty() {
+            true => words,
+            false => format!("{words} \u{b7} {}", a.by.join(", ")),
+        })
+    }) {
+        facts_rows.push(fact("Approvals", text(said)));
+    }
+    let size = facts.and_then(|f| f.size);
+    let changes = match (look.seen(iid), preview.and_then(|p| p.since)) {
+        (Seen::Earlier, Some((viewed, n))) if n > 0 => Some(format!(
+            "{} changed since you viewed v{viewed}",
+            plural(n, "file")
+        )),
+        _ => size.map(|(files, added, removed, commits)| {
+            format!(
+                "{} \u{b7} +{added} \u{2212}{removed} \u{b7} {}",
+                plural(files, "file"),
+                plural(commits, "commit")
             )
-            .into_any_element(),
-        );
+        }),
+    };
+    if let Some(changes) = changes {
+        facts_rows.push(fact("Changes", text(changes)));
     }
     let reviewed = match (look.seen(iid), look.parts.get(&iid).copied(), size) {
         (_, Some((done, total)), _) => Some((done as usize, total as usize)),
@@ -1755,55 +1725,46 @@ fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
         _ => None,
     };
     if let Some((done, total)) = reviewed.filter(|_| open && !mine) {
-        chips.push(
-            count_chip(
-                "preview-reviewed",
-                "eye",
-                format!("{done}/{total}"),
-                format!("{done} of {} reviewed", plural(total, "file")),
-                iid,
-                acts,
-            )
-            .into_any_element(),
-        );
+        facts_rows.push(fact(
+            "Files reviewed",
+            text(format!("{done} of {}", plural(total, "file"))),
+        ));
     }
-    let waiting = if open && mine {
-        rq.waiting_for_me(threads)
-    } else {
-        Vec::new()
-    };
+    if facts.is_some() {
+        let (open_threads, _) = discussions(threads);
+        let said = match (open_threads, waiting.len()) {
+            (0, _) => "None".to_owned(),
+            (n, 0) => format!("{n} open"),
+            (n, w) if w == n => format!("{n} open, waiting for you"),
+            (n, w) => format!("{n} open, {w} waiting for you"),
+        };
+        facts_rows.push(fact("Discussions", text(said)));
+    }
     let description = markdown::plain(&m.description);
     let description = description.trim();
-    let actions = match waiting.first().and_then(|t| t.notes.last()) {
+    let open_button = match waiting.first().and_then(|t| t.notes.last()) {
         Some(first) => {
             let (acts, note) = (acts.clone(), first.id);
-            div().flex().child(
-                primary_button("request-open-first", "Open the first", "↵")
-                    .tip_two(
-                        "Open the first ↵",
-                        "Opens the request on Changes, at that thread",
+            primary_button("request-open-first", "Open the first", "\u{21b5}")
+                .tip_two(
+                    "Open the first \u{21b5}",
+                    "Opens the request on Changes, at that thread",
+                )
+                .on_click(move |_: &ClickEvent, _, cx| {
+                    acts(
+                        Act::OpenRequest {
+                            iid,
+                            note: Some(note),
+                        },
+                        cx,
                     )
-                    .on_click(move |_: &ClickEvent, _, cx| {
-                        acts(
-                            Act::OpenRequest {
-                                iid,
-                                note: Some(note),
-                            },
-                            cx,
-                        )
-                    }),
-            )
+                })
         }
         None => {
             let acts = acts.clone();
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .child(primary_button("request-open", "Open", "↵").on_click(
-                    move |_: &ClickEvent, _, cx| acts(Act::OpenRequest { iid, note: None }, cx),
-                ))
-                .children(chips)
+            primary_button("request-open", "Open", "\u{21b5}").on_click(
+                move |_: &ClickEvent, _, cx| acts(Act::OpenRequest { iid, note: None }, cx),
+            )
         }
     };
     div()
@@ -1813,9 +1774,10 @@ fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
         .px(px(28.))
         .py(px(22.))
         .max_w(px(820.))
-        .child(head)
+        .child(head.child(more).child(open_button))
         .child(title)
         .children((m.state == MrState::Merged).then(|| merged_line(m)))
+        .child(branches)
         .children((waiting.is_empty() && !description.is_empty()).then(|| {
             hover::cut_to(
                 SharedString::from(format!("mr-description-{iid}")),
@@ -1826,10 +1788,25 @@ fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
             .line_height(px(20.))
             .text_color(theme::muted())
         }))
-        .child(branches)
         .children((!waiting.is_empty()).then(|| waiting_block(iid, &waiting)))
-        .child(actions)
+        .children((!facts_rows.is_empty()).then(|| {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .pt(px(4.))
+                .children(facts_rows)
+        }))
         .into_any_element()
+}
+
+/// `words` with its first letter a capital: "passed" → "Passed".
+fn capital(words: &str) -> String {
+    let mut chars = words.chars();
+    chars
+        .next()
+        .map(|first| first.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
 }
 
 /// `Waiting for you N` and under it each such thread: who wrote last, where, and the first line they wrote.
