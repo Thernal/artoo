@@ -577,7 +577,7 @@ pub fn viewed_box(
     cap: bool,
 ) -> gpui::Stateful<gpui::Div> {
     use artoo_ui_kit::{ROW_RADIUS, px, theme};
-    use gpui::{FontWeight, ParentElement, Styled, div, prelude::*};
+    use gpui::{ParentElement, Styled, div, prelude::*};
     div()
         .id(id)
         .flex_none()
@@ -591,26 +591,7 @@ pub fn viewed_box(
         .text_color(theme::muted())
         .cursor_pointer()
         .hover(|s| s.bg(theme::hover()).text_color(theme::text()))
-        .child(
-            div()
-                .flex_none()
-                .size(px(14.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(3.))
-                .border_1()
-                .border_color(if ticked {
-                    theme::accent()
-                } else {
-                    theme::faint()
-                })
-                .when(ticked, |s| s.bg(theme::accent()))
-                .text_size(px(10.))
-                .font_weight(FontWeight::BOLD)
-                .text_color(theme::base())
-                .child(if ticked { "✓" } else { "" }),
-        )
+        .child(artoo_ui_kit::components::checkbox(ticked))
         .child(word)
         .when(cap, |d| {
             d.child(artoo_ui_kit::keys::caps("V", artoo_ui_kit::keys::On::Plain))

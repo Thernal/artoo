@@ -247,24 +247,7 @@ impl Workspace {
                                         .items_center()
                                         .gap_2()
                                         .cursor_pointer()
-                                        .child(
-                                            div()
-                                                .size(px(14.))
-                                                .rounded(px(3.))
-                                                .border_2()
-                                                .border_color(if remember {
-                                                    theme::accent()
-                                                } else {
-                                                    theme::faint()
-                                                })
-                                                .when(remember, |s| s.bg(theme::accent()))
-                                                .flex()
-                                                .items_center()
-                                                .justify_center()
-                                                .text_size(px(10.))
-                                                .text_color(theme::base())
-                                                .child(if remember { "✓" } else { "" }),
-                                        )
+                                        .child(artoo_ui_kit::components::checkbox(remember))
                                         .child("Remember my choice")
                                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                             if let Some(a) = this.open_ask.as_mut() {

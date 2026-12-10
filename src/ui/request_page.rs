@@ -49,7 +49,7 @@ impl Workspace {
             request.is_some() && (self.requests_api()).is_some_and(|r| r.page_first_reading(cx));
         let diff_out = request.is_some_and(|iid| !self.request_loaded(iid, cx));
         Some(self.item_sections(cx).iter().copied().fold(
-            artoo_ui_kit::controls::group(),
+            artoo_ui_kit::components::tabs(),
             |group, section| {
                 let tinted = section != Section::Overview
                     && (reading || (diff_out && count(section).is_none()));
@@ -64,11 +64,11 @@ impl Workspace {
                     Section::Changes => ("Changes ⌥3", "⌥3"),
                 };
                 group.child(
-                    artoo_ui_kit::controls::chip(
+                    artoo_ui_kit::components::tab(
                         SharedString::from(format!("section-{}", section.label())),
-                        label,
                         section == at,
                     )
+                    .child(label)
                     .when(tinted, |s| {
                         s.flex()
                             .items_center()
@@ -98,18 +98,18 @@ impl Workspace {
         ]
         .into_iter()
         .fold(
-            artoo_ui_kit::controls::group(),
+            artoo_ui_kit::components::tabs(),
             |group, (on, name, n, tip)| {
                 let label = match n {
                     Some(n) => format!("{name} {n}"),
                     None => name.to_owned(),
                 };
                 group.child(
-                    artoo_ui_kit::controls::chip(
+                    artoo_ui_kit::components::tab(
                         SharedString::from(format!("section-{name}")),
-                        label,
                         on == changes,
                     )
+                    .child(label)
                     // ⌘ held: ⌃⇥ over the one it turns to (#193).
                     .relative()
                     .children(

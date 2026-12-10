@@ -6,7 +6,7 @@
 use super::px;
 use super::theme;
 use crate::platform;
-use gpui::{Div, FontWeight, Rgba, div, prelude::*};
+use gpui::{Div, FontWeight, div, prelude::*};
 use std::borrow::Cow;
 
 /// The app writes shortcuts the macOS way (`⇧⌘↵`). On Windows and Linux they are shown in that
@@ -221,73 +221,28 @@ pub fn cap_one(spec: &str) -> Div {
     } else {
         pc_split(spec).join("+")
     };
-    div()
-        .flex_none()
-        .min_w(px(20.))
-        .h(px(20.))
-        .px(px(6.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(4.))
-        .border_1()
-        .border_color(theme::selected())
-        .bg(theme::panel())
-        .text_size(px(11.))
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(theme::muted())
-        .child(shown)
+    crate::components::keycap_large(shown)
 }
 
 /// The keycaps of `spec`, always drawn where they stand: where the keys are what is said (Settings → Keyboard, the
 /// hint after the mouse, a command's key in ⌘K's list, a row of hints while ⌘ is held).
 pub fn caps_shown(spec: &str, on: On) -> Div {
-    let (ink, border, fill): (Rgba, Rgba, Rgba) = match on {
-        On::Plain => (theme::text(), theme::selected(), theme::panel()),
-        On::Filled => (
-            theme::base(),
-            Rgba {
-                a: 0.3,
-                ..theme::base()
-            },
-            Rgba {
-                a: 0.18,
-                ..theme::base()
-            },
-        ),
+    use crate::components::{Cap, keycap, keycap_large};
+    let keys = if platform::MAC {
+        split(spec)
+    } else {
+        pc_split(spec)
     };
     div()
         .flex()
         .flex_none()
         .items_center()
         .gap(px(2.))
-        .children(
-            if platform::MAC {
-                split(spec)
-            } else {
-                pc_split(spec)
-            }
-            .into_iter()
-            .map(move |key| {
-                div()
-                    .min_w(px(18.))
-                    .h(px(18.))
-                    .px(px(4.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(4.))
-                    .border_1()
-                    .border_b_2()
-                    .border_color(border)
-                    .bg(fill)
-                    .text_size(px(11.))
-                    .line_height(px(11.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(ink)
-                    .child(key)
-            }),
-        )
+        .children(keys.into_iter().map(move |key| match on {
+            // Design's keycap (#277): where the keys are what is said, the 18 px line; on a filled button, its ink.
+            On::Plain => keycap_large(key),
+            On::Filled => keycap(key, Cap::InFilled),
+        }))
 }
 
 #[cfg(test)]

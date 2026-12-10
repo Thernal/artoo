@@ -434,9 +434,10 @@ impl Requests {
                     .items_center()
                     .gap(px(6.))
                     .child(icons::icon("tag").size(px(14.)).text_color(theme::muted()))
-                    .children(d.labels.iter().map(|l| {
-                        chip(l.color.map_or_else(theme::muted, gpui::rgb)).child(l.name.clone())
-                    }))
+                    // A label is Design's tag (#277): its dot in the hue of its name.
+                    .children(
+                        (d.labels.iter()).map(|l| artoo_ui_kit::components::tag(l.name.clone())),
+                    )
                     // The milestone is a flag chip among them; its due date in the long hover.
                     .children(d.milestone.as_ref().map(|(title, due)| {
                         let tip = match due {

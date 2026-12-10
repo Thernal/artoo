@@ -1210,11 +1210,12 @@ impl Requests {
             )
     }
 
-    /// A list under a field: rows of `(label, chosen, swatch)`, each a click.
+    /// A list under a field: rows of `(label, chosen, dotted, end)`, each a click; a dotted one (a label) leads with
+    /// Design's dot in the hue of its name (#277).
     fn create_menu(
         &self,
         id: &'static str,
-        rows: Vec<(String, bool, Option<u32>, Option<String>)>,
+        rows: Vec<(String, bool, bool, Option<String>)>,
         pick: impl Fn(&mut Self, usize, &mut Context<Self>) + Clone + 'static,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
@@ -1232,7 +1233,7 @@ impl Requests {
             .children(
                 rows.into_iter()
                     .enumerate()
-                    .map(|(i, (label, on, swatch, end))| {
+                    .map(|(i, (label, on, dotted, end))| {
                         let pick = pick.clone();
                         div()
                             .id((id, i))
@@ -1251,13 +1252,7 @@ impl Requests {
                                     .text_color(theme::accent_text())
                                     .child(if on { "✓" } else { "" }),
                             )
-                            .children(swatch.map(|c| {
-                                div()
-                                    .size(px(10.))
-                                    .flex_none()
-                                    .rounded_full()
-                                    .bg(gpui::rgb(c))
-                            }))
+                            .when(dotted, |r| r.child(artoo_ui_kit::components::dot(&label)))
                             .child(hover::cut("label", label).flex_1())
                             .children(end.map(|e| {
                                 div()
@@ -1287,7 +1282,7 @@ impl Requests {
                 (
                     template_name(name).to_owned(),
                     *text == n.started,
-                    None,
+                    false,
                     None,
                 )
             })
@@ -1309,7 +1304,7 @@ impl Requests {
                     "create-label-menu",
                     n.all_labels
                         .iter()
-                        .map(|l| (l.name.clone(), n.labels.contains(&l.name), l.color, None))
+                        .map(|l| (l.name.clone(), n.labels.contains(&l.name), true, None))
                         .collect(),
                     |this, i, cx| {
                         if let Some(n) = this.creating.as_mut()
@@ -1331,16 +1326,21 @@ impl Requests {
             Some(Menu::Milestone) if !n.milestones.is_empty() => Some(
                 self.create_menu(
                     "create-milestone-menu",
-                    std::iter::once(("No milestone".to_owned(), n.milestone.is_none(), None, None))
-                        .chain(n.milestones.iter().map(|m| {
-                            (
-                                m.title.clone(),
-                                n.milestone == Some(m.id),
-                                None,
-                                m.due.clone().map(|d| format!("due {d}")),
-                            )
-                        }))
-                        .collect(),
+                    std::iter::once((
+                        "No milestone".to_owned(),
+                        n.milestone.is_none(),
+                        false,
+                        None,
+                    ))
+                    .chain(n.milestones.iter().map(|m| {
+                        (
+                            m.title.clone(),
+                            n.milestone == Some(m.id),
+                            false,
+                            m.due.clone().map(|d| format!("due {d}")),
+                        )
+                    }))
+                    .collect(),
                     |this, i, cx| {
                         if let Some(n) = this.creating.as_mut() {
                             n.milestone = i
@@ -1417,25 +1417,7 @@ impl Requests {
             div()
                 .flex()
                 .gap(px(6.))
-                .children(n.labels.iter().map(|name| {
-                    let color = n
-                        .all_labels
-                        .iter()
-                        .find(|l| l.name == *name)
-                        .and_then(|l| l.color);
-                    div()
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .gap(px(5.))
-                        .px(px(7.))
-                        .h(px(20.))
-                        .rounded_full()
-                        .bg(theme::selected())
-                        .text_size(px(12.))
-                        .children(color.map(|c| div().size(px(8.)).rounded_full().bg(gpui::rgb(c))))
-                        .child(name.clone())
-                }))
+                .children((n.labels.iter()).map(|name| artoo_ui_kit::components::tag(name.clone())))
                 .into_any_element()
         };
         let milestone = match n
@@ -1704,20 +1686,7 @@ impl Requests {
                 .items_center()
                 .gap_2()
                 .cursor_pointer()
-                .child(
-                    div()
-                        .size(px(14.))
-                        .rounded(px(3.))
-                        .border_2()
-                        .border_color(if on { theme::accent() } else { theme::faint() })
-                        .when(on, |s| s.bg(theme::accent()))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_size(px(10.))
-                        .text_color(theme::base())
-                        .child(if on { "✓" } else { "" }),
-                )
+                .child(artoo_ui_kit::components::checkbox(on))
                 .child(keys::text(text).into_owned())
         };
         let note = if n.local_only || n.unpushed {

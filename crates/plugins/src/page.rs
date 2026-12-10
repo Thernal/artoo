@@ -18,7 +18,7 @@ use artoo_shell_api::{
     BarParts, Frame, Input, Link, ListKeys, MenuItem, Pages, Parts, Screen, Snap, Typed, input_box,
 };
 use artoo_ui_kit::controls::{
-    bar_button, chip, danger_button, empty_state, group, outline_button, skeleton, switch, tag,
+    bar_button, danger_button, empty_state, outline_button, skeleton, switch, tag,
 };
 use artoo_ui_kit::hover::{self, Hover};
 use artoo_ui_kit::input::{self, Area, Edit};
@@ -1164,43 +1164,33 @@ impl Page {
     fn field(&self, cx: &mut Context<Self>) -> AnyElement {
         let active = self.frame.typing(cx) == Some(SEARCH);
         let this = cx.weak_entity();
-        let field =
+        let field = artoo_ui_kit::components::field_frame(
+            "plugins-search",
+            active,
+            artoo_ui_kit::height::FIELD,
+        )
+        .mx(px(6.))
+        .mt(px(6.))
+        .mb(px(4.))
+        .child(
+            icons::icon("search")
+                .size(px(14.))
+                .text_color(theme::faint()),
+        )
+        .child(self.area.field_of(
+            &self.text,
+            active,
+            "Search plugins",
+            false,
+            |p: &mut Page| Some(&mut p.area),
+            this,
+        ))
+        .child(
             div()
-                .id("plugins-search")
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap_2()
-                .mx(px(6.))
-                .mt(px(6.))
-                .mb(px(4.))
-                .px_2()
-                .h(px(32.))
-                .rounded(px(ROW_RADIUS))
-                .border_2()
-                .border_color(if active {
-                    theme::focus()
-                } else {
-                    theme::island_border()
-                })
-                .bg(theme::base())
-                .cursor_text()
-                .child(
-                    icons::icon("search")
-                        .size(px(14.))
-                        .text_color(theme::faint()),
-                )
-                .child(self.area.field_of(
-                    &self.text,
-                    active,
-                    "Search plugins",
-                    false,
-                    |p: &mut Page| Some(&mut p.area),
-                    this,
-                ))
-                .child(div().text_size(px(11.)).text_color(theme::faint()).child(
-                    keys::text(if self.text.is_empty() { "⌘F" } else { "esc" }).into_owned(),
-                ));
+                .text_size(px(11.))
+                .text_color(theme::faint())
+                .child(keys::text(if self.text.is_empty() { "⌘F" } else { "esc" }).into_owned()),
+        );
         input_box(field, SEARCH, &self.frame).into_any_element()
     }
 
@@ -1965,11 +1955,11 @@ fn bar(page: &Entity<Page>, cx: &mut App) -> BarParts {
     let sort = p.sort;
     let tabs = Tab::ALL.into_iter().zip(counts).map(|(t, n)| {
         let page = page.clone();
-        chip(
+        artoo_ui_kit::components::tab(
             SharedString::from(format!("plugins-tab-{}", t.label())),
-            format!("{} {n}", t.label()),
             !typed && t == tab,
         )
+        .child(format!("{} {n}", t.label()))
         .on_click(move |_: &ClickEvent, _, cx| page.update(cx, |p, cx| p.set_tab(t, cx)))
     });
     let mut actions = Vec::new();
@@ -2094,7 +2084,11 @@ fn bar(page: &Entity<Page>, cx: &mut App) -> BarParts {
         ));
     }
     BarParts {
-        view: Some(group().children(tabs).into_any_element()),
+        view: Some(
+            artoo_ui_kit::components::tabs()
+                .children(tabs)
+                .into_any_element(),
+        ),
         actions,
         ..Default::default()
     }

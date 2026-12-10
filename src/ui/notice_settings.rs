@@ -7,7 +7,7 @@ use super::{Workspace, px, theme};
 use artoo_shell_api::notices::{self, Channel, Kind, Source};
 use artoo_ui_kit::controls::switch;
 use artoo_ui_kit::hover::Hover;
-use artoo_ui_kit::{ROW_RADIUS, icons};
+use artoo_ui_kit::icons;
 use gpui::{AnyElement, ClickEvent, Context, FontWeight, SharedString, div, prelude::*};
 
 /// The section's id and place: after General.
@@ -288,22 +288,9 @@ fn kind_row(kind: &Kind, ix: usize, system_off: bool, cx: &mut Context<Workspace
         let on = notices::is_on(cx, kind.id, channel);
         let dim = channel == Channel::System && system_off;
         let id = kind.id;
-        let tick = div()
+        let tick = artoo_ui_kit::components::checkbox(on)
             .id(SharedString::from(format!("notice-{ix}-{channel:?}")))
-            .size(px(16.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(px(ROW_RADIUS - 2.))
-            .border_1()
-            .border_color(if on { theme::accent() } else { theme::faint() })
-            .when(on, |s| s.bg(theme::accent()))
-            .children(on.then(|| {
-                icons::icon("check")
-                    .size(px(12.))
-                    .text_color(theme::on_accent())
-            }))
-            .when(dim, |s| s.opacity(0.4))
+            .when(dim, artoo_ui_kit::components::off)
             .when(!dim, |s| {
                 s.cursor_pointer().on_click(
                     cx.listener(move |this, _: &ClickEvent, _, cx| {

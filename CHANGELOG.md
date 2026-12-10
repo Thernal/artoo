@@ -11,6 +11,9 @@ for someone using the app, not for someone reading the code; the commits follow 
   setting that named one follows the system. Any other theme comes as a plugin or as your own file in `themes/`.
   The interface is in Inter and code in JetBrains Mono, both built in; a person, a project or a label keeps one
   colour of its own everywhere, from its name; panes open and fold on springs.
+- **One set of controls.** Buttons, checkboxes, switches, tabs, segmented switches, fields, menus and keycaps are
+  drawn one way everywhere, as Linear's, and answer the pointer the same way: a step lighter under it, one more
+  pressed, a filled button brighter. A label is a dot in its name's colour.
 - **Theme plugins.** Share a theme on GitHub as a plugin — its JSON alone, nothing to build — and anyone installs it
   from Plugins → Discover; its themes are in Settings → Appearance under its name, and its updates come as any
   plugin's.

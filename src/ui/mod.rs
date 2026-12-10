@@ -328,7 +328,9 @@ pub fn run(path: Option<PathBuf>, install: impl FnOnce(&mut App) + 'static) {
                         .timer(std::time::Duration::from_secs(2))
                         .await;
                     // The icons folder too (#95).
-                    let system = cx.update(|cx| theme::set_system_light(system_light(cx)));
+                    // A snapshot's look is its own: the system's is never read again (`theme:` views turn it).
+                    let system =
+                        !pinned && cx.update(|cx| theme::set_system_light(system_light(cx)));
                     if theme::reload_if_changed() | crate::file_icons::reload_if_changed() | system
                     {
                         cx.update(|cx| cx.refresh_windows());
@@ -655,8 +657,15 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                 let mut tried = theme::choice();
                 for name in view.split(',') {
                     if let Some(id) = name.trim().strip_prefix("theme:") {
-                        tried.window = id.to_owned();
-                        theme::preview(&tried);
+                        // Following the system (the default, #275), Linear's two are the system's look: turned, so
+                        // Appearance says what a Mac in that look shows (`System · Linear Light`).
+                        let pair = [artoo_core::themes::BASE, artoo_core::themes::LIGHT];
+                        if tried.window == theme::SYSTEM && pair.contains(&id) {
+                            theme::set_system_light(id == artoo_core::themes::LIGHT);
+                        } else {
+                            tried.window = id.to_owned();
+                            theme::preview(&tried);
+                        }
                         continue;
                     }
                     if let Some(id) = name.trim().strip_prefix("code-theme:") {

@@ -195,27 +195,11 @@ impl Workspace {
                 )
                 .child(self.hue_strip(edit.hue, cx))
         });
+        // Design's buttons (#277): the dialog's one thing filled, the rest quiet.
         let button = |id: &'static str, label: &'static str, primary: bool| {
-            div()
-                .id(id)
-                .h(px(30.))
-                .px(px(12.))
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .rounded(px(6.))
-                .text_size(px(12.))
-                .cursor_pointer()
-                .when(primary, |s| {
-                    s.bg(theme::accent())
-                        .text_color(theme::base())
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                })
-                .when(!primary, |s| {
-                    s.text_color(theme::muted())
-                        .hover(|s| s.bg(theme::hover()).text_color(theme::text()))
-                })
-                .child(label)
+            use artoo_ui_kit::components::{Kind, Size, button_with};
+            let kind = if primary { Kind::Primary } else { Kind::Quiet };
+            button_with(id, kind, Size::Bar, None, label)
         };
         let reset_project = edit.hue.is_some() || !self.label_name.is_empty();
         Some(

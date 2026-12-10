@@ -4,6 +4,7 @@
 //! far its review is), its preview's pills and buttons, a page's message when it has nothing to show, an on/off
 //! switch, a row of a list to choose from.
 
+use super::components::{self, Kind, Size};
 use super::hover::Hover as _;
 use super::{ROW_RADIUS, hover, icons, keys, motion, px, theme, words};
 use artoo_core::platform;
@@ -48,7 +49,7 @@ pub fn bar_button(
     primary: bool,
 ) -> gpui::Stateful<gpui::Div> {
     // No words, no empty child: a glyph put in it stays in the middle (the owner, 2026-11-26).
-    button_frame(id, primary)
+    components::button(id, kind_of(primary), Size::Bar)
         .when(!label.is_empty(), |s| {
             s.child(words::say(label).into_owned())
         })
@@ -64,6 +65,15 @@ pub fn bar_button(
         })
 }
 
+/// A bar's button kind: the primary one filled, the rest outlined (#277).
+fn kind_of(primary: bool) -> Kind {
+    if primary {
+        Kind::Primary
+    } else {
+        Kind::Outlined
+    }
+}
+
 /// `bar_button` with its glyph before the words, in the button's ink.
 pub fn glyph_button(
     id: &'static str,
@@ -71,28 +81,13 @@ pub fn glyph_button(
     label: &str,
     primary: bool,
 ) -> gpui::Stateful<gpui::Div> {
-    let ink = if primary {
-        theme::on_accent()
-    } else {
-        theme::text()
-    };
-    button_frame(id, primary)
-        .child(icons::icon(glyph).size(px(14.)).text_color(ink))
-        .child(words::say(label).into_owned())
+    components::button_with(id, kind_of(primary), Size::Bar, Some(glyph), label)
 }
 
 /// A split button's ▾ (Design `cn-split`): a chevron alone in the button's ink, its corners at the left square, set
 /// beside a `bar_button` or `glyph_button` whose corners at the right are.
 pub fn drop_button(id: &'static str, primary: bool) -> gpui::Stateful<gpui::Div> {
-    let ink = if primary {
-        theme::on_accent()
-    } else {
-        theme::text()
-    };
-    button_frame(id, primary)
-        .px(px(6.))
-        .rounded_l(px(0.))
-        .child(icons::icon("chevron").size(px(13.)).text_color(ink))
+    components::split_end(id, kind_of(primary), Size::Bar)
 }
 
 /// `bar_button`'s box, quiet: no hover and no pointer, for what stands in a button's place and is not one (who
@@ -105,29 +100,14 @@ fn frame(id: &'static str) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .flex_none()
-        .h(px(28.))
+        .h(px(crate::height::ROW))
         .px(px(10.))
         .flex()
         .items_center()
-        .gap_2()
+        .gap(px(6.))
         .rounded(px(ROW_RADIUS))
-        .text_size(px(13.))
-}
-
-fn button_frame(id: &'static str, primary: bool) -> gpui::Stateful<gpui::Div> {
-    frame(id)
-        .cursor_pointer()
-        .when(primary, |s| {
-            s.bg(theme::accent())
-                .text_color(theme::on_accent())
-                .font_weight(FontWeight::MEDIUM)
-                .hover(|s| s.opacity(0.9))
-        })
-        .when(!primary, |s| {
-            s.border_1()
-                .border_color(theme::island_border())
-                .hover(|s| s.bg(theme::hover()))
-        })
+        .text_size(px(crate::tokens::FONT_SIZE_SMALL))
+        .font_weight(FontWeight::MEDIUM)
 }
 
 /// A labelled row of Settings: the name on the left, the control (24 px) on the right, one line; what the name does
@@ -623,21 +603,9 @@ pub fn chip(
     chip_frame(id, active).child(label.into())
 }
 
+/// A chip is Design's segment (#277): its look, its height the caller's.
 fn chip_frame(id: impl Into<gpui::ElementId>, active: bool) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
-        .px_2()
-        .py(px(2.))
-        .rounded(px(ROW_RADIUS))
-        .text_size(px(12.))
-        .cursor_pointer()
-        .when(active, |s| {
-            s.bg(theme::selected()).text_color(theme::text())
-        })
-        .when(!active, |s| {
-            s.text_color(theme::muted())
-                .hover(|s| s.bg(theme::hover()).text_color(theme::text()))
-        })
+    components::segment_look(active).py(px(2.)).id(id)
 }
 
 /// A line on one side of a row or a card, its ends round as the top bar's line is (the owner, 2026-11-26: a line on
@@ -669,15 +637,9 @@ pub fn edge(color: impl Into<gpui::Hsla>, width: f32, radius: f32) -> gpui::Div 
         .border_color(color.into())
 }
 
-/// Chips that belong together, on a shared rounded track.
+/// Chips that belong together: Design's segmented switch, an edge on the faintest fill (#277).
 pub fn group() -> gpui::Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(2.))
-        .p(px(2.))
-        .rounded(px(ROW_RADIUS + 2.))
-        .bg(theme::base())
+    components::segments()
 }
 
 /// The blue dot of a row not seen yet: a request you have never opened, or one of yours a thread
@@ -762,112 +724,40 @@ pub fn pill(text: String, color: Rgba) -> Div {
 
 /// The filled button of a preview, with its key.
 pub fn primary_button(id: &'static str, label: &str, key: &'static str) -> gpui::Stateful<Div> {
-    div()
-        .id(id)
-        .flex_none()
-        .h(px(28.))
-        .px(px(12.))
-        .flex()
-        .items_center()
-        .gap_2()
-        .rounded(px(ROW_RADIUS))
-        .bg(theme::accent())
-        .text_color(theme::on_accent())
-        .text_size(px(13.))
-        .font_weight(FontWeight::MEDIUM)
-        .cursor_pointer()
-        .hover(|s| s.opacity(0.9))
-        .child(words::say(label).into_owned())
+    components::button_with(id, Kind::Primary, Size::Bar, None, label)
         .child(keys::caps(key, keys::On::Filled))
 }
 
-/// A button at a Settings row's end (Change, Sign in), as the design draws it: words on the panel's colour, no
-/// line round them, 24 px.
+/// A button at a Settings row's end (Change, Sign in): outlined, a row's 24 (#277).
 pub fn row_button(
     id: impl Into<gpui::ElementId>,
     label: impl Into<SharedString>,
 ) -> gpui::Stateful<Div> {
-    div()
-        .id(id)
-        .flex_none()
-        .h(px(24.))
-        .px(px(8.))
-        .flex()
-        .items_center()
-        .rounded(px(ROW_RADIUS))
-        .bg(theme::panel())
-        .text_size(px(12.))
-        .cursor_pointer()
-        .hover(|s| s.bg(theme::hover()))
-        .child(label.into())
+    components::button(id, Kind::Outlined, Size::Row).child(label.into())
 }
 
 /// `row_button` with one glyph in a square: Test beside Change.
 pub fn row_icon_button(id: impl Into<gpui::ElementId>, icon: &'static str) -> gpui::Stateful<Div> {
-    div()
-        .id(id)
-        .flex_none()
-        .size(px(24.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(ROW_RADIUS))
-        .bg(theme::panel())
-        .cursor_pointer()
-        .hover(|s| s.bg(theme::hover()))
-        .child(icons::icon(icon).size(px(14.)).text_color(theme::muted()))
+    components::button(id, Kind::Outlined, Size::Row)
+        .w(px(crate::height::TOOL))
+        .px(px(0.))
+        .child(components::glyph(icon, Kind::Outlined))
 }
 
 /// A plain outlined button.
 pub fn outline_button(label: &str) -> Div {
-    div()
-        .flex_none()
-        .h(px(28.))
-        .px(px(10.))
-        .flex()
-        .items_center()
-        .rounded(px(ROW_RADIUS))
-        .border_1()
-        .border_color(theme::island_border())
-        .cursor_pointer()
-        .text_size(px(13.))
-        .hover(|s| s.bg(theme::hover()))
-        .child(words::say(label).into_owned())
+    components::button_plain(Kind::Outlined, Size::Bar).child(words::say(label).into_owned())
 }
 
-/// `outline_button` for what cannot be undone (Delete the draft, Remove): the danger's colour on its tint (the owner,
-/// 2026-11-27: every Delete is the danger's).
+/// A button for what cannot be undone (Delete the draft, Remove): the danger's fill (the owner, 2026-11-27: every
+/// Delete is the danger's; Design's `.btn.bad`).
 pub fn danger_button(label: &str) -> Div {
-    div()
-        .flex_none()
-        .h(px(28.))
-        .px(px(10.))
-        .flex()
-        .items_center()
-        .rounded(px(ROW_RADIUS))
-        .bg(theme::danger_bg())
-        .text_color(theme::removed())
-        .cursor_pointer()
-        .text_size(px(13.))
-        .hover(|s| {
-            s.bg(gpui::Rgba {
-                a: 0.26,
-                ..theme::removed()
-            })
-        })
-        .child(words::say(label).into_owned())
+    components::button_plain(Kind::Destroys, Size::Bar).child(words::say(label).into_owned())
 }
 
-/// "3/7" beside a branch or request whose review started: files reviewed of the whole diff.
+/// "3/7" beside a branch or request whose review started: files reviewed of the whole diff, as a count.
 pub fn progress_badge(done: u32, total: u32) -> gpui::Div {
-    div()
-        .flex_none()
-        .px(px(5.))
-        .rounded_full()
-        .bg(theme::hover())
-        .text_size(px(11.))
-        .text_color(theme::muted())
-        .child(format!("{done}/{total}"))
+    components::count(format!("{done}/{total}"))
 }
 
 /// A small pill on a section's header (the side panel's Commits: the working tree, the search), lit while `on`.
@@ -888,24 +778,9 @@ pub fn section_chip(id: &'static str, on: bool) -> gpui::Stateful<Div> {
         .hover(|s| s.bg(theme::hover()))
 }
 
-/// An on/off switch.
+/// An on/off switch (`components::switch`).
 pub fn switch(id: &'static str, on: bool) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
-        .w(px(34.))
-        .h(px(20.))
-        .rounded_full()
-        .flex()
-        .items_center()
-        .px(px(2.))
-        .cursor_pointer()
-        .bg(if on { theme::accent() } else { theme::hover() })
-        .when(on, |s| s.justify_end())
-        .child(div().size(px(16.)).rounded_full().bg(if on {
-            theme::base()
-        } else {
-            theme::muted()
-        }))
+    components::switch(id, on)
 }
 
 /// A row of a list to choose from (the ways to connect a host, Set up's): a pick mark (`picked`), its icon, the name
@@ -930,7 +805,7 @@ pub fn choice_row(
         .py(px(10.))
         .when(on, |r| r.bg(theme::hover()))
         .when(dim, |r| r.opacity(0.6))
-        .children(picked.map(radio))
+        .children(picked.map(components::radio))
         .child(
             icons::icon(icon)
                 .flex_none()
@@ -969,19 +844,4 @@ pub fn choice_row(
                         .text_color(theme::muted()),
                 ),
         )
-}
-
-/// A choice row's pick mark.
-fn radio(on: bool) -> Div {
-    div()
-        .flex_none()
-        .size(px(14.))
-        .rounded_full()
-        .border_1()
-        .border_color(if on {
-            theme::accent()
-        } else {
-            theme::selected()
-        })
-        .when(on, |d| d.border_4())
 }

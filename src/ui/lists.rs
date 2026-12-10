@@ -7,7 +7,7 @@ use super::input::{self, Edit};
 use super::px;
 use super::typing::{self, Input};
 use super::{Workspace, theme};
-use gpui::{ClickEvent, Context, KeyDownEvent, div, prelude::*};
+use gpui::{ClickEvent, Context, KeyDownEvent, prelude::*};
 
 impl Workspace {
     /// The one-line field of `field` in a list's head, inset from the list's edges.
@@ -41,23 +41,8 @@ impl Workspace {
                 (&self.label_name, input::Look::default())
             }
         };
-        let el = div()
-            .id(id)
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap_2()
-            .px_2()
-            .h(px(26.))
-            .rounded(px(super::ROW_RADIUS))
-            .border_2()
-            .border_color(if active {
-                theme::focus()
-            } else {
-                theme::island_border()
-            })
-            .bg(theme::base())
-            .cursor_text()
+        // Design's field (#277, #278): its edge brightens under the pointer, the accent's while it types.
+        let el = artoo_ui_kit::components::field_frame(id, active, artoo_ui_kit::height::ROW)
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.start_field(field, cx)))
             .child(
                 super::icons::icon("search")

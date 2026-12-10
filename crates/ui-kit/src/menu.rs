@@ -2,7 +2,7 @@
 //! groups, each doing an act of the tab's kind `A`, handed to the runner the tab gave once the menu has let go.
 
 use crate::hover::Hover;
-use crate::{ISLAND_RADIUS, hover, keys, motion, px, row, theme, ui_zoom};
+use crate::{hover, keys, motion, px, row, theme, ui_zoom};
 use gpui::{
     App, Context, MouseButton, Pixels, Point, Render, Rgba, SharedString, Window, div, prelude::*,
 };
@@ -296,11 +296,13 @@ struct Panel<A> {
     width: f32,
 }
 
-const ROW: f32 = 28.;
-/// An entry with a line under its label.
-const TALL: f32 = 42.;
-/// A group's heading row.
-const HEAD: f32 = 26.;
+const ROW: f32 = crate::height::ROW;
+/// An entry with a line under its label (Design's `.om-i.two`).
+const TALL: f32 = 40.;
+/// A group's heading row (`.om-h`).
+const HEAD: f32 = 24.;
+/// The panel's padding (`.omenu`).
+const PAD: f32 = 4.;
 /// The room a menu keeps from the window's edges (#48: menus stay inside the window).
 const EDGE: f32 = 8.;
 pub const WIDTH: f32 = 260.;
@@ -445,24 +447,21 @@ impl<A: Clone + 'static> Menu<A> {
                 .flex()
                 .flex_col()
                 .when(g > 0, |s| {
-                    s.child(div().h(px(1.)).my(px(4.)).bg(theme::island_border()))
+                    s.child(div().h(px(1.)).my(px(4.)).bg(theme::overlay(7)))
                 })
                 .children(title.map(|t| {
                     div()
                         .h(px(HEAD))
-                        .px(px(10.))
+                        .px(px(8.))
                         .flex()
                         .items_center()
-                        .text_size(px(11.))
+                        .gap(px(6.))
+                        .text_size(px(crate::tokens::FONT_SIZE_CAPTION))
                         .when(menu.plain.is_none(), |s| {
                             s.font_weight(gpui::FontWeight::SEMIBOLD)
                         })
-                        .text_color(theme::faint())
-                        .child(div().flex_1().child(if menu.plain.is_some() {
-                            t.to_owned()
-                        } else {
-                            t.to_uppercase()
-                        }))
+                        .text_color(theme::quiet_on_card())
+                        .child(div().flex_1().child(t.to_owned()))
                         .children((g == 0).then_some(()).and(menu.plain.clone()).map(|info| {
                             div()
                                 .id("head-info")
@@ -627,19 +626,19 @@ impl<A: Clone + 'static> Menu<A> {
             .h(px(height))
             .flex()
             .flex_col()
-            .rounded(px(ISLAND_RADIUS))
+            .rounded(px(crate::tokens::RADIUS_MD))
             .border_1()
-            .border_color(theme::island_border())
-            .bg(theme::panel())
-            .shadow_lg()
-            .text_size(px(13.))
+            .border_color(theme::float_ring())
+            .bg(theme::floating())
+            .shadow(theme::shadow(5))
+            .text_size(px(crate::tokens::FONT_SIZE_BODY))
             .overflow_hidden()
             .child(
                 div()
                     .id("ctx-scroll")
                     .flex_1()
                     .min_h_0()
-                    .p(px(6.))
+                    .p(px(PAD))
                     .flex()
                     .flex_col()
                     .when(scrolls, |s| s.overflow_y_scroll())
@@ -654,12 +653,12 @@ impl<A: Clone + 'static> Menu<A> {
             .map(|e| if e.under.is_some() { TALL } else { ROW })
             .sum();
         let heads = menu.titles.iter().flatten().count();
-        rows + heads as f32 * HEAD + menu.groups.len() as f32 * 9. + 12.
+        rows + heads as f32 * HEAD + menu.groups.len() as f32 * 9. + PAD * 2.
     }
 
     /// How far below the panel's top entry `i` of group `g` begins.
     fn row_top(menu: &Panel<A>, g: usize, i: usize) -> f32 {
-        let mut y = 6.;
+        let mut y = PAD;
         for (gi, entries) in menu.groups.iter().enumerate() {
             if gi > 0 {
                 y += 9.;
@@ -749,7 +748,7 @@ impl<A: Clone + 'static> Menu<A> {
             let next = Panel {
                 at: gpui::point(
                     gpui::px(x * zoom),
-                    gpui::px((top + Self::row_top(parent, g, i) - 7.) * zoom),
+                    gpui::px((top + Self::row_top(parent, g, i) - (PAD + 1.)) * zoom),
                 ),
                 titles: vec![None; groups.len()],
                 groups,

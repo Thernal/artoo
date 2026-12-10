@@ -931,26 +931,9 @@ fn extra_row(e: Extra, cx: &mut Context<Report>) -> impl IntoElement + use<> {
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.toggle_extra(id, cx)))
         })
         .child(
-            div()
-                .flex_none()
-                .mt(px(1.))
-                .size(px(16.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(3.))
-                .border_2()
-                .border_color(if e.on {
-                    theme::accent()
-                } else {
-                    theme::faint()
-                })
-                .when(e.on, |s| s.bg(theme::accent()))
-                .when(e.fixed, |s| s.opacity(0.55))
-                .text_size(px(10.))
-                .font_weight(FontWeight::BOLD)
-                .text_color(theme::base())
-                .child(if e.on { "✓" } else { "" }),
+            artoo_ui_kit::components::checkbox(e.on)
+                .mt(px(2.))
+                .when(e.fixed, artoo_ui_kit::components::off),
         )
         .child(
             div().flex_1().min_w_0().flex().flex_col().child(
