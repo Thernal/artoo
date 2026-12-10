@@ -150,6 +150,16 @@ fn pressed(kind: Kind, frame: Stateful<Div>) -> Stateful<Div> {
     }
 }
 
+/// A filled button in a colour of its own (a source's, a tone's): a filled one's look and states on `fill`.
+pub fn button_fill(id: impl Into<ElementId>, fill: Rgba, size: Size) -> Stateful<Div> {
+    look(Kind::Primary, size)
+        .bg(fill)
+        .hover(move |s| s.bg(brightness(fill, tokens::STATE_FILL_HOVER)))
+        .cursor_pointer()
+        .id(id)
+        .active(move |s| s.bg(brightness(fill, tokens::STATE_FILL_PRESS)))
+}
+
 /// A button's frame, of its kind and height, with its states: the caller adds its glyph and words (`button_with`) and
 /// what a click does.
 pub fn button(id: impl Into<ElementId>, kind: Kind, size: Size) -> Stateful<Div> {

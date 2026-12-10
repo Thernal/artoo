@@ -347,8 +347,15 @@ impl Requests {
                     Stand::Running if !compact => "Merge when the pipeline succeeds…",
                     _ => "Merge…",
                 };
-                glyph_button("bar-merge", "merge", label, true)
-                    .min_w(px(MERGE_BOX))
+                // Merge is filled in the success green (Design round 69 B1).
+                artoo_ui_kit::components::button_with(
+                    "bar-merge",
+                    artoo_ui_kit::components::Kind::Go,
+                    artoo_ui_kit::components::Size::Bar,
+                    Some("merge"),
+                    label,
+                )
+                .min_w(px(MERGE_BOX))
                     .justify_center()
                     .on_click(move |_: &ClickEvent, _, cx| acts(Act::OpenMerge, cx))
                     .into_any_element()

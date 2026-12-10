@@ -488,7 +488,7 @@ pub enum Kind {
     Primary(Rgba),
 }
 
-/// A 32 px button with an optional keycap run after its label.
+/// A bar's button (28, the components', #277) with an optional keycap run after its label.
 pub fn button(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
@@ -515,12 +515,7 @@ pub fn icon_button(
 ) -> Stateful<Div> {
     const GROUP: &str = "discussion-icon-button";
     let label = label.into();
-    let ink = match kind {
-        Kind::Plain => theme::text(),
-        Kind::Quiet => theme::muted(),
-        Kind::Danger => theme::removed(),
-        Kind::Primary(_) => theme::base(),
-    };
+    let ink = component(kind).map_or_else(theme::on_accent, |kind| kind.ink());
     let glyph = crate::icons::icon(icon)
         .size(px(if bare { 15. } else { 14. }))
         .text_color(ink)
@@ -583,44 +578,26 @@ pub fn chevron_button(
 /// What every discussion button shares: its height, shape and colours by kind. A label never
 /// breaks (Design shell round 4).
 fn shell(id: impl Into<ElementId>, kind: Kind) -> Stateful<Div> {
-    div()
-        .id(id)
-        .h(px(32.))
-        .px(px(12.))
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(px(8.))
-        .rounded(px(6.))
-        .text_size(px(12.))
-        .whitespace_nowrap()
-        .cursor_pointer()
-        .map(|s| match kind {
-            Kind::Plain => s
-                .border_1()
-                .border_color(theme::selected())
-                .bg(theme::hover())
-                .text_color(theme::text())
-                .hover(|s| s.bg(theme::selected())),
-            Kind::Quiet => s
-                .text_color(theme::muted())
-                .hover(|s| s.bg(theme::hover()).text_color(theme::text())),
-            // On the danger's tint, every Delete and trash alike (the owner, 2026-11-27).
-            Kind::Danger => s
-                .bg(theme::danger_bg())
-                .text_color(theme::removed())
-                .hover(|s| {
-                    s.bg(Rgba {
-                        a: 0.26,
-                        ..theme::removed()
-                    })
-                }),
-            Kind::Primary(color) => s
-                .bg(color)
-                .text_color(theme::base())
-                .font_weight(FontWeight::SEMIBOLD)
-                .hover(|s| s.opacity(0.9)),
-        })
+    use crate::components::{Size, button, button_fill};
+    match (kind, component(kind)) {
+        (_, Some(kind)) => button(id, kind, Size::Bar),
+        (Kind::Primary(fill), None) => button_fill(id, fill, Size::Bar),
+        (_, None) => button(id, crate::components::Kind::Quiet, Size::Bar),
+    }
+    .gap(px(8.))
+}
+
+/// The components' kind a button stands as (#277): None for a fill of its own colour (a source's, a tone's).
+fn component(kind: Kind) -> Option<crate::components::Kind> {
+    use crate::components::Kind as C;
+    Some(match kind {
+        Kind::Plain => C::Outlined,
+        Kind::Quiet => C::Quiet,
+        Kind::Danger => C::Destroys,
+        Kind::Primary(fill) if fill == theme::accent() => C::Primary,
+        Kind::Primary(fill) if fill == theme::agent() => C::Agent,
+        Kind::Primary(_) => return None,
+    })
 }
 
 /// A quiet word in a discussion's head (Raw, Delete): text that lights up under the pointer.
