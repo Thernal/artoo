@@ -17,6 +17,14 @@ impl Workspace {
         if self.compose.is_some() && self.give_back(Input::Compose, cx) {
             return cx.notify();
         }
+        // On a request's Overview, which has no lines: a new discussion at its end (Design round 70 B1).
+        if self.page_section(cx) == Some(super::nav::Section::Overview)
+            && !self.settings_open
+            && self.compose.is_none()
+            && let Some(iid) = self.current_request(cx)
+        {
+            return self.start_overview_comment(iid, cx);
+        }
         // On a folder's page in Code: a note for the agent on the folder (#97).
         if let Some(super::nav::Page::Folder(path)) = self.shown_page()
             && self.nav.space == super::spaces::CODE

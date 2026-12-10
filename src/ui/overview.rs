@@ -3,7 +3,7 @@
 //! draft on its place (`requests.description`).
 
 use super::Workspace;
-use super::composer::{Compose, ComposeAct, FootEvent, Target};
+use super::composer::{Compose, Target};
 use super::typing::Input;
 use super::{discussion, px};
 use crate::textedit::TextEdit;
@@ -99,45 +99,62 @@ impl Workspace {
             .into_any_element()
     }
 
-    /// The composer at the section's end before anything is written in it: the same box, without the keyboard;
-    /// a press anywhere on it starts the comment, and what was pressed is done.
+    /// The composer at the section's end before it is clicked: one quiet line (Design round 70 B1), its words and who
+    /// it goes to. A click, or files dropped on it, opens the detailed composer in its place; Esc with nothing typed
+    /// folds it back.
     fn idle_composer(&self, iid: u64, this: WeakEntity<Self>, cx: &App) -> AnyElement {
-        let idle = blank(Target::Request(iid));
-        let on = this.clone();
-        let foot: artoo_ui_kit::composer::OnFoot = Rc::new(move |event, cx| {
-            on.update(cx, |this, cx| {
-                this.start_overview_comment(iid, cx);
-                if matches!(event, FootEvent::Agent) {
-                    this.foot_event(event, cx);
-                }
-            })
-            .ok();
-        });
-        let on = this.clone();
-        let act: super::composer::ComposeActs = Rc::new(move |act, cx| {
-            on.update(cx, |this, cx| {
-                this.start_overview_comment(iid, cx);
-                match act {
-                    ComposeAct::Helper(h) => this.apply_helper(h, cx),
-                    ComposeAct::Emoji => this.open_compose_emoji(cx),
-                    ComposeAct::Preview => this.toggle_preview(cx),
-                    ComposeAct::Clip => this.pick_attachment(cx),
-                    ComposeAct::Dropped(paths) => this.attach_files(paths, cx),
-                    _ => {}
-                }
-            })
-            .ok();
-        });
-        let boxed = self.new_comment_box(&idle, foot, act, cx);
+        let dropped = this.clone();
         div()
             .id("overview-composer-idle")
             .flex_1()
             .min_w_0()
+            .h(px(36.))
+            .px(px(12.))
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .rounded(px(artoo_ui_kit::tokens::RADIUS_MD))
+            .border_1()
+            .border_color(theme::border())
+            .bg(theme::overlay(2))
+            .cursor_text()
+            .hover(|s| s.bg(theme::overlay(4)))
+            .text_size(px(13.))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_color(theme::faint())
+                    .child(format!("{}\u{2026}", self.first_words(cx))),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap(px(5.))
+                    .text_size(px(12.))
+                    .text_color(theme::muted())
+                    .child(
+                        icons::icon("users")
+                            .size(px(14.))
+                            .text_color(theme::muted()),
+                    )
+                    .child(format!("Everyone on !{iid}")),
+            )
             .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                 this.update(cx, |this, cx| this.start_overview_comment(iid, cx))
                     .ok();
             })
-            .child(boxed)
+            .on_drop(move |paths: &gpui::ExternalPaths, _, cx| {
+                let paths = paths.paths().to_vec();
+                dropped
+                    .update(cx, |this, cx| {
+                        this.start_overview_comment(iid, cx);
+                        this.attach_files(paths, cx);
+                    })
+                    .ok();
+            })
             .into_any_element()
     }
 
