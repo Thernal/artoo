@@ -439,40 +439,58 @@ pub fn faceless_note(name: &str, time: String, body: AnyElement) -> Div {
 /// An agent's note: no avatar, the agent's bar at its left is its mark (the owner, 2026-11-26: a face for an agent says
 /// nothing); its name and time over its words.
 pub fn agent_note(name: &str, time: String, body: AnyElement) -> Div {
+    // Its face and name over its words, as a person's note; no line at its left (Design round 70 C2).
     div()
         .flex()
-        .flex_col()
-        .gap(px(4.))
+        .items_start()
+        .gap(px(8.))
         .mb(px(12.))
-        .pl(px(10.))
-        .relative()
-        .child(crate::controls::rail(
-            Rgba {
-                a: 0.7,
-                ..theme::agent()
-            },
-            2.,
-            0.,
-        ))
+        .child(agent_face(22.))
         .child(
             div()
+                .flex_1()
+                .min_w_0()
                 .flex()
-                .items_center()
-                .gap(px(6.))
+                .flex_col()
+                .gap(px(2.))
                 .child(
                     div()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(theme::agent())
-                        .child(name.to_owned()),
+                        .h(px(22.))
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(
+                            div()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(theme::text())
+                                .child(name.to_owned()),
+                        )
+                        .children((!time.is_empty()).then(|| {
+                            div()
+                                .text_size(px(12.))
+                                .text_color(theme::muted())
+                                .child(format!("\u{b7} {time}"))
+                        })),
                 )
-                .children((!time.is_empty()).then(|| {
-                    div()
-                        .text_size(px(12.))
-                        .text_color(theme::muted())
-                        .child(format!("· {time}"))
-                })),
+                .child(div().min_w_0().child(body)),
         )
-        .child(div().min_w_0().child(body))
+}
+
+/// The agent's face: its glyph in its colour on a faint disc of it, round as a person's (the owner, 2026-11-27).
+pub fn agent_face(size: f32) -> Div {
+    div()
+        .flex_none()
+        .size(px(size))
+        .rounded_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(crate::monogram::tint(theme::agent()))
+        .child(
+            crate::icons::icon("bot")
+                .size(px((size * 0.6).round()))
+                .text_color(theme::agent()),
+        )
 }
 
 /// How a button stands.

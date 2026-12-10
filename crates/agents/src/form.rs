@@ -553,13 +553,16 @@ fn option_rows(
                 });
             // Each option a filled row (the design's `kinds.html`); the one picked lights up (#56, 17): its fill
             // goes from the row's to the agent's tint laid on the card.
-            let (from, tint, card) = (theme::hover(), theme::agent_bg(), theme::panel());
-            let lit = gpui::Rgba {
-                r: tint.r * tint.a + card.r * (1. - tint.a),
-                g: tint.g * tint.a + card.g * (1. - tint.a),
-                b: tint.b * tint.a + card.b * (1. - tint.a),
+            // Both laid on the card first: a see-through fill (Linear's hover is white at 4 %) taken as opaque would be
+            // white.
+            let card = theme::panel();
+            let over = |c: gpui::Rgba| gpui::Rgba {
+                r: c.r * c.a + card.r * (1. - c.a),
+                g: c.g * c.a + card.g * (1. - c.a),
+                b: c.b * c.a + card.b * (1. - c.a),
                 a: 1.,
             };
+            let (from, lit) = (over(theme::hover()), over(theme::agent_bg()));
             Some(
                 motion::toward(
                     row,

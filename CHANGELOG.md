@@ -32,6 +32,9 @@ for someone using the app, not for someone reading the code; the commits follow 
   and who it goes to; a click, C, or files dropped on it open the composer in its place. Each discussion on Overview
   is headed by its place (the file and line, or General); one waiting on you says so in a tag on that head, and its
   reply is a quiet line beside your face, with Resolve.
+- **A note to your agent is your comment.** Your face and name, To your agent and Draft as tags, Edit, Delete and
+  Send on its head; once sent, You with To Claude. The agent's answers have its face and no line at their left.
+  An option of the agent's form no longer turns white in the Linear theme before it is picked.
 - **Toasts as a deck.** Several toasts fold into one deck, the newest in front and a count on it; point at it and
   it spreads. They leave one at a time, the front first, and the ones behind keep their time until they come to the
   front.

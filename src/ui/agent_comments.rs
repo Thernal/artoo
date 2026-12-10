@@ -355,7 +355,7 @@ impl Workspace {
         };
         let marked = open && markdown::has_markdown(&comment.body);
         let hover = gpui::SharedString::from(format!("agent-head-{id}"));
-        let (erase, send, erase_foot) = (delete.clone(), delete.clone(), delete.clone());
+        let (erase, send) = (delete.clone(), delete.clone());
         let head = div()
             .id(("agent-bar", id))
             .group(hover.clone())
@@ -364,23 +364,29 @@ impl Workspace {
             .gap(px(8.))
             .h(px(28.))
             .cursor_pointer()
-            // The agent's mark, a round face as a person's is (the owner, 2026-11-27).
-            .child(
-                div()
-                    .id(gpui::SharedString::from(format!("agent-for-{id}")))
-                    .flex_none()
-                    .size(px(22.))
-                    .rounded_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .bg(artoo_ui_kit::monogram::tint(theme::agent()))
-                    .child(
-                        super::icons::icon("bot")
-                            .size(px(13.))
-                            .text_color(theme::agent()),
-                    ),
-            )
+            // Your draft is your comment, under your face (Design round 70 C1); once sent, the agent's mark, a round
+            // face as a person's is (the owner, 2026-11-27).
+            .when(!answer, |s| {
+                s.child(discussion::avatar(&self.me, true, 22.))
+            })
+            .when(answer, |s| {
+                s.child(
+                    div()
+                        .id(gpui::SharedString::from(format!("agent-for-{id}")))
+                        .flex_none()
+                        .size(px(22.))
+                        .rounded_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .bg(artoo_ui_kit::monogram::tint(theme::agent()))
+                        .child(
+                            super::icons::icon("bot")
+                                .size(px(13.))
+                                .text_color(theme::agent()),
+                        ),
+                )
+            })
             // A draft is yours: You beside the agent's face, when after it (its dashed circle, at the far end, says
             // it is not sent); once sent, to whom.
             .child(if draft && !answer {
@@ -396,6 +402,9 @@ impl Workspace {
                             .text_color(theme::text())
                             .child("You"),
                     )
+                    // Whom it is for and that it waits, as tags (Design round 70 C1).
+                    .child(note_tag("To your agent", true))
+                    .child(note_tag("Draft", false))
                     .children((open && comment.written > 0).then(|| {
                         div()
                             .text_size(px(12.))
@@ -403,17 +412,29 @@ impl Workspace {
                             .child(format!("· {}", super::format::short_ago(comment.written)))
                     }))
                     .into_any_element()
-            } else {
+            } else if answer {
                 div()
                     .flex_none()
                     .text_size(px(13.))
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .text_color(theme::text())
-                    .child(if answer {
-                        to.clone()
-                    } else {
-                        format!("To {to}")
-                    })
+                    .child(to.clone())
+                    .into_any_element()
+            } else {
+                // Sent, still yours: You, and whom it went to as a tag (Design round 70 C2).
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(theme::text())
+                            .child("You"),
+                    )
+                    .child(note_tag(format!("To {to}"), true))
                     .into_any_element()
             })
             .children(answer.then(|| {
@@ -450,7 +471,10 @@ impl Workspace {
                     .items_center()
                     .gap(px(2.))
                     .invisible()
-                    .when(!(draft && open), |s| s.group_hover(hover, |s| s.visible()))
+                    .map(|s| match draft && open {
+                        true => s.visible(),
+                        false => s.group_hover(hover, |s| s.visible()),
+                    })
                     .children(marked.then(|| {
                         self.rich_switch(("agent-rich", id))
                             .on_click(move |_, _, cx| {
@@ -491,9 +515,7 @@ impl Workspace {
                         }),
                     ),
             )
-            .child(if draft && open {
-                draft_mark(id, &to).into_any_element()
-            } else if draft {
+            .child(if draft {
                 div()
                     .flex_none()
                     .flex()
@@ -523,7 +545,6 @@ impl Workspace {
                                 .ok();
                         }),
                     )
-                    .child(draft_mark(id, &to))
                     .into_any_element()
             } else if answer {
                 // The preview's head already says when.
@@ -558,8 +579,8 @@ impl Workspace {
             });
         let change = Change::Agent(id);
         let edit_box = self.edit_box(change, editing.clone(), cx);
-        let editing_now = edit_box.is_some();
-        let body = div().pb(px(6.)).child(match edit_box {
+        // Its words under its name, past the face, as every note's (Design round 70 C1).
+        let body = div().pb(px(6.)).pl(px(30.)).child(match edit_box {
             Some(edit_box) => edit_box.into_any_element(),
             // A draft's words alone: You and when are on its head's line, beside the agent's face (the owner,
             // 2026-11-27).
@@ -571,65 +592,6 @@ impl Workspace {
                 Some(selecting.clone()),
                 cx,
             ),
-        });
-        // A draft's foot: Edit at the left, under the words' first letter and no further in (the owner, 2026-11-27);
-        // Delete and Send at the right (the design's note to an agent).
-        let foot = (draft && !answer && !editing_now).then(|| {
-            let (erase, send) = (erase_foot.clone(), erase_foot.clone());
-            div()
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .pt(px(2.))
-                .child(
-                    div()
-                        .rounded(px(6.))
-                        .border_1()
-                        .border_color(theme::island_border())
-                        .child(edit_button(
-                            ("edit-agent-foot", id),
-                            None,
-                            true,
-                            Change::Agent(id),
-                            editing.clone(),
-                        )),
-                )
-                .child(div().flex_1())
-                .child(
-                    discussion::icon_button(
-                        ("delete-agent-foot", id),
-                        "trash",
-                        "Delete",
-                        None,
-                        None,
-                        Kind::Danger,
-                        true,
-                    )
-                    .h(px(26.))
-                    .on_click(move |_, _, cx| {
-                        cx.stop_propagation();
-                        erase
-                            .update(cx, |this, cx| this.erase_comment(id, Erase::Delete, cx))
-                            .ok();
-                    }),
-                )
-                .child(
-                    discussion::icon_button(
-                        ("send-agent-foot", id),
-                        "send",
-                        "Send",
-                        None,
-                        Some("Send only this one"),
-                        Kind::Primary(theme::agent()),
-                        false,
-                    )
-                    .h(px(26.))
-                    .on_click(move |_, _, cx| {
-                        cx.stop_propagation();
-                        send.update(cx, |this, cx| this.send_agent(vec![id], cx))
-                            .ok();
-                    }),
-                )
         });
         // The last question is answered under it while the comment is open; an earlier one, or
         // the last once it is done, shows its form as it was answered.
@@ -697,15 +659,16 @@ impl Workspace {
             .child(body)
             .children(replies)
             .children(form)
-            .children(answer_box)
-            .children(foot);
+            .children(answer_box);
         div()
             .w_full()
             .pl(px(indent))
             .pr(px(12.))
             .py(px(6.))
             .child(
+                // No line at its left (Design round 70 C2): the faces say whose each note is.
                 discussion::frame(Source::Agent, false)
+                    .border_color(gpui::transparent_black())
                     // Where `Open in Changes` took the reviewer: lit for a moment (#220).
                     .when(self.lit == Some(id), |d| {
                         let accent = theme::accent();
@@ -732,24 +695,6 @@ impl Workspace {
     }
 }
 
-/// A draft's status at its head's far end, on You's line: a dashed circle, not sent yet (the owner, 2026-11-27).
-fn draft_mark(id: u64, to: &str) -> gpui::Stateful<gpui::Div> {
-    let tip = format!("A draft for {to}, not sent yet");
-    div()
-        .id(("agent-draft-mark", id))
-        .flex_none()
-        .child(
-            super::icons::icon("circle-dashed")
-                .size(px(14.))
-                .text_color(theme::faint()),
-        )
-        .tooltip_show_delay(super::hover::LONG)
-        .tooltip(move |_, cx| {
-            cx.new(|_| super::hover::TipOwned(tip.clone().into()))
-                .into()
-        })
-}
-
 /// How a comment to an agent goes away, by its state (#199).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Erase {
@@ -759,4 +704,28 @@ pub(super) enum Erase {
     Withdraw,
     /// The agent read it (answered, done, resolved): put away, kept.
     Archive,
+}
+
+/// A tag on a note's head (Design round 70 C1): `To your agent` in the agent's colour on its tint, or `Draft`
+/// outlined.
+fn note_tag(words: impl Into<gpui::SharedString>, agent: bool) -> gpui::Div {
+    let frame = div()
+        .flex_none()
+        .h(px(18.))
+        .px(px(6.))
+        .flex()
+        .items_center()
+        .rounded(px(4.))
+        .text_size(px(11.))
+        .font_weight(gpui::FontWeight::MEDIUM)
+        .child(words.into());
+    match agent {
+        true => frame
+            .bg(artoo_ui_kit::monogram::tint(theme::agent()))
+            .text_color(theme::agent()),
+        false => frame
+            .border_1()
+            .border_color(theme::border())
+            .text_color(theme::muted()),
+    }
 }
