@@ -14,7 +14,8 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **One set of controls.** Buttons, checkboxes, switches, tabs, segmented switches, fields, menus and keycaps are
   drawn one way everywhere, as Linear's, and answer the pointer the same way: a step lighter under it, one more
   pressed, a filled button brighter. A label is a dot in its name's colour. Headings are no longer in capitals;
-  tooltips and toasts float on Linear's raised surface.
+  tooltips and toasts float on Linear's raised surface. A view's switches (Split and Unified, Rendered and Source,
+  Tree and List) and View are glyphs, named in their tooltips.
 - **Theme plugins.** Share a theme on GitHub as a plugin — its JSON alone, nothing to build — and anyone installs it
   from Plugins → Discover; its themes are in Settings → Appearance under its name, and its updates come as any
   plugin's.

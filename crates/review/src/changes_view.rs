@@ -11,7 +11,7 @@ use crate::reviewed::State;
 use artoo_core::git::{ChangeKind, FileDiff};
 use artoo_core::storage;
 use artoo_ui_kit::format::{self, plural};
-use artoo_ui_kit::hover::{self, CutInTip, LONG, RowTip, Tip, TipOwned};
+use artoo_ui_kit::hover::{self, CutInTip, Hover, LONG, RowTip, Tip, TipOwned};
 use artoo_ui_kit::panel::{self, Head, count, open_share};
 use artoo_ui_kit::{icons, motion, px, row, theme};
 use gpui::{
@@ -91,9 +91,11 @@ impl Review {
         let files_as = (!folded).then(|| {
             let switch = |id: &'static str, word: &'static str, on: bool, to: bool| {
                 let host = host.clone();
-                artoo_ui_kit::controls::chip(id, word, on)
-                    .text_size(px(11.))
-                    .py_0()
+                let glyph = if to { "list" } else { "tree" };
+                artoo_ui_kit::components::segment_glyph(id, glyph, on)
+                    .h(px(20.))
+                    .w(px(22.))
+                    .tip(word)
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(move |_, _, cx| {
                         cx.stop_propagation();

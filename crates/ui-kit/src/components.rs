@@ -459,6 +459,23 @@ pub fn segment(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
     segment_look(on).h(px(tokens::CONTROL_HEIGHT_SM)).id(id)
 }
 
+/// A segment that is a glyph alone (round 76 B, DESIGN-RULES 2.2): the app's own words of a view switch (Split,
+/// Unified, Rendered, Source, Tree, List) drawn as their glyph, square, the words its tooltip, which the caller sets.
+pub fn segment_glyph(id: impl Into<ElementId>, icon: &'static str, on: bool) -> Stateful<Div> {
+    segment(id, on)
+        .w(px(tokens::CONTROL_HEIGHT_SM))
+        .px(px(0.))
+        .child(
+            icons::icon(icon)
+                .size(px(tokens::ICON_SIZE))
+                .text_color(if on {
+                    theme::text()
+                } else {
+                    theme::secondary()
+                }),
+        )
+}
+
 /// A select: its value and a chevron, an edge on a faint fill, 28; under the pointer a step brighter.
 pub fn select(id: impl Into<ElementId>, value: impl Into<SharedString>) -> Stateful<Div> {
     div()

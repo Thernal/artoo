@@ -4,9 +4,9 @@
 //! back when that fits.
 
 use artoo_review_api::ToolbarFold;
-use artoo_ui_kit::controls::{chip, group};
+use artoo_ui_kit::controls::group;
 use artoo_ui_kit::hover::Hover;
-use artoo_ui_kit::{icons, keys, px, theme};
+use artoo_ui_kit::{components, icons, keys, px, theme};
 use gpui::{AnyElement, ClickEvent, Div, IntoElement, Stateful, canvas, prelude::*};
 use std::cell::Cell;
 
@@ -21,14 +21,6 @@ const PADDING: f32 = 24.;
 /// The 28 px track every control of the toolbar's right sits in: Split · Unified, Expand all, View ▾.
 pub fn tool_group() -> Div {
     group().h(px(HEIGHT))
-}
-
-/// A text chip as tall as the track's inside (24 px), its words centred: View ▾.
-pub fn text_chip(id: &'static str, label: &'static str, active: bool) -> Stateful<Div> {
-    chip(id, label, active)
-        .h(px(HEIGHT - 4.))
-        .flex()
-        .items_center()
 }
 
 /// A quiet icon button on its own: a framed 28 px square, the glyph centred, its words the tip (find's ↑ ↓ ✕, framed
@@ -67,7 +59,7 @@ pub fn layout(
 ) -> AnyElement {
     tool_group()
         .child(
-            text_chip("split", "Split", !unified)
+            components::segment_glyph("split", "columns", !unified)
                 // One tooltip: GPUI panics when an element sets it twice.
                 .tip_two(
                     "Split",
@@ -81,7 +73,7 @@ pub fn layout(
                 .on_click(split),
         )
         .child(
-            text_chip("unified", "Unified", unified)
+            components::segment_glyph("unified", "rows", unified)
                 .tip_two("Unified", "One column")
                 .on_click(one_column),
         )
@@ -109,30 +101,12 @@ pub fn expand_all(
     square("expand-all", glyph, tip, click).into_any_element()
 }
 
-/// View ▾ as the design draws it: a framed button, its words and a chevron, lit while its menu is open.
+/// View as a glyph named in its tooltip (round 76 B): the quiet icon button at the bar's 28, lit while its menu is
+/// open.
 pub fn view_button(open: bool) -> Stateful<Div> {
-    gpui::div()
-        .id("view")
-        .flex_none()
-        .h(px(HEIGHT))
-        .px(px(10.))
-        .flex()
-        .items_center()
-        .gap(px(4.))
-        .rounded(px(artoo_ui_kit::ROW_RADIUS))
-        .border_1()
-        .border_color(theme::island_border())
-        .text_size(px(12.))
-        .text_color(theme::text())
-        .cursor_pointer()
+    components::icon_button("view", "sliders", components::Size::Bar)
         .when(open, |s| s.bg(theme::selected()))
-        .hover(|s| s.bg(theme::hover()))
-        .child("View")
-        .child(
-            icons::icon("chevron")
-                .size(px(12.))
-                .text_color(theme::muted()),
-        )
+        .tip("View: whitespace, wrap, the full file")
 }
 
 /// What the toolbar was last drawn at, in pixels.

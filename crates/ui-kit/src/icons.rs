@@ -320,6 +320,28 @@ const ICONS: &[(&str, &str)] = &[
             r#"<path d="M3 12v6"/>"#
         ),
     ),
+    // View, a glyph named in its tooltip (round 76 B).
+    (
+        "sliders",
+        lucide!(
+            r#"<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/>"#
+            r#"<line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/>"#
+            r#"<line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/>"#
+            r#"<line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/>"#
+            r#"<line x1="16" x2="16" y1="18" y2="22"/>"#
+        ),
+    ),
+    // A view switch's Tree (round 76 B): a list folded in under its parent.
+    (
+        "tree",
+        lucide!(
+            r#"<path d="M21 12h-8"/>"#
+            r#"<path d="M21 6H8"/>"#
+            r#"<path d="M21 18h-8"/>"#
+            r#"<path d="M3 6v4c0 1.1.9 2 2 2h3"/>"#
+            r#"<path d="M3 10v6c0 1.1.9 2 2 2h3"/>"#
+        ),
+    ),
     (
         "list",
         lucide!(

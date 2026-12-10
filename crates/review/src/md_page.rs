@@ -17,7 +17,8 @@ use artoo_core::markdown::Block;
 use artoo_core::mddiff::{self, Change, Row};
 use artoo_core::{markdown, storage};
 use artoo_review_api::viewers::{Drawing, Viewer};
-use artoo_ui_kit::controls::{chip, group};
+use artoo_ui_kit::controls::group;
+use artoo_ui_kit::hover::Hover;
 use artoo_ui_kit::markdown::{DocPictures, Selecting, doc_block};
 use artoo_ui_kit::{hover, icons, keys, motion, px, theme};
 use gpui::{AnyElement, App, ClickEvent, FontWeight, Rgba, WeakEntity, div, prelude::*};
@@ -257,23 +258,25 @@ impl Review {
                 .child(
                     group()
                         .child(
-                            chip(
+                            artoo_ui_kit::components::segment_glyph(
                                 gpui::ElementId::Name(
                                     format!("page-rendered-{}", file.path()).into(),
                                 ),
-                                "Rendered",
+                                "eye",
                                 !source,
                             )
+                            .tip("Rendered")
                             .on_click(set(false)),
                         )
                         .child(
-                            chip(
+                            artoo_ui_kit::components::segment_glyph(
                                 gpui::ElementId::Name(
                                     format!("page-source-{}", file.path()).into(),
                                 ),
-                                "Source",
+                                "code",
                                 source,
                             )
+                            .tip("Source")
                             .on_click(set(true)),
                         ),
                 )
