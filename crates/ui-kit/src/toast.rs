@@ -585,16 +585,16 @@ fn facts_row(facts: &[Fact]) -> gpui::Div {
         .flex()
         .items_center()
         .gap(px(12.))
-        .text_size(px(12.))
+        .text_size(px(crate::tokens::FONT_SIZE_SMALL))
         .line_height(px(17.))
-        .text_color(theme::muted())
+        .text_color(theme::secondary())
         .children(facts.iter().map(|f| {
             let text = match f.pill {
                 true => div()
                     .px(px(6.))
                     .rounded_full()
                     .border_1()
-                    .border_color(theme::island_border())
+                    .border_color(theme::float_ring())
                     .child(f.text.clone()),
                 false => div().child(f.text.clone()),
             };
@@ -604,7 +604,7 @@ fn facts_row(facts: &[Fact]) -> gpui::Div {
                 .gap(px(4.))
                 .children(
                     f.glyph
-                        .map(|g| icons::icon(g).size(px(12.)).text_color(theme::muted())),
+                        .map(|g| icons::icon(g).size(px(12.)).text_color(theme::secondary())),
                 )
                 .child(text)
         }))
@@ -626,8 +626,9 @@ fn mark_slot(words: &Words, tone: Tone) -> gpui::Div {
         (Some((letter, hue)), _) => (*hue, Some(letter.to_string())),
         // A source's news that went well wears the tone's glyph, not the source's letter (`GitLab · Connected`).
         (None, Some(_)) if tone != Tone::Info => (tone_ink(tone), None),
+        // A source's letter wears its name's hue, as every mark does.
         (None, Some(source)) => (
-            theme::muted(),
+            theme::identity(source).0,
             Some(
                 source
                     .chars()
@@ -646,14 +647,20 @@ fn mark_slot(words: &Words, tone: Tone) -> gpui::Div {
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(6.))
-        .bg(crate::monogram::tint(ink))
         .text_color(ink)
         .text_size(px(12.))
         .font_weight(gpui::FontWeight::SEMIBOLD);
+    // A source's letter sits on a faint disc of its colour (the mark); a tone is its glyph alone, 16 (`.tg`).
     let slot = match inside {
-        Some(letter) => slot.child(letter),
-        None => slot.child(icons::icon(tone.glyph()).size(px(14.)).text_color(ink)),
+        Some(letter) => slot
+            .rounded(px(6.))
+            .bg(crate::monogram::tint(ink))
+            .child(letter),
+        None => slot.child(
+            icons::icon(tone.glyph())
+                .size(px(crate::tokens::ICON_SIZE_LG))
+                .text_color(ink),
+        ),
     };
     slot.children(words.badge.map(|glyph| {
         div()
@@ -665,10 +672,14 @@ fn mark_slot(words: &Words, tone: Tone) -> gpui::Div {
             .items_center()
             .justify_center()
             .rounded_full()
-            .bg(theme::base())
+            .bg(theme::floating())
             .border_1()
-            .border_color(theme::island_border())
-            .child(icons::icon(glyph).size(px(9.)).text_color(theme::muted()))
+            .border_color(theme::float_ring())
+            .child(
+                icons::icon(glyph)
+                    .size(px(9.))
+                    .text_color(theme::secondary()),
+            )
     }))
     .children(words.live.then(|| {
         div()
@@ -678,7 +689,7 @@ fn mark_slot(words: &Words, tone: Tone) -> gpui::Div {
             .size(px(8.))
             .rounded_full()
             .border_2()
-            .border_color(theme::panel())
+            .border_color(theme::floating())
             .bg(theme::added())
     }))
 }
@@ -688,67 +699,44 @@ fn in_order<T>(secondary: Option<T>, primary: Option<T>) -> Vec<T> {
     secondary.into_iter().chain(primary).collect()
 }
 
-/// A toast's button: the primary one filled, the secondary one outlined; its key at its right.
+/// A toast's button: the primary one filled, the secondary one outlined, at a row's 24; its key at its right.
 fn action_button(
     id: gpui::ElementId,
     label: &'static str,
     key: Option<&'static str>,
     primary: bool,
 ) -> gpui::Stateful<gpui::Div> {
-    let button = div()
-        .id(id)
-        .flex_none()
-        .h(px(24.))
-        .px(px(10.))
-        .flex()
-        .items_center()
-        .gap(px(6.))
-        .rounded(px(6.))
-        .text_size(px(12.))
-        .font_weight(gpui::FontWeight::MEDIUM)
-        .cursor_pointer()
-        .child(label);
-    let button = if primary {
-        button
-            .bg(theme::accent())
-            .text_color(theme::on_accent())
-            .hover(|s| s.opacity(0.9))
+    use crate::components::{Kind, Size, button};
+    let kind = if primary {
+        Kind::Primary
     } else {
-        button
-            .border_1()
-            .border_color(theme::border())
-            .text_color(theme::text())
-            .hover(|s| s.bg(theme::hover()))
+        Kind::Outlined
     };
-    button.children(key.map(|key| {
-        keys::caps(
-            key,
-            if primary {
-                keys::On::Filled
-            } else {
-                keys::On::Plain
-            },
-        )
-    }))
+    button(id, kind, Size::Row)
+        .flex_none()
+        .gap(px(6.))
+        .child(label)
+        .children(key.map(|key| {
+            keys::caps(
+                key,
+                if primary {
+                    keys::On::Filled
+                } else {
+                    keys::On::Plain
+                },
+            )
+        }))
 }
 
-/// A 24 px square control (⋯, ✕) with its tooltip.
+/// A 22 px square control (⋯, ✕), the quiet icon button inside a card, with its tooltip.
 fn control(
     id: gpui::ElementId,
     glyph: &'static str,
     tip: SharedString,
 ) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
+    use crate::components::{Size, icon_button};
+    icon_button(id, glyph, Size::Inner)
         .flex_none()
-        .size(px(24.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(6.))
-        .cursor_pointer()
-        .hover(|s| s.bg(theme::hover()))
-        .child(icons::icon(glyph).size(px(14.)).text_color(theme::muted()))
         .tooltip_show_delay(LONG)
         .tooltip(move |_, cx| cx.new(|_| TipOwned(tip.clone())).into())
 }
@@ -853,7 +841,7 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
                                 )),
                             ),
                     );
-            let toast = div()
+            let toast = crate::components::floating_card()
                 .id(("toast", id as usize))
                 .occlude()
                 .relative()
@@ -866,13 +854,8 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
                 .pr(px(8.))
                 .pt(px(10.))
                 .pb(px(12.))
-                .rounded(px(10.))
-                .border_1()
-                .border_color(theme::island_border())
-                .bg(theme::panel())
-                .shadow_lg()
-                .text_size(px(13.))
-                .line_height(px(19.))
+                .text_size(px(crate::tokens::FONT_SIZE_BODY))
+                .line_height(px(crate::tokens::LINE_HEIGHT_BODY))
                 .on_hover(cx.listener(move |this, held: &bool, _, cx| this.hold(id, *held, cx)))
                 .children(words.announce.clone().map(|said| announced(id, said)))
                 .child(mark_slot(words, t.tone))
@@ -891,9 +874,9 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
                                 1 => hover::name(("toast-body", id as usize), body),
                                 _ => hover::cut_to(("toast-body", id as usize), body, 2),
                             }
-                            .text_size(px(12.))
+                            .text_size(px(crate::tokens::FONT_SIZE_SMALL))
                             .line_height(px(17.))
-                            .text_color(theme::muted())
+                            .text_color(theme::secondary())
                         }))
                         .when(secondary.is_some() || on_foot.is_some(), |d| {
                             d.child(div().flex().justify_end().gap(px(8.)).mt(px(4.)).children(

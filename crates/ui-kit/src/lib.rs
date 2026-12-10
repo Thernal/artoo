@@ -107,14 +107,8 @@ pub fn island() -> gpui::Div {
 
 /// A section's name, small and in capitals.
 pub fn section_label(text: impl Into<gpui::SharedString>) -> gpui::Div {
-    use gpui::{ParentElement, Styled, div};
-    div()
-        .flex_none()
-        .pb_1()
-        .text_size(px(11.))
-        .font_weight(gpui::FontWeight::SEMIBOLD)
-        .text_color(theme::faint())
-        .child(text.into().to_uppercase())
+    use gpui::Styled;
+    components::section_head(text).flex_none().pb_1()
 }
 
 /// The name at the top of an island, in the words of the app (`words::say`).

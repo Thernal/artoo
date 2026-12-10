@@ -479,14 +479,7 @@ impl Review {
                         )))
                     },
                 ))
-                .child(
-                    div()
-                        .flex_1()
-                        .text_size(px(11.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(theme::muted())
-                        .child(group.name().to_uppercase()),
-                )
+                .child(artoo_ui_kit::components::group_head(group.name()).flex_1())
                 .child(
                     div()
                         .flex_none()

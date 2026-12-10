@@ -779,18 +779,10 @@ pub struct TipOwned(pub SharedString);
 
 impl Render for TipOwned {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let tip = div()
+        let tip = crate::components::tooltip_box()
             .mt(px(6.))
             // Long text wraps rather than leaving the window.
             .max_w(px(440.))
-            .px_2()
-            .py_1()
-            .rounded(px(ROW_RADIUS))
-            .border_1()
-            .border_color(theme::island_border())
-            .bg(theme::hover())
-            .text_size(px(11.))
-            .text_color(theme::text())
             .child(SharedString::from(keys::text(&self.0).into_owned()));
         // It fades in after the long rest (#56, 7).
         motion::appear(tip, "tip-in", motion::FAST, |tip, v| tip.opacity(v))
@@ -802,23 +794,15 @@ pub struct TipTwo(pub SharedString, pub SharedString);
 
 impl Render for TipTwo {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let tip = div()
+        let tip = crate::components::tooltip_box()
             .mt(px(6.))
             .max_w(px(300.))
-            .px_2()
-            .py_1()
-            .rounded(px(ROW_RADIUS))
-            .border_1()
-            .border_color(theme::island_border())
-            .bg(theme::hover())
-            .text_size(px(11.))
-            .text_color(theme::text())
             .flex()
             .flex_col()
             .child(SharedString::from(keys::text(&self.0).into_owned()))
             .child(
                 div()
-                    .text_color(theme::muted())
+                    .text_color(theme::secondary())
                     .child(SharedString::from(keys::text(&self.1).into_owned())),
             );
         motion::appear(tip, "tip-in", motion::FAST, |tip, v| tip.opacity(v))
@@ -827,16 +811,8 @@ impl Render for TipTwo {
 
 impl Render for Tip {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let tip = div()
+        let tip = crate::components::tooltip_box()
             .mt(px(6.))
-            .px_2()
-            .py_1()
-            .rounded(px(ROW_RADIUS))
-            .border_1()
-            .border_color(theme::island_border())
-            .bg(theme::hover())
-            .text_size(px(11.))
-            .text_color(theme::text())
             .child(keys::text(self.0).into_owned());
         motion::appear(tip, "tip-in", motion::FAST, |tip, v| tip.opacity(v))
     }

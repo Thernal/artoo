@@ -5,7 +5,7 @@
 
 use crate::hover::cut;
 use crate::{icons, island, motion, px, theme};
-use gpui::{AnyElement, App, ClickEvent, Div, FontWeight, SharedString, Stateful, div, prelude::*};
+use gpui::{AnyElement, App, ClickEvent, Div, SharedString, Stateful, div, prelude::*};
 
 /// The height of a section's header, folded or open.
 pub const HEADER: f32 = 34.;
@@ -64,14 +64,7 @@ pub fn head(id: &'static str, h: Head, fold: impl Fn(&mut App) + 'static) -> Sta
                 )))
             },
         ))
-        .child(
-            div()
-                .flex_none()
-                .text_size(px(11.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(theme::muted())
-                .child(title.to_uppercase()),
-        )
+        .child(crate::components::section_head(title).flex_none())
         // The key that gives its list the keyboard, while it has it: a keycap, not words (#208).
         .children(key.map(|key| crate::keys::caps(&key, crate::keys::On::Plain)))
         .child(

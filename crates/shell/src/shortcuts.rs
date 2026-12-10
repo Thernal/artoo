@@ -35,13 +35,7 @@ fn card(
             .flex()
             .flex_col()
             .gap(px(4.))
-            .child(
-                div()
-                    .text_size(px(11.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(theme::faint())
-                    .child(title.to_uppercase()),
-            )
+            .child(artoo_ui_kit::components::section_head(*title))
             .children(rows.iter().map(|(keys, what)| {
                 div()
                     .flex()

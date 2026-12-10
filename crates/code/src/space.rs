@@ -1514,13 +1514,9 @@ impl CodeSpace {
         let (count, notes) = self.host.folder_notes(path, cx);
         let none = notes.is_empty();
         let heading = |text: String| {
-            div()
+            artoo_ui_kit::components::section_head(text)
                 .pt(px(14.))
                 .pb(px(6.))
-                .text_size(px(11.))
-                .font_weight(gpui::FontWeight::SEMIBOLD)
-                .text_color(theme::muted())
-                .child(text.to_uppercase())
         };
         let entry = |id: SharedString, name: String, folder: bool, to: String| {
             artoo_ui_kit::row(id, false)

@@ -23,7 +23,7 @@ use artoo_ui_kit::controls::{
 use artoo_ui_kit::hover::{self, Hover};
 use artoo_ui_kit::input::{self, Area, Edit};
 use artoo_ui_kit::monogram::{hue, monogram};
-use artoo_ui_kit::{ROW_RADIUS, icons, keys, markdown, px, theme};
+use artoo_ui_kit::{ROW_RADIUS, components, icons, keys, markdown, px, theme};
 use gpui::{
     AnyElement, App, AppContext, ClickEvent, Context, Entity, FontWeight, IntoElement, MouseButton,
     MouseDownEvent, Render, Rgba, ScrollHandle, SharedString, Window, div, prelude::*,
@@ -1164,33 +1164,27 @@ impl Page {
     fn field(&self, cx: &mut Context<Self>) -> AnyElement {
         let active = self.frame.typing(cx) == Some(SEARCH);
         let this = cx.weak_entity();
-        let field = artoo_ui_kit::components::field_frame(
-            "plugins-search",
-            active,
-            artoo_ui_kit::height::FIELD,
-        )
-        .mx(px(6.))
-        .mt(px(6.))
-        .mb(px(4.))
-        .child(
-            icons::icon("search")
-                .size(px(14.))
-                .text_color(theme::faint()),
-        )
-        .child(self.area.field_of(
-            &self.text,
-            active,
-            "Search plugins",
-            false,
-            |p: &mut Page| Some(&mut p.area),
-            this,
-        ))
-        .child(
-            div()
-                .text_size(px(11.))
-                .text_color(theme::faint())
-                .child(keys::text(if self.text.is_empty() { "⌘F" } else { "esc" }).into_owned()),
-        );
+        let field =
+            components::field_frame("plugins-search", active, artoo_ui_kit::height::FIELD)
+                .mx(px(6.))
+                .mt(px(6.))
+                .mb(px(4.))
+                .child(
+                    icons::icon("search")
+                        .size(px(14.))
+                        .text_color(theme::faint()),
+                )
+                .child(self.area.field_of(
+                    &self.text,
+                    active,
+                    "Search plugins",
+                    false,
+                    |p: &mut Page| Some(&mut p.area),
+                    this,
+                ))
+                .child(div().text_size(px(11.)).text_color(theme::faint()).child(
+                    keys::text(if self.text.is_empty() { "⌘F" } else { "esc" }).into_owned(),
+                ));
         input_box(field, SEARCH, &self.frame).into_any_element()
     }
 
@@ -1397,13 +1391,7 @@ impl Page {
                     .border_r_1()
                     .border_color(theme::island_border())
             })
-            .child(
-                div()
-                    .text_size(px(10.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(theme::muted())
-                    .child(label.to_uppercase()),
-            )
+            .child(components::section_head(label))
             .child(
                 div()
                     .text_size(px(13.))

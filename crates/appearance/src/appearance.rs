@@ -792,13 +792,9 @@ impl Appearance {
             if g != group {
                 group = g;
                 list.push(
-                    div()
+                    artoo_ui_kit::components::section_head(g)
                         .pt(px(12.))
                         .pb(px(4.))
-                        .text_size(px(11.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(theme::muted())
-                        .child(g.to_uppercase())
                         .into_any_element(),
                 );
             }

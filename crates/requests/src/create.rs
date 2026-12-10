@@ -1432,13 +1432,7 @@ impl Requests {
                 "None"
             }),
         };
-        let label = |text: &'static str| {
-            div()
-                .text_size(px(11.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(theme::faint())
-                .child(text.to_uppercase())
-        };
+        let label = |text: &'static str| artoo_ui_kit::components::section_head(text);
         div()
             .flex()
             .flex_col()
@@ -1642,13 +1636,7 @@ impl Requests {
             .then(|| self.completion(&n.description, n.area.caret(&n.description), n.closed))
             .flatten()
             .map(|(_, choices)| render_list(&choices, n.pick));
-        let label = |text: &'static str| {
-            div()
-                .text_size(px(11.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(theme::faint())
-                .child(text.to_uppercase())
-        };
+        let label = |text: &'static str| artoo_ui_kit::components::section_head(text);
         let boxed = |id: &'static str, focus: Option<Focus>, body: AnyElement| {
             let on = typing && focus.is_some_and(|f| n.focus == f);
             div()

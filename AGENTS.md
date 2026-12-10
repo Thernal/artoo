@@ -354,7 +354,9 @@ formed from the app; when the owner asks for a change the design does not draw, 
   `artoo_ui_kit::components`, one source each, with their states (#277, #278, round 94): a button (`Kind` primary,
   outlined, quiet, go, agent, destroys; `Size` 28 · 24 · 22; `button_with`, `icon_button`, `split_end`, `button_off`),
   checkbox, radio, switch, keycap, tag (a label: its dot in its name's hue), dot, count, tabs and tab, segments and
-  segment, select, `field_frame`, `focused_row`; a page places them and never draws one of its own, and `controls`'
+  segment, select, `field_frame`, `focused_row`, `group_head` (a list's group: body type, medium) and `section_head`
+  (a pane's or a form's part: small, secondary; neither in capitals), `tooltip_box` and `floating_card` (a toast);
+  a page places them and never draws one of its own, and `controls`'
   helpers (`bar_button`, `chip`, `group`, `switch`, …) call them. Under the pointer a control lifts one step of the
   overlay scale and one more pressed, a filled one lightens (`STATE_FILL_HOVER`) and darkens; a switch or a tab has no
   pressed look; off is 45 % with no hover. Draw only with `ui::theme` functions (each reads a token of the theme in use) and code with `theme::code(role)` — never a colour literal. Every built-in's text tokens must read at 4.5:1 on every ground they sit on (`themes::grounds_of`: the surfaces and their hovered and chosen fills; the quiet grey on the page and the ground alone, code on the page and a card — a unit test checks it).

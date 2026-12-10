@@ -539,6 +539,55 @@ pub fn off<E: Styled>(el: E) -> E {
     el.opacity(tokens::STATE_OFF_OPACITY)
 }
 
+/// A group's head in a list (Design's `.lgh`, round 69): what the rows under it share, said once, in sentence case,
+/// body type at medium weight. Its fold, count and tools are the caller's children.
+pub fn group_head(text: impl Into<SharedString>) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(tokens::SPACE_8))
+        .text_size(px(tokens::FONT_SIZE_BODY))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(theme::body())
+        .child(text.into())
+}
+
+/// A section's quiet name (Design's `.sh`): a pane's, a page's part, Recent, Pinned; small type in the secondary
+/// text, sentence case.
+pub fn section_head(text: impl Into<SharedString>) -> Div {
+    div()
+        .text_size(px(tokens::FONT_SIZE_SMALL))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(theme::secondary())
+        .child(text.into())
+}
+
+/// A tooltip's box (round 67, 85): one line in small type on the floating surface, its hairline and depth 4.
+pub fn tooltip_box() -> Div {
+    div()
+        .px(px(8.))
+        .py(px(5.))
+        .rounded(px(tokens::RADIUS_SM))
+        .border_1()
+        .border_color(theme::float_ring())
+        .bg(theme::floating())
+        .shadow(theme::shadow(4))
+        .text_size(px(tokens::FONT_SIZE_SMALL))
+        .line_height(px(tokens::LINE_HEIGHT_SMALL))
+        .text_color(theme::text())
+}
+
+/// A card that floats over the page (a toast, rounds 40, 63, 68): the lg corner on the floating surface, its hairline
+/// and depth 5.
+pub fn floating_card() -> Div {
+    div()
+        .rounded(px(tokens::RADIUS_LG))
+        .border_1()
+        .border_color(theme::float_ring())
+        .bg(theme::floating())
+        .shadow(theme::shadow(5))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

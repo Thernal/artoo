@@ -8,7 +8,7 @@ use super::keys::{self, On};
 use super::settings::item;
 use super::{ROW_RADIUS, Workspace, px, theme};
 use artoo_shell_api::setup::{Part, SetUp};
-use gpui::{AnyElement, App, Context, FontWeight, WeakEntity, div, prelude::*};
+use gpui::{AnyElement, App, Context, WeakEntity, div, prelude::*};
 use std::rc::Rc;
 
 /// The keys that matter, by group, as the Keys part lists them.
@@ -170,13 +170,9 @@ impl Workspace {
                 .flex()
                 .flex_col()
                 .child(
-                    div()
+                    artoo_ui_kit::components::group_head(name)
                         .pt(px(12.))
-                        .pb(px(4.))
-                        .text_size(px(11.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(theme::muted())
-                        .child(name.to_uppercase()),
+                        .pb(px(4.)),
                 )
                 .children(actions.iter().enumerate().filter_map(|(i, action)| {
                     let e = entries.iter().find(|e| e.name == *action)?;

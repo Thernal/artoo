@@ -61,12 +61,9 @@ fn rows(
             last = item.group.clone();
             let heading = div()
                 .px(px(if dropped { 8. } else { 10. }))
-                .text_size(px(11.))
-                .text_color(theme::faint())
-                .child(match dropped {
-                    true => words::say(&item.group).to_uppercase(),
-                    false => words::say(&item.group).into_owned(),
-                });
+                .text_size(px(artoo_ui_kit::tokens::FONT_SIZE_CAPTION))
+                .text_color(theme::quiet_on_card())
+                .child(words::say(&item.group).into_owned());
             rows.push(match dropped {
                 true => heading
                     .h(px(22.))

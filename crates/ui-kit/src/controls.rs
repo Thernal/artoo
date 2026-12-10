@@ -435,12 +435,7 @@ pub fn subhead(title: &'static str, sub: &'static str) -> Div {
 /// A group's heading among a Settings section's rows, its words in capitals: a plugin's
 /// `Trackers` under them.
 pub fn rows_heading(text: &str) -> Div {
-    div()
-        .pb(px(6.))
-        .text_size(px(11.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(theme::muted())
-        .child(text.to_uppercase())
+    components::section_head(text.to_string()).pb(px(6.))
 }
 
 /// The foot of a tool window, under its body that scrolls: where its buttons are.
@@ -462,10 +457,7 @@ pub fn group_heading(text: String, keys: Option<&'static str>) -> gpui::Div {
         .px(px(14.))
         .pt(px(10.))
         .pb(px(4.))
-        .text_size(px(11.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(theme::muted())
-        .child(div().flex_1().child(text.to_uppercase()))
+        .child(components::group_head(text).flex_1())
         .children(keys.map(|k| keys::caps(k, keys::On::Plain)))
 }
 
