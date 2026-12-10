@@ -818,7 +818,9 @@ pub fn list(rq: &Requests, look: &ListLook, acts: &Acts) -> Body {
         Some(_) => vec![Group::All; shown.len()],
         None => shown.iter().map(|m| rq.group_of(m)).collect(),
     };
-    // Not grouped (`Display ▾`): one list, no band, nothing to fold.
+    // A list of one group draws no caption (Design round 69 A3: Mine): its rows as a flat list, nothing to fold.
+    let flat = flat || groups.windows(2).all(|w| w[0] == w[1]);
+    // Not grouped (Group: None): one list, no band, nothing to fold.
     let folds = |g: &Group| *g != Group::All && rq.rows.folds(g, look.filtering());
     let picked = look
         .picked
