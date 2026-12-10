@@ -64,9 +64,26 @@ impl Workspace {
                         )
                     }),
             )
+            .children(self.list_menus(cx))
             .child(self.swipe_frame(body.into_any_element(), cx))
             .children(foot)
             .into_any_element()
+    }
+
+    /// The requests list's menus under its tabs (Design round 69 A4): State, Group and Sort, each saying what it sets.
+    fn list_menus(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let list = self.nav.space == super::spaces::REQUESTS
+            && self.nav_page().is_none()
+            && self.requests_available(cx)
+            && self.zen.is_none();
+        let (_, menus) = self.request_filters(cx).filter(|_| list)?;
+        Some(
+            div()
+                .flex_none()
+                .pb(px(gap()))
+                .child(menus)
+                .into_any_element(),
+        )
     }
 
     /// What the page is of, the parts' (a request being written, a request's line, a branch's, the

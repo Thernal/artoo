@@ -1011,10 +1011,11 @@ impl Workspace {
 
     /// All · To review · Mine with their counts, in Merge requests' bar, once the token's user is
     /// known (#70, #71).
+    /// The tabs for the page bar; the menus go under them, over the list (`list_menus`, Design round 69 A4).
     pub(super) fn request_filters(
         &self,
         cx: &mut Context<Self>,
-    ) -> Option<impl IntoElement + use<>> {
+    ) -> Option<(impl IntoElement + use<>, impl IntoElement + use<>)> {
         let requests = self.requests_api()?;
         let view = requests.view(cx);
         let every = requests.every_state(cx);
@@ -1052,109 +1053,125 @@ impl Workspace {
                 }))
         };
         // Which are listed (#114): the state menu beside the filter, crossing with the tabs.
+        // Each menu says what it sets (Design round 69 A4): State: Open, Group: Whose turn, Sort: Updated.
         let word = match every {
-            true => "All states",
+            true => "All",
             false => view.word(),
         };
-        let states =
-            artoo_ui_kit::controls::chip("request-state", format!("{word} \u{25be}"), past)
-                .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
-                    use super::menu::{Act, Entry};
-                    let Some(requests) = this.requests_api() else {
-                        return;
-                    };
-                    let listed = [
-                        mr::MrState::Opened,
-                        mr::MrState::Merged,
-                        mr::MrState::Closed,
-                    ]
-                    .into_iter()
-                    .map(|s| {
-                        let entry = Entry::new(
-                            s.word(),
-                            Act::new(move |this, _, cx| this.set_request_view(s, cx)),
-                        )
-                        .checked(!every && s == view);
-                        // How many, as far as it is known without asking.
-                        match requests.state_count(s, cx) {
-                            Some(n) => entry.quiet(n.to_string()),
-                            None => entry,
-                        }
-                    })
-                    .collect();
-                    let all = Entry::new(
-                        "All states",
-                        Act::new(|this, _, cx| {
-                            if let Some(requests) = this.requests_api() {
-                                requests.set_every_state(cx);
-                            }
-                            cx.notify();
-                        }),
-                    )
-                    .checked(every);
-                    this.open_menu(e.position(), vec![listed, vec![all]], cx);
-                }));
-        // How the open rows are grouped and ordered (#189); the merged and the closed are newest first.
-        let (by, sort) = requests.display(cx);
-        let display = artoo_ui_kit::controls::chip("request-display", "Display \u{25be}", false)
+        let states = artoo_ui_kit::components::select("request-state", format!("State: {word}"))
             .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
                 use super::menu::{Act, Entry};
-                use artoo_requests_api::{GroupBy, SortBy};
-                let group = [
-                    (GroupBy::Turn, "Whose turn"),
-                    (GroupBy::Author, "Author"),
-                    (GroupBy::None, "None"),
+                let Some(requests) = this.requests_api() else {
+                    return;
+                };
+                let listed = [
+                    mr::MrState::Opened,
+                    mr::MrState::Merged,
+                    mr::MrState::Closed,
                 ]
                 .into_iter()
-                .map(|(g, name)| {
-                    Entry::new(
-                        name,
-                        Act::new(move |this, _, cx| {
-                            if let Some(requests) = this.requests_api() {
-                                requests.set_display(Some(g), None, cx);
-                            }
-                            cx.notify();
-                        }),
+                .map(|s| {
+                    let entry = Entry::new(
+                        s.word(),
+                        Act::new(move |this, _, cx| this.set_request_view(s, cx)),
                     )
-                    .checked(g == by)
+                    .checked(!every && s == view);
+                    // How many, as far as it is known without asking.
+                    match requests.state_count(s, cx) {
+                        Some(n) => entry.quiet(n.to_string()),
+                        None => entry,
+                    }
                 })
                 .collect();
-                let order = [
-                    (SortBy::Updated, "Updated"),
-                    (SortBy::Oldest, "Oldest first"),
-                    (SortBy::Size, "Size"),
-                ]
-                .into_iter()
-                .map(|(o, name)| {
-                    Entry::new(
-                        name,
-                        Act::new(move |this, _, cx| {
-                            if let Some(requests) = this.requests_api() {
-                                requests.set_display(None, Some(o), cx);
-                            }
-                            cx.notify();
-                        }),
-                    )
-                    .checked(o == sort)
-                })
-                .collect();
-                let menu = vec![(Some("Group by"), group), (Some("Sort by"), order)];
-                this.open_titled(e.position(), menu, cx);
-            }));
-        Some(
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .child(
-                    artoo_ui_kit::controls::group()
-                        .child(filter(Scope::All, "scope-all", "All"))
-                        .child(filter(Scope::ReviewMe, "scope-review", "To review"))
-                        .child(filter(Scope::Mine, "scope-mine", "Mine")),
+                let all = Entry::new(
+                    "All states",
+                    Act::new(|this, _, cx| {
+                        if let Some(requests) = this.requests_api() {
+                            requests.set_every_state(cx);
+                        }
+                        cx.notify();
+                    }),
                 )
-                .child(states)
-                .children((!past).then_some(display)),
-        )
+                .checked(every);
+                this.open_menu(e.position(), vec![listed, vec![all]], cx);
+            }));
+        // How the open rows are grouped and ordered (#189); the merged and the closed are newest first.
+        use artoo_requests_api::{GroupBy, SortBy};
+        const GROUPS: [(GroupBy, &str); 3] = [
+            (GroupBy::Turn, "Whose turn"),
+            (GroupBy::Author, "Author"),
+            (GroupBy::None, "None"),
+        ];
+        const SORTS: [(SortBy, &str); 3] = [
+            (SortBy::Updated, "Updated"),
+            (SortBy::Oldest, "Oldest first"),
+            (SortBy::Size, "Size"),
+        ];
+        let (by, sort) = requests.display(cx);
+        let group_name = GROUPS
+            .iter()
+            .find(|(g, _)| *g == by)
+            .map_or("", |(_, n)| *n);
+        let sort_name = SORTS
+            .iter()
+            .find(|(o, _)| *o == sort)
+            .map_or("", |(_, n)| *n);
+        let grouping =
+            artoo_ui_kit::components::select("request-group", format!("Group: {group_name}"))
+                .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
+                    use super::menu::{Act, Entry};
+                    let group = GROUPS
+                        .into_iter()
+                        .map(|(g, name)| {
+                            Entry::new(
+                                name,
+                                Act::new(move |this, _, cx| {
+                                    if let Some(requests) = this.requests_api() {
+                                        requests.set_display(Some(g), None, cx);
+                                    }
+                                    cx.notify();
+                                }),
+                            )
+                            .checked(g == by)
+                        })
+                        .collect();
+                    this.open_menu(e.position(), vec![group], cx);
+                }));
+        let sorting =
+            artoo_ui_kit::components::select("request-sort", format!("Sort: {sort_name}"))
+                .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
+                    use super::menu::{Act, Entry};
+                    let order = SORTS
+                        .into_iter()
+                        .map(|(o, name)| {
+                            Entry::new(
+                                name,
+                                Act::new(move |this, _, cx| {
+                                    if let Some(requests) = this.requests_api() {
+                                        requests.set_display(None, Some(o), cx);
+                                    }
+                                    cx.notify();
+                                }),
+                            )
+                            .checked(o == sort)
+                        })
+                        .collect();
+                    this.open_menu(e.position(), vec![order], cx);
+                }));
+        let menus = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(states)
+            .children((!past).then_some(grouping))
+            .children((!past).then_some(sorting));
+        Some((
+            artoo_ui_kit::controls::group()
+                .child(filter(Scope::All, "scope-all", "All"))
+                .child(filter(Scope::ReviewMe, "scope-review", "To review"))
+                .child(filter(Scope::Mine, "scope-mine", "Mine")),
+            menus,
+        ))
     }
 
     /// Merge requests' first run, a project without a token (#72): the ways in, centred in the

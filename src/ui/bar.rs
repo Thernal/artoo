@@ -288,9 +288,9 @@ impl Workspace {
     ) -> Option<AnyElement> {
         match (space, page) {
             (INBOX, _) => Some(self.inbox_filters(cx).into_any_element()),
-            (REQUESTS, None) if self.requests_available(cx) => {
-                self.request_filters(cx).map(IntoElement::into_any_element)
-            }
+            (REQUESTS, None) if self.requests_available(cx) => self
+                .request_filters(cx)
+                .map(|(tabs, _)| tabs.into_any_element()),
             _ if self.screen() == artoo_shell_api::Screen::Item => {
                 self.section_tabs(cx).map(IntoElement::into_any_element)
             }
