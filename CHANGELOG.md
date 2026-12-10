@@ -29,7 +29,9 @@ for someone using the app, not for someone reading the code; the commits follow 
   who, ⋯ and Open at the top; the title, the branches, the description; then the facts as labelled rows (Pipeline,
   Approvals, Changes, Files reviewed, Discussions).
 - **A new discussion is one quiet line until clicked.** At the end of a request's Overview, "Start a discussion…"
-  and who it goes to; a click, C, or files dropped on it open the composer in its place.
+  and who it goes to; a click, C, or files dropped on it open the composer in its place. Each discussion on Overview
+  is headed by its place (the file and line, or General); one waiting on you says so in a tag on that head, and its
+  reply is a quiet line beside your face, with Resolve.
 - **Toasts as a deck.** Several toasts fold into one deck, the newest in front and a count on it; point at it and
   it spreads. They leave one at a time, the front first, and the ones behind keep their time until they come to the
   front.

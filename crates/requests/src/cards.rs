@@ -344,6 +344,69 @@ impl Requests {
             );
         }
         end.push(fold.into_any_element());
+        let notes = between + 1 + usize::from(last.is_some());
+        let at = match &place.file {
+            Some((name, line)) => div()
+                .flex()
+                .min_w_0()
+                .font_family(theme::code_font())
+                .child(hover::cut(("overview-place", id.1), name.clone()).min_w_0())
+                .children(line.map(|n| div().text_color(theme::text()).child(format!(":{n}")))),
+            None => div().child("General"),
+        };
+        // Its place heads it (Design round 70 A1): the file and line, or General; Changed; the notes; whose turn.
+        let place_row = div()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .text_size(px(11.))
+            .text_color(theme::faint())
+            .child(
+                icons::icon(if place.file.is_some() {
+                    "file"
+                } else {
+                    "message"
+                })
+                .size(px(12.))
+                .text_color(theme::faint()),
+            )
+            .child(at)
+            .children(place.since.map(|word| {
+                div()
+                    .flex_none()
+                    .px(px(5.))
+                    .rounded(px(4.))
+                    .bg(theme::selected())
+                    .text_color(theme::warning())
+                    .child(word)
+            }))
+            .child(div().flex_1())
+            .children((notes > 1).then(|| {
+                div()
+                    .id(("overview-count", id.1))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap(px(3.))
+                    .child(
+                        icons::icon("message")
+                            .size(px(12.))
+                            .text_color(theme::faint()),
+                    )
+                    .child(notes.to_string())
+                    .tip(plural(notes, "note"))
+            }))
+            .children(place.turn.map(|(icon, said)| {
+                // Waiting on you is a tag on the head (Design round 70 A1); another's turn a quiet glyph.
+                if icon == "reply" {
+                    return waiting_tag(("overview-turn", id.1)).tip(said);
+                }
+                div()
+                    .id(("overview-turn", id.1))
+                    .flex_none()
+                    .child(icons::icon(icon).size(px(13.)).text_color(theme::faint()))
+                    .tip(said)
+            }));
         let mut el = div()
             .id(id)
             .flex()
@@ -357,6 +420,7 @@ impl Requests {
             .bg(theme::panel())
             .cursor_pointer()
             .when(waits, |s| s.opacity(FADED))
+            .child(place_row)
             .child(who(&first, end));
         if folded {
             el = el.child(
@@ -388,129 +452,80 @@ impl Requests {
                 );
             }
         }
-        let notes = between + 1 + usize::from(last.is_some());
-        let yours = place
-            .turn
-            .as_ref()
-            .is_some_and(|(icon, _)| *icon == "reply");
-        let at = match &place.file {
-            Some((name, line)) => div()
-                .flex()
-                .min_w_0()
-                .font_family(theme::code_font())
-                .child(hover::cut(("overview-place", id.1), name.clone()).min_w_0())
-                .children(line.map(|n| div().text_color(theme::text()).child(format!(":{n}")))),
-            None => div().child("General"),
-        };
-        el.child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .text_size(px(11.))
-                .text_color(theme::faint())
-                .child(
-                    icons::icon(if place.file.is_some() {
-                        "file"
-                    } else {
-                        "message"
-                    })
-                    .size(px(12.))
-                    .text_color(theme::faint()),
-                )
-                .child(at)
-                .children(place.since.map(|word| {
-                    div()
-                        .flex_none()
-                        .px(px(5.))
-                        .rounded(px(4.))
-                        .bg(theme::selected())
-                        .text_color(theme::warning())
-                        .child(word)
-                }))
-                .child(div().flex_1())
-                .children((notes > 1).then(|| {
-                    div()
-                        .id(("overview-count", id.1))
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .gap(px(3.))
-                        .child(
-                            icons::icon("message")
-                                .size(px(12.))
-                                .text_color(theme::faint()),
-                        )
-                        .child(notes.to_string())
-                        .tip(plural(notes, "note"))
-                }))
-                .children(place.turn.filter(|_| !(yours && thread.is_some())).map(
-                    |(icon, said)| {
-                        let color = if icon == "reply" {
-                            theme::warning()
-                        } else {
-                            theme::faint()
-                        };
+        el
+            // As a general discussion is in the Discussions window (the owner, 2026-12-03): your face, a quiet Reply…
+            // line, whose composer opens under the card (#255), and Resolve beside it (Design round 70 A1). Whether it
+            // waits on you is the head's tag.
+            .children(thread.map(|ix| {
+                let (reply, resolve) = (acts.clone(), acts.clone());
+                div()
+                    .pt(px(2.))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(discussion::avatar(
+                        self.login.as_deref().unwrap_or("You"),
+                        true,
+                        18.,
+                    ))
+                    .child(
                         div()
-                            .id(("overview-turn", id.1))
-                            .flex_none()
-                            .child(icons::icon(icon).size(px(13.)).text_color(color))
-                            .tip(said)
-                    },
-                )),
-        )
-        // As a general discussion is in the Discussions window (the owner, 2026-12-03): a Reply… field, whose
-        // composer opens under the card (#255) — ringed in the warning's colour while the discussion waits on you —
-        // and Resolve beside it.
-        .children(thread.map(|ix| {
-            let (reply, resolve) = (acts.clone(), acts.clone());
-            div()
-                .pt(px(2.))
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .child(
-                    div()
-                        .id(("overview-reply", id.1))
-                        .flex_1()
-                        .min_w_0()
-                        .h(px(28.))
-                        .px(px(8.))
-                        .flex()
-                        .items_center()
-                        .rounded(px(ROW_RADIUS))
-                        .border_1()
-                        .border_color(if yours {
-                            theme::warning()
-                        } else {
-                            theme::island_border()
-                        })
-                        .bg(theme::editor())
-                        .cursor_text()
-                        .text_size(px(12.))
-                        .text_color(theme::faint())
-                        .child(if yours {
-                            "Reply — waiting on you…"
-                        } else {
-                            "Reply…"
-                        })
+                            .id(("overview-reply", id.1))
+                            .flex_1()
+                            .min_w_0()
+                            .h(px(28.))
+                            .px(px(8.))
+                            .flex()
+                            .items_center()
+                            .rounded(px(ROW_RADIUS))
+                            .bg(theme::overlay(3))
+                            .hover(|s| s.bg(theme::overlay(5)))
+                            .cursor_text()
+                            .text_size(px(12.))
+                            .text_color(theme::faint())
+                            .child("Reply\u{2026}")
+                            .on_click(move |_: &ClickEvent, _, cx| {
+                                cx.stop_propagation();
+                                reply(Act::OverviewReply(ix), cx)
+                            }),
+                    )
+                    .children(resolvable.then(|| {
+                        artoo_ui_kit::components::button_with(
+                            ("overview-resolve", id.1),
+                            artoo_ui_kit::components::Kind::Outlined,
+                            artoo_ui_kit::components::Size::Bar,
+                            (!resolved).then_some("check"),
+                            if resolved { "Reopen" } else { "Resolve" },
+                        )
                         .on_click(move |_: &ClickEvent, _, cx| {
                             cx.stop_propagation();
-                            reply(Act::OverviewReply(ix), cx)
-                        }),
-                )
-                .children(resolvable.then(|| {
-                    crate::discussions::small_button(
-                        ("overview-resolve", id.1),
-                        if resolved { "Reopen" } else { "Resolve" },
-                    )
-                    .h(px(28.))
-                    .on_click(move |_: &ClickEvent, _, cx| {
-                        cx.stop_propagation();
-                        resolve(Act::ToggleResolved(ix), cx)
-                    })
-                }))
-        }))
-        .on_click(move |_: &ClickEvent, _, cx| open(cx))
+                            resolve(Act::ToggleResolved(ix), cx)
+                        })
+                    }))
+            }))
+            .on_click(move |_: &ClickEvent, _, cx| open(cx))
     }
+}
+
+/// "Waiting on you" as a tag on a discussion's head (Design round 70 A1): a clock and the words in Code's colour, on
+/// its faint tint.
+fn waiting_tag(id: (&'static str, usize)) -> gpui::Stateful<Div> {
+    let tone = theme::area(theme::Area::Code);
+    div()
+        .id(id)
+        .flex_none()
+        .h(px(18.))
+        .px(px(6.))
+        .flex()
+        .items_center()
+        .gap(px(4.))
+        .rounded(px(4.))
+        .border_1()
+        .border_color(gpui::Rgba { a: 0.30, ..tone })
+        .bg(gpui::Rgba { a: 0.08, ..tone })
+        .text_size(px(11.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(tone)
+        .child(icons::icon("clock").size(px(12.)).text_color(tone))
+        .child("Waiting on you")
 }
