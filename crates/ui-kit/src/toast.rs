@@ -293,6 +293,8 @@ pub struct Toasts<A> {
     label: fn(&A) -> &'static str,
     /// An act's button pressed.
     run: OnAct<A>,
+    /// The pointer is on the stack: the deck spreads, and no toast's time runs.
+    spread: bool,
 }
 
 impl<A: Clone + PartialEq + 'static> Toasts<A> {
@@ -302,6 +304,7 @@ impl<A: Clone + PartialEq + 'static> Toasts<A> {
             next: 0,
             label,
             run,
+            spread: false,
         }
     }
 
@@ -428,12 +431,38 @@ impl<A: Clone + PartialEq + 'static> Toasts<A> {
             tone,
             leaving: false,
             left: SHOWN,
-            since: Some(Instant::now()),
-            _timer: Self::timer(id, SHOWN, cx),
+            since: None,
+            _timer: Task::ready(()),
         });
         let over = self.list.len().saturating_sub(MOST);
         self.list.drain(..over);
+        self.run_front(cx);
         cx.notify();
+    }
+
+    /// The toast in front of the deck: the newest still showing (round 68 C3).
+    fn front(&self) -> Option<u64> {
+        self.list.iter().rev().find(|t| !t.leaving).map(|t| t.id)
+    }
+
+    /// Only the front's time runs, and not while the pointer is on the stack: toasts leave one at a time, the front
+    /// first, and those behind keep their time until each comes to the front (round 68, C5's rule on C3's deck).
+    fn run_front(&mut self, cx: &mut Context<Self>) {
+        let front = self.front().filter(|_| !self.spread);
+        for toast in self.list.iter_mut().filter(|t| !t.leaving) {
+            match (Some(toast.id) == front, toast.since) {
+                (true, None) => {
+                    toast.since = Some(Instant::now());
+                    toast._timer = Self::timer(toast.id, toast.left, cx);
+                }
+                (false, Some(_)) => {
+                    toast.left = toast.left_now();
+                    toast.since = None;
+                    toast._timer = Task::ready(());
+                }
+                _ => {}
+            }
+        }
     }
 
     /// Dismisses toast `id` once `left` is up.
@@ -444,24 +473,14 @@ impl<A: Clone + PartialEq + 'static> Toasts<A> {
         })
     }
 
-    /// The pointer came onto toast `id` (`held`) or left it: its time stops, or goes on from where it stopped.
-    fn hold(&mut self, id: u64, held: bool, cx: &mut Context<Self>) {
-        let Some(toast) = self.list.iter_mut().find(|t| t.id == id && !t.leaving) else {
-            return;
-        };
-        match (held, toast.since) {
-            (true, Some(_)) => {
-                toast.left = toast.left_now();
-                toast.since = None;
-                toast._timer = Task::ready(());
-            }
-            (false, None) => {
-                toast.since = Some(Instant::now());
-                toast._timer = Self::timer(id, toast.left, cx);
-            }
-            _ => return,
+    /// The pointer came onto the stack (`held`) or left it: the deck spreads and the front's time stops, or it folds
+    /// and the time goes on from where it stopped.
+    fn hold(&mut self, held: bool, cx: &mut Context<Self>) {
+        if self.spread != held {
+            self.spread = held;
+            self.run_front(cx);
+            cx.notify();
         }
-        cx.notify();
     }
 
     /// The button of toast `id`: what it says to do, done, and the toast goes.
@@ -557,10 +576,16 @@ impl<A: Clone + PartialEq + 'static> Toasts<A> {
             cx.background_executor().timer(motion::BASE).await;
             this.update(cx, |this, cx| {
                 this.list.retain(|t| t.id != id);
+                // The stack gone from under the pointer says nothing of it: the next one's time must run.
+                if this.list.is_empty() {
+                    this.spread = false;
+                }
                 cx.notify();
             })
             .ok();
         });
+        // The next comes to the front, its time going on.
+        self.run_front(cx);
         cx.notify();
     }
 }
@@ -753,7 +778,7 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
             window.request_animation_frame();
         }
         let toasts = self.list.iter().map(|t| {
-            let id = t.id;
+            let (id, leaving) = (t.id, t.leaving);
             let button = match &t.button {
                 Some(Button::Act(act, _)) => Some(label(act)),
                 Some(Button::Run(label, _)) => Some(*label),
@@ -856,7 +881,6 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
                 .pb(px(12.))
                 .text_size(px(crate::tokens::FONT_SIZE_BODY))
                 .line_height(px(crate::tokens::LINE_HEIGHT_BODY))
-                .on_hover(cx.listener(move |this, held: &bool, _, cx| this.hold(id, *held, cx)))
                 .children(words.announce.clone().map(|said| announced(id, said)))
                 .child(mark_slot(words, t.tone))
                 .child(
@@ -900,19 +924,74 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
                             ..theme::faint()
                         })),
                 );
-            arriving(toast, id, t.leaving)
+            (leaving, arriving(toast, id, t.leaving))
         });
-        gpui::deferred(
-            div()
-                .absolute()
-                .top(px(96.))
-                .right(px(55.))
+        let mut toasts: Vec<(bool, AnyElement)> = toasts.collect();
+        let showing = toasts.iter().filter(|(leaving, _)| !leaving).count();
+        // The newest nearest the top, as the deck has it in front.
+        toasts.reverse();
+        let stack = div()
+            .id("toasts")
+            .absolute()
+            .top(px(96.))
+            .right(px(55.))
+            .on_hover(cx.listener(|this, held: &bool, _, cx| this.hold(*held, cx)));
+        let stack = if self.spread || showing < 2 {
+            // Spread under the pointer (or one alone): each in a column, the newest first.
+            stack
                 .flex()
                 .flex_col()
                 .gap(px(8.))
-                .children(toasts),
-        )
-        .with_priority(2)
+                .children(toasts.into_iter().map(|(_, toast)| toast))
+        } else {
+            // A deck (round 68 C3): the newest in front, two more behind it, blank, a step down and narrower each.
+            let (leaving, mut showing_now): (Vec<_>, Vec<_>) =
+                toasts.into_iter().partition(|(leaving, _)| *leaving);
+            let front = showing_now.remove(0).1;
+            let backs = (1..=showing_now.len().min(2)).rev().map(|k| {
+                let k = k as f32;
+                crate::components::floating_card()
+                    .absolute()
+                    .top(px(12. * k))
+                    .bottom(px(-12. * k))
+                    .left(px(WIDTH * 0.025 * k))
+                    .right(px(WIDTH * 0.025 * k))
+                    .bg(theme::hover_card())
+                    .opacity(if k < 2. { 0.85 } else { 0.55 })
+            });
+            // Absolute already: what is absolute in it stands from it.
+            stack
+                .w(px(WIDTH))
+                .children(backs)
+                .child(front)
+                // One leaving goes over the one coming to the front.
+                .children(
+                    leaving
+                        .into_iter()
+                        .map(|(_, toast)| div().absolute().top_0().left_0().child(toast)),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .right(px(-6.))
+                        .top(px(20.))
+                        .min_w(px(18.))
+                        .h(px(18.))
+                        .px(px(4.))
+                        .rounded_full()
+                        .bg(theme::chip())
+                        .border_2()
+                        .border_color(theme::base())
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_size(px(10.5))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(theme::text())
+                        .child(showing.to_string()),
+                )
+        };
+        gpui::deferred(stack).with_priority(2)
     }
 }
 
@@ -974,16 +1053,35 @@ mod tests {
             let toasts = toasts(cx);
             toasts.update(cx, |t, cx| {
                 t.show("Assigned to you", true, cx);
-                let id = t.list[0].id;
-                t.hold(id, true, cx);
+                t.hold(true, cx);
                 let held = t.list[0].left;
                 assert!(t.list[0].since.is_none());
                 assert!(held <= SHOWN);
                 // Held, its time does not run.
                 assert_eq!(t.list[0].left_now(), held);
-                t.hold(id, false, cx);
+                t.hold(false, cx);
                 assert!(t.list[0].since.is_some());
                 assert_eq!(t.list[0].left, held);
+            });
+        });
+    }
+
+    #[test]
+    fn only_the_front_of_the_deck_runs_out_and_the_next_keeps_its_time() {
+        gpui::TestAppContext::single().update(|cx| {
+            let toasts = toasts(cx);
+            toasts.update(cx, |t, cx| {
+                t.show("Copied", true, cx);
+                t.show("Pushed", true, cx);
+                // The newest is in front, its time running; the one behind stands still.
+                assert_eq!(t.front(), Some(t.list[1].id));
+                assert!(t.list[1].since.is_some() && t.list[0].since.is_none());
+                let kept = t.list[0].left;
+                t.dismiss_newest(cx);
+                // The front gone, the next runs on from the time it kept.
+                assert_eq!(t.front(), Some(t.list[0].id));
+                assert!(t.list[0].since.is_some());
+                assert_eq!(t.list[0].left, kept);
             });
         });
     }

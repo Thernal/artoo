@@ -20,6 +20,9 @@ for someone using the app, not for someone reading the code; the commits follow 
   fingers, its edge lights up as you near the point where it goes, and short of it the page springs back. Code
   scrolled sideways takes the swipe first. ‹ and › are gone from the title bar; ⌘[ ⌘] and a mouse's side buttons
   still go back and forward. ⌃ + scroll over the project rail steps from project to project.
+- **Toasts as a deck.** Several toasts fold into one deck, the newest in front and a count on it; point at it and
+  it spreads. They leave one at a time, the front first, and the ones behind keep their time until they come to the
+  front.
 - **Theme plugins.** Share a theme on GitHub as a plugin — its JSON alone, nothing to build — and anyone installs it
   from Plugins → Discover; its themes are in Settings → Appearance under its name, and its updates come as any
   plugin's.
