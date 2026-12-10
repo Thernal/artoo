@@ -1,7 +1,8 @@
 //! Plugins (#175): native libraries built against Artoo's SDK, loaded as the app starts, each installing what it
 //! adds through the same registries a feature does. A plugin is checked before anything of it runs — its stamp
 //! names the SDK it was built against, read from its file — and the plugins' page says what became of each (#176),
-//! reached from the row at the foot of the spaces' menu.
+//! reached from the row at the foot of the spaces' menu. A theme plugin (#275, `themes`) is theme files alone: found,
+//! installed and turned off the same way, its themes handed to the theme as it starts, nothing of it run.
 
 mod card;
 mod crash;
@@ -11,6 +12,7 @@ mod market;
 mod page;
 mod sample;
 mod state;
+mod themes;
 
 use gpui::App;
 

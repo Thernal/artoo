@@ -6,10 +6,11 @@
 //! before anything of it runs. Then the ones turned off (`plugins.txt`, the plugins' page) are left out, and the
 //! rest installed each after what it requires: loaded with every symbol bound (a missing one refuses it, rather than
 //! stopping the app at its first call), installed inside `catch_unwind`. A plugin refused or off takes the plugins
-//! needing it with it.
+//! needing it with it. A theme plugin (#275) is a folder rather than a library (`themes`): checked by its
+//! `plugin.json`, never loaded, its themes handed to the theme before the libraries install.
 
 use crate::crash::{self, Crash, Starting};
-use crate::file;
+use crate::{file, themes};
 use artoo_plugin_api::{ABI, Stamp};
 use gpui::App;
 use std::collections::{BTreeMap, BTreeSet};
@@ -54,6 +55,8 @@ pub(crate) struct Plugin {
     /// Its stamp, when it has one.
     pub stamp: Option<Stamp>,
     pub state: State,
+    /// A theme plugin (#275): `path` is its folder, and nothing of it is loaded.
+    pub theme: bool,
 }
 
 impl Plugin {
@@ -121,7 +124,9 @@ fn built_in(project: &Path) -> Vec<PathBuf> {
 /// What an entry of the local list stands for: a library, the libraries in a folder, or what a plugin's own project
 /// built. The entry itself when there is nothing there yet, so its row says so.
 fn local_libraries(entry: &Path) -> Vec<PathBuf> {
-    let found = if !entry.is_dir() {
+    let found = if themes::is_one(entry) {
+        vec![entry.to_owned()]
+    } else if !entry.is_dir() {
         Vec::new()
     } else {
         let here = libraries_in(entry);
@@ -147,7 +152,7 @@ fn files(
 ) -> Vec<(PathBuf, Origin)> {
     let mut out = Vec::new();
     for path in dev.iter().flat_map(std::env::split_paths) {
-        if path.is_dir() {
+        if path.is_dir() && !themes::is_one(&path) {
             out.extend(libraries_in(&path).into_iter().map(|p| (p, Origin::Env)));
         } else {
             out.push((path, Origin::Env));
@@ -161,7 +166,16 @@ fn files(
         .flat_map(|f| std::fs::read_dir(f).into_iter().flatten().flatten())
         .map(|e| e.path())
         .filter(|p| p.is_dir());
-    let mut theirs: Vec<PathBuf> = plugins.flat_map(|dir| libraries_in(&dir)).collect();
+    let mut theirs: Vec<PathBuf> = plugins
+        .flat_map(|dir| {
+            let libraries = libraries_in(&dir);
+            if libraries.is_empty() && themes::is_one(&dir) {
+                vec![dir]
+            } else {
+                libraries
+            }
+        })
+        .collect();
     theirs.sort();
     out.extend(theirs.into_iter().map(|p| (p, Origin::Installed)));
     out
@@ -222,7 +236,10 @@ fn checked(
 ) -> Vec<Plugin> {
     let mut out: Vec<Plugin> = Vec::new();
     for (path, origin) in files {
-        let read = if path.is_dir() {
+        let theme = themes::is_one(&path);
+        let read = if theme {
+            themes::stamp_of(&path)
+        } else if path.is_dir() {
             Err(String::new())
         } else {
             file::stamp_of(&path)
@@ -232,6 +249,7 @@ fn checked(
                 None,
                 State::Refused("nothing has been built in this folder yet".to_owned()),
             ),
+            Err(why) if theme => (None, State::Refused(why)),
             Err(why) => (None, State::Refused(format!("this file {why}"))),
             Ok(stamp) => {
                 let state = if let Some(first) = out.iter().find(|p| p.id() == stamp.id) {
@@ -240,7 +258,7 @@ fn checked(
                         stamp.id,
                         first.path.display()
                     ))
-                } else if let Some(why) = foreign(&stamp, ours) {
+                } else if let Some(why) = (!theme).then(|| foreign(&stamp, ours)).flatten() {
                     State::Refused(why)
                 } else if off.contains(&stamp.id) {
                     State::Off
@@ -255,6 +273,7 @@ fn checked(
             origin,
             stamp,
             state,
+            theme,
         });
     }
     out
@@ -269,6 +288,7 @@ fn ordered(plugins: &mut [Plugin]) -> Vec<usize> {
         let next = (0..plugins.len()).find(|&i| {
             let p = &plugins[i];
             p.state == State::On
+                && !p.theme
                 && !order.contains(&i)
                 && (p.stamp.iter()).all(|s| s.requires.iter().all(|r| offered.contains(r)))
         });
@@ -277,7 +297,7 @@ fn ordered(plugins: &mut [Plugin]) -> Vec<usize> {
         offered.extend(plugins[i].stamp.iter().flat_map(|s| s.provides.clone()));
     }
     for (i, plugin) in plugins.iter_mut().enumerate() {
-        if plugin.state == State::On && !order.contains(&i) {
+        if plugin.state == State::On && !plugin.theme && !order.contains(&i) {
             let missing: Vec<String> = (plugin.stamp.iter())
                 .flat_map(|s| s.requires.iter())
                 .filter(|r| !offered.contains(*r))
@@ -343,6 +363,13 @@ pub(crate) fn load(cx: &mut App) -> (Vec<Plugin>, Option<Crash>) {
         if plugin.state == State::Off && struck.contains(&plugin.id()) {
             plugin.state = State::Struck;
         }
+    }
+    // A theme plugin's themes, before the libraries: nothing of it runs.
+    for plugin in (plugins.iter()).filter(|p| p.theme && p.state == State::On) {
+        let texts = themes::texts(&plugin.path);
+        let files: Vec<&str> = texts.iter().map(String::as_str).collect();
+        let name = (plugin.stamp.as_ref()).map_or_else(|| plugin.id(), |s| s.name.clone());
+        artoo_ui_kit::theme::add_plugin_themes(&name, &files);
     }
     let mut order = ordered(&mut plugins);
     if !order.is_empty() {
@@ -419,7 +446,50 @@ mod tests {
             origin: Origin::Installed,
             stamp: Some(stamp),
             state: State::On,
+            theme: false,
         }
+    }
+
+    #[test]
+    fn a_theme_plugin_is_a_folder_checked_by_its_stamp_and_never_loaded() {
+        let root = std::env::temp_dir().join(format!("artoo-theme-load-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let nord = root.join("nord");
+        std::fs::create_dir_all(nord.join("themes")).unwrap();
+        std::fs::write(
+            nord.join("plugin.json"),
+            r#"{"id": "nord", "name": "Nord", "version": "1.2.0", "repository": ""}"#,
+        )
+        .unwrap();
+        std::fs::write(nord.join("themes/nord.json"), "{}").unwrap();
+        // A broken stamp is refused with its words; an empty folder is nothing.
+        let broken = root.join("broken");
+        std::fs::create_dir_all(broken.join("themes")).unwrap();
+        std::fs::write(broken.join("plugin.json"), "{").unwrap();
+        std::fs::create_dir_all(root.join("empty")).unwrap();
+
+        let found = files(None, &[], Some(root.clone()));
+        assert_eq!(
+            found,
+            [
+                (broken.clone(), Origin::Installed),
+                (nord.clone(), Origin::Installed)
+            ]
+        );
+        // Built against no SDK, it is not foreign to this one.
+        let mut plugins = checked(found, Some("SDK"), &BTreeSet::new());
+        assert!(plugins.iter().all(|p| p.theme));
+        assert!(matches!(&plugins[0].state, State::Refused(why) if why.contains("plugin.json")));
+        assert_eq!(
+            (plugins[1].id(), &plugins[1].state),
+            ("nord".to_owned(), &State::On)
+        );
+        // Never opened as a library, nor refused for requiring nothing.
+        assert!(ordered(&mut plugins).is_empty());
+        assert_eq!(plugins[1].state, State::On);
+        // Its repository's folder on the local list is the plugin as it is being written.
+        assert_eq!(local_libraries(&nord), std::slice::from_ref(&nord));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

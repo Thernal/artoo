@@ -215,6 +215,7 @@ pub(crate) fn sample() -> Loaded {
         origin,
         stamp: Some(stamp),
         state,
+        theme: false,
     };
     let gh = |repo: &str| format!("https://github.com/{repo}");
     let off: BTreeSet<String> = ["notes".to_owned(), "flaky".to_owned()].into();
@@ -285,6 +286,7 @@ pub(crate) fn sample() -> Loaded {
                 origin: Origin::Local(PathBuf::from("~/Projects/artoo-draft")),
                 stamp: None,
                 state: State::Refused("nothing has been built in this folder yet".to_owned()),
+                theme: false,
             },
         ],
         started: (off.clone(), local.clone()),

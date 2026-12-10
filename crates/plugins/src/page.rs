@@ -1742,6 +1742,14 @@ impl Page {
         if let Some(v) = version {
             facts.push(("Version", div().child(v).into_any_element()));
         }
+        // A theme plugin (#275): themes alone, listed in Appearance.
+        let themes = (item.plugin.as_ref().map(|p| p.theme)).or(match got.map(|d| &d.build) {
+            Some(Build::Ready { theme, .. }) => Some(*theme),
+            _ => None,
+        });
+        if themes == Some(true) {
+            facts.push(("Kind", div().child("Themes").into_any_element()));
+        }
         if let Some(o) = item.offer.as_ref().filter(|o| !o.license.is_empty()) {
             facts.push(("License", div().child(o.license.clone()).into_any_element()));
         }
@@ -1849,6 +1857,9 @@ impl Page {
             })
             .into_any_element();
         let mut facts = vec![("Folder", folder)];
+        if item.plugin.as_ref().is_some_and(|p| p.theme) {
+            facts.push(("Kind", div().child("Themes").into_any_element()));
+        }
         if let Some(built) = built {
             facts.push(("Built", div().child(built).into_any_element()));
         }

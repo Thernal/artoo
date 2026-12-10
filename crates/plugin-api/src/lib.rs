@@ -6,8 +6,11 @@
 //! and whether it was built against this SDK. One built against another is refused there, by name, since loading it
 //! would run code that reads the app's types with another layout. Only then is it loaded, its every symbol bound at
 //! once, and its install called — Rust's ABI, which the same SDK build makes safe.
+//!
+//! A theme plugin (`theme`, #275) is the other kind: theme files alone, nothing built, nothing run.
 
 pub mod services;
+pub mod theme;
 pub mod tools;
 
 /// GPUI, for what `plugin!` writes (`$crate::gpui::App`).

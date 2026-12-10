@@ -151,7 +151,11 @@ formed from the app; when the owner asks for a change the design does not draw, 
   the lock's; changed, it is a greater `N` (`cargo test --workspace` says so); a release whose SDK changed writes the
   lock (`cargo run -p artoo-sdk-lock -- write`), which the release workflow checks (`-- release`). Plugins start from the public template
   `Thernal/artoo-plugin-template`: a change to the plugin contract, the SDK's asset or a plugin asset's name changes it
-  too, and each release goes into its `artoo-versions.txt`;
+  too, and each release goes into its `artoo-versions.txt`. A theme plugin (#275, `artoo_plugin_api::theme`) is theme
+  files alone, nothing built or run: `plugin.json` (its stamp: id, name, version, repository) and `themes/*.json`, its
+  release's asset `<id>-theme.zip` for every Artoo and system; Discover finds it by the same topic, `crates/plugins`'
+  `themes` unpacks and checks it, and the loader hands its themes to `theme::add_plugin_themes` (listed under its name)
+  instead of loading anything. Theme plugins start from the template `Thernal/artoo-theme-template`;
   `crates/core` (`artoo-core`) holds what draws nothing — it has no GPUI — and depends on no feature: git, highlighting, the platform
   layer, storage, themes, markdown and the diff helpers, among them a selection's ends (`select`), the diff's rows (`rows`: a file built to rows in
   the background, laid out for the view options, with what is pinned on its lines merged in) and a line written on found

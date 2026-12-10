@@ -1,7 +1,8 @@
 //! Plugins found and installed from inside the app (#176): GitHub's repositories with the topic `artoo-plugin`, each
 //! release's asset `<id>-sdk<N>-<target>.zip` the build for every Artoo whose plugin SDK is `N` (#259), or
 //! `<id>-<artoo-version>-<target>.zip` the build for one Artoo. Only a build for this Artoo is installable, and its
-//! stamp is checked before it is kept.
+//! stamp is checked before it is kept. A theme plugin's asset, `<id>-theme.zip` (#275), is every Artoo's: its stamp,
+//! `plugin.json`, is checked the same way.
 //!
 //! What is read, and when (Design's handoff P8): the list is one search, run when the plugins' page first opens and
 //! kept for the session — typing filters it here, so GitHub's anonymous limit is not spent on keystrokes. A
@@ -160,6 +161,8 @@ pub(crate) enum Build {
         id: String,
         version: String,
         zip: String,
+        /// A theme plugin's (#275): themes alone, for every Artoo.
+        theme: bool,
     },
     /// None for this Artoo: the Artoo releases it has builds for.
     Other(Vec<String>),
@@ -167,7 +170,7 @@ pub(crate) enum Build {
 }
 
 /// A name safe to be a folder's: an id comes from a file on GitHub.
-fn valid_id(id: &str) -> bool {
+pub(crate) fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && !id.starts_with('.')
         && id
@@ -195,14 +198,17 @@ fn build_for(releases: &[Release], artoo: &str, target: &str) -> Build {
     let mut others: Vec<String> = Vec::new();
     for release in releases.iter().filter(|r| !r.draft) {
         for asset in &release.assets {
-            if let Some(id) =
-                (asset.name.strip_suffix(&sdk)).or_else(|| asset.name.strip_suffix(&exact))
+            let library =
+                (asset.name.strip_suffix(&sdk)).or_else(|| asset.name.strip_suffix(&exact));
+            let theme = asset.name.strip_suffix(artoo_plugin_api::theme::ASSET);
+            if let Some(id) = library.or(theme)
                 && valid_id(id)
             {
                 return Build::Ready {
                     id: id.to_owned(),
                     version: release.tag_name.trim_start_matches('v').to_owned(),
                     zip: asset.browser_download_url.clone(),
+                    theme: library.is_none(),
                 };
             }
             if let Some((_, version)) = (asset.name.strip_suffix(&any)).and_then(id_and_version)
@@ -479,6 +485,7 @@ fn updates_of(installed: &[(String, String, String)]) -> BTreeMap<String, Update
             id: built,
             version: offered,
             zip,
+            ..
         } = build_for(&releases, ARTOO, TARGET)
             && built == *id
             && newer(&offered, version)
@@ -529,21 +536,30 @@ fn unpack(zip: &Path, dir: &Path) -> Result<PathBuf, String> {
     Err("it holds no library for this system".to_owned())
 }
 
-/// A downloaded zip staged as `id`, once its stamp says it is that plugin and is built for this app.
+/// A downloaded zip staged as `id`, once its stamp says it is that plugin and is built for this app: a theme plugin's
+/// (#275) once its `plugin.json` says it is that plugin and it holds a theme.
 fn stage(zip: &Path, id: &str, into: &Path, ours: Option<&str>) -> Result<(), String> {
     let dir = into.join(id);
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let checked = unpack(zip, &dir).and_then(|library| {
-        let stamp = file::stamp_of(&library).map_err(|why| format!("this file {why}"))?;
-        if stamp.id != id {
-            return Err(format!("it says it is {}", stamp.id));
-        }
-        match load::foreign(&stamp, ours) {
-            Some(why) => Err(why),
-            None => Ok(()),
-        }
-    });
+    let checked = if crate::themes::in_zip(zip) {
+        crate::themes::unpack(zip, &dir).and_then(|stamp| {
+            (stamp.id == id)
+                .then_some(())
+                .ok_or_else(|| format!("it says it is {}", stamp.id))
+        })
+    } else {
+        unpack(zip, &dir).and_then(|library| {
+            let stamp = file::stamp_of(&library).map_err(|why| format!("this file {why}"))?;
+            if stamp.id != id {
+                return Err(format!("it says it is {}", stamp.id));
+            }
+            match load::foreign(&stamp, ours) {
+                Some(why) => Err(why),
+                None => Ok(()),
+            }
+        })
+    };
     if checked.is_err() {
         let _ = std::fs::remove_dir_all(&dir);
     } else {
@@ -1000,6 +1016,7 @@ pub(crate) fn sample() -> Market {
         id: id.to_owned(),
         version: version.to_owned(),
         zip: String::new(),
+        theme: false,
     };
     let got = |build, downloads, days: i64, readme: &str| {
         Read::Got(Detail {
@@ -1072,6 +1089,13 @@ pub(crate) fn sample() -> Market {
                 5,
             ),
             offer(
+                "frost/artoo-nord-theme",
+                "Nord's frost and snow, dark and light",
+                142,
+                "MIT",
+                9,
+            ),
+            offer(
                 "lin/artoo-private-notes",
                 "A note on a line that only you can read",
                 96,
@@ -1091,6 +1115,20 @@ pub(crate) fn sample() -> Market {
             (
                 "someone/artoo-confluence".to_owned(),
                 got(ready("confluence", "1.3.0"), 1207, 1, README),
+            ),
+            (
+                "frost/artoo-nord-theme".to_owned(),
+                got(
+                    Build::Ready {
+                        id: "nord".to_owned(),
+                        version: "1.2.0".to_owned(),
+                        zip: String::new(),
+                        theme: true,
+                    },
+                    640,
+                    9,
+                    "Nord, dark and light, for Artoo: frost blue on polar night.\n",
+                ),
             ),
             (
                 "tomas/artoo-rainbow-brackets".to_owned(),
@@ -1160,6 +1198,7 @@ mod tests {
                 id: "my-plugin".to_owned(),
                 version: "0.2.0".to_owned(),
                 zip: format!("https://x/{name}"),
+                theme: false,
             }
         );
     }
@@ -1179,6 +1218,7 @@ mod tests {
                 id: "my-plugin".to_owned(),
                 version: "0.4.0".to_owned(),
                 zip: format!("https://x/{name}"),
+                theme: false,
             }
         );
         assert_eq!(
@@ -1189,6 +1229,21 @@ mod tests {
             ),
             Build::Nothing
         );
+    }
+
+    #[test]
+    fn a_theme_plugins_asset_serves_every_artoo_and_every_system() {
+        let releases = [release("v1.2.0", false, &["nord-theme.zip"])];
+        let theme = Build::Ready {
+            id: "nord".to_owned(),
+            version: "1.2.0".to_owned(),
+            zip: "https://x/nord-theme.zip".to_owned(),
+            theme: true,
+        };
+        assert_eq!(build_for(&releases, "9.9.9", T), theme);
+        assert_eq!(build_for(&releases, "1.3.0", "another-target"), theme);
+        let climbing = [release("v1", false, &["..-theme.zip"])];
+        assert_eq!(build_for(&climbing, "1.3.0", T), Build::Nothing);
     }
 
     #[test]
@@ -1380,7 +1435,8 @@ mod tests {
             Build::Ready {
                 id: "jira".to_owned(),
                 version: "0.9.2".to_owned(),
-                zip: "https://gl/x/jira.zip".to_owned()
+                zip: "https://gl/x/jira.zip".to_owned(),
+                theme: false,
             }
         );
         assert_eq!((d.from.as_str(), d.published), ("gl", 100));
