@@ -38,7 +38,7 @@ impl Workspace {
         let Some(Stand::InTheWay(blocks)) = requests.merge_stand(cx) else {
             return;
         };
-        let entries = blocks
+        let entries: Vec<_> = blocks
             .into_iter()
             .map(|b| {
                 let (icon, value) = reason_look(b.what, &b.detail);
@@ -62,11 +62,19 @@ impl Workspace {
                 }
             })
             .collect();
-        // A list of facts under its heading, a glyph and a short value each (Design M1).
+        // A list of facts under its heading, a glyph and a short value each (Design M1); the heading counts them
+        // (Design round 69 B1: "3 things hold it").
+        let heading: &'static str = match entries.len() {
+            1 => "1 thing holds it",
+            2 => "2 things hold it",
+            3 => "3 things hold it",
+            4 => "4 things hold it",
+            _ => "Things hold it",
+        };
         self.ctx_menu.update(cx, |m, cx| {
             m.open_plain(
                 at,
-                vec![(Some("In the way of merging"), entries)],
+                vec![(Some(heading), entries)],
                 REASONS_WIDTH,
                 "The host asks again on every push",
                 cx,
