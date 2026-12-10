@@ -9,7 +9,8 @@ use artoo_ui_kit::hover::{self, CutInTip, Hover, Tip, TipOwned};
 use artoo_ui_kit::monogram::{initials, monogram};
 use artoo_ui_kit::{ROW_RADIUS, format, icons, keys, motion, px, theme};
 use gpui::{
-    ClickEvent, Context, FontWeight, MouseButton, MouseDownEvent, Rgba, Window, div, prelude::*,
+    ClickEvent, Context, FontWeight, MouseButton, MouseDownEvent, Rgba, ScrollWheelEvent, Window,
+    div, prelude::*,
 };
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
@@ -29,6 +30,28 @@ impl TabsRenderer for Renderer {
 
 /// The project the rail last marked: a rail drawn after a switch slides its marker from there.
 static MARKED: AtomicUsize = AtomicUsize::new(usize::MAX);
+
+thread_local! {
+    /// ⌃ + scroll over the rail, what it has scrolled toward the next step.
+    static SCROLLED: std::cell::Cell<f32> = const { std::cell::Cell::new(0.) };
+}
+
+/// How far ⌃ + scroll goes for one project.
+const SCROLL_STEP: f32 = 24.;
+
+/// ⌃ + scroll's `dy` (a line 16 px) taken toward a step: one project down (1) or up (−1) once it has gone `SCROLL_STEP`.
+fn scroll_step(dy: f32) -> Option<isize> {
+    SCROLLED.with(|s| {
+        let v = s.get() + dy;
+        if v.abs() < SCROLL_STEP {
+            s.set(v);
+            return None;
+        }
+        s.set(0.);
+        // Fingers up scroll down: the next project.
+        Some(if v < 0. { 1 } else { -1 })
+    })
+}
 
 /// Where a project's marker sits in the rail: its top, from the rail's.
 fn marker_top(ix: usize) -> f32 {
@@ -176,6 +199,7 @@ fn rail(tabs: Vec<TabInfo>, host: Rc<dyn TabsHost>) -> impl IntoElement {
             |marker, top| marker.top(px(top)),
         )
     });
+    let step = host.clone();
     div()
         .relative()
         .w(px(48.))
@@ -185,6 +209,19 @@ fn rail(tabs: Vec<TabInfo>, host: Rc<dyn TabsHost>) -> impl IntoElement {
         .items_center()
         .gap(px(10.))
         .pt(px(4.))
+        // ⌃ + scroll over the rail steps from project to project (Design round 66 B1).
+        .on_scroll_wheel(move |e: &ScrollWheelEvent, window, cx| {
+            let Some(at) = active.filter(|_| e.modifiers.control) else {
+                return;
+            };
+            cx.stop_propagation();
+            let dy = f32::from(e.delta.pixel_delta(px(16.)).y);
+            if let Some(to) = scroll_step(dy).and_then(|d| at.checked_add_signed(d))
+                && to < n
+            {
+                step.select(to, window, cx);
+            }
+        })
         .children(marker)
         .children(items)
         .child(
@@ -359,4 +396,18 @@ fn title_tabs(tabs: Vec<TabInfo>, host: Rc<dyn TabsHost>) -> gpui::AnyElement {
 /// by its folder's name, so naming it does not change it.
 pub(crate) fn project_hue(root: Option<&std::path::Path>, name: &str) -> Rgba {
     artoo_shell_api::marks::hue_of(root, name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn control_scroll_steps_one_project_a_step() {
+        assert_eq!(scroll_step(-10.), None);
+        assert_eq!(scroll_step(-16.), Some(1));
+        assert_eq!(scroll_step(30.), Some(-1));
+        assert_eq!(scroll_step(5.), None);
+        assert_eq!(scroll_step(-5.), None);
+    }
 }
