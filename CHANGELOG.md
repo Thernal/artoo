@@ -16,6 +16,10 @@ for someone using the app, not for someone reading the code; the commits follow 
   pressed, a filled button brighter. A label is a dot in its name's colour. Headings are no longer in capitals;
   tooltips and toasts float on Linear's raised surface. A view's switches (Split and Unified, Rendered and Source,
   Tree and List) and View are glyphs, named in their tooltips.
+- **Back is a swipe.** Swipe right with two fingers on a page to go back, left to go forward: the page follows your
+  fingers, its edge lights up as you near the point where it goes, and short of it the page springs back. Code
+  scrolled sideways takes the swipe first. ‹ and › are gone from the title bar; ⌘[ ⌘] and a mouse's side buttons
+  still go back and forward.
 - **Theme plugins.** Share a theme on GitHub as a plugin — its JSON alone, nothing to build — and anyone installs it
   from Plugins → Discover; its themes are in Settings → Appearance under its name, and its updates come as any
   plugin's.

@@ -520,6 +520,9 @@ impl Review {
             .flex_col()
             .on_scroll_wheel(cx.listener(|rv, event, _, cx| {
                 if rv.scroll_horizontally(event) {
+                    // The code takes the swipe: the page goes back only from its edge, on a new one.
+                    artoo_ui_kit::swipe::claim();
+                    cx.stop_propagation();
                     cx.emit(ReviewEvent::Changed);
                 }
             }))

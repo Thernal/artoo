@@ -82,6 +82,7 @@ mod since;
 mod spaces;
 mod stack;
 mod submit;
+mod swipe;
 mod system_notes;
 mod tabs;
 mod toast;
@@ -1632,6 +1633,8 @@ pub struct Workspace {
     /// The side panel last drawn folded for room, and when that last changed: it slides out as the tool window takes
     /// its room, and back in (the owner, 2026-12-03: it vanished in one frame).
     side_room: std::cell::Cell<(bool, Option<std::time::Instant>)>,
+    /// Back and forward as a swipe on the page (`swipe.rs`).
+    swipe: std::rc::Rc<std::cell::RefCell<swipe::Swipe>>,
     /// The pending comment ⌥N / ⌥P is on.
     draft_at: Option<usize>,
     title: String,
@@ -1866,6 +1869,7 @@ impl Workspace {
             zen: None,
             zen_one: false,
             side_room: Default::default(),
+            swipe: Default::default(),
             recording: None,
             note_sel: None,
             note_unit: None,

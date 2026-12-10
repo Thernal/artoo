@@ -116,6 +116,11 @@ pub fn ease_curve(t: f32) -> f32 {
     bezier((0.2, 0.0), (0.2, 1.0), t.clamp(0., 1.))
 }
 
+/// Material 3's emphasized decelerate, `(0.05, 0.7, 0.1, 1)`, at time `t` (0…1): what arrives and settles.
+pub fn decelerate(t: f32) -> f32 {
+    bezier((0.05, 0.7), (0.1, 1.0), t.clamp(0., 1.))
+}
+
 /// The CSS cubic Bézier through (0, 0), `a`, `b`, (1, 1): its height where its x is `t`.
 fn bezier(a: (f32, f32), b: (f32, f32), t: f32) -> f32 {
     let at = |p1: f32, p2: f32, s: f32| {

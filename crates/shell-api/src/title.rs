@@ -1,5 +1,6 @@
-//! The title bar's contract, the window's and never the page's (#70): the menu's fold, back and forward, the project
-//! (or the tabs, in Tabs mode), search, the items features put there, then Settings. The tab says what it shows and
+//! The title bar's contract, the window's and never the page's (#70): the menu's fold, the project (or the tabs, in
+//! Tabs mode), search, the items features put there, then Settings. Back and forward are a gesture on the page, ⌘[
+//! and ⌘], and a mouse's side buttons: no ‹ › (Design round 67, C1). The tab says what it shows and
 //! answers its clicks; the frame draws it.
 
 use crate::render;
@@ -15,11 +16,6 @@ pub struct TitleBar {
     pub tabs: Option<AnyElement>,
     /// The menu of spaces is folded to icons.
     pub folded: bool,
-    /// Whether there is somewhere to go back and forward to.
-    pub back: bool,
-    pub forward: bool,
-    /// Where ‹ goes, for its tip (`Back to !415`, #194).
-    pub back_to: Option<String>,
     /// Narrow: search is its icon (#80).
     pub compact: bool,
     /// What features and the tab put before Settings: their items, the fetch, the refresh status.
@@ -29,10 +25,6 @@ pub struct TitleBar {
 /// What a click on the title bar does.
 pub trait TitleHost {
     fn fold(&self, window: &mut Window, cx: &mut App);
-    fn back(&self, window: &mut Window, cx: &mut App);
-    /// ‹ right-clicked at `at`: the last places behind (#194).
-    fn back_menu(&self, at: Point<Pixels>, window: &mut Window, cx: &mut App);
-    fn forward(&self, window: &mut Window, cx: &mut App);
     /// The project's right click, the rail's menu, at `at`.
     fn project_menu(&self, at: Point<Pixels>, window: &mut Window, cx: &mut App);
     /// The project clicked: a repository to open.

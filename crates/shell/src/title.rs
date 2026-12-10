@@ -1,55 +1,15 @@
-//! The title bar, the window's and never the page's (#70): the menu's fold, back and forward, the project (or the
+//! The title bar, the window's and never the page's (#70): the menu's fold, the project (or the
 //! tabs, in Tabs mode), search, and on its right the items features put there, then Settings. What a click does is
 //! the tab's (`TitleHost`; the contract `artoo_shell_api::title`).
 
 use artoo_shell_api::title::{TitleBar, TitleHost, TitleRenderer};
 use artoo_ui_kit::hover::{self, Tip};
 use artoo_ui_kit::{GAP, ROW_RADIUS, icons, keys, px, theme};
-use gpui::{AnyElement, App, FontWeight, MouseButton, MouseDownEvent, Window, div, prelude::*};
-use std::cell::Cell;
+use gpui::{AnyElement, FontWeight, MouseButton, MouseDownEvent, div, prelude::*};
 use std::rc::Rc;
-use std::time::Duration;
 
 /// The title bar's height.
 const TITLE_BAR: f32 = 38.;
-
-/// How long ‹ is held before its menu opens (#194).
-const HOLD: Duration = Duration::from_millis(450);
-
-thread_local! {
-    /// The press of ‹ the menu waits on: a release or a new press moves it on, so the wait opens nothing.
-    static PRESS: Cell<u64> = const { Cell::new(0) };
-    /// The menu opened from a hold: the release after it does not go back.
-    static HELD: Cell<bool> = const { Cell::new(false) };
-}
-
-/// ‹ held: once `HOLD` passes with it still down, its menu of the last places opens at `at`.
-fn hold_back(
-    host: Rc<dyn TitleHost>,
-    at: gpui::Point<gpui::Pixels>,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let press = PRESS.with(|p| {
-        p.set(p.get() + 1);
-        p.get()
-    });
-    HELD.with(|h| h.set(false));
-    window
-        .spawn(cx, async move |cx| {
-            cx.background_executor().timer(HOLD).await;
-            if PRESS.with(Cell::get) == press {
-                HELD.with(|h| h.set(true));
-                cx.update(|window, cx| host.back_menu(at, window, cx)).ok();
-            }
-        })
-        .detach();
-}
-
-/// ‹ let go: a hold that has not opened the menu yet opens nothing.
-fn let_go() {
-    PRESS.with(|p| p.set(p.get() + 1));
-}
 
 /// The title bar's renderer, installed by `install`.
 pub(crate) struct Renderer;
@@ -63,11 +23,7 @@ impl TitleRenderer for Renderer {
 /// The title bar: the project's own quiet words, the fetch and the refresh status before the gear.
 fn title_bar(bar: TitleBar, host: Rc<dyn TitleHost>) -> impl IntoElement {
     let tabbed = bar.tabs.is_some();
-    let can_back = bar.back;
-    let (fold, back, back_menu, forward, menu, projects, search, settings) = (
-        host.clone(),
-        host.clone(),
-        host.clone(),
+    let (fold, menu, projects, search, settings) = (
         host.clone(),
         host.clone(),
         host.clone(),
@@ -82,72 +38,26 @@ fn title_bar(bar: TitleBar, host: Rc<dyn TitleHost>) -> impl IntoElement {
         .gap_3()
         .pl(px(artoo_core::platform::TITLEBAR_INSET))
         .pr(px(GAP))
-        .child(
-            div()
-                .flex()
-                .gap(px(2.))
-                .children(bar.open.then(|| {
-                    // What a click does, its tooltip's words and the hint's after it (#193).
-                    let folding = if bar.folded {
-                        "Expand the menu"
-                    } else {
-                        "Collapse the menu"
-                    };
-                    nav_button(
-                        "fold-places",
-                        "sidebar",
-                        format!("{folding}  ⌘B").into(),
-                        true,
-                    )
-                    .on_click(move |_, window, cx| {
-                        fold.fold(window, cx);
-                        keys::teach(folding, "⌘B", window, cx)
-                    })
-                    .relative()
-                    .children(keys::held_cap("⌘B"))
-                }))
-                .child(
-                    // Its tip says where it goes, by name (#194).
-                    nav_button(
-                        "go-back",
-                        "back",
-                        format!("{}  ⌘[", bar.back_to.as_deref().unwrap_or("Back")).into(),
-                        bar.back,
-                    )
-                    // A click goes back; held, its menu opens and the release does not (#194).
-                    .on_click(move |_, window, cx| {
-                        if !HELD.with(|h| h.replace(false)) {
-                            back.back(window, cx);
-                            keys::teach("Back", "⌘[", window, cx)
-                        }
-                    })
-                    .on_mouse_down(MouseButton::Left, {
-                        let host = back_menu.clone();
-                        move |e: &MouseDownEvent, window, cx| {
-                            if can_back {
-                                hold_back(host.clone(), e.position, window, cx)
-                            }
-                        }
-                    })
-                    .on_mouse_up(MouseButton::Left, |_, _, _| let_go())
-                    .on_mouse_up_out(MouseButton::Left, |_, _, _| let_go())
-                    // Its right click: the last places behind.
-                    .on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, window, cx| {
-                        back_menu.back_menu(e.position, window, cx)
-                    })
-                    .relative()
-                    .children(keys::held_cap("⌘[")),
-                )
-                .child(
-                    nav_button("go-forward", "forward", "Forward  ⌘]".into(), bar.forward)
-                        .on_click(move |_, window, cx| {
-                            forward.forward(window, cx);
-                            keys::teach("Forward", "⌘]", window, cx)
-                        })
-                        .relative()
-                        .children(keys::held_cap("⌘]")),
-                ),
-        )
+        .child(div().flex().gap(px(2.)).children(bar.open.then(|| {
+            // What a click does, its tooltip's words and the hint's after it (#193).
+            let folding = if bar.folded {
+                "Expand the menu"
+            } else {
+                "Collapse the menu"
+            };
+            nav_button(
+                "fold-places",
+                "sidebar",
+                format!("{folding}  ⌘B").into(),
+                true,
+            )
+            .on_click(move |_, window, cx| {
+                fold.fold(window, cx);
+                keys::teach(folding, "⌘B", window, cx)
+            })
+            .relative()
+            .children(keys::held_cap("⌘B"))
+        })))
         .children(bar.tabs)
         .children(bar.project.map(|repo| {
             // The repository is a menu: open, refresh and the recent repositories.

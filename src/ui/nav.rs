@@ -387,11 +387,6 @@ impl Nav {
         }
     }
 
-    /// The moments behind the one on screen, the nearest first, by their place in time (‹'s right click).
-    pub(super) fn behind(&self, n: usize) -> Vec<usize> {
-        (0..self.at).rev().take(n).collect()
-    }
-
     pub(super) fn opened(&self, item: &Route) -> Option<&Opened> {
         self.open.iter().find(|o| &o.item == item)
     }
@@ -1195,39 +1190,6 @@ impl Workspace {
         }
     }
 
-    /// What moment `ix` is, for ‹'s tip and its menu: a place in a page by its file, a page by its name.
-    pub(super) fn moment_label(&self, ix: usize, cx: &App) -> Option<String> {
-        let moment = self.nav.time.get(ix)?;
-        let next = self.nav.time.get(ix + 1);
-        let page_name = || {
-            let page = moment.page.as_ref();
-            let pages = self.space_pages(moment.space);
-            let row = page.and_then(|p| {
-                let item = self.drawn().item(p).unwrap_or_else(|| p.clone());
-                pages.and_then(|ps| (ps.row)(&item, p, cx))
-            });
-            match row {
-                Some(row) => row.label,
-                None => (artoo_shell_api::spaces::known(cx).iter())
-                    .find(|s| s.space == moment.space)
-                    .map_or_else(|| moment.space.name().to_owned(), |s| s.label.to_owned()),
-            }
-        };
-        // A place: the next moment is the same page, a jump away.
-        let within = next.is_some_and(|n| n == moment);
-        Some(match (&moment.place, within) {
-            // `LoginViewModel.kt:46 · place`: the line in view with the stop (#194).
-            (Some((path, _)), true) => {
-                let name = path.rsplit('/').next().unwrap_or(path);
-                match moment.line {
-                    Some(line) => format!("{name}:{line} · place"),
-                    None => format!("{name} · place"),
-                }
-            }
-            _ => format!("{} · page", page_name()),
-        })
-    }
-
     /// Before the loaded request or branch makes way: where it was, for coming back to it.
     fn keep_place(&mut self, cx: &App) {
         self.keep_line(cx);
@@ -1453,40 +1415,6 @@ impl Workspace {
         }
         // Showing it is not a new moment.
         self.nav.at = at;
-    }
-
-    /// ‹ right-clicked: the last places behind, each gone back to at once (#194).
-    pub(super) fn back_menu(&mut self, at: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
-        let entries: Vec<super::menu::Entry> = (self.nav.behind(8).into_iter())
-            .filter_map(|ix| {
-                let label = self.moment_label(ix, cx)?;
-                Some(super::menu::Entry::new(
-                    label,
-                    super::menu::Act::new(move |this, _, cx| this.back_to(ix, cx)),
-                ))
-            })
-            .collect();
-        if !entries.is_empty() {
-            self.open_menu(at, vec![entries], cx);
-        }
-    }
-
-    /// Moment `ix` behind, from ‹'s menu.
-    pub(super) fn back_to(&mut self, ix: usize, cx: &mut Context<Self>) {
-        if ix < self.nav.at {
-            self.leave_moment(cx);
-            self.nav.at = ix;
-            self.travel(cx);
-        }
-    }
-
-    /// ‹'s tip: where it goes.
-    pub(super) fn back_tip(&self, cx: &App) -> Option<String> {
-        let label = self.moment_label(self.nav.at.checked_sub(1)?, cx)?;
-        let name = label
-            .rsplit_once(" · ")
-            .map_or(label.as_str(), |(name, _)| name);
-        Some(format!("Back to {name}"))
     }
 
     /// A space's row or ⌃⌘1…4: the page it was left on; its row again, its root.

@@ -64,7 +64,7 @@ impl Workspace {
                         )
                     }),
             )
-            .child(body)
+            .child(self.swipe_frame(body.into_any_element(), cx))
             .children(foot)
             .into_any_element()
     }
