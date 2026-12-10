@@ -223,7 +223,7 @@ impl Requests {
                     .text_size(px(12.))
                     .text_color(theme::muted())
                     .cursor_pointer()
-                    .hover(|s| s.text_color(theme::accent()))
+                    .hover(|s| s.text_color(theme::accent_text()))
                     .child(format!("{resolved} resolved"))
                     .child(div().flex_1())
                     .child("→")

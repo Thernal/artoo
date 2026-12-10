@@ -735,7 +735,7 @@ impl Review {
                     .items_center()
                     .gap(px(6.))
                     .cursor_pointer()
-                    .hover(|s| s.text_color(theme::accent()))
+                    .hover(|s| s.text_color(theme::accent_text()))
                     .when(i > 0, |s| {
                         s.child(div().text_color(theme::faint()).child("›"))
                     })

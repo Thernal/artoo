@@ -1,8 +1,19 @@
-//! Themes as data (#12, Design `docs/specs/themes.md`): a theme is the colours of the token layer of
-//! `tokens.css` by name, read from JSON — the five built-in themes ship inside the app
-//! (`assets/themes/`), a user's themes are the `.json` files in the data folder's `themes/`. A
-//! theme `extends` another (One Dark by default) and sets only what differs; what cannot be read is
-//! listed as its problems, and the rest still loads. `ui::theme` draws with the one in use.
+//! Themes as data (#12, #275): a theme is the colours of Design's `design/system/linear/tokens.css` by name, read
+//! from JSON — the contract a theme plugin or a person's own file fills. Linear Dark and Linear Light ship inside the
+//! app (`assets/themes/`, written from `tokens.css` by Design's `design/system/linear/tools/export.py`); a user's
+//! themes are the `.json` files in the data folder's `themes/`, a plugin's come through `add_plugin_themes`. A file:
+//!
+//! ```json
+//! { "name": "mine", "extends": "linear-dark",
+//!   "colors": { "interactive-01": "#5e6ad2", "code.parameter": "#d19a66" },
+//!   "shadows": { "elevation-05": "0 12px 32px #00000080" },
+//!   "identity": { "lightness": 0.75, "chroma": 0.125, "tint": 0.16 } }
+//! ```
+//!
+//! `colors` sets any token of `TOKENS` (or `window` and `code` set those parts apart); a tint (`tint-<hue>-NN`) is
+//! not a key — the app mixes it from its hue. A theme extends another (Linear Dark by default) and sets only what
+//! differs; what cannot be read is listed as its problems, and the rest still loads. `ui::theme` draws with the one
+//! in use.
 
 use crate::highlight::role;
 use serde_json::{Map, Value};
@@ -11,53 +22,226 @@ use std::path::PathBuf;
 /// How many roles a theme may colour by name (`code.parameter` …, #13).
 pub const ROLES: usize = role::ROLES.len();
 
-/// The tokens a theme sets, in the editor's order: (name, group, what it is for).
-pub const TOKENS: [(&str, &str, &str); 57] = [
-    ("background-01", "Surfaces", "the window"),
-    ("background-02", "Surfaces", "lists, panels"),
-    ("background-03", "Surfaces", "the diff"),
-    ("background-04", "Surfaces", "a hovered row"),
-    ("content-01", "Text", "text, code"),
-    ("content-02", "Text", "secondary text"),
-    ("content-03", "Text", "labels, line numbers"),
-    ("content-05", "Text", "on the accent"),
-    ("interactive-01", "Accent", "links, the accent"),
+/// The tokens a theme sets, in the editor's order: (name, group, what it is for). The code part — what the Code
+/// choice brings (D16) — is the diff, the syntax and the terminal, from `diff-added-01` on.
+pub const TOKENS: [(&str, &str, &str); 101] = [
     (
-        "interactive-01-hover",
-        "Accent",
-        "the accent under the pointer",
+        "background-01",
+        "Surfaces",
+        "the ground: the window behind the menu",
     ),
-    ("interactive-01-press", "Accent", "the accent pressed"),
-    ("interactive-03", "Accent", "a quiet fill"),
-    ("interactive-03-hover", "Accent", "a selected row"),
-    ("interactive-disabled", "Accent", "a control that is off"),
-    ("border-01", "Borders", "a pane's edge"),
-    ("border-02", "Borders", "between the diff's halves"),
-    ("border-03", "Borders", "an accent edge"),
-    ("success", "Status", "added, passed"),
-    ("danger", "Status", "removed, failed"),
-    ("attention", "Status", "running, a match"),
-    ("info", "Status", "information"),
-    ("success-bg", "Status", "behind success"),
-    ("danger-bg", "Status", "behind danger"),
-    ("attention-bg", "Status", "behind attention"),
-    ("info-bg", "Status", "behind information"),
-    ("focus-ring", "Status", "the focused pane and field"),
-    ("agent", "Status", "comments for an agent"),
+    (
+        "background-02",
+        "Surfaces",
+        "a page: the panel inset on the ground, the diff, a terminal",
+    ),
+    (
+        "background-03",
+        "Surfaces",
+        "a card or a block raised on the page",
+    ),
+    (
+        "background-04",
+        "Surfaces",
+        "what floats: a menu, a tooltip, a popover",
+    ),
+    (
+        "background-05",
+        "Surfaces",
+        "a hover card, a floating bar of actions",
+    ),
+    (
+        "background-06",
+        "Surfaces",
+        "a dialog laid over the page; a board's group head",
+    ),
+    (
+        "background-07",
+        "Surfaces",
+        "a chip on what floats: a count, a keycap while ⌘ is held",
+    ),
+    ("content-01", "Text", "a title, a name, what is chosen"),
+    ("content-02", "Text", "body: a row's text, what is said"),
+    (
+        "content-03",
+        "Text",
+        "secondary on a dialog or a chosen row",
+    ),
+    (
+        "content-04",
+        "Text",
+        "quiet words on a card or a board's band",
+    ),
+    ("content-05", "Text", "secondary: labels, glyphs, meta"),
+    (
+        "content-06",
+        "Text",
+        "quiet: on the page and the ground only",
+    ),
+    (
+        "content-on-accent",
+        "Text",
+        "text on the accent's fill and on every filled button",
+    ),
+    ("code-07", "Text", "code's plain text (the window's, D16)"),
+    ("border-01", "Edges", "a hairline that parts a page"),
+    ("border-02", "Edges", "a control's edge"),
+    ("border-03", "Edges", "the ring of what floats"),
+    ("overlay-02", "Overlays", "a field's fill, a quiet block"),
+    (
+        "overlay-03",
+        "Overlays",
+        "an outlined button's fill, a select; a plain list's row under the pointer",
+    ),
+    (
+        "overlay-04",
+        "Overlays",
+        "a row under the pointer, a group's head, an empty box under the pointer",
+    ),
+    ("overlay-05", "Overlays", "a quiet button under the pointer"),
+    (
+        "overlay-06",
+        "Overlays",
+        "a chosen tab, inline code, an outlined button under the pointer",
+    ),
+    ("overlay-07", "Overlays", "a chosen row in a menu or a list"),
+    (
+        "overlay-08",
+        "Overlays",
+        "a chosen segment, a separator; a button pressed",
+    ),
+    (
+        "overlay-10",
+        "Overlays",
+        "a keycap on a button, a pressed half of a split",
+    ),
+    ("overlay-12", "Overlays", "a switch's track off"),
+    (
+        "overlay-14",
+        "Overlays",
+        "a spinner's ring, a drop zone's edge",
+    ),
+    (
+        "overlay-15",
+        "Overlays",
+        "the lit top edge of a filled button",
+    ),
+    (
+        "overlay-18",
+        "Overlays",
+        "the edge of an empty avatar; a field under the pointer",
+    ),
+    (
+        "overlay-20",
+        "Overlays",
+        "a path's separator, a mark's ring",
+    ),
+    ("overlay-22", "Overlays", "a checkbox's edge"),
+    ("overlay-25", "Overlays", "a radio's edge"),
+    (
+        "overlay-40",
+        "Overlays",
+        "an empty box's or ring's edge under the pointer",
+    ),
+    (
+        "underlay-25",
+        "Underlays",
+        "a well sunk into what it sits on: a command, a keys field",
+    ),
+    (
+        "underlay-35",
+        "Underlays",
+        "a soft scrim over part of the window",
+    ),
+    ("underlay-94", "Underlays", "a lightbox round a picture"),
+    ("scrim", "Underlays", "what lies under a dialog"),
+    (
+        "interactive-01",
+        "Accent",
+        "the primary button, a switch on, the chosen state's fill",
+    ),
+    (
+        "interactive-02",
+        "Accent",
+        "the accent on text: a dot, a caret",
+    ),
+    ("interactive-03", "Accent", "a link"),
+    (
+        "interactive-04",
+        "Accent",
+        "a mark in the accent: a chosen ring, a field focused",
+    ),
+    (
+        "interactive-05",
+        "Accent",
+        "your own words on the accent's tint",
+    ),
+    ("focus-ring", "Accent", "focus from the keyboard"),
+    (
+        "success",
+        "Status",
+        "passed, open, merged; the go button's hue",
+    ),
+    ("success-text", "Status", "done, as words"),
+    ("success-fill", "Status", "the go button (Merge)"),
+    (
+        "success-fill-dim",
+        "Status",
+        "the menu half of a split go button",
+    ),
+    ("danger", "Status", "failed; what destroys"),
+    ("danger-text", "Status", "blocked, as words"),
+    ("danger-mark", "Status", "a bug's mark"),
+    ("danger-fill", "Status", "a button that destroys"),
+    ("attention", "Status", "in progress; a wait"),
+    ("attention-text", "Status", "a wait, as words"),
+    ("warning", "Status", "needs the person"),
+    ("info", "Status", "a fact to know: a sync, a link out"),
+    ("info-text", "Status", "a fact to know, as words"),
+    ("state-todo", "Issues", "to do: a dashed ring"),
+    (
+        "state-progress",
+        "Issues",
+        "in progress: the ring half filled",
+    ),
+    ("state-review", "Issues", "in review: three quarters"),
+    ("state-done", "Issues", "done: the disc with a tick"),
+    ("type-bug", "Issues", "a bug's mark"),
+    ("type-story", "Issues", "a story's mark"),
+    ("type-task", "Issues", "a task's mark"),
+    ("type-sub", "Issues", "a sub-task's mark"),
+    ("area-inbox", "Areas", "Inbox's glyph and its pages'"),
+    ("area-code", "Areas", "Code's; a search hit's tint"),
+    ("area-branches", "Areas", "Branches'"),
+    (
+        "area-requests",
+        "Areas",
+        "Merge requests'; a request merged",
+    ),
+    ("agent", "Agent", "the agent's mark and words"),
+    ("agent-fill", "Agent", "a button that sends to the agent"),
+    ("brand-01", "Brand", "Artoo's mark: its ground, its top"),
+    ("brand-02", "Brand", "Artoo's mark: its foot"),
     ("diff-added-01", "Diff", "an added line"),
-    ("diff-added-02", "Diff", "an added line's gutter"),
-    ("diff-added-03", "Diff", "an added word"),
+    (
+        "diff-added-02",
+        "Diff",
+        "an added line's gutter, a changed word",
+    ),
     ("diff-removed-01", "Diff", "a removed line"),
-    ("diff-removed-02", "Diff", "a removed line's gutter"),
-    ("diff-removed-03", "Diff", "a removed word"),
+    (
+        "diff-removed-02",
+        "Diff",
+        "a removed line's gutter, a changed word",
+    ),
     ("code-01", "Code", "keyword"),
-    ("code-02", "Code", "function"),
-    ("code-03", "Code", "string"),
-    ("code-04", "Code", "number, constant"),
-    ("code-05", "Code", "type"),
+    ("code-02", "Code", "string"),
+    ("code-03", "Code", "type"),
+    ("code-04", "Code", "function"),
+    ("code-05", "Code", "number, constant"),
     ("code-06", "Code", "comment"),
-    ("code-07", "Code", "member, tag"),
-    ("code-08", "Code", "operator, escape"),
+    ("code-08", "Code", "punctuation, operator"),
+    ("code-09", "Code", "a key in JSON or YAML, a member"),
     ("ansi-0", "Terminal", "black"),
     ("ansi-1", "Terminal", "red"),
     ("ansi-2", "Terminal", "green"),
@@ -76,7 +260,7 @@ pub const TOKENS: [(&str, &str, &str); 57] = [
     ("ansi-15", "Terminal", "bright white"),
 ];
 
-/// A token's place in `TOKENS`. Every token of the layer has one, drawn with or not yet.
+/// A token's place in `TOKENS`, named as its key reads (`Bg1` `background-01`, `O05` `overlay-05`).
 #[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(usize)]
@@ -85,43 +269,87 @@ pub enum T {
     Bg2,
     Bg3,
     Bg4,
+    Bg5,
+    Bg6,
+    Bg7,
     Text1,
     Text2,
     Text3,
+    Text4,
     Text5,
-    Accent,
-    AccentHover,
-    AccentPress,
-    Fill,
-    FillHover,
-    Disabled,
+    Text6,
+    OnAccent,
+    CodeText,
     Border1,
     Border2,
     Border3,
-    Success,
-    Danger,
-    Attention,
-    Info,
-    SuccessBg,
-    DangerBg,
-    AttentionBg,
-    InfoBg,
+    O02,
+    O03,
+    O04,
+    O05,
+    O06,
+    O07,
+    O08,
+    O10,
+    O12,
+    O14,
+    O15,
+    O18,
+    O20,
+    O22,
+    O25,
+    O40,
+    U25,
+    U35,
+    U94,
+    Scrim,
+    Accent,
+    AccentText,
+    Link,
+    AccentMark,
+    AccentWords,
     Focus,
+    Success,
+    SuccessText,
+    SuccessFill,
+    SuccessFillDim,
+    Danger,
+    DangerText,
+    DangerMark,
+    DangerFill,
+    Attention,
+    AttentionText,
+    Warning,
+    Info,
+    InfoText,
+    StateTodo,
+    StateProgress,
+    StateReview,
+    StateDone,
+    TypeBug,
+    TypeStory,
+    TypeTask,
+    TypeSub,
+    AreaInbox,
+    AreaCode,
+    AreaBranches,
+    AreaRequests,
     Agent,
+    AgentFill,
+    Brand1,
+    Brand2,
     Added1,
     Added2,
-    Added3,
     Removed1,
     Removed2,
-    Removed3,
     Code1,
     Code2,
     Code3,
     Code4,
     Code5,
     Code6,
-    Code7,
     Code8,
+    Code9,
     Ansi0,
     Ansi1,
     Ansi2,
@@ -140,13 +368,13 @@ pub enum T {
     Ansi15,
 }
 
-/// The tokens the Code choice brings (#12 D, D16): the diff's tints and the syntax colours. The
-/// surface they are drawn on and the code's plain text stay the window's.
+/// The tokens the Code choice brings (#12 D, D16): the diff's tints, the syntax colours and the terminal's. The
+/// surface they are drawn on and the code's plain text (`code-07`) stay the window's.
 pub fn is_code(i: usize) -> bool {
     i >= T::Added1 as usize
 }
 
-/// The syntax colours.
+/// The syntax colours (the code's plain text, `code-07`, is the window's).
 pub const SYNTAX: [T; 8] = [
     T::Code1,
     T::Code2,
@@ -154,29 +382,103 @@ pub const SYNTAX: [T; 8] = [
     T::Code4,
     T::Code5,
     T::Code6,
-    T::Code7,
     T::Code8,
+    T::Code9,
 ];
 
-/// The tokens that are text, each read on every surface: they need 4.5:1.
-pub const TEXT: [T; 16] = [
+/// The highlighter's code token `n` (`highlight::palette`, 1–8) as the theme's: keyword, function, string, number,
+/// type, comment, member, operator.
+pub fn syntax_token(n: u32) -> Option<T> {
+    Some(match n {
+        1 => T::Code1,
+        2 => T::Code4,
+        3 => T::Code2,
+        4 => T::Code5,
+        5 => T::Code3,
+        6 => T::Code6,
+        7 => T::Code9,
+        8 => T::Code8,
+        _ => return None,
+    })
+}
+
+/// A surface text is read on: a token, with an overlay laid over it for a row under the pointer or chosen (Design's
+/// `foundation.html` → Contrast).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ground(pub T, pub Option<T>);
+
+impl Ground {
+    /// As the editor says it: `background-04`, `background-04 + overlay-05`.
+    pub fn name(&self) -> String {
+        match self.1 {
+            Some(o) => format!("{} + {}", TOKENS[self.0 as usize].0, TOKENS[o as usize].0),
+            None => TOKENS[self.0 as usize].0.to_owned(),
+        }
+    }
+
+    /// Its colour in `theme`, opaque.
+    pub fn color(&self, theme: &Theme) -> u32 {
+        let ground = theme.get(self.0) | 0xff;
+        self.1.map_or(ground, |o| over(theme.get(o), ground))
+    }
+}
+
+/// Every surface text sits on: the ground, a page, a card, a menu, a chosen menu row, a dialog, and the hovered and
+/// chosen rows of a page, a card and a menu.
+pub const GROUNDS: [Ground; 10] = [
+    Ground(T::Bg1, None),
+    Ground(T::Bg2, None),
+    Ground(T::Bg3, None),
+    Ground(T::Bg4, None),
+    Ground(T::Bg5, None),
+    Ground(T::Bg6, None),
+    Ground(T::Bg2, Some(T::O05)),
+    Ground(T::Bg2, Some(T::O07)),
+    Ground(T::Bg3, Some(T::O05)),
+    Ground(T::Bg4, Some(T::O05)),
+];
+
+/// The quiet grey's: the page and the ground alone (`tokens.css`: it fails 4.5:1 on a menu).
+const QUIET_GROUNDS: [Ground; 2] = [Ground(T::Bg1, None), Ground(T::Bg2, None)];
+
+/// Where code is read: the page (the diff, Code's file, a terminal) and a card (a suggestion in a comment).
+pub const CODE_GROUNDS: [Ground; 2] = [Ground(T::Bg2, None), Ground(T::Bg3, None)];
+
+/// The tokens that are text or a mark read as text, each at 4.5:1 on every ground it sits on.
+pub const TEXT: [T; 21] = [
     T::Text1,
     T::Text2,
     T::Text3,
-    T::Accent,
+    T::Text4,
+    T::Text5,
+    T::Text6,
+    T::CodeText,
+    T::AccentText,
+    T::Link,
+    T::AccentMark,
+    T::AccentWords,
     T::Success,
+    T::SuccessText,
     T::Danger,
+    T::DangerText,
     T::Attention,
+    T::AttentionText,
+    T::Warning,
+    T::Info,
+    T::InfoText,
     T::Agent,
-    T::Code1,
-    T::Code2,
-    T::Code3,
-    T::Code4,
-    T::Code5,
-    T::Code6,
-    T::Code7,
-    T::Code8,
 ];
+
+/// The grounds the token or role row `i` is read on (a role is code).
+pub fn grounds_of(i: usize) -> &'static [Ground] {
+    if i == T::Text6 as usize {
+        &QUIET_GROUNDS
+    } else if i == T::CodeText as usize || i >= T::Added1 as usize {
+        &CODE_GROUNDS
+    } else {
+        &GROUNDS
+    }
+}
 
 /// The terminal's sixteen colours (Design round 33, open question 7), in their order: black, red, green, yellow,
 /// blue, magenta, cyan, white, then the bright ones. Code tokens: they follow the Code choice, as the syntax does.
@@ -199,44 +501,82 @@ pub const ANSI: [T; 16] = [
     T::Ansi15,
 ];
 
-/// The surfaces text is read on.
-pub const SURFACES: [T; 4] = [T::Bg1, T::Bg2, T::Bg3, T::Bg4];
+/// The surfaces from the ground up.
+pub const SURFACES: [T; 7] = [T::Bg1, T::Bg2, T::Bg3, T::Bg4, T::Bg5, T::Bg6, T::Bg7];
+
+/// The shadows under what is raised, from the lowest (`elevation-01` … `07`).
+pub const ELEVATIONS: [&str; 7] = [
+    "elevation-01",
+    "elevation-02",
+    "elevation-03",
+    "elevation-04",
+    "elevation-05",
+    "elevation-06",
+    "elevation-07",
+];
 
 pub fn index(name: &str) -> Option<usize> {
     TOKENS.iter().position(|(n, _, _)| *n == name)
 }
 
-/// The built-in themes: (id, file).
-const BUILT_IN: [(&str, &str); 6] = [
+/// The theme every other extends unless it names one.
+pub const BASE: &str = "linear-dark";
+/// The light one, chosen by the system when it is light.
+pub const LIGHT: &str = "linear-light";
+
+/// The built-in themes: (id, file), Linear's dark first.
+const BUILT_IN: [(&str, &str); 2] = [
     (
-        "one-dark",
-        include_str!("../../../assets/themes/one-dark.json"),
+        "linear-dark",
+        include_str!("../../../assets/themes/linear-dark.json"),
     ),
     (
-        "graphite",
-        include_str!("../../../assets/themes/graphite.json"),
-    ),
-    (
-        "darcula",
-        include_str!("../../../assets/themes/darcula.json"),
-    ),
-    ("night", include_str!("../../../assets/themes/night.json")),
-    ("paper", include_str!("../../../assets/themes/paper.json")),
-    // One Dark with blue for added and orange for removed, told apart without red and green (#205).
-    (
-        "colour-blind",
-        include_str!("../../../assets/themes/colour-blind.json"),
+        "linear-light",
+        include_str!("../../../assets/themes/linear-light.json"),
     ),
 ];
+
+/// One shadow of an elevation, in px: CSS's `x y blur spread color`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shadow {
+    pub x: f32,
+    pub y: f32,
+    pub blur: f32,
+    pub spread: f32,
+    /// 0xRRGGBBAA.
+    pub color: u32,
+}
+
+/// How what a person brings in (a person, a project, a label) is coloured: one hue from its name, drawn at this
+/// lightness and chroma in oklch; a mark's ground the hue at `tint` (0–1).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Identity {
+    pub lightness: f32,
+    pub chroma: f32,
+    pub tint: f32,
+}
+
+impl Default for Identity {
+    fn default() -> Self {
+        Self {
+            lightness: 0.75,
+            chroma: 0.125,
+            tint: 0.16,
+        }
+    }
+}
 
 /// A theme ready to draw with: every token, 0xRRGGBBAA.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Theme {
     /// Its id: the built-in's, or the file's `name`.
     pub id: String,
-    /// As shown: "One Dark", or the user's name.
+    /// As shown: "Linear Dark", or the user's name.
     pub label: String,
     pub colors: [u32; TOKENS.len()],
+    /// Each elevation's shadows, from the lowest.
+    pub shadows: [Vec<Shadow>; 7],
+    pub identity: Identity,
     /// The parse tree's roles it gives a colour of their own (`code.parameter`); the rest are drawn
     /// with their code token (#13, X45).
     pub roles: [Option<u32>; ROLES],
@@ -256,6 +596,9 @@ pub struct Theme {
     pub own: Vec<usize>,
     /// The roles it colours itself.
     pub own_roles: Vec<usize>,
+    /// Its file sets its shadows or its identity itself.
+    pub own_shadows: bool,
+    pub own_identity: bool,
     /// What could not be read, and text under 4.5:1.
     pub problems: Vec<String>,
     /// The file it was read from (a user theme).
@@ -267,7 +610,7 @@ impl Theme {
         self.colors[t as usize]
     }
 
-    /// Light: its window is lighter than its text.
+    /// Light: its ground is lighter than its text.
     pub fn light(&self) -> bool {
         luminance(self.get(T::Bg1)) > luminance(self.get(T::Text1))
     }
@@ -311,23 +654,108 @@ impl Theme {
         } else {
             root.insert("colors".into(), colors(None));
         }
+        if full || self.own_shadows {
+            let mut shadows = Map::new();
+            for (name, list) in ELEVATIONS.iter().zip(&self.shadows) {
+                shadows.insert((*name).to_owned(), Value::String(shadow_text(list)));
+            }
+            root.insert("shadows".into(), Value::Object(shadows));
+        }
+        if full || self.own_identity {
+            let Identity {
+                lightness,
+                chroma,
+                tint,
+            } = self.identity;
+            root.insert(
+                "identity".into(),
+                serde_json::json!({ "lightness": lightness, "chroma": chroma, "tint": tint }),
+            );
+        }
         serde_json::to_string_pretty(&Value::Object(root)).unwrap_or_default() + "\n"
     }
 
-    /// The text tokens under 4.5:1 on some surface: (token, the lowest ratio, on which surface). The terminal's
-    /// colours are read on its own surface alone, the diff's and a hovered row's.
-    pub fn low_contrast(&self) -> Vec<(T, f32, T)> {
-        let lowest = |t: T, on: &[T]| {
-            let (ratio, s) = on
+    /// The text tokens under 4.5:1 on a ground they sit on: (token, the lowest ratio, on which ground). The terminal's
+    /// colours are read on code's grounds alone, a light theme's whites and a dark one's black left out.
+    pub fn low_contrast(&self) -> Vec<(T, f32, Ground)> {
+        let lowest = |t: T| {
+            let (ratio, g) = grounds_of(t as usize)
                 .iter()
-                .map(|&s| (contrast(self.get(t), self.get(s)), s))
+                .map(|g| (contrast(self.get(t), g.color(self)), *g))
                 .min_by(|a, b| a.0.total_cmp(&b.0))?;
-            (ratio < 4.5).then_some((t, ratio, s))
+            (ratio < 4.5).then_some((t, ratio, g))
         };
-        (TEXT.iter().filter_map(|&t| lowest(t, &SURFACES)))
-            .chain(ansi_text(self.light()).filter_map(|t| lowest(t, &[T::Bg3, T::Bg4])))
+        (TEXT.iter().chain(&SYNTAX).filter_map(|&t| lowest(t)))
+            .chain(ansi_text(self.light()).filter_map(lowest))
             .collect()
     }
+}
+
+/// An elevation as its file writes it: `0 4px 16px #0000004d`, several joined by `, `.
+fn shadow_text(list: &[Shadow]) -> String {
+    let px = |v: f32| {
+        if v == 0. {
+            "0".to_owned()
+        } else {
+            format!("{v}px")
+        }
+    };
+    list.iter()
+        .map(|s| {
+            let spread = if s.spread == 0. {
+                String::new()
+            } else {
+                format!(" {}", px(s.spread))
+            };
+            format!(
+                "{} {} {}{spread} {}",
+                px(s.x),
+                px(s.y),
+                px(s.blur),
+                hex(s.color)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// `0 4px 16px #0000004d`, or several joined by commas: CSS's box-shadow with a hex colour.
+pub fn parse_shadows(text: &str) -> Option<Vec<Shadow>> {
+    let text = text.trim();
+    if text == "none" {
+        return Some(Vec::new());
+    }
+    text.split(',')
+        .map(|one| {
+            let mut nums = Vec::new();
+            let mut color = None;
+            for word in one.split_whitespace() {
+                if word.starts_with('#') {
+                    color = Some(parse_hex(word)?);
+                } else {
+                    nums.push(
+                        word.strip_suffix("px")
+                            .unwrap_or(word)
+                            .parse::<f32>()
+                            .ok()?,
+                    );
+                }
+            }
+            let (x, y, blur, spread) = match nums[..] {
+                [x, y] => (x, y, 0., 0.),
+                [x, y, blur] => (x, y, blur, 0.),
+                [x, y, blur, spread] => (x, y, blur, spread),
+                _ => return None,
+            };
+            Some(Shadow {
+                x,
+                y,
+                blur,
+                spread,
+                color: color?,
+            })
+        })
+        .collect()
 }
 
 /// A theme file as read: its fields, before `extends` is followed.
@@ -338,6 +766,8 @@ struct Raw {
     extends: Option<String>,
     colors: Vec<(usize, u32)>,
     roles: Vec<(usize, u32)>,
+    shadows: Vec<(usize, Vec<Shadow>)>,
+    identity: Option<Identity>,
     problems: Vec<String>,
     built_in: bool,
     plugin: Option<String>,
@@ -349,12 +779,8 @@ struct Raw {
 
 fn label_of(id: &str) -> String {
     match id {
-        "one-dark" => "One Dark".into(),
-        "graphite" => "Graphite".into(),
-        "darcula" => "Darcula".into(),
-        "night" => "Night".into(),
-        "paper" => "Paper".into(),
-        "colour-blind" => "Colour-blind".into(),
+        "linear-dark" => "Linear Dark".into(),
+        "linear-light" => "Linear Light".into(),
         other => other.to_owned(),
     }
 }
@@ -393,7 +819,7 @@ fn read_raw(text: &str, fallback: &str) -> Raw {
         .map(str::to_owned);
     for key in obj.keys() {
         match key.as_str() {
-            "name" | "extends" | "colors" | "window" | "code" => {}
+            "name" | "extends" | "colors" | "window" | "code" | "shadows" | "identity" => {}
             // Islands | Flat is the setting alone (D12).
             "islands" => raw
                 .problems
@@ -460,6 +886,39 @@ fn read_raw(text: &str, fallback: &str) -> Raw {
             }
         }
     }
+    match obj.get("shadows").map(Value::as_object) {
+        None => {}
+        Some(None) => raw.problems.push("“shadows” is not an object".into()),
+        Some(Some(shadows)) => {
+            for (name, value) in shadows {
+                let Some(i) = ELEVATIONS.iter().position(|e| e == name) else {
+                    raw.problems.push(format!("No shadow “{name}”"));
+                    continue;
+                };
+                match value.as_str().and_then(parse_shadows) {
+                    Some(list) => raw.shadows.push((i, list)),
+                    None => raw
+                        .problems
+                        .push(format!("{name}: “{value}” is not “x y blur [spread] #hex”")),
+                }
+            }
+        }
+    }
+    if let Some(identity) = obj.get("identity") {
+        let num = |k: &str| identity.get(k).and_then(Value::as_f64).map(|v| v as f32);
+        match (num("lightness"), num("chroma"), num("tint")) {
+            (Some(lightness), Some(chroma), Some(tint)) => {
+                raw.identity = Some(Identity {
+                    lightness,
+                    chroma,
+                    tint,
+                })
+            }
+            _ => raw
+                .problems
+                .push("“identity” needs “lightness”, “chroma” and “tint”, as numbers".into()),
+        }
+    }
     raw
 }
 
@@ -509,16 +968,15 @@ pub fn resolve_with(plugins: &[(String, String)], user: &[(PathBuf, String)]) ->
         }
         raws.push(raw);
     }
-    let base = |raws: &[Raw]| raws[0].colors.clone();
     let mut out = Vec::new();
     for (k, raw) in raws.iter().enumerate() {
         let mut problems = raw.problems.clone();
-        // The chain of themes it extends, nearest first; One Dark under them all.
+        // The chain of themes it extends, nearest first; Linear Dark under them all.
         let mut chain: Vec<&Raw> = vec![raw];
         let mut next = if k == 0 {
             None
         } else {
-            Some(raw.extends.clone().unwrap_or_else(|| "one-dark".into()))
+            Some(raw.extends.clone().unwrap_or_else(|| BASE.into()))
         };
         while let Some(id) = next {
             match raws.iter().find(|r| r.id == id) {
@@ -528,8 +986,7 @@ pub fn resolve_with(plugins: &[(String, String)], user: &[(PathBuf, String)]) ->
                 }
                 Some(r) => {
                     chain.push(r);
-                    next = (r.id != "one-dark")
-                        .then(|| r.extends.clone().unwrap_or_else(|| "one-dark".into()));
+                    next = (r.id != BASE).then(|| r.extends.clone().unwrap_or_else(|| BASE.into()));
                 }
                 None => {
                     problems.push(format!("“extends”: no theme “{id}”"));
@@ -538,10 +995,19 @@ pub fn resolve_with(plugins: &[(String, String)], user: &[(PathBuf, String)]) ->
                 }
             }
         }
-        let mut colors = [0u32; TOKENS.len()];
-        for (i, c) in base(&raws) {
-            colors[i] = c;
+        // The base is drawn whole: what it lacks is said, and the rest stays black.
+        if k == 0 {
+            let missing: Vec<&str> = (0..TOKENS.len())
+                .filter(|i| !raw.colors.iter().any(|(j, _)| j == i))
+                .map(|i| TOKENS[i].0)
+                .collect();
+            if !missing.is_empty() {
+                problems.push(format!("No colour for {}", missing.join(", ")));
+            }
         }
+        let mut colors = [0u32; TOKENS.len()];
+        let mut shadows: [Vec<Shadow>; 7] = Default::default();
+        let mut identity = Identity::default();
         let mut roles = [None; ROLES];
         for r in chain.iter().rev() {
             for &(i, c) in &r.colors {
@@ -550,11 +1016,19 @@ pub fn resolve_with(plugins: &[(String, String)], user: &[(PathBuf, String)]) ->
             for &(i, c) in &r.roles {
                 roles[i] = Some(c);
             }
+            for (i, list) in &r.shadows {
+                shadows[*i] = list.clone();
+            }
+            if let Some(id) = r.identity {
+                identity = id;
+            }
         }
         let mut theme = Theme {
             id: raw.id.clone(),
             label: raw.label.clone(),
             colors,
+            shadows,
+            identity,
             roles,
             window: raw.window,
             code: raw.code,
@@ -564,13 +1038,16 @@ pub fn resolve_with(plugins: &[(String, String)], user: &[(PathBuf, String)]) ->
             extends: raw.extends.clone(),
             own: raw.colors.iter().map(|(i, _)| *i).collect(),
             own_roles: raw.roles.iter().map(|(i, _)| *i).collect(),
+            own_shadows: !raw.shadows.is_empty(),
+            own_identity: raw.identity.is_some(),
             problems: Vec::new(),
             file: raw.file.clone(),
         };
         for (t, ratio, on) in theme.low_contrast() {
             problems.push(format!(
                 "{} is {ratio:.1}:1 on {}; text needs 4.5:1",
-                TOKENS[t as usize].0, TOKENS[on as usize].0
+                TOKENS[t as usize].0,
+                on.name()
             ));
         }
         theme.problems = problems;
@@ -614,11 +1091,17 @@ pub fn ansi_text(light: bool) -> impl Iterator<Item = T> {
 }
 
 /// The syntax and terminal colours of `code` under 4.5:1 where the Code choice draws them (D16): on `window`'s
-/// diff surface. (token, its ratio)
+/// code grounds. (token, its lowest ratio)
 pub fn code_on(code: &Theme, window: &Theme) -> Vec<(T, f32)> {
     (SYNTAX.into_iter())
         .chain(ansi_text(window.light()))
-        .map(|t| (t, contrast(code.get(t), window.get(T::Bg3))))
+        .map(|t| {
+            let worst = CODE_GROUNDS
+                .iter()
+                .map(|g| contrast(code.get(t), g.color(window)))
+                .fold(f32::MAX, f32::min);
+            (t, worst)
+        })
         .filter(|(_, ratio)| *ratio < 4.5)
         .collect()
 }
@@ -729,13 +1212,13 @@ pub fn contrast(ink: u32, ground: u32) -> f32 {
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
-/// `ink` moved toward the text colour of `ground`'s opposite until it reads at 4.5:1 on every
-/// surface of `theme` — the editor's "Raise to 4.5:1".
-pub fn raise(theme: &Theme, ink: u32) -> u32 {
+/// `ink` moved toward white on a dark theme, black on a light one, until it reads at 4.5:1 on every ground of
+/// `grounds` — the editor's "Raise to 4.5:1".
+pub fn raise(theme: &Theme, grounds: &[Ground], ink: u32) -> u32 {
     let worst = |c: u32| {
-        SURFACES
+        grounds
             .iter()
-            .map(|&s| contrast(c, theme.get(s)))
+            .map(|g| contrast(c, g.color(theme)))
             .fold(f32::MAX, f32::min)
     };
     let target: u32 = if theme.light() {
@@ -777,21 +1260,29 @@ mod tests {
     }
 
     #[test]
-    fn every_built_in_reads_at_four_and_a_half_to_one() {
-        for t in resolve(&[]) {
+    fn every_built_in_sets_every_token_and_reads_at_four_and_a_half_to_one() {
+        let themes = resolve(&[]);
+        assert_eq!(themes[0].id, BASE);
+        for t in &themes {
             assert!(t.problems.is_empty(), "{}: {:?}", t.id, t.problems);
+            assert!(t.shadows.iter().all(|s| !s.is_empty()), "{}", t.id);
         }
+        let light = themes.iter().find(|t| t.id == LIGHT).unwrap();
+        assert!(light.light() && !themes[0].light());
+        // Every token is set: the light one extends nothing.
+        assert_eq!(light.own.len(), TOKENS.len());
     }
 
     #[test]
     fn a_user_theme_extends_and_lists_its_problems() {
-        let text = r##"{ "name": "mine", "extends": "night", "islands": false,
+        let text = r##"{ "name": "mine", "extends": "linear-light", "islands": false,
             "colors": { "interactive-01": "#e5c07b", "nope": "#fff", "code-01": "blue", "code.parameter": "#d19a66" } }"##;
         let themes = resolve(&[(PathBuf::from("/t/mine.json"), text.into())]);
-        let night = themes.iter().find(|t| t.id == "night").unwrap();
+        let light = themes.iter().find(|t| t.id == LIGHT).unwrap();
         let mine = themes.iter().find(|t| t.id == "mine").unwrap();
         assert_eq!(mine.get(T::Accent), 0xe5c07bff);
-        assert_eq!(mine.get(T::Bg1), night.get(T::Bg1));
+        assert_eq!(mine.get(T::Bg1), light.get(T::Bg1));
+        assert_eq!(mine.shadows, light.shadows);
         assert!(mine.window && mine.code);
         // A role by name keeps its colour (#13).
         let parameter = role::named("parameter").unwrap();
@@ -801,11 +1292,51 @@ mod tests {
                 .contains("\"code.parameter\": \"#d19a66\"")
         );
         // `islands` is a setting now (D12): the file is told so.
-        assert_eq!(mine.problems.len(), 3, "{:?}", mine.problems);
+        let read = mine.problems.iter().filter(|p| !p.contains(":1 on"));
+        assert_eq!(read.count(), 3, "{:?}", mine.problems);
         assert!(mine.problems.iter().any(|p| p.contains("Settings")));
         let json = mine.to_json(false);
-        assert!(json.contains("\"extends\": \"night\""));
-        assert!(!json.contains("islands"));
+        assert!(json.contains("\"extends\": \"linear-light\""));
+        assert!(!json.contains("islands") && !json.contains("shadows"));
+    }
+
+    #[test]
+    fn shadows_and_the_identity_are_read_and_written_back() {
+        let text = r##"{ "name": "deep",
+            "shadows": { "elevation-05": "0 12px 32px #00000080, 0 0 0 1px #ffffff1a", "elevation-09": "0 1px #000" },
+            "identity": { "lightness": 0.6, "chroma": 0.1, "tint": 0.2 } }"##;
+        let themes = resolve(&[(PathBuf::from("/t/deep.json"), text.into())]);
+        let deep = themes.iter().find(|t| t.id == "deep").unwrap();
+        assert_eq!(
+            deep.shadows[4],
+            [
+                Shadow {
+                    x: 0.,
+                    y: 12.,
+                    blur: 32.,
+                    spread: 0.,
+                    color: 0x00000080
+                },
+                Shadow {
+                    x: 0.,
+                    y: 0.,
+                    blur: 0.,
+                    spread: 1.,
+                    color: 0xffffff1a
+                },
+            ]
+        );
+        assert_eq!(deep.shadows[0], themes[0].shadows[0]);
+        assert_eq!(deep.identity.lightness, 0.6);
+        assert_eq!(deep.problems, ["No shadow “elevation-09”"]);
+        let json = deep.to_json(false);
+        assert!(json.contains("\"elevation-05\": \"0 12px 32px #00000080, 0 0 0 1px #ffffff1a\""));
+        let again = resolve(&[(PathBuf::from("/t/deep.json"), json)]);
+        let again = again.iter().find(|t| t.id == "deep").unwrap();
+        assert_eq!(
+            (&again.shadows, again.identity),
+            (&deep.shadows, deep.identity)
+        );
     }
 
     #[test]
@@ -813,11 +1344,13 @@ mod tests {
         let plugins = [
             (
                 "catppuccin".to_owned(),
-                r##"{ "name": "mocha", "extends": "night", "colors": { "code-01": "#f38ba8" } }"##
-                    .to_owned(),
+                r##"{ "name": "mocha", "colors": { "code-01": "#f38ba8" } }"##.to_owned(),
             ),
             // A built-in's name is not a plugin's to take.
-            ("thief".to_owned(), r##"{ "name": "paper" }"##.to_owned()),
+            (
+                "thief".to_owned(),
+                r##"{ "name": "linear-light" }"##.to_owned(),
+            ),
         ];
         let user = [(
             PathBuf::from("/t/mine.json"),
@@ -837,8 +1370,8 @@ mod tests {
         assert_eq!(mocha.get(T::Code1), 0xf38ba8ff);
         // Yours may build on a plugin's.
         assert_eq!(themes[BUILT_IN.len() + 1].get(T::Code1), 0xf38ba8ff);
-        let paper = themes.iter().find(|t| t.id == "paper").unwrap();
-        assert!(paper.built_in && paper.plugin.is_none());
+        let light = themes.iter().find(|t| t.id == LIGHT).unwrap();
+        assert!(light.built_in && light.plugin.is_none());
     }
 
     #[test]
@@ -866,7 +1399,7 @@ mod tests {
         );
         let both = resolve(&[(
             PathBuf::from("/t/both.json"),
-            r##"{ "name": "both", "window": { "interactive-01": "#e5c07b" }, "code": {} }"##.into(),
+            r##"{ "name": "both", "window": { "interactive-01": "#5e6ad2" }, "code": {} }"##.into(),
         )]);
         let both = both.iter().find(|t| t.id == "both").unwrap();
         assert!(both.window && both.code && both.problems.is_empty());
@@ -876,8 +1409,31 @@ mod tests {
     fn light_code_on_a_dark_window_is_said() {
         let themes = resolve(&[]);
         let find = |id: &str| themes.iter().find(|t| t.id == id).unwrap();
-        assert!(code_on(find("one-dark"), find("one-dark")).is_empty());
-        assert!(!code_on(find("paper"), find("graphite")).is_empty());
+        assert!(code_on(find(BASE), find(BASE)).is_empty());
+        assert!(!code_on(find(LIGHT), find(BASE)).is_empty());
+    }
+
+    #[test]
+    fn the_quiet_grey_is_read_on_the_page_and_the_ground_alone() {
+        assert_eq!(grounds_of(T::Text6 as usize), &QUIET_GROUNDS);
+        assert_eq!(grounds_of(T::Code1 as usize), &CODE_GROUNDS);
+        assert_eq!(grounds_of(T::Text5 as usize).len(), GROUNDS.len());
+        assert_eq!(
+            Ground(T::Bg4, Some(T::O05)).name(),
+            "background-04 + overlay-05"
+        );
+    }
+
+    #[test]
+    fn the_highlighters_tokens_land_on_their_jobs() {
+        let job = |n: u32| TOKENS[syntax_token(n).unwrap() as usize].2;
+        let palette = crate::highlight::palette::KEYWORD;
+        assert_eq!(job(palette), "keyword");
+        assert_eq!(job(crate::highlight::palette::GREEN), "string");
+        assert_eq!(job(crate::highlight::palette::YELLOW), "type");
+        assert_eq!(job(crate::highlight::palette::BLUE), "function");
+        assert_eq!(job(crate::highlight::palette::COMMENT), "comment");
+        assert_eq!(syntax_token(0), None);
     }
 
     #[test]
@@ -911,12 +1467,12 @@ mod tests {
 
     #[test]
     fn raising_a_dim_label_reaches_the_bar() {
-        let one = &resolve(&[])[0];
-        let raised = raise(one, 0x5c6370ff);
+        let base = &resolve(&[])[0];
+        let raised = raise(base, &GROUNDS, 0x3c4048ff);
         assert!(
-            SURFACES
+            GROUNDS
                 .iter()
-                .all(|&s| contrast(raised, one.get(s)) >= 4.5)
+                .all(|g| contrast(raised, g.color(base)) >= 4.5)
         );
     }
 }

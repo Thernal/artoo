@@ -250,9 +250,9 @@ impl History {
                             .px(px(6.))
                             .rounded_full()
                             .border_1()
-                            .border_color(theme::accent())
+                            .border_color(theme::accent_mark())
                             .text_size(px(11.))
-                            .text_color(theme::accent())
+                            .text_color(theme::accent_text())
                             .child(format!("v{v}"))
                     }))
                     .children(

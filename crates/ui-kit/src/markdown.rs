@@ -552,7 +552,7 @@ fn picture_row(images: &[(String, String)], ctx: &mut Ctx) -> Option<AnyElement>
                             .bottom(px(-3.))
                             .rounded(px(6.))
                             .border_2()
-                            .border_color(theme::accent()),
+                            .border_color(theme::accent_mark()),
                     )
                 }),
         );

@@ -192,7 +192,7 @@ fn rows(
                         .children(item.checked.then(|| {
                             icons::icon("check")
                                 .size(px(12.))
-                                .text_color(theme::accent())
+                                .text_color(theme::accent_text())
                         }))
                 }))
                 .on_click(move |_, window, cx| run.run(ix, window, cx))
@@ -350,7 +350,7 @@ fn palette(view: PaletteView, host: Rc<dyn PaletteHost>) -> AnyElement {
                                 .rounded(px(ROW_RADIUS))
                                 .bg(theme::info_bg())
                                 .text_size(px(12.))
-                                .text_color(theme::accent())
+                                .text_color(theme::accent_text())
                                 .child("> Actions")
                         }))
                         .child(view.field),

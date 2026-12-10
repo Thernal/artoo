@@ -724,12 +724,12 @@ impl BlockCtx {
                             .rounded_full()
                             .bg(theme::info_bg())
                             .text_size(px(11.))
-                            .text_color(theme::accent())
+                            .text_color(theme::accent_text())
                             .cursor_pointer()
                             .child(
                                 icons::icon("message")
                                     .size(px(12.))
-                                    .text_color(theme::accent()),
+                                    .text_color(theme::accent_text()),
                             )
                             .child(count.to_string())
                             .on_click(move |e: &ClickEvent, _, cx| {

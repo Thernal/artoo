@@ -1343,7 +1343,7 @@ impl Page {
                             .id(("plugins-accounts", n))
                             .flex_none()
                             .cursor_pointer()
-                            .text_color(theme::accent())
+                            .text_color(theme::accent_text())
                             .hover(|s| s.underline())
                             .child("Accounts…")
                             .on_click(move |_: &ClickEvent, _, cx| {
@@ -1457,13 +1457,13 @@ impl Page {
                         .items_center()
                         .gap(px(3.))
                         .cursor_pointer()
-                        .text_color(theme::accent())
+                        .text_color(theme::accent_text())
                         .hover(|s| s.underline())
                         .child(shown)
                         .child(
                             icons::icon("external")
                                 .size(px(11.))
-                                .text_color(theme::accent()),
+                                .text_color(theme::accent_text()),
                         )
                         .on_click(move |_: &ClickEvent, _, cx| cx.open_url(&url)),
                 )

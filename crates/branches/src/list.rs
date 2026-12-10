@@ -305,12 +305,12 @@ fn branch_row(
                             .bg(artoo_ui_kit::monogram::tint(theme::accent()))
                             .text_size(px(11.))
                             .font_weight(FontWeight::MEDIUM)
-                            .text_color(theme::accent())
+                            .text_color(theme::accent_text())
                             .font_family(theme::code_font())
                             .child(
                                 icons::icon("branch")
                                     .size(px(12.))
-                                    .text_color(theme::accent()),
+                                    .text_color(theme::accent_text()),
                             )
                             .child(n)
                     }))
@@ -449,9 +449,9 @@ fn branch_row(
                             .px(px(6.))
                             .rounded_full()
                             .border_1()
-                            .border_color(theme::accent())
+                            .border_color(theme::accent_mark())
                             .text_size(px(10.))
-                            .text_color(theme::accent())
+                            .text_color(theme::accent_text())
                             .child("HEAD")
                             .into_any_element(),
                     );
@@ -498,7 +498,7 @@ fn branch_row(
                             )
                             .link_mark(format!("branch-card-request-{iid}"), marked::request(iid))
                             .flex_none()
-                            .text_color(theme::accent())
+                            .text_color(theme::accent_text())
                             .cursor_pointer()
                             .hover(|s| s.underline())
                             .child(words::number(iid))

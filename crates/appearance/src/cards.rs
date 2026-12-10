@@ -12,6 +12,12 @@ pub fn c(t: &Theme, tok: T) -> Rgba {
     rgba(t.get(tok))
 }
 
+/// Hue `tok` of `t` at `percent`: tokens.css's `--tint-<hue>-NN`.
+pub fn tinted(t: &Theme, tok: T, percent: u32) -> Rgba {
+    let v = t.get(tok);
+    rgba((v & 0xffffff00) | (((v & 0xff) * percent + 50) / 100))
+}
+
 /// The editor's rows: the tokens, then the parse tree's roles (`TOKENS.len()` + n, #13).
 pub const ROWS: usize = TOKENS.len() + themes::ROLES;
 
@@ -23,9 +29,9 @@ pub fn value(t: &Theme, i: usize) -> u32 {
         return t.colors[i];
     };
     t.roles[r].unwrap_or(match role::ROLES[r].token {
-        n @ 1..=8 => t.colors[T::Code1 as usize + n as usize - 1],
-        role::MUTED => t.get(T::Text2),
-        _ => t.get(T::Text1),
+        n @ 1..=8 => themes::syntax_token(n).map_or(t.get(T::CodeText), |s| t.get(s)),
+        role::MUTED => t.get(T::Text5),
+        _ => t.get(T::CodeText),
     })
 }
 
@@ -50,9 +56,11 @@ pub fn row_name(i: usize) -> (String, String) {
         Some(r) => {
             let look = &role::ROLES[r];
             let falls = match look.token {
-                n @ 1..=8 => format!("code-0{n}"),
-                role::MUTED => "content-02".to_owned(),
-                _ => "content-01".to_owned(),
+                n @ 1..=8 => themes::syntax_token(n)
+                    .map_or("code-07", |s| TOKENS[s as usize].0)
+                    .to_owned(),
+                role::MUTED => "content-05".to_owned(),
+                _ => "code-07".to_owned(),
             };
             let style = match (look.bold, look.italic) {
                 (true, _) => " · semibold",
@@ -85,12 +93,12 @@ pub fn kotlin_runs(line: &str) -> Runs {
         }
         if b[i] == b'"' {
             i = line[i + 1..].find('"').map_or(b.len(), |e| i + e + 2);
-            runs.push((start..i, T::Code3));
+            runs.push((start..i, T::Code2));
         } else if b[i].is_ascii_digit() {
             while i < b.len() && b[i].is_ascii_digit() {
                 i += 1;
             }
-            runs.push((start..i, T::Code4));
+            runs.push((start..i, T::Code5));
         } else if b[i].is_ascii_alphabetic() || b[i] == b'_' {
             while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_') {
                 i += 1;
@@ -99,11 +107,11 @@ pub fn kotlin_runs(line: &str) -> Runs {
             let token = if KEYWORDS.contains(&word) {
                 Some(T::Code1)
             } else if word.starts_with(|c: char| c.is_ascii_uppercase()) {
-                Some(T::Code5)
+                Some(T::Code3)
             } else if b.get(i) == Some(&b'(') {
-                Some(T::Code2)
+                Some(T::Code4)
             } else if start > 0 && b[start - 1] == b'.' {
-                Some(T::Code7)
+                Some(T::Code9)
             } else {
                 None
             };
@@ -168,21 +176,21 @@ pub fn sample_diff(window: &Theme, code: &Theme) -> Div {
             .items_center()
             .justify_end()
             .pr(px(8.))
-            .text_color(c(window, T::Text3))
+            .text_color(c(window, T::Text5))
             .when_some(tint, |s, t| s.bg(t))
             .child(if n == 0 { String::new() } else { n.to_string() })
     };
     div()
         .py(px(4.))
-        .bg(c(window, T::Bg3))
+        .bg(c(window, T::Bg2))
         .font_family(theme::code_font())
         .text_size(px(12.))
-        .text_color(c(window, T::Text1))
+        .text_color(c(window, T::CodeText))
         .children(SAMPLE.iter().map(|&(kind, old, new, text, word)| {
             let (line, gutter, mark) = match kind {
-                -1 => (Some(T::Removed1), Some(T::Removed2), T::Removed3),
-                1 => (Some(T::Added1), Some(T::Added2), T::Added3),
-                _ => (None, None, T::Added3),
+                -1 => (Some(T::Removed1), Some(T::Removed2), T::Removed2),
+                1 => (Some(T::Added1), Some(T::Added2), T::Added2),
+                _ => (None, None, T::Added2),
             };
             let gutter = gutter.map(|g| c(code, g));
             // Each byte's colour and whether it is the changed word, run together.
@@ -264,7 +272,7 @@ pub fn theme_preview(t: &Theme) -> Div {
                 .bg(c(t, T::Accent))
                 .text_size(px(12.))
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(c(t, T::Text5))
+                .text_color(c(t, T::OnAccent))
                 .child("Approve"),
         );
     let discussion = div()
@@ -272,8 +280,8 @@ pub fn theme_preview(t: &Theme) -> Div {
         .p(px(10.))
         .rounded(px(8.))
         .border_2()
-        .border_color(c(t, T::Focus))
-        .bg(c(t, T::Bg2))
+        .border_color(c(t, T::AccentMark))
+        .bg(c(t, T::Bg3))
         .flex()
         .flex_col()
         .gap(px(8.))
@@ -290,7 +298,7 @@ pub fn theme_preview(t: &Theme) -> Div {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .bg(c(t, T::Code5))
+                        .bg(c(t, T::Code3))
                         .text_size(px(10.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(c(t, T::Bg1))
@@ -302,13 +310,13 @@ pub fn theme_preview(t: &Theme) -> Div {
                         .text_color(c(t, T::Text1))
                         .child("Ember Lind"),
                 )
-                .child(div().text_color(c(t, T::Text3)).child("2 h ago"))
+                .child(div().text_color(c(t, T::Text5)).child("2 h ago"))
                 .child(div().flex_1())
                 .child(
                     div()
                         .px(px(6.))
                         .rounded(px(4.))
-                        .bg(c(t, T::AttentionBg))
+                        .bg(tinted(t, T::Attention, 12))
                         .text_size(px(11.))
                         .text_color(c(t, T::Attention))
                         .child("open"),
@@ -333,9 +341,9 @@ pub fn theme_preview(t: &Theme) -> Div {
                         .items_center()
                         .rounded(px(ROW_RADIUS))
                         .border_1()
-                        .border_color(c(t, T::Border1))
-                        .bg(c(t, T::Bg1))
-                        .text_color(c(t, T::Text3))
+                        .border_color(c(t, T::Border2))
+                        .bg(c(t, T::O02))
+                        .text_color(c(t, T::Text5))
                         .child("Reply…"),
                 )
                 .child(
@@ -345,8 +353,10 @@ pub fn theme_preview(t: &Theme) -> Div {
                         .flex()
                         .items_center()
                         .rounded(px(ROW_RADIUS))
-                        .bg(c(t, T::Bg4))
-                        .text_color(c(t, T::Text1))
+                        .border_1()
+                        .border_color(c(t, T::Border2))
+                        .bg(c(t, T::O03))
+                        .text_color(c(t, T::Text2))
                         .child("Resolve"),
                 ),
         );
@@ -431,7 +441,7 @@ pub fn window_card(ix: usize, t: &Theme, chosen: bool) -> gpui::Stateful<Div> {
             .h(px(18.))
             .rounded(px(4.))
             .overflow_hidden()
-            .bg(c(t, if on { T::FillHover } else { T::Bg3 }))
+            .bg(c(t, if on { T::O07 } else { T::O03 }))
             .when(on, |d| {
                 d.child(div().w(px(2.)).h_full().bg(c(t, T::Accent)))
             })
@@ -466,14 +476,14 @@ pub fn window_card(ix: usize, t: &Theme, chosen: bool) -> gpui::Stateful<Div> {
                 .flex_col()
                 .gap(px(3.))
                 .overflow_hidden()
-                .bg(c(t, T::Bg3))
+                .bg(c(t, T::Bg2))
                 .child(line(
                     None,
                     false,
                     &[
                         (T::Code1, 12., None),
-                        (T::Code2, 20., None),
-                        (T::Text3, 10., None),
+                        (T::Code4, 20., None),
+                        (T::CodeText, 10., None),
                     ],
                 ))
                 .child(line(
@@ -481,32 +491,32 @@ pub fn window_card(ix: usize, t: &Theme, chosen: bool) -> gpui::Stateful<Div> {
                     true,
                     &[
                         (T::Code1, 9., None),
-                        (T::Text3, 14., None),
-                        (T::Code5, 22., None),
+                        (T::CodeText, 14., None),
+                        (T::Code3, 22., None),
                     ],
                 ))
                 .child(line(
                     removed,
                     true,
-                    &[(T::Text3, 14., None), (T::Code5, 18., Some(T::Removed3))],
+                    &[(T::CodeText, 14., None), (T::Code3, 18., Some(T::Removed2))],
                 ))
                 .child(line(
                     added,
                     true,
                     &[
-                        (T::Text3, 14., None),
-                        (T::Code2, 16., Some(T::Added3)),
-                        (T::Text3, 8., None),
+                        (T::CodeText, 14., None),
+                        (T::Code4, 16., Some(T::Added2)),
+                        (T::CodeText, 8., None),
                     ],
                 ))
                 .child(line(
                     added,
                     true,
-                    &[(T::Code4, 10., None), (T::Code3, 26., None)],
+                    &[(T::Code5, 10., None), (T::Code2, 26., None)],
                 ))
                 .child(line(None, true, &[(T::Code6, 40., None)])),
         );
-    let default = t.id == "one-dark";
+    let default = t.id == themes::BASE;
     let label = t.label.clone();
     div()
         .id(("setup-theme", ix))
@@ -553,7 +563,7 @@ pub fn tag_of(t: &Theme) -> Option<(String, bool)> {
     if !t.problems.is_empty() {
         return Some((plural(t.problems.len(), "problem"), true));
     }
-    let word = if t.id == "one-dark" {
+    let word = if t.id == themes::BASE {
         "default"
     } else if !t.built_in && t.plugin.is_none() {
         "JSON"

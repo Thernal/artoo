@@ -204,7 +204,7 @@ impl History {
                 .rounded(px(ROW_RADIUS))
                 .bg(theme::info_bg())
                 .text_size(px(11.))
-                .text_color(theme::accent())
+                .text_color(theme::accent_text())
                 .cursor_pointer()
                 .hover(|s| s.bg(theme::selected()))
                 .child("↑")

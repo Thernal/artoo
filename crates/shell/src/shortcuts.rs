@@ -52,7 +52,7 @@ fn card(
                             .flex_none()
                             .font_family(theme::code_font())
                             .text_size(px(12.))
-                            .text_color(theme::accent())
+                            .text_color(theme::accent_text())
                             .child(keys::text(keys).into_owned()),
                     )
                     .child(

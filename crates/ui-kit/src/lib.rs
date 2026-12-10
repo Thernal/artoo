@@ -28,6 +28,7 @@ pub mod pictures;
 pub mod room;
 pub mod theme;
 pub mod toast;
+pub mod tokens;
 pub mod words;
 
 use artoo_core::{highlight, platform, storage, textedit, themes};

@@ -201,7 +201,7 @@ pub(crate) fn failed(rq: &Requests, acts: &Acts) -> Div {
     let retry = div()
         .id("requests-failed-retry")
         .cursor_pointer()
-        .text_color(theme::accent())
+        .text_color(theme::accent_text())
         .child("Retry ⌘R")
         .on_click(move |_: &ClickEvent, _, cx| acts(Act::Relist, cx));
     message(

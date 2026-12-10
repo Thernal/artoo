@@ -255,7 +255,7 @@ fn page_bar(bar: PageBar, host: Rc<dyn BarHost>) -> AnyElement {
                             .id("crumb-fold")
                             .child("…")
                             .cursor_pointer()
-                            .hover(|s| s.text_color(theme::accent()))
+                            .hover(|s| s.text_color(theme::accent_text()))
                             .on_click({
                                 let (host, items) = (host.clone(), fold_items.clone());
                                 move |e: &ClickEvent, window, cx| {
@@ -294,14 +294,14 @@ fn page_bar(bar: PageBar, host: Rc<dyn BarHost>) -> AnyElement {
                         .items_center()
                         .gap(px(4.))
                         .when(crumb.mono, |s| s.font_family(theme::code_font()))
-                        .when(crumb.open, |s| s.text_color(theme::accent()))
+                        .when(crumb.open, |s| s.text_color(theme::accent_text()))
                         .child(label)
                         .when(crumb.noted, |s| {
                             s.child(div().size(px(6.)).rounded_full().bg(theme::agent()))
                         })
                         .when(crumb.link && !crumb.folder, |s| {
                             s.cursor_pointer()
-                                .hover(|s| s.text_color(theme::accent()))
+                                .hover(|s| s.text_color(theme::accent_text()))
                                 .on_click(move |_: &ClickEvent, window, cx| {
                                     link.up_to(n, window, cx)
                                 })
@@ -315,7 +315,7 @@ fn page_bar(bar: PageBar, host: Rc<dyn BarHost>) -> AnyElement {
                         })
                         .when(crumb.folder, |s| {
                             s.cursor_pointer()
-                                .hover(|s| s.text_color(theme::accent()))
+                                .hover(|s| s.text_color(theme::accent_text()))
                                 .on_click(move |_: &ClickEvent, window, cx| {
                                     folder.folder(n, window, cx)
                                 })

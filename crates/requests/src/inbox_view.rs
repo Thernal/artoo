@@ -1071,7 +1071,7 @@ pub fn part_preview(
                 .text_size(px(12.))
                 .text_color(theme::muted())
                 .when(!r.tag.is_empty(), |d| {
-                    d.child(div().text_color(theme::accent()).child(r.tag.clone()))
+                    d.child(div().text_color(theme::accent_text()).child(r.tag.clone()))
                 })
                 // Who did it, their face and name as a request's head has them (the owner, 2026-11-27: no lone small
                 // mark); the source's mark alone when nobody is named.
@@ -1176,7 +1176,7 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
             div()
                 .id("inbox-number")
                 .font_family(theme::code_font())
-                .text_color(theme::accent())
+                .text_color(theme::accent_text())
                 .child(words::number(n.iid))
                 .link_mark("inbox-number", marked::request(n.iid))
                 // ⌘/Ctrl-click: the browser; right-click: the request's menu.

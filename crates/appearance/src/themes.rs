@@ -34,7 +34,7 @@ pub fn code_list(edit: EditTheme) -> List {
 
 /// A theme's swatch (#204): its ground and two of its code colours, as the design draws them.
 fn swatch_of(t: &Theme) -> [u32; 3] {
-    [t.get(T::Bg3), t.get(T::Code1), t.get(T::Code2)]
+    [t.get(T::Bg2), t.get(T::Code1), t.get(T::Code2)]
 }
 
 fn list_of(code: bool, edit: EditTheme) -> List {
@@ -54,11 +54,20 @@ fn list_of(code: bool, edit: EditTheme) -> List {
             let words: Vec<String> = ask.text.split_whitespace().map(str::to_lowercase).collect();
             let choice = theme::choice();
             let all = theme::all();
-            let window = (all.iter())
-                .find(|t| t.id == choice.window)
-                .or(all.first())
-                .cloned();
+            let window = Some(theme::in_force());
             let mut finds = Vec::new();
+            // Linear's light or dark, as the system is (#275): first, and what a choice no longer there falls to.
+            if !code && words.iter().all(|w| word_matches(w, "System light dark")) {
+                let open = Opens::Run(Rc::new(|cx| window_theme(theme::SYSTEM, true, cx)));
+                let follows = all.iter().all(|t| t.id != choice.window);
+                let mut system = Find::new("Built in", "System".to_owned(), String::new(), open)
+                    .current(follows)
+                    .tried(Rc::new(|cx| window_theme(theme::SYSTEM, false, cx)));
+                if let Some(t) = theme::system_theme() {
+                    system = system.swatch(swatch_of(&t));
+                }
+                finds.push(system);
+            }
             if code && words.iter().all(|w| word_matches(w, SAME)) {
                 let open = Opens::Run(Rc::new(|cx| code_theme(None, true, cx)));
                 let mut same = Find::new("", SAME.to_owned(), String::new(), open)

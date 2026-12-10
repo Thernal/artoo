@@ -85,7 +85,9 @@ fn rail(tabs: Vec<TabInfo>, host: Rc<dyn TabsHost>) -> impl IntoElement {
             .justify_center()
             .rounded(px(12.))
             .cursor_pointer()
-            .when(tab.active, |s| s.border_2().border_color(theme::accent()))
+            .when(tab.active, |s| {
+                s.border_2().border_color(theme::accent_mark())
+            })
             .when(!tab.active, |s| s.hover(|s| s.bg(theme::hover())))
             .drag_over::<DragProject>(|s, _, _, _| s.bg(theme::selected()))
             .child(monogram(&mark, tint, 30.))

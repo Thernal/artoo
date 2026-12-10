@@ -1248,7 +1248,7 @@ impl Requests {
                                 div()
                                     .w(px(12.))
                                     .flex_none()
-                                    .text_color(theme::accent())
+                                    .text_color(theme::accent_text())
                                     .child(if on { "✓" } else { "" }),
                             )
                             .children(swatch.map(|c| {

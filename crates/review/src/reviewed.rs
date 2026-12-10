@@ -738,9 +738,9 @@ impl Review {
                     .justify_center()
                     .rounded_full()
                     .border_1()
-                    .border_color(theme::accent())
+                    .border_color(theme::accent_mark())
                     .text_size(px(11.))
-                    .text_color(theme::accent())
+                    .text_color(theme::accent_text())
                     .child("↻")
                     .tip("Changed since you ticked it"),
             );

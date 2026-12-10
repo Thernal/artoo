@@ -97,7 +97,7 @@ impl Workspace {
                     div()
                         .id("open-notification-settings")
                         .cursor_pointer()
-                        .text_color(theme::accent())
+                        .text_color(theme::accent_text())
                         .hover(|s| s.underline())
                         .child("Open System Settings")
                         .on_click(|_: &ClickEvent, _, cx| {

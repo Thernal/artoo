@@ -191,13 +191,13 @@ impl Appearance {
     /// Look, #203).
     pub(crate) fn render_theme_row(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let (window, _) = in_force();
-        let picker = self.theme_picker(
-            "theme-pick",
-            Some(&window),
-            window.label.clone(),
-            (lists::THEMES, 0),
-            cx,
-        );
+        // Following the system, the row says so: "System · Linear Dark".
+        let follows = theme::all().iter().all(|t| t.id != theme::choice().window);
+        let label = match follows {
+            true => format!("System · {}", window.label),
+            false => window.label.clone(),
+        };
+        let picker = self.theme_picker("theme-pick", Some(&window), label, (lists::THEMES, 0), cx);
         setting("Theme", "", picker).into_any_element()
     }
 
@@ -704,7 +704,13 @@ impl Appearance {
             .theme
             .low_contrast()
             .into_iter()
-            .map(|(t, _, _)| (t as usize, themes::raise(&edit.theme, edit.theme.get(t))))
+            .map(|(t, _, _)| {
+                let grounds = themes::grounds_of(t as usize);
+                (
+                    t as usize,
+                    themes::raise(&edit.theme, grounds, edit.theme.get(t)),
+                )
+            })
             .collect();
         for (i, color) in low {
             self.set_token(i, color, cx);
@@ -773,9 +779,9 @@ impl Appearance {
         let t = &edit.theme;
         let low = t.low_contrast();
         let worst = |i: usize| {
-            themes::SURFACES
+            themes::grounds_of(i)
                 .iter()
-                .map(|&s| themes::contrast(value(t, i), t.get(s)))
+                .map(|g| themes::contrast(value(t, i), g.color(t)))
                 .fold(f32::MAX, f32::min)
         };
         let mut list: Vec<AnyElement> = Vec::new();
@@ -1015,7 +1021,7 @@ impl Appearance {
                                         n => format!("{n} problems"),
                                     },
                                     TOKENS[tok as usize].0,
-                                    TOKENS[on as usize].0
+                                    on.name()
                                 ),
                                 None => "Every text colour reads at 4.5:1 or more.".to_owned(),
                             },
@@ -1084,9 +1090,9 @@ impl Appearance {
         let text = is_text(i);
         let active = self.typing;
         let low = text
-            && themes::SURFACES
+            && themes::grounds_of(i)
                 .iter()
-                .any(|&s| themes::contrast(value(t, i), t.get(s)) < 4.5);
+                .any(|g| themes::contrast(value(t, i), g.color(t)) < 4.5);
         let base_label = edit.base.label.clone();
         // Under the framed token, on the list's own ground: a line in the focus colour joins it
         // to its token, no box of its own (the developer, 2026-10-23).
@@ -1159,13 +1165,13 @@ impl Appearance {
                     .flex()
                     .flex_wrap()
                     .gap(px(14.))
-                    .children(themes::SURFACES.iter().map(|&s| {
-                        let r = themes::contrast(value(t, i), t.get(s));
+                    .children(themes::grounds_of(i).iter().map(|g| {
+                        let r = themes::contrast(value(t, i), g.color(t));
                         div()
                             .flex()
                             .gap(px(4.))
                             .text_color(theme::muted())
-                            .child(format!("on {}", TOKENS[s as usize].0))
+                            .child(format!("on {}", g.name()))
                             .child(
                                 div()
                                     .font_weight(FontWeight::SEMIBOLD)
@@ -1188,7 +1194,11 @@ impl Appearance {
                                 let Some(edit) = &this.edit else {
                                     return;
                                 };
-                                let c = themes::raise(&edit.theme, value(&edit.theme, i));
+                                let c = themes::raise(
+                                    &edit.theme,
+                                    themes::grounds_of(i),
+                                    value(&edit.theme, i),
+                                );
                                 this.set_token(i, c, cx);
                                 this.show_value();
                             },
@@ -1407,10 +1417,7 @@ fn yours(t: &Theme) -> bool {
 fn in_force() -> (Theme, Option<Theme>) {
     let all = theme::all();
     let choice = theme::choice();
-    let window = (all.iter())
-        .find(|t| t.id == choice.window)
-        .unwrap_or(&all[0])
-        .clone();
+    let window = theme::in_force();
     let code = (choice.code.as_deref()).and_then(|id| all.iter().find(|t| t.id == id).cloned());
     (window, code)
 }

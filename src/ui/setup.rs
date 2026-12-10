@@ -143,7 +143,7 @@ impl Workspace {
     /// Look's state other than the first: a theme, code colours, faces, a size, flat panes.
     fn look_changed(&self) -> bool {
         let choice = theme::choice();
-        choice.window != "one-dark"
+        choice.window != theme::SYSTEM
             || choice.code.is_some()
             || theme::faces() != theme::Faces::default()
             || self.settings.ui_zoom != 100

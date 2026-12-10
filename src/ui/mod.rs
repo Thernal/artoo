@@ -309,6 +309,16 @@ pub fn run(path: Option<PathBuf>, install: impl FnOnce(&mut App) + 'static) {
             // Before any window: who Artoo is to the system's notifications (#26).
             system_notes::install(cx);
             theme::load();
+            // Linear's light or dark by the system (#275); a snapshot keeps the dark one, the same on every Mac.
+            let pinned = cfg!(feature = "snapshot") && std::env::var_os("ARTOO_SNAPSHOT").is_some();
+            let system_light = move |cx: &App| {
+                !pinned
+                    && matches!(
+                        cx.window_appearance(),
+                        gpui::WindowAppearance::Light | gpui::WindowAppearance::VibrantLight
+                    )
+            };
+            theme::set_system_light(system_light(cx));
             motion::set(Settings::load().animations, cx);
             // The themes folder is read again when it changes, with a repository open or not (X52).
             cx.spawn(async move |cx| {
@@ -317,7 +327,9 @@ pub fn run(path: Option<PathBuf>, install: impl FnOnce(&mut App) + 'static) {
                         .timer(std::time::Duration::from_secs(2))
                         .await;
                     // The icons folder too (#95).
-                    if theme::reload_if_changed() | crate::file_icons::reload_if_changed() {
+                    let system = cx.update(|cx| theme::set_system_light(system_light(cx)));
+                    if theme::reload_if_changed() | crate::file_icons::reload_if_changed() | system
+                    {
                         cx.update(|cx| cx.refresh_windows());
                     }
                     // Reduce motion may have been turned on or off in System Settings.
@@ -638,7 +650,7 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
         }
         if let Ok(view) = std::env::var("ARTOO_SNAPSHOT_VIEW") {
             ws.update(cx, |this, cx| {
-                // Themes (#12), not kept: `theme:paper`, `code-theme:darcula`, `theme-edit:night`.
+                // Themes (#12), not kept: `theme:linear-light`, `code-theme:linear-dark`, `theme-edit:linear-dark`.
                 let mut tried = theme::choice();
                 for name in view.split(',') {
                     if let Some(id) = name.trim().strip_prefix("theme:") {

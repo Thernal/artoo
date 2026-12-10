@@ -216,8 +216,8 @@ On Windows and Linux ⌘ is Ctrl. Every key can be rebound in Settings → Keybo
 <details>
 <summary><b>🎨 Appearance</b></summary>
 
-- Five themes — One Dark, Graphite, Darcula, Night, Paper — and your own as JSON, with an editor that checks
-  contrast; the code can follow the window or use another theme. Islands or flat panes.
+- Linear's style, dark and light, or the one the system is in; other themes come as plugins or your own JSON, with an
+  editor that checks contrast; the code can follow the window or use another theme. Islands or flat panes.
 - File and folder icons in colour (IntelliJ's), replaceable by your own in the data folder's `icons/`.
 - A narrow window folds the menu to icons, then the side panel into a drawer; tool windows float.
 - Folds and panes move on springs; Settings → Appearance → Animations, or the system's reduced motion, stops them.

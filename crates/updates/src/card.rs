@@ -483,7 +483,7 @@ impl Render for Mark {
             .px_2()
             .rounded(px(ROW_RADIUS))
             .text_size(px(11.))
-            .text_color(theme::accent())
+            .text_color(theme::accent_text())
             .cursor_pointer()
             .hover(|s| s.bg(theme::hover()))
             .tooltip_show_delay(hover::LONG)
@@ -491,7 +491,7 @@ impl Render for Mark {
             .child(
                 icons::icon("update")
                     .size(px(14.))
-                    .text_color(theme::accent()),
+                    .text_color(theme::accent_text()),
             )
             .child(release.version.to_string())
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -637,7 +637,7 @@ fn text_button(id: &'static str, label: &'static str) -> gpui::Stateful<gpui::Di
         .flex()
         .items_center()
         .rounded(px(ROW_RADIUS))
-        .text_color(theme::accent())
+        .text_color(theme::accent_text())
         .cursor_pointer()
         .hover(|s| s.bg(theme::hover()))
         .child(label)

@@ -487,7 +487,7 @@ fn summary(diff: &Diff, look: &HeadLook, text: Selectable, acts: &Acts) -> gpui:
                             let acts = acts.clone();
                             div()
                                 .id("body-toggle")
-                                .text_color(theme::accent())
+                                .text_color(theme::accent_text())
                                 .cursor_pointer()
                                 .hover(|s| s.text_color(theme::text()))
                                 // How much more it says (#209).
@@ -513,7 +513,7 @@ fn summary(diff: &Diff, look: &HeadLook, text: Selectable, acts: &Acts) -> gpui:
                             let url = web.commit(&commit.id.to_string());
                             div()
                                 .id("open-web")
-                                .text_color(theme::accent())
+                                .text_color(theme::accent_text())
                                 .cursor_pointer()
                                 .hover(|s| s.text_color(theme::text()))
                                 .child(format!("Open in {} ↗", web.name()))

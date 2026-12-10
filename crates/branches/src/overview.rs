@@ -182,7 +182,7 @@ impl Render for CommitOverview {
                     .child(
                         div()
                             .id("commit-to-changes")
-                            .text_color(theme::accent())
+                            .text_color(theme::accent_text())
                             .cursor_pointer()
                             .hover(|s| s.text_color(theme::text()))
                             .child("Changes ›")

@@ -216,7 +216,7 @@ impl Requests {
                     .size(px(14.))
                     .text_color(theme::faint()),
             )
-            .child(mono(&m.source).text_color(theme::accent()))
+            .child(mono(&m.source).text_color(theme::accent_text()))
             .child(
                 icons::icon("forward")
                     .size(px(14.))

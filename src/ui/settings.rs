@@ -1150,7 +1150,7 @@ impl Workspace {
             .border_1()
             .border_color(theme::selected())
             .bg(theme::hover())
-            .when(on, |s| s.border_color(theme::accent()))
+            .when(on, |s| s.border_color(theme::accent_mark()))
             .text_color(if on { theme::accent() } else { theme::muted() })
             .cursor_pointer()
             .hover(|s| s.bg(theme::selected()))

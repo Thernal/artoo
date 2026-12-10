@@ -17,7 +17,7 @@ pub enum Repo {
 /// One picture: a scene with a value on each of its axes.
 #[derive(Clone)]
 pub struct Case {
-    /// The scene's name and its values, as a file name: `requests/list--one-dark--wide--many`.
+    /// The scene's name and its values, as a file name: `requests/list--linear-dark--wide--many`.
     pub id: String,
     pub scene: &'static str,
     pub about: &'static str,
@@ -122,14 +122,7 @@ pub enum Breadth {
     All,
 }
 
-pub const THEMES: [&str; 6] = [
-    "one-dark",
-    "paper",
-    "colour-blind",
-    "night",
-    "graphite",
-    "darcula",
-];
+pub const THEMES: [&str; 2] = ["linear-dark", "linear-light"];
 
 /// A window size by its name: `wide`, 1480 × 920.
 pub type Size = (&'static str, (u32, u32));

@@ -122,7 +122,7 @@ fn zones(
                 }
             })
     };
-    let line = |s: gpui::StyleRefinement| s.border_color(theme::accent());
+    let line = |s: gpui::StyleRefinement| s.border_color(theme::accent_mark());
     let mut out = Vec::new();
     if drops.before {
         out.push(
@@ -159,7 +159,7 @@ fn zones(
             .invisible()
             .rounded(px(ROW_RADIUS))
             .border_2()
-            .border_color(theme::accent())
+            .border_color(theme::accent_mark())
             .bg(tint())
             .group_drag_over::<DragRow>(name, |s| s.visible());
         out.push(
@@ -227,7 +227,7 @@ fn group_head(
         // Renamed in place: the whole row is the field, ringed.
         .when(open.editing.is_some(), |s| {
             s.border_1()
-                .border_color(theme::accent())
+                .border_color(theme::accent_mark())
                 .bg(gpui::transparent_black())
                 .text_color(theme::text())
         })
@@ -538,7 +538,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                         dragged.is::<DragSpace>() || (row_drops.onto && dragged.is::<DragRow>())
                     })
                     .drag_over::<DragRow>(|s, _, _, _| {
-                        s.bg(tint()).border_1().border_color(theme::accent())
+                        s.bg(tint()).border_1().border_color(theme::accent_mark())
                     })
                     .on_drop(move |dragged: &DragRow, window, cx| {
                         dropped_on.dropped_on(dragged.key.clone(), space, window, cx)
@@ -681,7 +681,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                     // Renamed in place: the whole row is the field, ringed, its close and dots away.
                     .when(editing, |s| {
                         s.border_1()
-                            .border_color(theme::accent())
+                            .border_color(theme::accent_mark())
                             .rounded(px(ROW_RADIUS))
                             .bg(gpui::transparent_black())
                             .text_color(theme::text())
@@ -707,7 +707,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                                 .right_0()
                                 .rounded(px(ROW_RADIUS))
                                 .border_2()
-                                .border_color(theme::accent())
+                                .border_color(theme::accent_mark())
                                 .with_animation(
                                     SharedString::from(format!("{row}-lit")),
                                     gpui::Animation::new(std::time::Duration::from_secs_f32(
@@ -908,7 +908,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
             .border_t_2()
             .border_color(gpui::transparent_black())
             .can_drop(|dragged, _, _| dragged.is::<DragRow>())
-            .drag_over::<DragRow>(|s, _, _, _| s.border_color(theme::accent()))
+            .drag_over::<DragRow>(|s, _, _, _| s.border_color(theme::accent_mark()))
             .on_drop(move |dragged: &DragRow, window, cx| {
                 host.dropped_on(
                     dragged.key.clone(),
@@ -932,7 +932,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
             .border_t_2()
             .border_color(gpui::transparent_black())
             .can_drop(|dragged, _, _| dragged.is::<DragRow>())
-            .drag_over::<DragRow>(|s, _, _, _| s.border_color(theme::accent()))
+            .drag_over::<DragRow>(|s, _, _, _| s.border_color(theme::accent_mark()))
             .on_drop(move |dragged: &DragRow, window, cx| {
                 host.dropped_on(
                     dragged.key.clone(),
@@ -1012,7 +1012,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                         div()
                             .flex_none()
                             .text_size(px(11.))
-                            .text_color(theme::accent())
+                            .text_color(theme::accent_text())
                             .child(tab.unread.to_string())
                     }))
                     // Open (its spaces under it) or another one to switch to.

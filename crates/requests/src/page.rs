@@ -353,7 +353,7 @@ impl Requests {
                     .gap(px(6.))
                     .min_w_0()
                     .text_size(px(12.))
-                    .text_color(theme::accent())
+                    .text_color(theme::accent_text())
                     .child(
                         icons::icon("branch")
                             .size(px(14.))

@@ -100,7 +100,7 @@ pub fn pairs(diff: &Diff, on: OnPair) -> impl IntoElement {
                         .children(open.then(|| {
                             div()
                                 .flex_none()
-                                .text_color(theme::accent())
+                                .text_color(theme::accent_text())
                                 .child("interdiff →")
                         }))
                         .when(open, |s| {

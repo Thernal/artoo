@@ -175,7 +175,7 @@ pub fn answer_preview(c: &Comment, from: From, thread: AnyElement, on: &OnAnswer
             .child(
                 div()
                     .font_family(theme::code_font())
-                    .text_color(theme::accent())
+                    .text_color(theme::accent_text())
                     .child(words::number(a.number)),
             )
             .child(

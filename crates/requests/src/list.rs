@@ -1009,7 +1009,7 @@ pub(crate) fn merged_line(m: &Mr) -> gpui::Stateful<Div> {
             icons::icon("merge")
                 .size(px(14.))
                 .flex_none()
-                .text_color(theme::accent()),
+                .text_color(theme::accent_text()),
         )
         .child(
             hover::cut(
@@ -1586,7 +1586,7 @@ fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
                 .id(("preview-number", iid))
                 .flex_none()
                 .font_family(theme::code_font())
-                .text_color(theme::accent())
+                .text_color(theme::accent_text())
                 .child(words::number(iid))
                 .tip(format!("{} → {}", m.source, m.target))
                 .link_mark(format!("preview-number-{iid}"), marked::request(iid))

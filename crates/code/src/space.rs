@@ -1156,7 +1156,7 @@ impl CodeSpace {
             .map(|s| match elsewhere {
                 true => s
                     .bg(theme::info_bg())
-                    .text_color(theme::accent())
+                    .text_color(theme::accent_text())
                     .font_family(theme::code_font()),
                 false => s.text_color(theme::faint()),
             })
@@ -1192,7 +1192,11 @@ impl CodeSpace {
                         .justify_center()
                         .rounded(px(3.))
                         .hover(|s| s.bg(theme::hover()))
-                        .child(icons::icon("x").size(px(11.)).text_color(theme::accent()))
+                        .child(
+                            icons::icon("x")
+                                .size(px(11.))
+                                .text_color(theme::accent_text()),
+                        )
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _: &MouseDownEvent, _, cx| {

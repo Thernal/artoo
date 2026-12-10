@@ -495,7 +495,7 @@ impl<A: Clone + 'static> Menu<A> {
                                     div()
                                         .flex_none()
                                         .w(px(16.))
-                                        .text_color(theme::accent())
+                                        .text_color(theme::accent_text())
                                         .child(if entry.checked == Some(true) {
                                             "✓"
                                         } else {

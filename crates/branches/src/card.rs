@@ -337,7 +337,7 @@ impl BranchCard {
             .children(
                 self.request
                     .clone()
-                    .map(|r| div().text_color(theme::accent()).child(r)),
+                    .map(|r| div().text_color(theme::accent_text()).child(r)),
             )
             .children(self.last.as_ref().map(|c| {
                 div().flex().flex_col().child(c.summary.clone()).child(

@@ -141,7 +141,7 @@ fn card(card: Card, frame: &Rc<dyn Frame>) -> AnyElement {
                         div()
                             .id(id)
                             .text_size(px(12.))
-                            .text_color(theme::accent())
+                            .text_color(theme::accent_text())
                             .cursor_pointer()
                             .child(words)
                             .on_click(move |_: &ClickEvent, window, cx| press(window, cx))
@@ -240,7 +240,11 @@ fn choice(
         .bg(theme::panel())
         .cursor_pointer()
         .hover(|s| s.bg(theme::hover()))
-        .child(icons::icon(icon).size(px(18.)).text_color(theme::accent()))
+        .child(
+            icons::icon(icon)
+                .size(px(18.))
+                .text_color(theme::accent_text()),
+        )
         .child(
             div()
                 .flex_1()

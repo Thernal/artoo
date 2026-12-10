@@ -102,7 +102,7 @@ pub fn version_rows(h: &History, new_from: Option<usize>, read: Option<usize>, a
                         .flex_none()
                         .w(px(30.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(theme::accent())
+                        .text_color(theme::accent_text())
                         .child(format!("v{}", v.number)),
                 )
                 .child(
