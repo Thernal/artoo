@@ -4,7 +4,7 @@
 use crate::merge::Stand;
 use crate::requests::{Act, Acts, Requests};
 use crate::waiting::FADED;
-use artoo_hosts_api::Pipeline;
+use artoo_hosts_api::{Mr, Pipeline};
 use artoo_requests_api::rebase_way;
 use artoo_ui_kit::controls::{bar_button, drop_button, glyph_button};
 use artoo_ui_kit::format::plural;
@@ -33,6 +33,10 @@ impl Requests {
     /// The pipeline on the request's bar (#188): its glyph and the job that failed, `✗ lint`, or its state; when, and
     /// every job that failed, in its long hover; a click opens it.
     pub fn render_pipeline_chip(&self) -> Option<impl IntoElement + use<>> {
+        // Your draft keeps the bar for Mark as ready: its pipeline is on the page (Design round 69 B3).
+        if self.your_draft() {
+            return None;
+        }
         let p = self.pipeline.clone()?;
         let (_, word, _) = pipeline_word(&p);
         let (glyph, short, color) = pipeline_short(&p);
@@ -197,6 +201,21 @@ impl Requests {
                     .bg(gpui::Rgba { a: 0.15, ..color })
                     .text_color(color)
                     .into_any_element(),
+            );
+        }
+        // Your draft: Mark as ready in Merge's place, filled (Design round 69 B3); as a draft again from its state.
+        if self.your_draft() {
+            return Some(
+                artoo_ui_kit::components::button_with(
+                    "bar-ready",
+                    artoo_ui_kit::components::Kind::Primary,
+                    artoo_ui_kit::components::Size::Bar,
+                    Some("check"),
+                    "Mark as ready",
+                )
+                .min_w(px(MERGE_BOX))
+                .on_click(move |_: &ClickEvent, _, cx| acts(Act::MarkReady, cx))
+                .into_any_element(),
             );
         }
         let Some(stand) = self.merge_stand() else {
@@ -364,6 +383,30 @@ impl Requests {
     }
 }
 
+impl Requests {
+    /// Whether the request open is a draft of yours.
+    pub fn your_draft(&self) -> bool {
+        let me = self.login.as_deref().unwrap_or_default();
+        (self.current.and_then(|iid| self.find(iid)))
+            .is_some_and(|m| m.draft && !me.is_empty() && m.author_login == me)
+    }
+}
+
+/// A request's title as its page shows it: a draft's without the host's "Draft:" (or "[Draft]", "WIP:"), which its
+/// state already says.
+pub fn bare_title(m: &Mr) -> String {
+    let title = m.title.trim_start();
+    if !m.draft {
+        return title.to_owned();
+    }
+    let lower = title.to_ascii_lowercase();
+    ["draft:", "[draft]", "(draft)", "wip:", "[wip]"]
+        .iter()
+        .find(|p| lower.starts_with(**p))
+        .map_or(title, |p| title[p.len()..].trim_start())
+        .to_owned()
+}
+
 /// Where a click on a pipeline goes: the first job that failed, else the pipeline.
 pub fn pipeline_page(p: &Pipeline) -> String {
     p.failed
@@ -424,4 +467,22 @@ fn standing_tint(id: &'static str, width: f32) -> AnyElement {
         .items_center()
         .child(artoo_ui_kit::fresh::tint(px(width).into(), 28.))
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_drafts_title_drops_its_draft_word_and_a_ready_ones_keeps_it() {
+        let mut m = artoo_hosts_api::Mr {
+            title: "Draft: Format money".into(),
+            draft: true,
+            ..Default::default()
+        };
+        assert_eq!(super::bare_title(&m), "Format money");
+        m.title = "[Draft] Format money".into();
+        assert_eq!(super::bare_title(&m), "Format money");
+        m.title = "Draft: Format money".into();
+        m.draft = false;
+        assert_eq!(super::bare_title(&m), "Draft: Format money");
+    }
 }

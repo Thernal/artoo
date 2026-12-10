@@ -100,8 +100,9 @@ impl Tabs {
         let composer = composers.map_or_else(Default::default, |c| (c.0)(m.iid, cx));
         let look = OverviewLook {
             composer,
+            // A draft's title without its "Draft:": its state says it (Design round 69 B3).
             title: markdown::body(
-                &m.title,
+                &crate::bar::bare_title(m),
                 false,
                 format!("title-{}", m.iid),
                 None,

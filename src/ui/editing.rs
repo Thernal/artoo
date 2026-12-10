@@ -121,6 +121,20 @@ impl Workspace {
     // ---- the state
 
     /// `Draft ▾`: Mark as ready, or back; and editing the title and the description.
+    /// Your draft marked as ready (the bar's button in Merge's place, Design round 69 B3).
+    pub(super) fn mark_ready(&mut self, cx: &mut Context<Self>) {
+        let Some((iid, now)) = self.editable(cx) else {
+            return;
+        };
+        if now.draft {
+            let edits = Edits {
+                draft: Some(false),
+                ..Default::default()
+            };
+            self.send_edits(iid, edits, |_, _| {}, cx);
+        }
+    }
+
     pub(super) fn state_menu(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
         let Some((iid, now)) = self.editable(cx) else {
             return;

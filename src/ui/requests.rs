@@ -1473,6 +1473,7 @@ pub(super) fn acts_of(this: WeakEntity<Workspace>) -> Acts {
             Act::EditTitle => this.start_title_edit(cx),
             Act::EditDescription => this.start_description_edit(cx),
             Act::StateMenu(at) => this.state_menu(at, cx),
+            Act::MarkReady => this.mark_ready(cx),
             Act::ReviewersMenu { at, reviewers } => this.reviewers_menu(at, reviewers, cx),
             Act::OverviewReply(ix) => this.start_overview_reply(ix, cx),
             // The requests' own: answered before the tab is asked.

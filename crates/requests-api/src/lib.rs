@@ -367,6 +367,8 @@ pub enum Act {
     /// The open request's title edited where it stands, or its description in place (Design round 46).
     EditTitle,
     EditDescription,
+    /// Your draft marked as ready, from the bar's button in Merge's place (Design round 69 B3).
+    MarkReady,
     /// Its state chip's ▾ at a point: Mark as ready, or as a draft.
     StateMenu(Point<Pixels>),
     /// The head's `+N` at a point: every reviewer with where they stand (#256).
