@@ -103,7 +103,8 @@ pub fn status_icon(status: &str) -> (&'static str, Rgba) {
     match status {
         "success" => ("circle-check", theme::added()),
         "failed" => ("circle-x", theme::removed()),
-        "running" => ("loader", theme::warning()),
+        // The loading indicator in Code's colour: running waits on no one (Design round 69 A5).
+        "running" => ("morph", theme::area(theme::Area::Code)),
         "pending" | "created" | "waiting_for_resource" | "preparing" | "scheduled" => {
             ("circle", theme::muted())
         }
