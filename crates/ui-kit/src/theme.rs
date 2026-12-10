@@ -8,10 +8,10 @@ use crate::themes::{self, TOKENS, Theme};
 use gpui::{Hsla, Rgba, SharedString, rgba};
 use std::sync::RwLock;
 
-/// The interface's face unless another is chosen: the system's.
-pub const UI_FONT: &str = ".SystemUIFont";
-/// The code's face unless another is chosen.
-pub const CODE_FONT: &str = "Menlo";
+/// The interface's face unless another is chosen: Inter (`tokens::FONT_FAMILY_BASE`), bundled with the app.
+pub const UI_FONT: &str = crate::tokens::FONT_FAMILY_BASE;
+/// The code's face unless another is chosen: JetBrains Mono (`tokens::FONT_FAMILY_CODE`), bundled with the app.
+pub const CODE_FONT: &str = crate::tokens::FONT_FAMILY_CODE;
 
 // ---- the faces chosen (#24) -----------------------------------------------------------------
 
@@ -566,11 +566,11 @@ fn identity_look() -> themes::Identity {
         .unwrap_or(base_theme().identity)
 }
 
-/// The hue of a name (0–360): FNV-1a of the name lower-cased, mod 360 — Design's `LIN.h.hue`, so a name keeps its
+/// The hue of a name (0–360): FNV-1a of the name trimmed and lower-cased, mod 360 — Design's `LIN.h.hue`, so a name keeps its
 /// colour everywhere and always.
 pub fn hue_of(name: &str) -> f32 {
     let mut h: u32 = 0x811c9dc5;
-    for unit in name.to_lowercase().encode_utf16() {
+    for unit in name.trim().to_lowercase().encode_utf16() {
         h ^= unit as u32;
         h = h.wrapping_mul(0x01000193);
     }
@@ -587,6 +587,17 @@ pub fn identity(name: &str) -> (Rgba, Rgba) {
         rgba(c | 0xff),
         rgba(c | (look.tint.clamp(0., 1.) * 255.).round() as u32),
     )
+}
+
+/// A colour at `degrees` on the wheel, at the identity's lightness and chroma.
+pub fn identity_at(degrees: f32) -> Rgba {
+    let look = identity_look();
+    rgba(oklch(look.lightness, look.chroma, degrees.rem_euclid(360.)) | 0xff)
+}
+
+/// How faint a mark's ground is: the theme's identity tint (0–1).
+pub fn identity_tint() -> f32 {
+    identity_look().tint
 }
 
 /// oklch as 0xRRGGBB00 (sRGB, clipped).
@@ -810,7 +821,25 @@ pub fn reload() {
 
 #[cfg(test)]
 mod tests {
-    use super::Faces;
+    use super::{Faces, hue_of, oklch};
+
+    #[test]
+    fn a_names_hue_is_designs_and_every_hue_is_in_srgb() {
+        // As Design's `LIN.h.hue` computes them.
+        assert_eq!(hue_of("Eternal"), 186.);
+        assert_eq!(hue_of(" eternal "), 186.);
+        assert_eq!(hue_of("payments-service"), 72.);
+        assert_eq!(hue_of("Juniper Hale"), 240.);
+        // tokens.css: at lightness 0.75 and chroma 0.125, every hue is inside sRGB (none clipped to a channel's end).
+        for h in 0..360 {
+            let c = oklch(0.75, 0.125, h as f32);
+            let channels = [c >> 24, (c >> 16) & 0xff, (c >> 8) & 0xff];
+            assert!(channels.iter().all(|&v| v > 0 && v < 255), "{h}: {c:08x}");
+        }
+        // A known point: oklch(0.75 0.125 186) is a teal.
+        let teal = oklch(0.75, 0.125, 186.);
+        assert!((teal >> 24) < ((teal >> 16) & 0xff), "{teal:08x}");
+    }
 
     #[test]
     fn the_faces_chosen_read_back_as_they_were_kept() {

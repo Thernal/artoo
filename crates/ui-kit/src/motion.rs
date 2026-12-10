@@ -1,6 +1,7 @@
-//! Micro animations (#56, Design `tokens.css`: `--motion-fast`, `--motion-base`, `--motion-ease`),
-//! one helper for the app. Something that flips between two states (a fold, a width) moves on a
-//! critically damped spring keyed by a stable id: it does not move when first drawn, and a second
+//! Micro animations (#56, #276: Design's Linear tokens, Material 3 Expressive's springs of round 54), one helper for
+//! the app. A pane (`BASE`) moves on the spatial springs, expressive opening and standard shutting; what appears or
+//! leaves (`FAST`: a menu, a card, a tooltip, a chevron) on the effects springs. Something that flips between two
+//! states (a fold, a width) moves on its spring keyed by a stable id: it does not move when first drawn, and a second
 //! flip midway turns it back from where it is. Something that appears (a menu, a card, a toast)
 //! plays once from its first frame. Nothing waits for a motion: the state changes at once, only
 //! the drawing follows. All of it stops while GPUI's reduce motion is set — macOS Reduce motion,
@@ -19,10 +20,10 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
-/// `--motion-fast`: tooltips, cards, menus, pills, chevrons.
-pub const FAST: Duration = Duration::from_millis(120);
-/// `--motion-base`: panes — side sections, the menu of spaces, tool windows, zen.
-pub const BASE: Duration = Duration::from_millis(200);
+/// Effects (`--motion-fade-in`): tooltips, cards, menus, pills, chevrons — on the effects springs.
+pub const FAST: Duration = Duration::from_millis(crate::tokens::MOTION_FADE_IN_MS);
+/// Spatial (`--motion-open`): panes — side sections, the menu of spaces, tool windows, zen — on the spatial springs.
+pub const BASE: Duration = Duration::from_millis(crate::tokens::MOTION_OPEN_MS);
 
 // Round 41, loading without a jump (Design `docs/specs/loading-stability.md`): every delay of it in one place to tune.
 /// The freshness slot's text cross-fades in the same box.
@@ -98,8 +99,20 @@ fn on_its_way(at: Instant) -> bool {
     }
 }
 
-/// `--motion-ease`, cubic-bezier(0.2, 0, 0.2, 1), at time `t` (0…1).
+/// What appears, at share `t` (0…1) of `FAST`: the effects spring coming in (1600, 1), critically damped —
+/// x = 1 − (1 + ωt)·e^(−ωt), ω = 40 — reaching its end at 1.
 pub fn ease(t: f32) -> f32 {
+    let w = crate::tokens::SPRING_FADE_IN.0.sqrt();
+    let at = |t: f32| {
+        let wt = w * t * FAST.as_secs_f32();
+        1. - (1. + wt) * (-wt).exp()
+    };
+    (at(t.clamp(0., 1.)) / at(1.)).min(1.)
+}
+
+/// The CSS cubic Bézier `(0.2, 0, 0.2, 1)` at time `t` (0…1): the old `--motion-ease`, kept for a curve drawn by
+/// time alone.
+pub fn ease_curve(t: f32) -> f32 {
     bezier((0.2, 0.0), (0.2, 1.0), t.clamp(0., 1.))
 }
 
@@ -133,10 +146,22 @@ pub fn settle(v: f32) -> f32 {
     ((v - TAIL) / (1. - 2. * TAIL)).clamp(0., 1.)
 }
 
-/// A critically damped spring within 4 % of its target after `duration`: x(t) = (1 + ωt)·e^(−ωt).
-pub fn spring(duration: Duration) -> SpringConfig {
-    let w = 5.0 / duration.as_secs_f32();
-    SpringConfig::new(w * w, 2. * w, 1.)
+/// Material 3's spring of (stiffness, damping ratio), mass 1, as GPUI's (`tokens::SPRING_*`).
+pub fn m3((stiffness, ratio): (f32, f32)) -> SpringConfig {
+    SpringConfig::new(stiffness, 2. * ratio * stiffness.sqrt(), 1.)
+}
+
+/// The spring for a motion of `duration` going `opening` (to 1) or shutting: a pane's (`BASE` or longer) the spatial
+/// ones — expressive (380, 0.8) opening, standard (700, 0.9) shutting —, the rest the effects ones, (1600, 1) in and
+/// (3800, 1) out.
+pub fn spring(duration: Duration, opening: bool) -> SpringConfig {
+    use crate::tokens::{SPRING_FADE_IN, SPRING_FADE_OUT, SPRING_OPEN, SPRING_SHUT};
+    m3(match (duration >= BASE, opening) {
+        (true, true) => SPRING_OPEN,
+        (true, false) => SPRING_SHUT,
+        (false, true) => SPRING_FADE_IN,
+        (false, false) => SPRING_FADE_OUT,
+    })
 }
 
 /// `element` on its way to on (1) or off (0); `draw` gets where it is, 0…1. Drawn the first time
@@ -158,7 +183,7 @@ pub fn toward<E: IntoElement + 'static>(
         };
         return Held::new(element, id, way, draw).into_any_element();
     }
-    let mut spring = SpringAnimation::new(spring(duration)).to(target);
+    let mut spring = SpringAnimation::new(spring(duration, on)).to(target);
     if entering {
         spring = spring.from(1. - target);
     }
@@ -183,7 +208,11 @@ pub fn toward_value<E: IntoElement + 'static>(
         return Held::new(element, id, way, draw).into_any_element();
     }
     element
-        .with_spring(id, SpringAnimation::new(spring(duration)).to(value), draw)
+        .with_spring(
+            id,
+            SpringAnimation::new(spring(duration, true)).to(value),
+            draw,
+        )
         .into_any_element()
 }
 
@@ -203,7 +232,9 @@ pub fn toward_from<E: IntoElement + 'static>(
         };
         return Held::new(element, id, way, draw).into_any_element();
     }
-    let spring = SpringAnimation::new(spring(duration)).to(value).from(from);
+    let spring = SpringAnimation::new(spring(duration, value >= from))
+        .to(value)
+        .from(from);
     element.with_spring(id, spring, draw).into_any_element()
 }
 
@@ -542,7 +573,7 @@ mod tests {
     #[test]
     fn turned_around_midway_it_goes_back_from_where_it_is() {
         // Folding, then unfolding a moment later: no jump, and it heads back at once.
-        let config = spring(BASE);
+        let config = spring(BASE, true);
         let rest = gpui::SpringState {
             position: 1.,
             velocity: 0.,
@@ -565,9 +596,9 @@ mod tests {
     fn a_fold_is_at_its_end_before_its_mark_runs_out() {
         // Dropped at the mark's end, a pane on its way out must already be nothing (and one on
         // its way in all there): no step at the end.
-        let config = spring(BASE);
         let end = BASE + Duration::from_millis(60);
         for (from, to) in [(1., 0.), (0., 1.)] {
+            let config = spring(BASE, to == 1.);
             let at = config.step(
                 gpui::SpringState {
                     position: from,
@@ -635,19 +666,26 @@ mod tests {
     }
 
     #[test]
-    fn the_spring_is_critically_damped_and_settles_in_its_time() {
-        let config = spring(BASE);
-        let (_, zeta) = config.canonical();
-        assert!((zeta - 1.).abs() < 1e-3);
+    fn the_springs_are_material_3s_and_settle_in_their_time() {
         let start = gpui::SpringState {
             position: 0.,
             velocity: 0.,
         };
-        let end = config.step(start, 1., BASE.as_secs_f32());
-        assert!(
-            end.position > 0.95 && end.position <= 1.0001,
-            "{}",
-            end.position
-        );
+        for (duration, opening, ratio) in [
+            (BASE, true, 0.8),
+            (BASE, false, 0.9),
+            (FAST, true, 1.),
+            (FAST, false, 1.),
+        ] {
+            let config = spring(duration, opening);
+            let (_, zeta) = config.canonical();
+            assert!((zeta - ratio).abs() < 1e-3, "{zeta}");
+            // Within 2 % of its end, after its token's time (`--motion-*`).
+            let end = config.step(start, 1., duration.as_secs_f32());
+            assert!((end.position - 1.).abs() < 0.02, "{}", end.position);
+        }
+        assert_eq!(ease(0.), 0.);
+        assert_eq!(ease(1.), 1.);
+        assert!(ease(0.5) > 0.9);
     }
 }

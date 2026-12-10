@@ -308,6 +308,7 @@ pub fn run(path: Option<PathBuf>, install: impl FnOnce(&mut App) + 'static) {
             keymap::install(bindings, cx);
             // Before any window: who Artoo is to the system's notifications (#26).
             system_notes::install(cx);
+            faces::add_bundled(cx);
             theme::load();
             // Linear's light or dark by the system (#275); a snapshot keeps the dark one, the same on every Mac.
             let pinned = cfg!(feature = "snapshot") && std::env::var_os("ARTOO_SNAPSHOT").is_some();

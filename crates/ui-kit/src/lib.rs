@@ -33,11 +33,26 @@ pub mod words;
 
 use artoo_core::{highlight, platform, storage, textedit, themes};
 
-/// The corner of a row, a field, a tooltip.
-pub const ROW_RADIUS: f32 = 6.;
+/// The corner of a row, a control, a field, a tooltip. `--radius-sm`
+pub const ROW_RADIUS: f32 = tokens::RADIUS_SM;
 
-/// The corner of an island: a panel, a card over the window.
-pub const ISLAND_RADIUS: f32 = 10.;
+/// The corner of an island: the page on the ground. `--radius-xl`
+pub const ISLAND_RADIUS: f32 = tokens::RADIUS_XL;
+
+/// A row's height, one per kind (Design's sizes on the scale, #276): 28 a bar's control, a head, a menu's row, a list
+/// row, a settings row; 24 a row's own tools and a tab; 22 an icon button inside a row or a group's head; 32 a form's
+/// field. No 26, no 30.
+pub mod height {
+    use crate::tokens;
+    /// A bar's control, a head, a card's foot, a settings row, a menu's row, a list row.
+    pub const ROW: f32 = tokens::CONTROL_HEIGHT;
+    /// A row's own tools; a tab.
+    pub const TOOL: f32 = tokens::CONTROL_HEIGHT_SM;
+    /// An icon button inside a row or a group's head; a toast's close.
+    pub const INNER: f32 = tokens::CONTROL_HEIGHT_XS;
+    /// A form's field.
+    pub const FIELD: f32 = tokens::CONTROL_HEIGHT_LG;
+}
 
 /// A length in logical pixels at the interface size the reader chose (⌘+ ⌘−): every size in the
 /// window goes through here, so the whole of it grows and shrinks together.
@@ -67,8 +82,8 @@ pub fn set_flat(on: bool) {
     FLAT.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Space between islands; the resize handles live in it. Flat panes have none (`gap`).
-pub const GAP: f32 = 8.;
+/// Space between islands; the resize handles live in it. Flat panes have none (`gap`). `--space-8`
+pub const GAP: f32 = tokens::SPACE_8;
 
 /// The space between panes: `GAP` for islands, none for flat panes.
 pub fn gap() -> f32 {
@@ -77,7 +92,7 @@ pub fn gap() -> f32 {
 
 /// A rounded pane floating on the window background; square and flush when panes are flat.
 pub fn island() -> gpui::Div {
-    use gpui::{Styled, div};
+    use gpui::{Styled, div, prelude::FluentBuilder};
     div()
         .flex()
         .flex_col()
@@ -86,6 +101,7 @@ pub fn island() -> gpui::Div {
         .border_1()
         .border_color(theme::island_border())
         .bg(theme::panel())
+        .when(!flat(), |d| d.shadow(theme::shadow(2)))
 }
 
 /// A section's name, small and in capitals.
@@ -118,7 +134,7 @@ pub fn row(id: impl Into<gpui::ElementId>, selected: bool) -> gpui::Stateful<gpu
         .w_full()
         .flex()
         .items_center()
-        .px(px(8.))
+        .px(px(tokens::SPACE_8))
         .rounded(px(ROW_RADIUS))
         .cursor_pointer()
         .when(selected, |s| s.bg(theme::selected()))

@@ -4,21 +4,44 @@
 use super::narrow::{MENU, ROOM, SIDE};
 use artoo_ui_kit::theme;
 
-/// Faces a face's menu offers when they are installed; Other… lists every one.
+/// Faces a face's menu offers when they are installed; Other… lists every one. The defaults, Inter and JetBrains
+/// Mono, are bundled (`BUNDLED`) and stand first as each list's default.
 pub const UI_FACES: [&str; 5] = [
     "Helvetica Neue",
     "Avenir Next",
-    "Inter",
+    ".SystemUIFont",
     "Georgia",
     "Verdana",
 ];
-pub const CODE_FACES: [&str; 5] = [
-    "SF Mono",
-    "Monaco",
-    "JetBrains Mono",
-    "Fira Code",
-    "Courier New",
+pub const CODE_FACES: [&str; 5] = ["SF Mono", "Monaco", "Menlo", "Fira Code", "Courier New"];
+
+/// Inter and JetBrains Mono, the interface's and the code's faces (Design's Linear foundation, #276), under the SIL
+/// Open Font License (`assets/fonts/*/`): the weights the app draws, added to the text system before any window.
+pub const BUNDLED: [&[u8]; 12] = [
+    include_bytes!("../../assets/fonts/inter/Inter-Regular.ttf"),
+    include_bytes!("../../assets/fonts/inter/Inter-Italic.ttf"),
+    include_bytes!("../../assets/fonts/inter/Inter-Medium.ttf"),
+    include_bytes!("../../assets/fonts/inter/Inter-SemiBold.ttf"),
+    include_bytes!("../../assets/fonts/inter/Inter-SemiBoldItalic.ttf"),
+    include_bytes!("../../assets/fonts/inter/Inter-Bold.ttf"),
+    include_bytes!("../../assets/fonts/jetbrains-mono/JetBrainsMono-Regular.ttf"),
+    include_bytes!("../../assets/fonts/jetbrains-mono/JetBrainsMono-Italic.ttf"),
+    include_bytes!("../../assets/fonts/jetbrains-mono/JetBrainsMono-Medium.ttf"),
+    include_bytes!("../../assets/fonts/jetbrains-mono/JetBrainsMono-SemiBold.ttf"),
+    include_bytes!("../../assets/fonts/jetbrains-mono/JetBrainsMono-SemiBoldItalic.ttf"),
+    include_bytes!("../../assets/fonts/jetbrains-mono/JetBrainsMono-Bold.ttf"),
 ];
+
+/// Adds the bundled faces to the text system.
+pub fn add_bundled(cx: &mut gpui::App) {
+    let fonts = BUNDLED
+        .iter()
+        .map(|f| std::borrow::Cow::Borrowed(*f))
+        .collect();
+    if let Err(e) = cx.text_system().add_fonts(fonts) {
+        eprintln!("artoo: the bundled fonts: {e}");
+    }
+}
 
 /// Where the menu folds, the side panel becomes a drawer, and the least the diff keeps before the side panel folds and
 /// a tool window floats (#195), in window pixels, at interface size `ui_zoom` (%).
@@ -59,7 +82,8 @@ pub fn short_list(
     faces.extend(
         common
             .iter()
-            .filter(|f| installed.iter().any(|i| i == *f))
+            // The system's own face (`.SystemUIFont`) is always there, under no listed name.
+            .filter(|f| f.starts_with('.') || installed.iter().any(|i| i == *f))
             .map(|f| Some((*f).to_owned())),
     );
     if let Some(chosen) = chosen
@@ -79,11 +103,12 @@ pub fn installed(cx: &gpui::App) -> Vec<String> {
         .collect()
 }
 
-/// A face's name as a list says it: the interface's default is the system's.
+/// A face's name as a list says it: the system's face by that word.
 pub fn face_label(code: bool, face: Option<&str>) -> String {
     match (face, code) {
+        (Some(".SystemUIFont"), _) => "System".to_owned(),
         (Some(face), _) => face.to_owned(),
-        (None, false) => "System".to_owned(),
+        (None, false) => theme::UI_FONT.to_owned(),
         (None, true) => theme::CODE_FONT.to_owned(),
     }
 }
@@ -113,14 +138,22 @@ mod tests {
     #[test]
     fn a_faces_menu_has_its_default_the_installed_ones_and_the_chosen() {
         let installed = ["Georgia".to_owned(), "Optima".to_owned()];
+        let system = Some(".SystemUIFont".to_owned());
         assert_eq!(
             short_list(&UI_FACES, &installed, None),
-            [None, Some("Georgia".to_owned())]
+            [None, system.clone(), Some("Georgia".to_owned())]
         );
         assert_eq!(
             short_list(&UI_FACES, &installed, Some("Optima")),
-            [None, Some("Georgia".to_owned()), Some("Optima".to_owned())]
+            [
+                None,
+                system,
+                Some("Georgia".to_owned()),
+                Some("Optima".to_owned())
+            ]
         );
-        assert_eq!(short_list(&UI_FACES, &installed, Some("Georgia")).len(), 2);
+        assert_eq!(short_list(&UI_FACES, &installed, Some("Georgia")).len(), 3);
+        assert_eq!(face_label(false, None), "Inter");
+        assert_eq!(face_label(false, Some(".SystemUIFont")), "System");
     }
 }

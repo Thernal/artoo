@@ -171,7 +171,7 @@ pub fn state(resolved: bool) -> Div {
         })
 }
 
-/// A round avatar with the name's first letter in the name's colour, on its tint (`monogram::tint`).
+/// A round avatar: the name's first letter in its hue, on the hue's faint disc (`theme::identity`).
 pub fn avatar(name: &str, me: bool, size: f32) -> Div {
     // Their picture once it is in (#89).
     if let Some(picture) = crate::people::picture(name) {
@@ -182,16 +182,11 @@ pub fn avatar(name: &str, me: bool, size: f32) -> Div {
             .overflow_hidden()
             .child(gpui::img(picture).size(px(size)).rounded_full());
     }
-    const HUES: [u32; 6] = [0x56b6c2, 0x98c379, 0xc678dd, 0xe5c07b, 0xe06c75, 0xd19a66];
-    // The colour from the username, when a host named them (#112): the same person looks the same
-    // by name or by username; the initial from what is shown.
-    let color = if me {
-        theme::accent()
-    } else {
-        let h = crate::people::login_of(name)
-            .bytes()
-            .fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b)));
-        gpui::rgb(HUES[h as usize % HUES.len()])
+    // The colour from the username, when a host named them (#112): the same person looks the same by name or by
+    // username; one hue from it (Design's identities, #276); the initial from what is shown. You in the accent.
+    let (color, ground) = match me {
+        true => (theme::accent_text(), theme::tint(theme::T::Accent, 16)),
+        false => theme::identity(&crate::people::login_of(name)),
     };
     let letter: String = name
         .chars()
@@ -205,9 +200,9 @@ pub fn avatar(name: &str, me: bool, size: f32) -> Div {
         .items_center()
         .justify_center()
         .rounded_full()
-        .bg(crate::monogram::tint(color))
-        .text_size(px((size * 0.42).round()))
-        .font_weight(FontWeight::BOLD)
+        .bg(ground)
+        .text_size(px(crate::monogram::letter_size(size, 1)))
+        .font_weight(FontWeight::SEMIBOLD)
         .text_color(color)
         .child(letter)
 }

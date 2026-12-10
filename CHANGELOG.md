@@ -9,6 +9,8 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **One style: Linear's, dark and light.** Artoo draws in Linear's colours, and follows the system between its dark
   and light unless you pick one. One Dark, Graphite, Darcula, Night, Paper and Colour-blind are no longer built in: a
   setting that named one follows the system. Any other theme comes as a plugin or as your own file in `themes/`.
+  The interface is in Inter and code in JetBrains Mono, both built in; a person, a project or a label keeps one
+  colour of its own everywhere, from its name; panes open and fold on springs.
 - **Pinned pages.** Pin a page to every project — from its row's menu, its ⋯ or ⌘K — and it stands at the top of the
   menu in each project, marked with its own project's, as you left it. Click it to read it where you are; × or ⌘W
   closes it in every project, Unpin brings it back to its project. Pinned pages drag, group and rename like any
