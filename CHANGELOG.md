@@ -53,6 +53,7 @@ for someone using the app, not for someone reading the code; the commits follow 
   tracks or is counted against, and its last commit.
 - **A file's place, as breadcrumbs.** A file open in Code leads its header with its name, then its folders smaller
   after it, the middle ones folded past four, the whole path in the tooltip; Copy path is a button there.
+- **A note on a rendered document says where.** Its head reads On "Build" after Your agent: the block it is on.
 - **Toasts as a deck.** Several toasts fold into one deck, the newest in front and a count on it; point at it and
   it spreads. They leave one at a time, the front first, and the ones behind keep their time until they come to the
   front.

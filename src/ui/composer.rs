@@ -986,6 +986,23 @@ impl Workspace {
             switch: both,
         };
         let head = compose.audience_chip(&audience, on.clone());
+        // A note on a rendered document's block says which, after who reads it (round 72 C2): On "Build".
+        let head = match compose.page.and_then(|_| block_words(&compose.code)) {
+            Some(words) => div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(head)
+                .child(
+                    div()
+                        .min_w_0()
+                        .text_size(px(12.))
+                        .text_color(artoo_ui_kit::theme::faint())
+                        .child(format!("On “{words}”")),
+                )
+                .into_any_element(),
+            None => head,
+        };
         let head = match place {
             Some(place) => div()
                 .flex()
@@ -1310,8 +1327,37 @@ fn offers_audience(target: Target, path: &str) -> bool {
     }
 }
 
+/// A rendered block's words from its first line of Markdown: the heading's or the item's text, its marks off, cut
+/// at 40 letters; `None` for a line with no words.
+fn block_words(line: &str) -> Option<String> {
+    let words = line
+        .trim()
+        .trim_start_matches(['#', '>', '-', '*', '+'])
+        .trim_start_matches(|c: char| c.is_ascii_digit())
+        .trim_start_matches(['.', ')'])
+        .trim()
+        .replace(['*', '_', '`'], "");
+    if words.is_empty() {
+        return None;
+    }
+    Some(match words.char_indices().nth(40) {
+        Some((at, _)) => format!("{}…", &words[..at]),
+        None => words,
+    })
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_rendered_block_is_named_by_its_words() {
+        assert_eq!(super::block_words("## Build").as_deref(), Some("Build"));
+        assert_eq!(
+            super::block_words("1. **First** step").as_deref(),
+            Some("First step")
+        );
+        assert_eq!(super::block_words("---"), None);
+    }
+
     use super::*;
 
     #[test]
