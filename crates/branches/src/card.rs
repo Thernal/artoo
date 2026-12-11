@@ -149,20 +149,29 @@ impl CommitCard {
         let open = self
             .host
             .map_or("Open on the web".to_owned(), |h| format!("Open in {h}"));
+        // Design's lines (round 85, C1): the SHA the head with copy and open; the message; who and when; its refs and
+        // what it changed; the version it was pushed as.
+        let muted = || div().text_color(theme::muted());
         card_frame()
             .w(px(340.))
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(4.))
+                    .gap(px(6.))
                     .child(
-                        cut("card-sha", sha.chars().take(12).collect::<String>())
+                        icons::icon("commit")
+                            .flex_none()
+                            .size(px(13.))
+                            .text_color(theme::faint()),
+                    )
+                    .child(
+                        cut("card-sha", format::short(c.id))
                             .flex_1()
                             .min_w_0()
                             .font_family(theme::code_font())
-                            .text_size(px(11.))
-                            .text_color(theme::muted()),
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::MEDIUM),
                     )
                     .child(
                         card_action("card-copy-sha", "copy", "Copy the SHA").on_click(
@@ -176,93 +185,67 @@ impl CommitCard {
                             .on_click(move |_: &ClickEvent, _, cx| cx.open_url(&url))
                     })),
             )
-            .child(
-                div()
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(c.summary.clone()),
+            .child(div().text_size(px(13.)).child(c.summary.clone()))
+            .children(
+                (!body.is_empty())
+                    .then(|| muted().children(body.into_iter().map(|l| div().child(l)))),
             )
-            .children((!body.is_empty()).then(|| {
-                div()
-                    .text_color(theme::muted())
-                    .children(body.into_iter().map(|l| div().child(l)))
-            }))
+            // Who, and exactly when.
             .child(
                 div()
+                    .id("card-author")
                     .flex()
-                    .flex_col()
+                    .items_center()
                     .gap(px(6.))
                     .text_size(px(12.))
-                    // Who, to the commit's short time at the row's end.
+                    .child(discussion::avatar(&c.author, false, 16.))
                     .child(
-                        row("Author")
-                            .child(
-                                div()
-                                    .id("card-author")
-                                    .flex_1()
-                                    .min_w_0()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(6.))
-                                    .child(discussion::avatar(&c.author, false, 16.))
-                                    .child(cut("card-author-name", c.author.clone()).min_w_0())
-                                    .tip(format!("{} · {}", c.email, full_date(c.time))),
-                            )
-                            .child(format::time_cell(c.time).text_color(theme::muted())),
-                    )
-                    .children((!self.refs.is_empty()).then(|| {
-                        row("Refs").items_start().child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .flex()
-                                .flex_col()
-                                .gap(px(4.))
-                                .children(self.refs.iter().map(|d| {
-                                    let (text, color) = label(d);
-                                    div().flex().child(tag(text, color))
-                                })),
+                        cut(
+                            "card-author-name",
+                            format!("{} · {}", c.author, full_date(c.time)),
                         )
-                    }))
-                    .children(self.stat.map(|(files, added, removed)| {
-                        row("Changes").child(
+                        .min_w_0()
+                        .text_color(theme::muted()),
+                    )
+                    .tip(c.email.clone()),
+            )
+            // Its refs, then what it changed: +2 −1 in 3 files.
+            .when(!self.refs.is_empty() || self.stat.is_some(), |s| {
+                s.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap(px(6.))
+                        .text_size(px(12.))
+                        .children(self.refs.iter().map(|d| {
+                            let (text, color) = label(d);
+                            tag(text, color)
+                        }))
+                        .children(self.stat.map(|(files, added, removed)| {
                             div()
                                 .flex()
-                                .items_center()
-                                .gap(px(6.))
-                                .child(
-                                    icons::icon("files")
-                                        .size(px(13.))
-                                        .text_color(theme::muted()),
-                                )
-                                .child(div().text_color(theme::muted()).child(files.to_string()))
+                                .gap(px(4.))
                                 .child(div().text_color(theme::added()).child(format!("+{added}")))
                                 .child(
                                     div()
                                         .text_color(theme::removed())
                                         .child(format!("−{removed}")),
-                                ),
-                        )
-                    }))
-                    // The version's number, and when it was pushed in the end column, like Author's.
-                    .children(self.version.map(|(number, time)| {
-                        row("Version")
-                            .child(div().flex_1().child(format!("v{number}")))
-                            .child(format::time_cell(time).text_color(theme::muted()))
-                    })),
-            )
+                                )
+                                .child(muted().child(match files {
+                                    1 => "in 1 file".to_owned(),
+                                    n => format!("in {n} files"),
+                                }))
+                        })),
+                )
+            })
+            // The version it was pushed as, and when.
+            .children(self.version.map(|(number, time)| {
+                muted()
+                    .text_size(px(12.))
+                    .child(format!("v{number}, pushed {}", format::ago(time)))
+            }))
     }
-}
-
-/// A row of a card's table: its label in a quiet column, what it says after it.
-fn row(label: &'static str) -> gpui::Div {
-    div().flex().items_center().gap(px(8.)).child(
-        div()
-            .flex_none()
-            .w(px(56.))
-            .text_color(theme::muted())
-            .child(label),
-    )
 }
 
 impl crate::history::History {
