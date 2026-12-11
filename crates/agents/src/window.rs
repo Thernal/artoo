@@ -410,6 +410,11 @@ impl AgentsWindow {
         }
         drafts.sort_by_key(|c| std::cmp::Reverse(c.written));
         let host = self.host();
+        // The branch only when not the open one (Design round 75 C1).
+        let open_branch = host.as_ref().and_then(|h| h.branch(cx));
+        let rich = host.as_ref().is_none_or(|h| h.rich(cx));
+        let count = drafts.len();
+        let folded = self.flipped.contains(&Group::Drafts);
         let rows = drafts.into_iter().enumerate().map(|(n, c)| {
             let host = host.clone();
             let id = c.id;
@@ -419,17 +424,38 @@ impl AgentsWindow {
             } else {
                 format!("{name}:{}", c.line)
             };
+            let branch = c
+                .branch
+                .clone()
+                .filter(|b| !b.is_empty() && open_branch.as_deref() != Some(b.as_str()));
+            // An item: its words first, where under them, the agent's edge at its left (Design round 75 C1).
             div()
                 .id(("agents-unsent", n))
-                .mx(px(8.))
-                .px(px(8.))
-                .py(px(6.))
+                .relative()
+                .mx(px(10.))
+                .mb(px(6.))
+                .px(px(12.))
+                .py(px(8.))
                 .flex()
                 .flex_col()
-                .gap(px(2.))
-                .rounded(px(ROW_RADIUS))
+                .gap(px(4.))
+                .rounded(px(artoo_ui_kit::tokens::RADIUS_MD))
+                .border_1()
+                .border_color(theme::island_border())
+                .bg(theme::panel())
                 .cursor_pointer()
                 .hover(|s| s.bg(theme::hover()))
+                .child(artoo_ui_kit::controls::edge(
+                    theme::agent(),
+                    2.,
+                    artoo_ui_kit::tokens::RADIUS_MD,
+                ))
+                .child(
+                    div()
+                        .text_size(px(13.))
+                        .cut_in_tip()
+                        .child(format::one_line(&c.body, rich)),
+                )
                 .child(
                     div()
                         .flex()
@@ -437,7 +463,7 @@ impl AgentsWindow {
                         .gap(px(6.))
                         .text_size(px(11.))
                         .text_color(theme::faint())
-                        .child(icons::icon("file").size(px(12.)).text_color(theme::faint()))
+                        .child(icons::file_icon(&c.path, 12.))
                         .child(
                             div()
                                 .min_w_0()
@@ -445,25 +471,24 @@ impl AgentsWindow {
                                 .font_family(theme::code_font())
                                 .child(place),
                         )
-                        .children(c.branch.clone().filter(|b| !b.is_empty()).map(|b| {
+                        .children(branch.map(|b| {
                             div()
                                 .flex_none()
+                                .h(px(18.))
+                                .px(px(6.))
                                 .flex()
                                 .items_center()
                                 .gap(px(3.))
+                                .rounded(px(artoo_ui_kit::tokens::RADIUS_XS))
+                                .bg(theme::hover())
+                                .text_color(theme::muted())
                                 .child(
                                     icons::icon("branch")
                                         .size(px(11.))
-                                        .text_color(theme::faint()),
+                                        .text_color(theme::muted()),
                                 )
                                 .child(b)
                         })),
-                )
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .cut_in_tip()
-                        .child(format::one_line(&c.body, false)),
                 )
                 .tip(c.path.clone())
                 .on_click(move |_: &ClickEvent, _, cx| {
@@ -472,41 +497,54 @@ impl AgentsWindow {
                     }
                 })
         });
-        let count = self
-            .comments
-            .read(cx)
-            .list
-            .iter()
-            .filter(|c| c.state == State::Draft && !c.archived)
-            .count();
+        // A fold header with its count; why they wait, in its tooltip (Design round 75 C1).
+        let head = div()
+            .id("agents-unsent-head")
+            .h(px(32.))
+            .px(px(12.))
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .cursor_pointer()
+            .child(
+                icons::icon(if folded {
+                    "chevron-right"
+                } else {
+                    "chevron-down"
+                })
+                .size(px(14.))
+                .text_color(theme::muted()),
+            )
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .child("Drafts"),
+            )
+            .child(artoo_ui_kit::components::count(count.to_string()))
+            .child(
+                div()
+                    .id("agents-unsent-why")
+                    .flex()
+                    .items_center()
+                    .child(icons::icon("info").size(px(13.)).text_color(theme::faint()))
+                    .tip("Not sent: the next agent session takes them"),
+            )
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                if !this.flipped.remove(&Group::Drafts) {
+                    this.flipped.insert(Group::Drafts);
+                }
+                cx.notify();
+            }));
         Some(
             div()
                 .flex_none()
                 .flex()
                 .flex_col()
+                .pt(px(4.))
                 .pb(px(6.))
-                .border_b_1()
-                .border_color(theme::island_border())
-                .child(
-                    div()
-                        .px(px(16.))
-                        .pt(px(10.))
-                        .pb(px(4.))
-                        .flex()
-                        .items_center()
-                        .gap(px(8.))
-                        .text_size(px(12.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(theme::agent())
-                        .child(format!("Drafts {count}"))
-                        .child(
-                            div()
-                                .font_weight(FontWeight::NORMAL)
-                                .text_color(theme::faint())
-                                .child("not sent — an agent's session takes them"),
-                        ),
-                )
-                .children(rows)
+                .child(head)
+                .when(!folded, |d| d.children(rows))
                 .into_any_element(),
         )
     }

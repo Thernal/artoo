@@ -184,13 +184,15 @@ pub fn all() -> Vec<Scene> {
         )),
         Scene::new(
             "agents/window",
-            "The Agents window: no session, and the reviewer's drafts not sent yet listed first.",
+            "The Agents window: no session, the reviewer's drafts not sent yet listed first, and a session with what is \
+             between you.",
             |c| c.view("tool-agents"),
         )
         .cross(
             Axis::new("comments")
                 .value("none", |_| {})
-                .value("drafts", crate::seeds::agent_comments),
+                .value("drafts", crate::seeds::agent_comments)
+                .value("session", crate::seeds::agent_session),
         ),
         Scene::new("toasts", "The toasts, each kind.", |_| {}).cross(
             views(

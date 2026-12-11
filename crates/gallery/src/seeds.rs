@@ -5,7 +5,7 @@
 use crate::scene::Case;
 use crate::world::{HOUR, MIN, NOW};
 
-use artoo_agents_api::comment::{Comment, State};
+use artoo_agents_api::comment::{Comment, Form, FormKind, FormOption, Reply, Sent, State};
 
 pub const VM: &str = "app/src/main/kotlin/com/acme/payments/login/LoginViewModel.kt";
 
@@ -84,6 +84,138 @@ pub fn agent_comments(c: &mut Case) {
             "main",
             "code",
         ),
+    ];
+    c.data(
+        "comments/{repo_key}.json",
+        serde_json::to_string_pretty(&list).unwrap_or_default(),
+    );
+}
+
+/// A Claude Code session listening on the project's `feature/login-state`, with what is between you: a question with
+/// its form open and a comment it says it did (Needs you), one it works on, a draft for it, two done (round 75).
+pub fn agent_session(c: &mut Case) {
+    let chat = serde_json::json!({
+        "session": "s1",
+        "agent": "Claude Code",
+        "repo": "{repo}",
+        "project": "{repo}",
+        "branch": "feature/login-state",
+        "title": "login-state",
+        "pid": 1,
+        "watcher": 1,
+        "beat": NOW,
+    });
+    c.data("agents/chats/s1.json", chat.to_string());
+    let sent = |at: i64| {
+        Some(Sent {
+            session: "s1".into(),
+            title: "login-state".into(),
+            batch: format!("b{at}"),
+            delivered: true,
+            at,
+        })
+    };
+    let reply = |uid: &str, body: &str, at: i64, form: Option<Form>| Reply {
+        uid: uid.into(),
+        body: body.into(),
+        form,
+        at,
+        answered: None,
+    };
+    let option = |label: &str, on: bool| FormOption {
+        label: label.into(),
+        on,
+        ..FormOption::default()
+    };
+    let mut asks = comment(
+        11,
+        VM,
+        12,
+        "        submit(form)",
+        "Keep the last form so Retry can resend it.",
+        30 * MIN,
+        State::Sent,
+        "feature/login-state",
+        "code",
+    );
+    asks.sent = sent(NOW - 25 * MIN);
+    asks.replies = vec![reply(
+        "r11",
+        "That touches three places. Which should I do?",
+        NOW - 5 * MIN,
+        Some(Form {
+            kind: FormKind::Many,
+            options: vec![
+                option("Set `lastForm` in `submit`", true),
+                option("Clear it on success", true),
+                option("Add a test: retry after a failure", true),
+                option("Rename `Done` to `Signed`", false),
+            ],
+        }),
+    )];
+    let mut did = comment(
+        12,
+        "README.md",
+        7,
+        "    ./gradlew build",
+        "Say which JDK the build needs.",
+        50 * MIN,
+        State::Addressed,
+        "feature/login-state",
+        "branches",
+    );
+    did.sent = sent(NOW - 45 * MIN);
+    did.replies = vec![reply(
+        "r12",
+        "README says JDK 17 now, and `gradle.properties` pins it.",
+        NOW - 2 * MIN,
+        None,
+    )];
+    let mut working = comment(
+        13,
+        "app/src/main/kotlin/com/acme/payments/network/Retry.kt",
+        7,
+        "        delay(500)",
+        "Back off: 0.5 s, then 1 s, then 2 s.",
+        HOUR,
+        State::Sent,
+        "feature/login-state",
+        "code",
+    );
+    working.sent = sent(NOW - 40 * MIN);
+    let draft = comment(
+        14,
+        VM,
+        20,
+        "        _state.value = LoginState.Loading",
+        "Show the spinner only after 300 ms.",
+        10 * MIN,
+        State::Draft,
+        "feature/login-state",
+        "code",
+    );
+    let done = |id: u64, path: &str, line: u32, body: &str, ago: i64| {
+        let mut c = comment(
+            id,
+            path,
+            line,
+            "",
+            body,
+            ago,
+            State::Resolved,
+            "feature/login-state",
+            "code",
+        );
+        c.sent = sent(NOW - ago + MIN);
+        c
+    };
+    let list = vec![
+        asks,
+        did,
+        working,
+        draft,
+        done(15, VM, 30, "Name the error state `Failed`.", 3 * HOUR),
+        done(16, "README.md", 3, "Link the architecture page.", 4 * HOUR),
     ];
     c.data(
         "comments/{repo_key}.json",

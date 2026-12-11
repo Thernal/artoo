@@ -60,6 +60,9 @@ for someone using the app, not for someone reading the code; the commits follow 
   — with Done, Open request and the request's menu, and stays as the pane scrolls. Under it one line says who did
   what and on which file and line; the note it is about is lit in its discussion; the reply and Resolve share the
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
+- **The Agents window's drafts as items.** With no session to take them, your drafts fold under Drafts and its count,
+  why they wait in the tooltip of the ⓘ beside it; each is an item, its words first and where it is under them, its
+  branch only when it is not the one open.
 - **Keys recorded in place.** In Settings → Keyboard, double-click a row or click its keys and the row records: its
   keys struck, the key you press shown beside them, ↵ keeps it, esc cancels, ⌫ leaves it no key. A key another
   command has is an amber glyph, whose it is on hover; Reset is a glyph before the keys, what it goes back to on
