@@ -7,7 +7,7 @@ use crate::inbox::{Counts, InboxFilter, InboxView, SourcePick, SourceRow, picked
 use crate::notices::Notice;
 use crate::waiting::{FADED, Waiting};
 use artoo_core::markdown::plain;
-use artoo_hosts_api::{Mr, Thread};
+use artoo_hosts_api::{Mr, MrState, Thread};
 use artoo_shell_api::notices::Why;
 use artoo_ui_kit::controls::{self, bar_button, chip, chip_lead};
 use artoo_ui_kit::discussion::{self, Kind as Button, Source};
@@ -19,8 +19,9 @@ use artoo_ui_kit::marked::{self, Marked};
 use artoo_ui_kit::motion;
 use artoo_ui_kit::room::Heights;
 use artoo_ui_kit::{
-    ROW_RADIUS, components, format, fresh, gap, icons, island, monogram, px, theme, words,
+    ROW_RADIUS, components, format, fresh, gap, icons, island, monogram, px, theme, tokens, words,
 };
+use format::plural;
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Div, Entity, FontWeight, MouseButton, MouseDownEvent,
     Pixels, SharedString, Stateful, canvas, div, prelude::*,
@@ -1199,9 +1200,9 @@ pub fn part_preview(
 
 /// What the notice selected shows besides itself.
 pub struct NoticeLook<'a> {
-    /// Its place in the list.
-    pub ix: usize,
     pub request: Option<&'a Mr>,
+    /// The request's pipeline, approvals and size, once read.
+    pub facts: Option<&'a crate::list::Facts>,
     /// Its discussion, when it has one and it was read.
     pub thread: Option<&'a Thread>,
     /// The code read for it, or being read.
@@ -1220,8 +1221,8 @@ pub struct NoticeLook<'a> {
 /// The notice selected: its request, the code, the discussion, the reply.
 pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> Div {
     let NoticeLook {
-        ix,
         request,
+        facts,
         thread,
         view,
         waiting,
@@ -1230,58 +1231,7 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
         selecting,
         writing,
     } = look;
-    let props = div()
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .gap_2()
-        .text_size(px(12.))
-        .text_color(theme::muted())
-        .child({
-            let (iid, web, menu) = (n.iid, on.clone(), on.clone());
-            div()
-                .id("inbox-number")
-                .font_family(theme::code_font())
-                .text_color(theme::accent_text())
-                .child(words::number(n.iid))
-                .link_mark("inbox-number", marked::request(n.iid))
-                // ⌘/Ctrl-click: the browser; right-click: the request's menu.
-                .on_click(move |e: &ClickEvent, _, cx| {
-                    if e.modifiers().secondary() {
-                        web(InboxEvent::OnWeb(iid), cx)
-                    }
-                })
-                .on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, _, cx| {
-                    menu(
-                        InboxEvent::Menu {
-                            iid,
-                            at: e.position,
-                        },
-                        cx,
-                    )
-                })
-        })
-        .children(request.map(|m| {
-            div()
-                .flex()
-                .min_w_0()
-                .items_center()
-                .gap(px(6.))
-                .child(discussion::avatar(&m.author, false, 20.))
-                .child(div().flex_none().child(m.author.clone()))
-        }))
-        // When, short, its full date in a tooltip; what happened is the row's (#202).
-        .child(
-            div()
-                .id("inbox-when")
-                .child(format::short_ago(n.created))
-                .tip(hover::full_date(n.created)),
-        );
-    let title = div()
-        .text_size(px(19.))
-        .line_height(px(26.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .child(n.title.clone());
+    let what = what_happened(n, thread);
     let code = thread.and_then(|t| {
         let path = t.path.clone()?;
         let line = t.new_line.or(t.old_line)?;
@@ -1292,94 +1242,9 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
         }
     });
     // The discussion, or what the notice says when there is none (a mention in a description).
-    let talk = match thread {
-        Some(t) => {
-            let last = t.notes.len().saturating_sub(1);
-            let notes = t.notes.iter().enumerate().map(|(i, note)| {
-                // Sent from here or the diff: faded until the host answers; the read after it is the Inbox's
-                // next look (#139).
-                let waits = waiting.note(n.iid, u64::MAX, note.id);
-                discussion::note(
-                    &note.author,
-                    note.login == me,
-                    None,
-                    waits.map_or_else(
-                        // Changed after it was written (#199).
-                        || match note.edited {
-                            true => format!("{} · edited", format::ago(note.created)),
-                            false => format::ago(note.created),
-                        },
-                        str::to_owned,
-                    ),
-                    markdown::body(
-                        &note.body,
-                        rich,
-                        format!("md-inbox-{}", note.id),
-                        None,
-                        Some(selecting.clone()),
-                        cx,
-                    ),
-                    i == last,
-                    None,
-                    None,
-                )
-                .when(waits.is_some(), |s| s.opacity(FADED))
-            });
-            let (iid, id, resolved) = (n.iid, t.id.clone(), t.resolved);
-            let resolving = waiting.thread(iid, u64::MAX, &id).filter(|_| t.resolvable);
-            let on = on.clone();
-            discussion::frame(Source::GitLab, n.note.is_some())
-                .children(notes)
-                .children(t.resolvable.then(|| {
-                    div().flex().justify_end().pt(px(6.)).child(
-                        discussion::button(
-                            "inbox-resolve",
-                            match resolving {
-                                Some(word) => word,
-                                None if resolved => "Reopen",
-                                None => "Resolve",
-                            },
-                            None,
-                            Button::Plain,
-                        )
-                        .when(resolving.is_some(), |s| s.opacity(FADED))
-                        .on_click(move |_: &ClickEvent, _, cx| {
-                            on(
-                                InboxEvent::Resolve {
-                                    iid,
-                                    id: id.clone(),
-                                    resolved: !resolved,
-                                },
-                                cx,
-                            )
-                        }),
-                    )
-                }))
-                .into_any_element()
-        }
-        None if !n.text.trim().is_empty() => discussion::frame(Source::GitLab, false)
-            .child(discussion::note(
-                &n.who,
-                false,
-                None,
-                format::ago(n.created),
-                markdown::body(
-                    &n.text,
-                    rich,
-                    format!("md-inbox-{}", n.key),
-                    None,
-                    Some(selecting),
-                    cx,
-                ),
-                true,
-                None,
-                None,
-            ))
-            .into_any_element(),
-        None => div().into_any_element(),
-    };
     let answerable = n.kind.answerable();
-    let composer = answerable.then(|| match writing {
+    let typing = writing.is_some();
+    let mut composer = answerable.then(|| match writing {
         Some(editor) => editor,
         None => {
             let placeholder = if thread.is_some() {
@@ -1408,30 +1273,389 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
                 .into_any_element()
         }
     });
-    let (open, done) = (on.clone(), on.clone());
-    let actions = div()
-        .flex()
-        .gap_2()
-        .child(
-            // Buttons that look like buttons, the way on filled (the developer, 2026-10-23).
-            bar_button("inbox-open", "Open request", "↵", true)
-                .on_click(move |_: &ClickEvent, _, cx| open(InboxEvent::Open(ix), cx)),
-        )
-        .child(
-            bar_button("inbox-done", "Done", "E", false)
-                .on_click(move |_: &ClickEvent, _, cx| done(InboxEvent::Done(ix), cx)),
-        );
+    let talk = match thread {
+        Some(t) => {
+            let last = t.notes.len().saturating_sub(1);
+            let notes = t.notes.iter().enumerate().map(|(i, note)| {
+                // Sent from here or the diff: faded until the host answers; the read after it is the Inbox's
+                // next look (#139).
+                let waits = waiting.note(n.iid, u64::MAX, note.id);
+                // The note it is about lit, its edge in the accent (Design round 73 A2).
+                let lit = n.note == Some(note.id);
+                discussion::note(
+                    &note.author,
+                    note.login == me,
+                    None,
+                    waits.map_or_else(
+                        // Changed after it was written (#199).
+                        || match note.edited {
+                            true => format!("{} · edited", format::ago(note.created)),
+                            false => format::ago(note.created),
+                        },
+                        str::to_owned,
+                    ),
+                    markdown::body(
+                        &note.body,
+                        rich,
+                        format!("md-inbox-{}", note.id),
+                        None,
+                        Some(selecting.clone()),
+                        cx,
+                    ),
+                    i == last,
+                    None,
+                    None,
+                )
+                .when(waits.is_some(), |s| s.opacity(FADED))
+                .when(lit, |s| {
+                    s.bg(theme::hover())
+                        .border_l_2()
+                        .border_color(theme::accent())
+                })
+            });
+            let (iid, id, resolved) = (n.iid, t.id.clone(), t.resolved);
+            let resolving = waiting.thread(iid, u64::MAX, &id).filter(|_| t.resolvable);
+            let on = on.clone();
+            // Answered in place (Design round 73 A2): the reply and Resolve on the thread's last line, the
+            // composer over Resolve while it is open.
+            let reply = composer.take();
+            let resolve = t.resolvable.then(|| {
+                discussion::button(
+                    "inbox-resolve",
+                    match resolving {
+                        Some(word) => word,
+                        None if resolved => "Reopen",
+                        None => "Resolve",
+                    },
+                    None,
+                    Button::Plain,
+                )
+                .when(resolving.is_some(), |s| s.opacity(FADED))
+                .on_click(move |_: &ClickEvent, _, cx| {
+                    on(
+                        InboxEvent::Resolve {
+                            iid,
+                            id: id.clone(),
+                            resolved: !resolved,
+                        },
+                        cx,
+                    )
+                })
+            });
+            let foot = (reply.is_some() || resolve.is_some()).then(|| {
+                if typing {
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(6.))
+                        .pt(px(8.))
+                        .children(reply)
+                        .children(resolve.map(|r| div().flex().justify_end().child(r)))
+                } else {
+                    // Resolve at the line's end, the reply filling what is left of it.
+                    let lone = reply.is_none();
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .pt(px(8.))
+                        .children(reply.map(|r| div().flex_1().min_w_0().child(r)))
+                        .when(lone, |s| s.child(div().flex_1()))
+                        .children(resolve)
+                }
+            });
+            discussion::frame(Source::GitLab, n.note.is_some())
+                .children(notes)
+                .children(foot)
+                .into_any_element()
+        }
+        None if !n.text.trim().is_empty() => discussion::frame(Source::GitLab, false)
+            .child(discussion::note(
+                &n.who,
+                false,
+                None,
+                format::ago(n.created),
+                markdown::body(
+                    &n.text,
+                    rich,
+                    format!("md-inbox-{}", n.key),
+                    None,
+                    Some(selecting),
+                    cx,
+                ),
+                true,
+                None,
+                None,
+            ))
+            .into_any_element(),
+        None => div().into_any_element(),
+    };
     div()
         .flex()
         .flex_col()
-        .gap(px(14.))
+        .gap(px(16.))
         .px(px(28.))
         .py(px(22.))
         .max_w(px(820.))
-        .child(props)
-        .child(title)
+        .child(what)
         .children(code)
         .child(talk)
         .children(composer)
-        .child(actions)
+        .children(request.map(|m| request_facts(m, facts)))
+}
+
+/// The notice's pane's header (Design round 73 A2): the request, by its glyph, number and title; Done, Open request
+/// and the request's menu.
+pub fn notice_head(n: &Notice, ix: usize, on: &OnInbox) -> AnyElement {
+    let (iid, web, menu, more) = (n.iid, on.clone(), on.clone(), on.clone());
+    let (open, done) = (on.clone(), on.clone());
+    div()
+        .flex_none()
+        .h(px(48.))
+        .pl(px(20.))
+        .pr(px(12.))
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .border_b_1()
+        .border_color(theme::island_border())
+        .text_size(px(13.))
+        .child(
+            div()
+                .flex_none()
+                .size(px(22.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(tokens::RADIUS_SM))
+                .bg(theme::tint(theme::T::AreaRequests, 16))
+                .child(
+                    icons::icon("pull-request")
+                        .size(px(13.))
+                        .text_color(theme::area(theme::Area::Requests)),
+                ),
+        )
+        .child(
+            div()
+                .id("inbox-number")
+                .flex_none()
+                .text_color(theme::faint())
+                .child(words::number(n.iid))
+                .link_mark("inbox-number", marked::request(n.iid))
+                // ⌘/Ctrl-click: the browser; right-click: the request's menu.
+                .on_click(move |e: &ClickEvent, _, cx| {
+                    if e.modifiers().secondary() {
+                        web(InboxEvent::OnWeb(iid), cx)
+                    }
+                })
+                .on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, _, cx| {
+                    menu(
+                        InboxEvent::Menu {
+                            iid,
+                            at: e.position,
+                        },
+                        cx,
+                    )
+                }),
+        )
+        .child(
+            hover::cut("inbox-head-title", n.title.clone())
+                .flex_1()
+                .min_w_0()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme::text()),
+        )
+        .child(
+            components::button_with(
+                "inbox-done",
+                components::Kind::Outlined,
+                components::Size::Row,
+                Some("check"),
+                "Done",
+            )
+            .tip("Done  E")
+            .on_click(move |_: &ClickEvent, _, cx| done(InboxEvent::Done(ix), cx)),
+        )
+        .child(
+            components::button_with(
+                "inbox-open",
+                components::Kind::Primary,
+                components::Size::Row,
+                None,
+                "Open request",
+            )
+            .tip("Open request  ↵")
+            .on_click(move |_: &ClickEvent, _, cx| open(InboxEvent::Open(ix), cx)),
+        )
+        .child(
+            components::icon_button("inbox-more", "ellipsis", components::Size::Row)
+                .tip("More")
+                .on_click(move |e: &ClickEvent, _, cx| {
+                    more(
+                        InboxEvent::Menu {
+                            iid,
+                            at: e.position(),
+                        },
+                        cx,
+                    )
+                }),
+        )
+        .into_any_element()
+}
+
+/// What happened, in one line: who, what they did and where, and when — `Juniper Hale mentioned you in a discussion
+/// on LoginViewModel.kt:12 · 3h`.
+fn what_happened(n: &Notice, thread: Option<&Thread>) -> Div {
+    let place = thread.and_then(|t| {
+        let path = t.path.clone()?;
+        let line = t.new_line.or(t.old_line)?;
+        let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
+        Some(
+            div()
+                .id("inbox-where")
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(px(5.))
+                .font_family(theme::code_font())
+                .text_size(px(12.))
+                .text_color(theme::body())
+                .child(icons::file_icon(&path, 13.))
+                .child(format!("{name}:{line}"))
+                .tip(format!("{path}:{line}")),
+        )
+    });
+    let named = !n.who.trim().is_empty()
+        && !matches!(
+            n.kind,
+            crate::notices::Kind::Failed | crate::notices::Kind::Unmergeable
+        );
+    div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(px(6.))
+        .text_size(px(13.))
+        .text_color(theme::muted())
+        .when(named, |s| {
+            s.child(discussion::avatar(&n.who, false, 20.)).child(
+                div()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(theme::text())
+                    .child(n.who.clone()),
+            )
+        })
+        .child({
+            let did = if named { n.kind.verb() } else { n.kind.alone() };
+            match place {
+                Some(_) => format!("{did} in a discussion on"),
+                None => did.to_owned(),
+            }
+        })
+        .children(place)
+        .child(div().text_color(theme::faint()).child("·"))
+        .child(
+            div()
+                .id("inbox-when")
+                .text_color(theme::faint())
+                .child(format::short_ago(n.created))
+                .tip(hover::full_date(n.created)),
+        )
+}
+
+/// The request's facts under the notice, a labelled row each: its state and author, then the pipeline, the approvals
+/// and the changes once read.
+fn request_facts(m: &Mr, facts: Option<&crate::list::Facts>) -> Div {
+    let row = |label: &'static str, value: Div| {
+        div()
+            .flex()
+            .items_center()
+            .min_h(px(38.))
+            .border_b_1()
+            .border_color(theme::island_border())
+            .text_size(px(13.))
+            .child(
+                div()
+                    .w(px(130.))
+                    .flex_none()
+                    .text_color(theme::faint())
+                    .child(label),
+            )
+            .child(
+                value
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .text_color(theme::body()),
+            )
+    };
+    let (state, color) = match m.state {
+        MrState::Merged => ("Merged", theme::accent()),
+        MrState::Closed => ("Closed", theme::removed()),
+        MrState::Opened if m.draft => ("Draft", theme::warning()),
+        MrState::Opened => ("Open", theme::added()),
+    };
+    let mut rows = vec![
+        row(
+            "State",
+            div()
+                .child(div().size(px(8.)).rounded_full().bg(color))
+                .child(state),
+        ),
+        row(
+            "Author",
+            div()
+                .child(discussion::avatar(&m.author, false, 18.))
+                .child(m.author.clone()),
+        ),
+    ];
+    if let Some(p) = facts.and_then(|f| f.pipeline.as_ref()) {
+        let (name, color) = crate::bar::pipeline_icon(p);
+        let (_, said, _) = crate::bar::pipeline_word(p);
+        rows.push(row(
+            "Pipeline",
+            div()
+                .child(icons::icon(name).size(px(13.)).text_color(color))
+                .child(div().text_color(color).child(crate::list::capital(&said))),
+        ));
+    }
+    if let Some(said) = facts
+        .and_then(|f| f.approvals.as_ref())
+        .and_then(crate::list::approvals_words)
+    {
+        rows.push(row("Approvals", div().child(said)));
+    }
+    if let Some((files, added, removed, _)) = facts.and_then(|f| f.size) {
+        rows.push(row(
+            "Changes",
+            div()
+                .child(plural(files, "file"))
+                .child(div().text_color(theme::added()).child(format!("+{added}")))
+                .child(
+                    div()
+                        .text_color(theme::removed())
+                        .child(format!("\u{2212}{removed}")),
+                ),
+        ));
+    }
+    div()
+        .flex()
+        .flex_col()
+        .pt(px(6.))
+        .child(
+            div()
+                .pb(px(10.))
+                .text_size(px(12.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme::muted())
+                .child("The request"),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .border_t_1()
+                .border_color(theme::island_border())
+                .children(rows),
+        )
 }

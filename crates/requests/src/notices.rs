@@ -52,7 +52,7 @@ pub enum Kind {
 }
 
 impl Kind {
-    fn verb(self) -> &'static str {
+    pub(crate) fn verb(self) -> &'static str {
         match self {
             Kind::Mention => "mentioned you",
             Kind::Review => "asked for your review",
@@ -81,7 +81,7 @@ impl Kind {
     }
 
     /// What happened, with nobody named (a host that names no one, GitHub's notifications).
-    fn alone(self) -> &'static str {
+    pub(crate) fn alone(self) -> &'static str {
         match self {
             Kind::Mention => "Mentioned you",
             Kind::Review => "You were asked to review",

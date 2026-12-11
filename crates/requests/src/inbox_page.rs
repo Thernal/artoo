@@ -386,8 +386,8 @@ impl InboxPage {
                     let answerable = n.kind.answerable();
                     let rq = self.requests.read(cx);
                     let look = NoticeLook {
-                        ix: notices.at,
                         request: rq.find(n.iid),
+                        facts: rq.rows.facts(n.iid),
                         thread: n.note.and_then(|note| notices.thread_of(n.iid, note)),
                         view,
                         waiting: &rq.waiting,
@@ -396,24 +396,34 @@ impl InboxPage {
                         selecting: host.selecting(cx)?,
                         writing: answerable.then(|| host.writing(cx)).flatten(),
                     };
-                    Some(notice_preview(n, look, on, cx).into_any_element())
+                    // The notice's header stays over its pane as it scrolls (Design round 73 A2).
+                    let head = inbox_view::notice_head(n, notices.at, on);
+                    Some((
+                        Some(head),
+                        notice_preview(n, look, on, cx).into_any_element(),
+                    ))
                 }
-                InboxRow::Agent(id) => host.answer_preview(id, cx),
+                InboxRow::Agent(id) => host.answer_preview(id, cx).map(|p| (None, p)),
                 InboxRow::Part(id) => part(id).map(|r| {
                     let (mark, icon, _) = marked(r);
-                    inbox_view::part_preview(r, source(r), (&mark, icon), on)
+                    (
+                        None,
+                        inbox_view::part_preview(r, source(r), (&mark, icon), on),
+                    )
                 }),
             })
             .unwrap_or_else(|| {
-                div()
+                let none = div()
                     .flex_1()
                     .flex()
                     .items_center()
                     .justify_center()
                     .text_color(theme::muted())
                     .child("Choose a notification.")
-                    .into_any_element()
+                    .into_any_element();
+                (None, none)
             });
+        let (head, preview) = preview;
         let narrow = handle.is_none();
         div()
             .flex_1()
@@ -441,14 +451,19 @@ impl InboxPage {
             // the list, kept for every list page (the developer, 2026-10-23); a double click sets it back.
             .children(handle)
             .children((!narrow).then(|| {
-                island().flex_1().min_w_0().bg(theme::editor()).child(
-                    div()
-                        .id("inbox-preview")
-                        .flex_1()
-                        .min_h_0()
-                        .overflow_y_scroll()
-                        .child(preview),
-                )
+                island()
+                    .flex_1()
+                    .min_w_0()
+                    .bg(theme::editor())
+                    .children(head)
+                    .child(
+                        div()
+                            .id("inbox-preview")
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .child(preview),
+                    )
             }))
             .into_any_element()
     }

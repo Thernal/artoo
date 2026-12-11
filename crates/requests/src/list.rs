@@ -1232,7 +1232,7 @@ fn marked(text: String, filter: &str) -> gpui::StyledText {
 }
 
 /// Approvals as a row and the preview say them: `1 of 2`, or how many approved where no rule asks.
-fn approvals_words(a: &Approvals) -> Option<String> {
+pub(crate) fn approvals_words(a: &Approvals) -> Option<String> {
     if a.required > 0 {
         Some(format!(
             "{} of {}",
@@ -1801,7 +1801,7 @@ fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
 }
 
 /// `words` with its first letter a capital: "passed" → "Passed".
-fn capital(words: &str) -> String {
+pub(crate) fn capital(words: &str) -> String {
     let mut chars = words.chars();
     chars
         .next()

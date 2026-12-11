@@ -56,6 +56,10 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **The Inbox reads like the requests' list.** Its first row says how many are unread, with Read all beside it, in
   place of New and the bar's ✓✓; the rows read before the Inbox was opened sit under an Earlier band with their
   count; each row is rounded, apart from the list's edges; the header is the Inbox's name alone.
+- **A notification's pane says what happened, where.** Its header holds the request — its glyph, number and title
+  — with Done, Open request and the request's menu, and stays as the pane scrolls. Under it one line says who did
+  what and on which file and line; the note it is about is lit in its discussion; the reply and Resolve share the
+  thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
 - **A note on a rendered document says where.** Its head reads On "Build" after Your agent: the block it is on.
 - **Toasts as a deck.** Several toasts fold into one deck, the newest in front and a count on it; point at it and
   it spreads. They leave one at a time, the front first, and the ones behind keep their time until they come to the

@@ -125,6 +125,8 @@ pub struct Todo {
     pub who: Person,
     pub iid: u64,
     pub ago: i64,
+    /// The note it is about: its discussion's place in the request's, then the note's in the discussion.
+    pub note: Option<(usize, usize)>,
 }
 
 /// What a scene draws: the repository's files and history, its requests, the to-dos.
@@ -575,6 +577,7 @@ impl World {
                     who: KESTREL,
                     iid: 412,
                     ago: 26 * HOUR,
+                    note: None,
                 },
                 Todo {
                     id: 2,
@@ -582,6 +585,8 @@ impl World {
                     who: JUNIPER,
                     iid: 398,
                     ago: 3 * HOUR,
+                    // Her answer in the first discussion: the Inbox's pane shows it lit in its thread.
+                    note: Some((0, 1)),
                 },
             ],
             dirty: Vec::new(),

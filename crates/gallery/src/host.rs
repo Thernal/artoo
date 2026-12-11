@@ -216,10 +216,20 @@ pub fn write_fixture(dir: &Path, world: &World, built: &Built) -> Result<()> {
         .todos
         .iter()
         .map(|t| {
-            let title = (world.requests.iter())
-                .find(|r| r.iid == t.iid)
-                .map(|r| r.title.clone())
-                .unwrap_or_default();
+            let request = world.requests.iter().find(|r| r.iid == t.iid);
+            let title = request.map(|r| r.title.clone()).unwrap_or_default();
+            // A note's to-do links to it, as GitLab's do (`#note_…`), and carries its words.
+            let (target_url, body) = match t.note {
+                Some((k, n)) => {
+                    let body = (request.and_then(|r| r.discussions.get(k)))
+                        .and_then(|d| d.notes.get(n))
+                        .map(|note| note.body.clone())
+                        .unwrap_or_default();
+                    let id = t.iid * 1000 + (k * 10 + n) as u64;
+                    (url(&format!("merge_requests/{}#note_{id}", t.iid)), body)
+                }
+                None => (url(&format!("merge_requests/{}", t.iid)), String::new()),
+            };
             json!({
                 "id": t.id,
                 "action_name": t.action,
@@ -227,7 +237,8 @@ pub fn write_fixture(dir: &Path, world: &World, built: &Built) -> Result<()> {
                 "project": { "path_with_namespace": PROJECT },
                 "target": { "iid": t.iid, "title": title },
                 "created_at": when(t.ago),
-                "body": "",
+                "body": body,
+                "target_url": target_url,
             })
         })
         .collect();
