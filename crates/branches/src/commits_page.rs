@@ -8,7 +8,7 @@ use artoo_core::route::Route;
 use artoo_shell_api::Frame;
 use artoo_ui_kit::format;
 use artoo_ui_kit::hover::{self, Hover, RowTip};
-use artoo_ui_kit::{gap, icons, island, px, row, theme};
+use artoo_ui_kit::{gap, island, px, row, theme};
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, MouseButton, MouseDownEvent, Render,
     SharedString, Window, div, prelude::*,
@@ -177,15 +177,7 @@ impl History {
         let picked = self.picked();
         // Shift picks a run of them, to review as one diff.
         let run = self.picked_run();
-        // A commit's anatomy (#79): its sha and title always; when, and who when there are
-        // several, while the list has 260 px; the icon and its version under 360 px leave first.
-        // The tooltip holds what the row does not say (#202): who when the row leaves it out, exactly when, and the
-        // version when its chip left.
-        let room = self.widths.room("commits");
-        let several = self
-            .commits
-            .first()
-            .is_some_and(|first| self.commits.iter().any(|c| c.author != first.author));
+        // The tooltip holds what the row cuts (#202): its whole message, its why, who, exactly when.
         let this = cx.entity().downgrade();
         let rows: Vec<_> = self
             .commits
@@ -203,90 +195,77 @@ impl History {
                     vec![(Some(summary_cut.clone()), c.summary.clone().into())];
                 // The why, its body's first line (#188, Design A5): the row has one line.
                 tip.extend(first_line_of_body(&c.message).map(|line| (None, line.into())));
-                let when = hover::full_date(c.time);
-                if several && room.second() {
-                    tip.push((Some(author_cut.clone()), c.author.clone().into()));
-                    tip.push((None, when.into()));
-                } else {
-                    tip.push((None, format!("{} · {when}", c.author).into()));
-                }
-                if let Some(v) = came[ix].filter(|_| !room.third()) {
-                    tip.push((None, format!("came with v{v}").into()));
-                }
+                tip.push((Some(author_cut.clone()), c.author.clone().into()));
+                tip.push((None, hover::full_date(c.time).into()));
+                // Two lines (Design round 87, C1): its SHA and message, who under them; at the right its size over
+                // its time.
+                let stats = (self.stats.get(&c.id).copied().flatten()).map(|(added, removed)| {
+                    div()
+                        .flex()
+                        .gap_1()
+                        .child(div().text_color(theme::added()).child(format!("+{added}")))
+                        .child(
+                            div()
+                                .text_color(theme::removed())
+                                .child(format!("−{removed}")),
+                        )
+                });
+                // How much of it you viewed (#209).
+                let viewed = (self.viewed.get(&c.id))
+                    .and_then(|&(done, total)| crate::side::viewed_word(done, total));
                 row(("request-commit", ix), selected)
-                    .h(px(40.))
+                    .h(px(48.))
                     .gap(px(10.))
                     .px(px(10.))
-                    .when(room.third(), |s| {
-                        s.child(
-                            icons::icon("commit")
-                                .size(px(14.))
-                                .text_color(theme::faint()),
-                        )
-                    })
                     .child(
                         div()
-                            .flex_none()
-                            .font_family(theme::code_font())
-                            .text_size(px(12.))
-                            .text_color(theme::faint())
-                            .child(format::short(c.id)),
-                    )
-                    .child(
-                        hover::cut_in_row(c.summary.clone(), c.summary.clone(), &summary_cut)
                             .flex_1()
-                            .min_w_0(),
-                    )
-                    .children((several && room.second()).then(|| {
-                        hover::cut_in_row(c.author.clone(), c.author.clone(), &author_cut)
-                            .flex_none()
-                            .max_w(px(140.))
-                            .text_size(px(11.))
-                            .text_color(theme::muted())
-                    }))
-                    .children(came[ix].filter(|_| room.third()).map(|v| {
-                        div()
-                            .flex_none()
-                            .px(px(6.))
-                            .rounded_full()
-                            .border_1()
-                            .border_color(theme::accent_mark())
-                            .text_size(px(11.))
-                            .text_color(theme::accent_text())
-                            .child(format!("v{v}"))
-                    }))
-                    .children(
-                        (self.stats.get(&c.id).copied().flatten())
-                            .filter(|_| room.second())
-                            .map(|(added, removed)| {
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.))
+                            .child(
                                 div()
-                                    .flex_none()
                                     .flex()
-                                    .gap_1()
-                                    .text_size(px(11.))
-                                    .child(
-                                        div().text_color(theme::added()).child(format!("+{added}")),
-                                    )
+                                    .items_center()
+                                    .gap(px(10.))
                                     .child(
                                         div()
-                                            .text_color(theme::removed())
-                                            .child(format!("−{removed}")),
+                                            .flex_none()
+                                            .font_family(theme::code_font())
+                                            .text_size(px(12.))
+                                            .text_color(theme::faint())
+                                            .child(format::short(c.id)),
                                     )
-                            }),
+                                    .child(
+                                        hover::cut_in_row(
+                                            c.summary.clone(),
+                                            c.summary.clone(),
+                                            &summary_cut,
+                                        )
+                                        .flex_1()
+                                        .min_w_0(),
+                                    ),
+                            )
+                            .child(
+                                hover::cut_in_row(c.author.clone(), c.author.clone(), &author_cut)
+                                    .min_w_0()
+                                    .text_size(px(11.))
+                                    .text_color(theme::muted()),
+                            ),
                     )
-                    .when(room.second(), |s| {
-                        // How much of it you viewed (#209).
-                        s.children(
-                            (self.viewed.get(&c.id))
-                                .and_then(|&(done, total)| crate::side::viewed_word(done, total))
-                                .map(|w| w.text_size(px(11.))),
-                        )
-                        .child(
-                            format::time_cell(c.time)
-                                .text_size(px(11.))
-                                .text_color(theme::faint()),
-                        )
-                    })
+                    .child(
+                        div()
+                            .flex_none()
+                            .flex()
+                            .flex_col()
+                            .items_end()
+                            .gap(px(2.))
+                            .text_size(px(11.))
+                            .children(stats)
+                            .children(viewed.map(|w| w.text_size(px(11.))))
+                            .child(format::time_cell(c.time).text_color(theme::faint())),
+                    )
                     .row_tip_cut(selected, tip)
                     // Its SHA, its message, its link (#162).
                     .on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, _, cx| {
@@ -306,7 +285,8 @@ impl History {
                         }
                     })
             })
-            .collect();
+            .collect::<Vec<_>>();
+        let rows = self.by_version(rows, &came);
         island()
             .flex_1()
             .min_h_0()
@@ -346,6 +326,108 @@ impl History {
                     .children(rows),
             )
             .into_any_element()
+    }
+}
+
+impl History {
+    /// The rows under their versions, newest first (Design round 87, C1): each version's head — its number, how it
+    /// came and when, its commits counted —, the commits it brought under it; a version whose commits the branch no
+    /// longer holds says what replaced it. Without versions, the rows alone.
+    fn by_version(
+        &self,
+        rows: Vec<gpui::Stateful<gpui::Div>>,
+        came: &[Option<usize>],
+    ) -> Vec<AnyElement> {
+        if self.versions.is_empty() {
+            return rows
+                .into_iter()
+                .map(IntoElement::into_any_element)
+                .collect();
+        }
+        let mut rows: Vec<Option<gpui::Stateful<gpui::Div>>> = rows.into_iter().map(Some).collect();
+        let mut out = Vec::new();
+        for v in self.versions.iter().rev() {
+            let mine: Vec<usize> = (0..rows.len())
+                .filter(|&i| came.get(i).copied().flatten() == Some(v.number))
+                .collect();
+            let next = self.versions.iter().find(|n| n.number == v.number + 1);
+            let replaced = mine.is_empty().then_some(next).flatten();
+            // How it came, in a word before when: Pushed today, Amended Thu.
+            let kind = match format::reason(&v.reason) {
+                "push" => "Pushed",
+                "amend" => "Amended",
+                "rebase" => "Rebased",
+                "fetch" => "Fetched",
+                "reset" => "Reset",
+                "commit" => "Committed",
+                "created" => "Created",
+                _ => "Came",
+            };
+            out.push(
+                div()
+                    .id(("commits-version", v.number))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .px(px(10.))
+                    .pt(px(8.))
+                    .pb(px(4.))
+                    .text_size(px(12.))
+                    .text_color(theme::muted())
+                    .child(
+                        div()
+                            .flex_none()
+                            .px(px(6.))
+                            .rounded(px(4.))
+                            .bg(theme::hover())
+                            .text_size(px(11.))
+                            .text_color(theme::text())
+                            .child(format!("v{}", v.number)),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_color(theme::text())
+                            .child(format!("{kind} {}", format::when_word(v.time))),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_color(theme::faint())
+                            .child(match mine.len() {
+                                0 => v.commits.to_string(),
+                                n => n.to_string(),
+                            }),
+                    )
+                    .children(replaced.map(|n| {
+                        let how = match format::reason(&n.reason) {
+                            "amend" => "amended",
+                            "rebase" => "rebased",
+                            "fetch" => "force-pushed",
+                            "reset" => "reset",
+                            _ => "pushed again",
+                        };
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_color(theme::faint())
+                            .child(format!("Replaced by v{}: {how}", n.number))
+                    }))
+                    .into_any_element(),
+            );
+            out.extend(
+                mine.into_iter()
+                    .filter_map(|i| rows[i].take())
+                    .map(IntoElement::into_any_element),
+            );
+        }
+        // A commit no version brought, after them.
+        out.extend(
+            rows.into_iter()
+                .flatten()
+                .map(IntoElement::into_any_element),
+        );
+        out
     }
 }
 

@@ -60,6 +60,10 @@ for someone using the app, not for someone reading the code; the commits follow 
   — with Done, Open request and the request's menu, and stays as the pane scrolls. Under it one line says who did
   what and on which file and line; the note it is about is lit in its discussion; the reply and Resolve share the
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
+- **A request's commits by version.** Its Commits list each version newest first — its number, how it came and
+  when, its commits counted — with the commits it brought under it; a version whose commits are gone says what
+  replaced it. Each commit is two lines, its SHA and message over who wrote it, its size over its time. The list's
+  State menu draws each state by its glyph and count, and Every state with all of them.
 - **No discussions yet.** A request with none says Discussions 0 and a line with its glyph, and its composer asks to
   start a discussion, the same words as when it has some.
 - **A link's tip and a request's card.** ⌘ held over a link says where a click goes in a tip under it — what opens

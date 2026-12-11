@@ -129,6 +129,23 @@ pub fn all() -> Vec<Scene> {
             ],
         )),
         Scene::new(
+            "requests/commits",
+            "Request 398's Commits, its versions with the commits each came with (Design round 87, C1).",
+            |c| {
+                c.set("ARTOO_SNAPSHOT_MR", "398");
+                c.set("ARTOO_SNAPSHOT_CLICK", "532,59");
+            },
+        ),
+        Scene::new(
+            "requests/state-menu",
+            "The merged list's State menu open (Design round 87, A1): each state by its glyph and count, Every state \
+             with all of them.",
+            |c| {
+                c.view("merged-requests");
+                c.set("ARTOO_SNAPSHOT_CLICK", "315,102");
+            },
+        ),
+        Scene::new(
             "requests/page",
             "A merge request open on its Overview.",
             |_| {},

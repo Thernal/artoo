@@ -12,6 +12,8 @@ use artoo_hosts_api::connect::{self, Connect, Here};
 use artoo_requests_api::Change;
 pub(super) use artoo_requests_api::Scope;
 use artoo_requests_api::{Act, Acts, Listing};
+use artoo_ui_kit::menu::Lead;
+use artoo_ui_kit::theme;
 use artoo_ui_kit::toast::{Fact, Tone, Words};
 use gpui::{App, ClickEvent, Context, WeakEntity, div, prelude::*};
 use std::rc::Rc;
@@ -1071,10 +1073,17 @@ impl Workspace {
                 ]
                 .into_iter()
                 .map(|s| {
+                    // Each state by its glyph in its colour (Design round 87, A1).
+                    let (icon, colour) = match s {
+                        mr::MrState::Opened => ("circle-dot", theme::added()),
+                        mr::MrState::Merged => ("merge", theme::accent()),
+                        mr::MrState::Closed => ("circle-x", theme::removed()),
+                    };
                     let entry = Entry::new(
                         s.word(),
                         Act::new(move |this, _, cx| this.set_request_view(s, cx)),
                     )
+                    .lead(Lead::Icon(icon, colour))
                     .checked(!every && s == view);
                     // How many, as far as it is known without asking.
                     match requests.state_count(s, cx) {
@@ -1083,8 +1092,17 @@ impl Workspace {
                     }
                 })
                 .collect();
+                // Every state, how many in all when each is known.
+                let total = [
+                    mr::MrState::Opened,
+                    mr::MrState::Merged,
+                    mr::MrState::Closed,
+                ]
+                .into_iter()
+                .map(|s| requests.state_count(s, cx))
+                .sum::<Option<usize>>();
                 let all = Entry::new(
-                    "All states",
+                    "Every state",
                     Act::new(|this, _, cx| {
                         if let Some(requests) = this.requests_api() {
                             requests.set_every_state(cx);
@@ -1092,7 +1110,12 @@ impl Workspace {
                         cx.notify();
                     }),
                 )
+                .lead(Lead::Icon("layers", theme::muted()))
                 .checked(every);
+                let all = match total {
+                    Some(n) => all.quiet(n.to_string()),
+                    None => all,
+                };
                 this.open_menu(e.position(), vec![listed, vec![all]], cx);
             }));
         // How the open rows are grouped and ordered (#189); the merged and the closed are newest first.
