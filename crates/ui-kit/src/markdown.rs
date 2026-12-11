@@ -853,12 +853,19 @@ fn inline_drawn(i: &Inline, mentions: bool, ctx: &mut Ctx) -> AnyElement {
         .collect();
     let found = found(&i.text, &taken, ctx);
     let mut highlights = highlights;
+    // A SHA found in the text is drawn as code, in the link's colour, not underlined (Design round 85, C1).
+    let sha = |r: &std::ops::Range<usize>| {
+        let word = i.text.get(r.clone()).unwrap_or_default();
+        (7..=40).contains(&word.len()) && word.bytes().all(|b| b.is_ascii_hexdigit())
+    };
     for (r, _) in &found {
+        let code = sha(r);
         highlights.push((
             r.clone(),
             HighlightStyle {
                 color: Some(accent),
-                underline: Some(UnderlineStyle {
+                background_color: code.then_some(code_bg),
+                underline: (!code).then_some(UnderlineStyle {
                     thickness: px(1.),
                     color: Some(accent),
                     wavy: false,
@@ -935,12 +942,18 @@ fn inline_drawn(i: &Inline, mentions: bool, ctx: &mut Ctx) -> AnyElement {
         highlights = cut;
     }
     highlights.sort_by_key(|(r, _)| r.start);
-    let fonts: Vec<_> = i
+    let mut fonts: Vec<_> = i
         .spans
         .iter()
         .filter(|s| s.style.code)
         .map(|s| (s.range.clone(), theme::code_font()))
+        .chain(
+            (found.iter())
+                .filter(|(r, _)| sha(r))
+                .map(|(r, _)| (r.clone(), theme::code_font())),
+        )
         .collect();
+    fonts.sort_by_key(|(r, _)| r.start);
     let styled = StyledText::new(i.text.clone())
         .with_highlights(highlights)
         .with_font_family_overrides(fonts);
