@@ -270,6 +270,15 @@ pub fn all() -> Vec<Scene> {
             },
         ),
         Scene::new(
+            "requests/line-marker",
+            "The line marker in the login request's changes (Design round 91, D3): C, then N to the next change; under it Line \
+             and its number, and what the keys do there.",
+            |c| {
+                c.set("ARTOO_SNAPSHOT_MR", "398");
+                keys(c, "ctrl-tab ctrl-tab wait c n");
+            },
+        ),
+        Scene::new(
             "agents/window",
             "The Agents window: no session, the reviewer's drafts not sent yet listed first, and a session with what is \
              between you.",

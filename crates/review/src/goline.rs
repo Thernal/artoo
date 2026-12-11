@@ -9,7 +9,7 @@ use crate::review::{Review, ReviewEvent};
 use artoo_core::rows::Segment;
 use artoo_core::textedit::TextEdit;
 use artoo_shell_api::{Input, Typed};
-use artoo_ui_kit::hover::Hover;
+
 use artoo_ui_kit::input::{self, Area, Edit};
 use artoo_ui_kit::{ROW_RADIUS, hover, keys, px, theme};
 use gpui::{App, Div, Entity, Keystroke, WeakEntity, div, prelude::*};
@@ -205,61 +205,73 @@ impl Review {
         // With nothing typed the line is the change you are at, said; a range says its ends (#191).
         let (label, said) = match (self.goline_anchor, self.goline_range()) {
             (Some(_), Some((_, first, last))) if first != last => {
-                (format!("Comment on lines {first}–{last}"), None)
+                (format!("Lines {first}–{last}"), None)
             }
             (_, Some((_, line, _))) if text.is_empty() => {
-                ("Comment on line".to_owned(), Some(line.to_string()))
+                ("Line".to_owned(), Some(line.to_string()))
             }
-            _ => ("Comment on line".to_owned(), None),
+            _ => ("Line".to_owned(), None),
         };
-        let ranged = label.starts_with("Comment on lines");
+        let ranged = label.starts_with("Lines");
         let field = (!ranged).then(|| self.goline_field(text, active, this));
         Some(
-            div().w_full().pl(px(indent)).pr(px(12.)).py(px(4.)).child(
-                div()
-                    .max_w(px(640.))
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .px_3()
-                    .py(px(6.))
-                    .rounded(px(ROW_RADIUS))
-                    .border_2()
-                    .border_color(theme::focus())
-                    .bg(theme::panel())
-                    .font_family(theme::ui_font())
-                    .text_size(px(12.))
-                    .child(div().text_color(theme::text()).child(label))
-                    .children(said.map(|line| {
-                        div()
-                            .font_family(theme::code_font())
-                            .text_color(theme::text())
-                            .child(line)
-                    }))
-                    .children(field.map(|field| {
-                        div()
-                            .min_w(px(24.))
-                            .font_family(theme::code_font())
-                            .child(field)
-                    }))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(10.))
-                            .text_size(px(11.))
-                            .text_color(theme::faint())
-                            .child(key_hint("write", "↵"))
-                            .child(key_hint("step", "↑↓"))
-                            .child(key_hint("range", "⇧↑↓"))
-                            .child(
-                                div()
-                                    .id("goline-esc")
-                                    .child(keys::caps("esc", keys::On::Plain))
-                                    .tip("esc puts the marker away"),
-                            ),
-                    ),
-            ),
+            div()
+                .w_full()
+                .flex()
+                .pl(px(indent))
+                .pr(px(12.))
+                .py(px(4.))
+                .child(
+                    div()
+                        .max_w(px(640.))
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .px_3()
+                        .py(px(6.))
+                        // A quiet card under the line (Design round 91, D3): the comment glyph, Line and its number, what
+                        // the keys do there — their words always, the keys while ⌘ is held.
+                        .rounded(px(ROW_RADIUS))
+                        .border_1()
+                        .border_color(theme::island_border())
+                        .bg(theme::panel())
+                        .shadow_md()
+                        .font_family(theme::ui_font())
+                        .text_size(px(12.))
+                        .child(
+                            artoo_ui_kit::icons::icon("message")
+                                .size(px(13.))
+                                .text_color(theme::accent_text()),
+                        )
+                        .child(
+                            div()
+                                .font_weight(gpui::FontWeight::MEDIUM)
+                                .text_color(theme::text())
+                                .child(label),
+                        )
+                        .children(said.map(|line| {
+                            div()
+                                .font_family(theme::code_font())
+                                .text_color(theme::text())
+                                .child(line)
+                        }))
+                        .children(field.map(|field| {
+                            div()
+                                .min_w(px(24.))
+                                .font_family(theme::code_font())
+                                .child(field)
+                        }))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(10.))
+                                .text_size(px(11.))
+                                .text_color(theme::faint())
+                                .child(key_hint("comment", "↵"))
+                                .child(key_hint("range", "⇧↑↓")),
+                        ),
+                ),
         )
     }
 
@@ -381,14 +393,12 @@ pub fn input(review: Entity<Review>) -> Input {
     }
 }
 
-/// A word and its key as a cap, the prompt's hint (Design round 17, K3): `write ↵`.
+/// A word and, while ⌘ is held, its key in plain glyphs: the prompt's hint (Design round 91, D3): `comment ↵`.
 fn key_hint(word: &'static str, key: &'static str) -> Div {
-    keys::hint_row(
-        div()
-            .flex()
-            .items_center()
-            .gap(px(4.))
-            .child(word)
-            .child(keys::caps_shown(key, keys::On::Plain)),
-    )
+    div()
+        .flex()
+        .items_center()
+        .gap(px(4.))
+        .child(word)
+        .children(keys::showing().then(|| keys::text(key).into_owned()))
 }

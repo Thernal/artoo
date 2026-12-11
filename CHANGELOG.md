@@ -62,6 +62,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
 - **A commit's Overview as Design draws it.** Its subject larger, the page no wider than it reads well, and its
   files one framed row — their count and lines, Changes at its end — that opens them whole.
+- **The line marker's card, quiet.** Under a line marked with C: the comment glyph, Line and its number, then
+  comment and range — their keys while ⌘ is held — in a card as wide as its words, without the focus ring.
 - **Recent places, plainer.** ⌘E's field says Recent places, no list of kinds after it; a request's number stands in
   bold before its title there and in ⌘K.
 - **⌘K's rows without keys at rest.** A row of the search window says its key only while ⌘ is held, in plain
