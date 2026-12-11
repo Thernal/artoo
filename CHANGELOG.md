@@ -39,7 +39,10 @@ for someone using the app, not for someone reading the code; the commits follow 
   commits beside them, the title is the page's title, and the description has an editor of its own: Write and
   Preview at its head, Bold, Code, Link, List and @ at its foot. Reviewers, Labels, Milestone and When it merges
   stand in a column at the right, Reviewers first: a field to search the members, those chosen under it, and the
-  code owners not chosen one click away under Suggested.
+  code owners not chosen one click away under Suggested. Template: Default is a chip at the editor's head, its
+  menu over the field with what each template asks for and No template; no empty menu opens. Labels' and
+  Milestone's menus float from their rows, a filter first, and nothing under them moves; a milestone's due date
+  reads Nov 28.
 - **Toasts as a deck.** Several toasts fold into one deck, the newest in front and a count on it; point at it and
   it spreads. They leave one at a time, the front first, and the ones behind keep their time until they come to the
   front.

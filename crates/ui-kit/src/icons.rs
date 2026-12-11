@@ -692,6 +692,7 @@ const ICONS: &[(&str, &str)] = &[
             r#"<path d="M21.532 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7.008 7.008 0 0 0 10 5.07"/>"#
         ),
     ),
+    ("minus", lucide!(r#"<path d="M5 12h14"/>"#)),
     (
         "arrow-right",
         lucide!(r#"<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>"#),

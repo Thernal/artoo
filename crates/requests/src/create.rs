@@ -23,7 +23,7 @@ use artoo_shell_api::{Input, Services, Typed};
 use artoo_ui_kit::complete::{list_key, render_list};
 use artoo_ui_kit::components::{self, Size};
 use artoo_ui_kit::controls::chip;
-use artoo_ui_kit::format::plural;
+use artoo_ui_kit::format::{month_day, plural};
 use artoo_ui_kit::hover::Hover as _;
 use artoo_ui_kit::input::Area;
 use artoo_ui_kit::input::{self, Edit};
@@ -48,6 +48,8 @@ enum Focus {
     Description,
     /// Reviewers: what is typed searches the project's members (#190).
     Reviewers,
+    /// The filter of the Labels or Milestone list open (round 71 B1, B2).
+    Filter,
 }
 
 /// A list open under its field.
@@ -82,6 +84,10 @@ pub struct NewRequest {
     milestones: Vec<Milestone>,
     lists_read: bool,
     menu: Option<Menu>,
+    /// What is typed in the open list's filter, the row the keys stand on, and the field that had the keyboard before.
+    filter: String,
+    menu_at: usize,
+    before: Focus,
     /// The files merging into the target would leave in conflict; `None` while not known.
     conflicts: Option<Vec<String>>,
     /// Code owners of the changed files; they start as the reviewers.
@@ -148,6 +154,30 @@ impl NewRequest {
             delete_branch: self.delete_branch,
             squash: self.squash,
             saved: 0,
+        }
+    }
+
+    /// `menu` opens; Labels' and Milestone's take the keyboard for their filter.
+    fn open_menu(&mut self, menu: Menu) {
+        if self.focus != Focus::Filter {
+            self.before = self.focus;
+        }
+        self.menu = Some(menu);
+        self.filter.clear();
+        self.menu_at = 0;
+        let filtered = menu != Menu::Templates;
+        if filtered || self.focus == Focus::Filter {
+            self.focus = if filtered { Focus::Filter } else { self.before };
+            self.reset_field();
+        }
+    }
+
+    /// The open list closes; the field that had the keyboard has it again.
+    fn close_menu(&mut self) {
+        self.menu = None;
+        if self.focus == Focus::Filter {
+            self.focus = self.before;
+            self.reset_field();
         }
     }
 
@@ -333,6 +363,9 @@ impl Requests {
             milestones: Vec::new(),
             lists_read: false,
             menu: None,
+            filter: String::new(),
+            menu_at: 0,
+            before: Focus::Title,
             conflicts: None,
             suggested: Vec::new(),
             reviewers_touched: false,
@@ -478,9 +511,19 @@ impl Requests {
     }
 
     pub fn use_template(&mut self, ix: usize) {
-        if let Some(n) = self.creating.as_mut()
-            && let Some((name, text)) = n.templates.get(ix).cloned()
-        {
+        let Some(n) = self.creating.as_mut() else {
+            return;
+        };
+        // Past the last template: No template.
+        if ix >= n.templates.len() {
+            n.description.clear();
+            n.started.clear();
+            n.started_from = None;
+            n.close_menu();
+            n.reset_field();
+            return;
+        }
+        if let Some((name, text)) = n.templates.get(ix).cloned() {
             n.description = text;
             n.started = n.description.clone();
             n.started_from = Some(if name == "Project settings" {
@@ -488,7 +531,7 @@ impl Requests {
             } else {
                 format!("from {} template", template_name(&name))
             });
-            n.menu = None;
+            n.close_menu();
             n.reset_field();
         }
     }
@@ -506,7 +549,11 @@ impl Requests {
 
     fn toggle_create_menu(&mut self, menu: Menu, cx: &mut Context<Self>) {
         if let Some(n) = self.creating.as_mut() {
-            n.menu = (n.menu != Some(menu)).then_some(menu);
+            if n.menu == Some(menu) {
+                n.close_menu();
+            } else {
+                n.open_menu(menu);
+            }
         }
         cx.notify();
     }
@@ -762,6 +809,17 @@ impl Requests {
     /// ↑ ↓ on From's or Into's list (#159), or Reviewers' (#190): they come as the commit keys while the field has
     /// no caret, so the zones hand them here.
     pub fn step_branch_list(&mut self, branches: &[BranchRef], down: bool) -> bool {
+        if let Some(n) = self.creating.as_mut()
+            && n.focus == Focus::Filter
+        {
+            let count = side_rows(n).len();
+            n.menu_at = if down {
+                (n.menu_at + 1).min(count.saturating_sub(1))
+            } else {
+                n.menu_at.saturating_sub(1)
+            };
+            return true;
+        }
         let members = self.reviewer_choices().len();
         if members > 0 {
             let Some(n) = self.creating.as_mut() else {
@@ -844,7 +902,7 @@ impl Requests {
             return None;
         }
         if key.key == "escape" && n.menu.is_some() {
-            n.menu = None;
+            n.close_menu();
             cx.notify();
             return None;
         }
@@ -860,6 +918,31 @@ impl Requests {
             n.preview = !n.preview;
             cx.notify();
             return None;
+        }
+        // The open list's filter: ↵ picks the row the keys stand on, ↑ ↓ step; ⇥ closes the list and goes on from
+        // the field that had the keyboard.
+        if n.focus == Focus::Filter {
+            match key.key.as_str() {
+                "enter" => {
+                    if let Some(row) = side_rows(n).into_iter().nth(n.menu_at) {
+                        self.side_pick(row.pick);
+                    }
+                    cx.notify();
+                    return None;
+                }
+                "up" | "down" => {
+                    let count = side_rows(n).len();
+                    n.menu_at = if key.key == "down" {
+                        (n.menu_at + 1).min(count.saturating_sub(1))
+                    } else {
+                        n.menu_at.saturating_sub(1)
+                    };
+                    cx.notify();
+                    return None;
+                }
+                "tab" => n.close_menu(),
+                _ => {}
+            }
         }
         // From's or Into's list: ↵ chooses (↑ ↓ come through `step_branch_list`); esc closes
         // the list, not the card.
@@ -941,6 +1024,7 @@ impl Requests {
                 (Focus::Title, false) | (Focus::Reviewers, true) => Focus::Description,
                 (Focus::Description, false) | (Focus::Source, true) => Focus::Reviewers,
                 (Focus::Reviewers, false) | (Focus::Target, true) => Focus::Source,
+                (Focus::Filter, _) => Focus::Title,
             };
             n.reset_field();
             cx.notify();
@@ -959,6 +1043,7 @@ impl Requests {
             Focus::Title => &mut n.title,
             Focus::Description => &mut n.description,
             Focus::Reviewers => &mut n.reviewer_query,
+            Focus::Filter => &mut n.filter,
         };
         let edit = if n.focus == Focus::Description {
             input::edit_area
@@ -983,6 +1068,7 @@ impl Requests {
                 }
                 n.reviewer_at = 0;
                 n.reviewer_scroll.scroll_to_item(0);
+                n.menu_at = 0;
             }
             Edit::Selected | Edit::Ignored => {}
         }
@@ -1218,158 +1304,161 @@ impl Requests {
             .child(div().id("create-ahead").child(commits))
     }
 
-    /// A list under a field: rows of `(label, chosen, dotted, end)`, each a click; a dotted one (a label) leads with
-    /// Design's dot in the hue of its name (#277).
-    fn create_menu(
-        &self,
-        id: &'static str,
-        rows: Vec<(String, bool, bool, Option<String>)>,
-        pick: impl Fn(&mut Self, usize, &mut Context<Self>) + Clone + 'static,
-        cx: &mut Context<Self>,
-    ) -> gpui::Stateful<gpui::Div> {
-        div()
-            .id(id)
-            .max_h(px(240.))
-            .overflow_y_scroll()
-            // The wheel stays with the list, not the form around it (#159).
-            .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
-            .p(px(4.))
-            .rounded(px(ROW_RADIUS))
-            .border_1()
-            .border_color(theme::island_border())
-            .bg(theme::panel())
-            .children(
-                rows.into_iter()
-                    .enumerate()
-                    .map(|(i, (label, on, dotted, end))| {
-                        let pick = pick.clone();
-                        div()
-                            .id((id, i))
-                            .px(px(8.))
-                            .h(px(26.))
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .rounded(px(ROW_RADIUS))
-                            .cursor_pointer()
-                            .hover(|s| s.bg(theme::hover()))
-                            .child(
-                                div()
-                                    .w(px(12.))
-                                    .flex_none()
-                                    .text_color(theme::accent_text())
-                                    .child(if on { "✓" } else { "" }),
-                            )
-                            .when(dotted, |r| r.child(artoo_ui_kit::components::dot(&label)))
-                            .child(hover::cut("label", label).flex_1())
-                            .children(end.map(|e| {
-                                div()
-                                    .flex_none()
-                                    .text_size(px(11.))
-                                    .text_color(theme::faint())
-                                    .child(e)
-                            }))
-                            .on_click(
-                                cx.listener(move |this, _: &ClickEvent, _, cx| pick(this, i, cx)),
-                            )
-                    }),
-            )
-    }
-
-    /// Templates ▾ open: every template; the one the description started from is ticked.
-    fn render_template_menu(
-        &self,
-        n: &NewRequest,
-        acts: Acts,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let rows = n
-            .templates
-            .iter()
-            .map(|(name, text)| {
-                (
-                    template_name(name).to_owned(),
-                    *text == n.started,
+    /// Template ▾ open (round 71 A2): every template with what it asks for, then No template; the one the description
+    /// started from is ticked. It floats from the chip over the field, and is not drawn with no template to offer.
+    fn render_template_menu(&self, n: &NewRequest, acts: Acts) -> Option<AnyElement> {
+        if n.templates.is_empty() {
+            return None;
+        }
+        let chosen = n.templates.iter().position(|(_, text)| *text == n.started);
+        let rows = (n.templates.iter())
+            .map(|(name, text)| (Some(name.as_str()), template_gist(text)))
+            .chain(std::iter::once((None, None)))
+            .enumerate()
+            .map(|(i, (name, gist))| {
+                let acts = acts.clone();
+                menu_row(
+                    ("create-template", i),
+                    icons::icon(if name.is_some() { "file" } else { "minus" })
+                        .size(px(14.))
+                        .into_any_element(),
+                    name.map_or_else(|| "No template".to_owned(), |n| template_name(n).to_owned()),
+                    gist,
+                    chosen.map_or(name.is_none(), |c| c == i),
                     false,
-                    None,
                 )
-            })
-            .collect();
-        self.create_menu(
-            "create-template-menu",
-            rows,
-            move |_, i, cx| acts(Act::UseTemplate(i), cx),
-            cx,
-        )
-        .into_any_element()
+                .on_click(move |_: &ClickEvent, _, cx| acts(Act::UseTemplate(i), cx))
+            });
+        Some(floating(
+            menu_box().w(px(300.)).children(rows),
+            gpui::Anchor::TopRight,
+        ))
     }
 
-    /// Labels' or Milestone's list while it is open, with the menu it belongs to.
+    /// Labels' or Milestone's list while it is open (round 71 B1, B2), with the menu it belongs to: a filter first,
+    /// then the rows, floating from its row as wide as it, over what follows.
     fn render_side_menu(
         &self,
         n: &NewRequest,
+        typing: bool,
         cx: &mut Context<Self>,
     ) -> Option<(Menu, AnyElement)> {
-        match n.menu {
-            Some(Menu::Labels) if !n.all_labels.is_empty() => Some((
-                Menu::Labels,
-                self.create_menu(
-                    "create-label-menu",
-                    n.all_labels
-                        .iter()
-                        .map(|l| (l.name.clone(), n.labels.contains(&l.name), true, None))
-                        .collect(),
-                    |this, i, cx| {
-                        if let Some(n) = this.creating.as_mut()
-                            && let Some(name) = n.all_labels.get(i).map(|l| l.name.clone())
-                        {
-                            match n.labels.iter().position(|l| *l == name) {
-                                Some(at) => {
-                                    n.labels.remove(at);
-                                }
-                                None => n.labels.push(name),
-                            }
-                        }
-                        cx.notify();
-                    },
-                    cx,
-                )
-                .into_any_element(),
-            )),
-            Some(Menu::Milestone) if !n.milestones.is_empty() => Some((
-                Menu::Milestone,
-                self.create_menu(
-                    "create-milestone-menu",
-                    std::iter::once((
-                        "No milestone".to_owned(),
-                        n.milestone.is_none(),
+        let menu = n.menu.filter(|m| *m != Menu::Templates)?;
+        let labels = menu == Menu::Labels;
+        if labels && n.all_labels.is_empty() || !labels && n.milestones.is_empty() {
+            return None;
+        }
+        let rows = side_rows(n);
+        let empty = rows.is_empty();
+        let id = if labels {
+            "create-label-menu"
+        } else {
+            "create-milestone-menu"
+        };
+        let filter = div()
+            .h(px(32.))
+            .px(px(8.))
+            .mb(px(4.))
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .border_b_1()
+            .border_color(theme::border())
+            .child(
+                icons::icon("search")
+                    .flex_none()
+                    .size(px(14.))
+                    .text_color(theme::faint()),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .child(n.area.field(
+                        &n.filter,
+                        typing && n.focus == Focus::Filter,
+                        if labels {
+                            "Filter labels…"
+                        } else {
+                            "Filter milestones…"
+                        },
                         false,
-                        None,
-                    ))
-                    .chain(n.milestones.iter().map(|m| {
-                        (
-                            m.title.clone(),
-                            n.milestone == Some(m.id),
-                            false,
-                            m.due.clone().map(|d| format!("due {d}")),
-                        )
-                    }))
-                    .collect(),
-                    |this, i, cx| {
-                        if let Some(n) = this.creating.as_mut() {
-                            n.milestone = i
-                                .checked_sub(1)
-                                .and_then(|i| n.milestones.get(i))
-                                .map(|m| m.id);
-                            n.menu = None;
-                        }
+                        area_of,
+                        cx,
+                    )),
+            );
+        let list = div()
+            .id(id)
+            .max_h(px(260.))
+            .overflow_y_scroll()
+            // The wheel stays with the list, not the column under it (#159).
+            .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+            .children(rows.into_iter().enumerate().map(|(i, row)| {
+                let lead = match &row.pick {
+                    SidePick::Label(name) => components::dot(name).into_any_element(),
+                    SidePick::Milestone(id) => {
+                        icons::icon(if id.is_some() { "flag" } else { "minus" })
+                            .size(px(14.))
+                            .into_any_element()
+                    }
+                };
+                let pick = row.pick.clone();
+                menu_row((id, i), lead, row.name, row.end, row.on, i == n.menu_at).on_click(
+                    cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        cx.stop_propagation();
+                        this.side_pick(pick.clone());
                         cx.notify();
-                    },
-                    cx,
+                    }),
                 )
-                .into_any_element(),
-            )),
-            _ => None,
+            }))
+            .when(empty, |s| {
+                s.child(
+                    div()
+                        .h(px(28.))
+                        .px(px(8.))
+                        .flex()
+                        .items_center()
+                        .text_color(theme::faint())
+                        .child(if labels {
+                            "No label has that"
+                        } else {
+                            "No milestone has that"
+                        }),
+                )
+            });
+        let width = n.widths.width(if labels {
+            "create-labels"
+        } else {
+            "create-milestone"
+        });
+        Some((
+            menu,
+            floating(
+                menu_box().w(px(width.max(220.))).child(filter).child(list),
+                gpui::Anchor::TopLeft,
+            ),
+        ))
+    }
+
+    /// A row of the open Labels or Milestone list picked: a label is added or taken off, the list staying open; a
+    /// milestone is chosen and its list closes.
+    fn side_pick(&mut self, pick: SidePick) {
+        let Some(n) = self.creating.as_mut() else {
+            return;
+        };
+        match pick {
+            SidePick::Label(name) => match n.labels.iter().position(|l| *l == name) {
+                Some(at) => {
+                    n.labels.remove(at);
+                }
+                None => n.labels.push(name),
+            },
+            SidePick::Milestone(id) => {
+                n.milestone = id;
+                n.close_menu();
+            }
         }
     }
 
@@ -1564,8 +1653,9 @@ impl Requests {
         let github = look.github;
         // Built first: they need the context to themselves.
         let template_menu = (n.menu == Some(Menu::Templates))
-            .then(|| self.render_template_menu(n, acts.clone(), cx));
-        let side_menu = self.render_side_menu(n, cx);
+            .then(|| self.render_template_menu(n, acts.clone()))
+            .flatten();
+        let side_menu = self.render_side_menu(n, typing, cx);
         // From's and Into's lists, each under its field while it has the keyboard (#159).
         let source_list = self.render_branch_list(n, true, look.branches, acts.clone());
         let target_list = self.render_branch_list(n, false, look.branches, acts);
@@ -1739,7 +1829,7 @@ impl Requests {
             .iter()
             .find(|(_, text)| *text == n.started)
             .map(|(name, _)| template_name(name).to_owned());
-        let template_chip = (n.templates.len() > 1).then(|| {
+        let template_chip = (!n.templates.is_empty()).then(|| {
             let open = n.menu == Some(Menu::Templates);
             let said = match &template {
                 Some(name) => format!("Template: {name}"),
@@ -1882,9 +1972,11 @@ impl Requests {
                             .text_color(theme::faint())
                             .child(capitalized(&from))
                     }))
-                    .children(template_chip),
+                    .children(
+                        template_chip
+                            .map(|chip| div().relative().child(chip).children(template_menu)),
+                    ),
             )
-            .children(template_menu)
             .child(
                 div()
                     .id("create-description")
@@ -2197,26 +2289,26 @@ impl Requests {
             None => {}
         }
         let open = |menu: Menu| n.menu == Some(menu);
+        // The list floats from the row, measured for its width.
         let labels = vec![
             side_field("create-labels", "tag", labels, open(Menu::Labels))
+                .child(n.widths.measure("create-labels"))
+                .children(labels_menu)
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.toggle_create_menu(Menu::Labels, cx)
                 }))
                 .into_any_element(),
-        ]
-        .into_iter()
-        .chain(labels_menu)
-        .collect();
+        ];
+        // The list floats from the row, measured for its width.
         let milestone = vec![
             side_field("create-milestone", "flag", milestone, open(Menu::Milestone))
+                .child(n.widths.measure("create-milestone"))
+                .children(milestone_menu)
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.toggle_create_menu(Menu::Milestone, cx)
                 }))
                 .into_any_element(),
-        ]
-        .into_iter()
-        .chain(milestone_menu)
-        .collect();
+        ];
 
         // When it merges: what the host does with it.
         let option = |id: &'static str, on: bool, said: &'static str| {
@@ -2332,6 +2424,7 @@ fn side_field(
 ) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
+        .relative()
         .h(px(30.))
         .px(px(8.))
         .mx(px(-8.))
@@ -2484,6 +2577,160 @@ pub fn input(requests: Entity<Requests>, services: Rc<Services>) -> Input {
     }
 }
 
+/// What a row of the Labels or Milestone list does when picked.
+#[derive(Clone)]
+enum SidePick {
+    Label(String),
+    Milestone(Option<u64>),
+}
+
+/// A row of the Labels or Milestone list: its name, whether it is chosen, its due date (a milestone's).
+struct SideRow {
+    name: String,
+    on: bool,
+    end: Option<String>,
+    pick: SidePick,
+}
+
+/// The open Labels or Milestone list's rows, those whose name holds what the filter has.
+fn side_rows(n: &NewRequest) -> Vec<SideRow> {
+    let typed = n.filter.trim().to_lowercase();
+    let fits = |name: &str| typed.is_empty() || name.to_lowercase().contains(&typed);
+    match n.menu {
+        Some(Menu::Labels) => (n.all_labels.iter())
+            .filter(|l| fits(&l.name))
+            .map(|l| SideRow {
+                name: l.name.clone(),
+                on: n.labels.contains(&l.name),
+                end: None,
+                pick: SidePick::Label(l.name.clone()),
+            })
+            .collect(),
+        Some(Menu::Milestone) => {
+            std::iter::once(SideRow {
+                name: "No milestone".to_owned(),
+                on: n.milestone.is_none(),
+                end: None,
+                pick: SidePick::Milestone(None),
+            })
+            .chain(n.milestones.iter().map(|m| SideRow {
+                name: m.title.clone(),
+                on: n.milestone == Some(m.id),
+                end:
+                    m.due.as_deref().map(|day| {
+                        format!("due {}", month_day(day).unwrap_or_else(|| day.to_owned()))
+                    }),
+                pick: SidePick::Milestone(Some(m.id)),
+            }))
+            .filter(|row| fits(&row.name))
+            .collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// What a template asks for, from its headings: "What, why, how to test".
+fn template_gist(text: &str) -> Option<String> {
+    let heads: Vec<&str> = (text.lines())
+        .filter_map(|l| l.trim_start().strip_prefix('#'))
+        .map(|h| h.trim_start_matches('#').trim())
+        .filter(|h| !h.is_empty())
+        .take(3)
+        .collect();
+    let (first, rest) = heads.split_first()?;
+    let mut gist = (*first).to_owned();
+    for head in rest {
+        let mut letters = head.chars();
+        if let Some(c) = letters.next() {
+            gist.push_str(", ");
+            gist.extend(c.to_lowercase().chain(letters));
+        }
+    }
+    Some(gist)
+}
+
+/// A row of a menu that floats from the form (round 71): its lead, its name, what it says at its end, ✓ when chosen;
+/// `at` where the keys stand.
+fn menu_row(
+    id: impl Into<gpui::ElementId>,
+    lead: AnyElement,
+    label: String,
+    end: Option<String>,
+    on: bool,
+    at: bool,
+) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .h(px(28.))
+        .px(px(8.))
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .rounded(px(tokens::RADIUS_SM))
+        .cursor_pointer()
+        .text_size(px(tokens::FONT_SIZE_BODY))
+        .text_color(theme::text())
+        .when(at, |s| s.bg(theme::overlay(5)))
+        .hover(|s| s.bg(theme::overlay(4)))
+        .child(
+            div()
+                .flex_none()
+                .w(px(14.))
+                .flex()
+                .justify_center()
+                .text_color(theme::faint())
+                .child(lead),
+        )
+        .child(div().flex_1().min_w_0().truncate().child(label))
+        .children(end.map(|e| {
+            div()
+                .flex_none()
+                .text_size(px(tokens::FONT_SIZE_SMALL))
+                .text_color(theme::faint())
+                .child(e)
+        }))
+        .children(on.then(|| {
+            icons::icon("check")
+                .flex_none()
+                .size(px(14.))
+                .text_color(theme::secondary())
+        }))
+}
+
+/// A floating menu's box: the floating surface, its hairline and depth.
+fn menu_box() -> gpui::Div {
+    div()
+        .p(px(4.))
+        .flex()
+        .flex_col()
+        .rounded(px(tokens::RADIUS_MD))
+        .border_1()
+        .border_color(theme::float_ring())
+        .bg(theme::floating())
+        .shadow(theme::shadow(4))
+}
+
+/// `menu` floating from the bottom of the element it is put in, by its `corner` (top left or top right), over what
+/// follows: nothing moves when it opens.
+fn floating(menu: impl IntoElement, corner: gpui::Anchor) -> AnyElement {
+    let at = div().absolute().bottom_0().size_0();
+    match corner {
+        gpui::Anchor::TopRight => at.right_0(),
+        _ => at.left_0(),
+    }
+    .child(
+        gpui::deferred(
+            gpui::anchored()
+                .anchor(corner)
+                .offset(gpui::point(px(0.), px(4.)))
+                .snap_to_window_with_margin(px(8.))
+                .child(menu),
+        )
+        .with_priority(1),
+    )
+    .into_any_element()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2509,6 +2756,19 @@ mod tests {
         assert!(!unpushed(&list, "same"));
         // Only on this Mac is `local_only`, not this.
         assert!(!unpushed(&list, "here"));
+    }
+
+    #[test]
+    fn a_template_says_what_it_asks_for_from_its_headings() {
+        assert_eq!(
+            template_gist("## What\n\n## Why\n\n## How to test\n").as_deref(),
+            Some("What, why, how to test")
+        );
+        assert_eq!(
+            template_gist("# Release\n\n### Version\n## Changes\n## Notes\n").as_deref(),
+            Some("Release, version, changes")
+        );
+        assert_eq!(template_gist("Plain words, no heading\n"), None);
     }
 
     #[test]

@@ -68,6 +68,16 @@ const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 
+/// A `YYYY-MM-DD` day as a month and its day, "Nov 28"; `None` for anything else.
+pub fn month_day(day: &str) -> Option<String> {
+    let mut parts = day.split('-');
+    let (_, month, date) = (parts.next()?, parts.next()?, parts.next()?);
+    let month: usize = month.parse().ok()?;
+    let date: u32 = date.parse().ok()?;
+    let name = MONTHS.get(month.checked_sub(1)?)?;
+    Some(format!("{name} {date}"))
+}
+
 /// The time cell of a list row: `short_ago`, right-aligned in the column every row shares.
 pub fn time_cell(time: i64) -> gpui::Div {
     use gpui::{ParentElement, Styled, div, px};
@@ -187,6 +197,14 @@ pub fn bytes(n: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_day_reads_as_its_month_and_date() {
+        assert_eq!(month_day("2026-11-28").as_deref(), Some("Nov 28"));
+        assert_eq!(month_day("2027-01-05").as_deref(), Some("Jan 5"));
+        assert_eq!(month_day("2026-13-01"), None);
+        assert_eq!(month_day("soon"), None);
+    }
 
     #[test]
     fn a_rows_time_in_words_goes_from_minutes_to_a_date() {
