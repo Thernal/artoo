@@ -501,7 +501,12 @@ fn option_rows(
                                 .flex()
                                 .flex_col()
                                 .gap(px(2.))
-                                .child(div().min_w_0().child(o.label.clone()))
+                                // Its `code` drawn as code (Design round 90, A5).
+                                .child(
+                                    div()
+                                        .min_w_0()
+                                        .child(artoo_ui_kit::markdown::line_with_code(&o.label)),
+                                )
                                 .children((!o.detail.is_empty()).then(|| {
                                     div()
                                         .min_w_0()

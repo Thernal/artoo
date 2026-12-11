@@ -1247,9 +1247,58 @@ pub fn helper_look(h: Helper) -> (&'static str, &'static str) {
     }
 }
 
+/// A line's `code`: the text without its backticks, and where what stood between them is. An odd backtick keeps the
+/// line as written.
+fn ticked(text: &str) -> (String, Vec<Range<usize>>) {
+    let pieces: Vec<&str> = text.split('`').collect();
+    if pieces.len().is_multiple_of(2) {
+        return (text.to_owned(), Vec::new());
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut code = Vec::new();
+    for (n, piece) in pieces.iter().enumerate() {
+        let start = out.len();
+        out.push_str(piece);
+        if n % 2 == 1 && !piece.is_empty() {
+            code.push(start..out.len());
+        }
+    }
+    (out, code)
+}
+
+/// A line with its `code` drawn as code, the backticks dropped (an agent's form's option, Design round 90, A5).
+pub fn line_with_code(text: &str) -> StyledText {
+    let (text, code) = ticked(text);
+    let ground: gpui::Hsla = theme::hover().into();
+    let grounds: Vec<_> = (code.iter())
+        .map(|r| {
+            let style = HighlightStyle {
+                background_color: Some(ground),
+                ..Default::default()
+            };
+            (r.clone(), style)
+        })
+        .collect();
+    let fonts: Vec<_> = (code.into_iter())
+        .map(|r| (r, theme::code_font()))
+        .collect();
+    StyledText::new(text)
+        .with_highlights(grounds)
+        .with_font_family_overrides(fonts)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_lines_code_loses_its_backticks_and_keeps_its_place() {
+        let (text, code) = super::ticked("Set `lastForm` in `submit`");
+        assert_eq!(text, "Set lastForm in submit");
+        assert_eq!(code, [4..12, 16..22]);
+        assert_eq!(super::ticked("an odd ` stays").0, "an odd ` stays");
+        assert!(super::ticked("plain").1.is_empty());
+    }
 
     #[test]
     fn relative_links_point_into_the_project_or_the_host() {
