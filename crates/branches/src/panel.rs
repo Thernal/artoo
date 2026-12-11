@@ -519,11 +519,20 @@ impl History {
         let c = self.compare.as_ref()?;
         let n = c.list.as_ref()?.len();
         let folded = self.sections.commits;
+        // Open, its head says what is compared, base → head (Design round 89, B2); folded, what it holds.
+        let ((base, _), (tip, _), _) = &c.of;
+        let range = artoo_ui_kit::hover::cut("compare-range", format!("{base} → {tip}"))
+            .min_w_0()
+            .max_w(px(240.))
+            .font_family(theme::code_font())
+            .text_size(px(11.))
+            .text_color(theme::faint())
+            .into_any_element();
         let header = Head {
             title: format!("Commits{tag}"),
             count: Some(n.to_string()),
             summary: c.summary(),
-            end: Vec::new(),
+            end: if folded { Vec::new() } else { vec![range] },
             folded,
             opens: true,
         };
