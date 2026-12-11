@@ -62,6 +62,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
 - **A commit's Overview as Design draws it.** Its subject larger, the page no wider than it reads well, and its
   files one framed row — their count and lines, Changes at its end — that opens them whole.
+- **A file that is not text says why.** Under This file can’t be shown as text: images are shown here, other
+  binary files open where they belong.
 - **Rendered · Source as two glyphs.** A document's page and the project's README switch between an eye and a code
   glyph, the one shown lit, where one glyph stood for both; the README can be read as its source, and reads at the
   width text reads well.

@@ -565,7 +565,8 @@ impl Workspace {
         controls::empty_state(
             "file",
             "This file can’t be shown as text".to_owned(),
-            String::new(),
+            // Why there is no picture either (Design round 89, C5).
+            "Images are shown here; other binary files open where they belong.".to_owned(),
             Some(actions.into_any_element()),
         )
         .into_any_element()
