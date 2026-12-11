@@ -56,6 +56,11 @@ pub fn commit() -> &'static str {
     COMMIT.get().copied().unwrap_or("unknown")
 }
 
+/// "0.2.0": the release this build is of.
+pub fn release() -> &'static str {
+    VERSION.get().copied().unwrap_or("dev")
+}
+
 /// "Artoo 0.2.0 (7c5758f)": which build it is.
 pub fn version() -> String {
     let version = VERSION.get().copied().unwrap_or("dev");

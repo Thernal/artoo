@@ -9,7 +9,9 @@ use crate::{CheckForUpdates, Release};
 use artoo_shell_api::{Frame, Overlay, Parts, TitleItem};
 use artoo_ui_kit::motion::{self, Folds, Marks};
 use artoo_ui_kit::room::Heights;
-use artoo_ui_kit::{ISLAND_RADIUS, ROW_RADIUS, format, hover, icons, keys, markdown, px, theme};
+use artoo_ui_kit::{
+    ISLAND_RADIUS, ROW_RADIUS, components, format, hover, icons, keys, markdown, px, theme,
+};
 use gpui::{
     App, ClickEvent, Context, Entity, FontWeight, KeyDownEvent, MouseButton, ScrollHandle,
     SharedString, Window, canvas, div, linear_color_stop, linear_gradient, point, prelude::*,
@@ -536,18 +538,36 @@ impl Render for Status {
             }
         };
         let newer = check.is_some_and(|c| !c.newer.is_empty());
+        // About's first row (Design round 74 A1): the release, then what the last check said and the build under it;
+        // Check now at its end.
+        let said = format!(
+            "{}{} · build {}",
+            said[..1].to_uppercase(),
+            &said[1..],
+            artoo_core::commit()
+        );
         div()
             .flex()
             .items_center()
             .gap(px(8.))
-            .text_size(px(12.))
-            .text_color(theme::muted())
             .child(
-                hover::cut(
-                    "version-line",
-                    format!("{} — {said}", artoo_core::version()),
-                )
-                .flex_1(),
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .text_color(theme::text())
+                            .child(format!("Artoo {}", artoo_core::release())),
+                    )
+                    .child(
+                        hover::cut("version-line", said)
+                            .text_size(px(12.))
+                            .text_color(theme::muted()),
+                    ),
             )
             .when(newer, |s| {
                 s.child(
@@ -559,11 +579,16 @@ impl Render for Status {
                 )
             })
             .child(
-                text_button("update-check-now", "Check now").on_click(cx.listener(
-                    |this, _: &ClickEvent, _, cx| {
-                        this.card.update(cx, |card, cx| card.check_now(cx));
-                    },
-                )),
+                components::button_with(
+                    "update-check-now",
+                    components::Kind::Outlined,
+                    components::Size::Row,
+                    None,
+                    "Check now",
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.card.update(cx, |card, cx| card.check_now(cx));
+                })),
             )
     }
 }

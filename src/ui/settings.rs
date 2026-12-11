@@ -776,6 +776,7 @@ impl Workspace {
         let column = || div().flex().flex_col();
         let content: gpui::AnyElement = match section {
             KEYBOARD => self.render_keyboard_settings(cx).into_any_element(),
+            ABOUT => self.render_about(cx),
             super::notice_settings::NOTIFICATIONS => self.render_notice_settings(cx),
             // The window root's rows and the features' in their places (Review, Appearance, Projects, About), or the
             // rows that fill it now (the theme editor).
@@ -820,6 +821,203 @@ impl Workspace {
             cx,
         )
     }
+}
+
+impl Workspace {
+    /// About as sections of cards (Design round 74 A1, A4): Artoo's mark and line; Updates — this release with Check
+    /// now, the automatic check —; Settings files — the settings file to open, the folder with its path —; then the
+    /// features' other rows of About.
+    fn render_about(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
+        let s = &self.settings;
+        let mut rows = self.settings_rows(ABOUT);
+        rows.sort_by_key(|r| r.order);
+        // The features' rows before Settings files' place (the release's) go in Updates; the rest after the cards.
+        let (first, rest): (Vec<_>, Vec<_>) = rows.into_iter().partition(|r| r.order < 20);
+        let updates = switch("check-updates", s.check_updates).on_click(cx.listener(
+            |this, _: &ClickEvent, _, cx| {
+                this.change_settings(
+                    |this| this.settings.check_updates = !this.settings.check_updates,
+                    cx,
+                );
+            },
+        ));
+        let data = artoo_core::platform::data_dir();
+        let file = data.as_ref().map(|d| d.join("settings.txt"));
+        let editor = self.editor(cx);
+        let open_file = match (file.clone(), editor) {
+            (Some(file), Some(editor)) => {
+                let label = format!("Open in {}", editor.label);
+                Some(
+                    artoo_ui_kit::components::button_with(
+                        "settings-file-open",
+                        artoo_ui_kit::components::Kind::Outlined,
+                        artoo_ui_kit::components::Size::Row,
+                        Some("code"),
+                        &label,
+                    )
+                    .on_click(cx.listener(
+                        move |this, _: &ClickEvent, _, cx| {
+                            this.error = editor.open(&file, 1).err().map(Into::into);
+                            cx.notify();
+                        },
+                    )),
+                )
+            }
+            _ => None,
+        };
+        let finder = data.clone().map(|dir| {
+            artoo_ui_kit::components::button_with(
+                "settings-folder",
+                artoo_ui_kit::components::Kind::Outlined,
+                artoo_ui_kit::components::Size::Row,
+                Some("folder"),
+                artoo_ui_kit::controls::REVEAL,
+            )
+            .on_click(move |_: &ClickEvent, _, cx| cx.reveal_path(&dir))
+        });
+        let folder = data
+            .map(|d| artoo_ui_kit::format::home_relative(&d))
+            .unwrap_or_default();
+        let mark = div()
+            .flex()
+            .items_center()
+            .gap(px(14.))
+            .pb(px(6.))
+            .child(
+                div()
+                    .flex_none()
+                    .size(px(40.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(artoo_ui_kit::tokens::RADIUS_MD))
+                    .bg(theme::accent())
+                    .child(
+                        icons::icon("git-compare")
+                            .size(px(20.))
+                            .text_color(theme::on_accent()),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .child(
+                        div()
+                            .text_size(px(15.))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .child("Artoo"),
+                    )
+                    .child(div().text_color(theme::muted()).child(
+                        "See what changed between the versions of a branch — and review it, on your own machine.",
+                    )),
+            );
+        div()
+            .flex()
+            .flex_col()
+            .child(mark)
+            .child(about_head("Updates"))
+            .child(about_card(
+                first
+                    .into_iter()
+                    .map(|r| r.view.into_any_element())
+                    .chain(std::iter::once(about_row(
+                        "Check for updates",
+                        Some(div().child("At start and every 6 hours").into_any_element()),
+                        updates.into_any_element(),
+                    )))
+                    .collect(),
+            ))
+            .child(about_head("Settings files"))
+            .child(about_card(
+                std::iter::once(about_row(
+                    "settings.txt",
+                    None,
+                    match open_file {
+                        Some(b) => b.into_any_element(),
+                        None => div().into_any_element(),
+                    },
+                ))
+                .chain(std::iter::once(about_row(
+                    "Settings folder",
+                    Some(
+                        div()
+                            .font_family(theme::code_font())
+                            .child(folder)
+                            .into_any_element(),
+                    ),
+                    match finder {
+                        Some(b) => b.into_any_element(),
+                        None => div().into_any_element(),
+                    },
+                )))
+                .collect(),
+            ))
+            .children(rest.into_iter().map(|r| r.view.into_any_element()))
+            .into_any_element()
+    }
+}
+
+/// A head over About's cards.
+fn about_head(title: &'static str) -> impl IntoElement {
+    div()
+        .pt(px(18.))
+        .pb(px(8.))
+        .text_size(px(13.))
+        .font_weight(gpui::FontWeight::MEDIUM)
+        .child(title)
+}
+
+/// One of About's cards: its rows, a hairline between them and none after the last.
+fn about_card(rows: Vec<gpui::AnyElement>) -> impl IntoElement {
+    let last = rows.len().saturating_sub(1);
+    div()
+        .flex()
+        .flex_col()
+        .rounded(px(artoo_ui_kit::tokens::RADIUS_MD))
+        .border_1()
+        .border_color(theme::island_border())
+        .bg(theme::panel())
+        .children(rows.into_iter().enumerate().map(move |(i, row)| {
+            div()
+                .min_h(px(56.))
+                .px(px(16.))
+                .py(px(10.))
+                .flex()
+                .flex_col()
+                .justify_center()
+                .when(i < last, |d| {
+                    d.border_b_1().border_color(theme::island_border())
+                })
+                .child(row)
+        }))
+}
+
+/// A row of About's: its name with a fact under it, its control at the end.
+fn about_row(
+    title: &'static str,
+    under: Option<gpui::AnyElement>,
+    end: gpui::AnyElement,
+) -> gpui::AnyElement {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(12.))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .child(div().text_size(px(13.)).child(title))
+                .children(
+                    under.map(|u| div().text_size(px(12.)).text_color(theme::muted()).child(u)),
+                ),
+        )
+        .child(end)
+        .into_any_element()
 }
 
 /// A row of the window root's in Settings (#203): its section, its place among the section's rows (Appearance mixes

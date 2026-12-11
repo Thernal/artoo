@@ -60,6 +60,9 @@ for someone using the app, not for someone reading the code; the commits follow 
   — with Done, Open request and the request's menu, and stays as the pane scrolls. Under it one line says who did
   what and on which file and line; the note it is about is lit in its discussion; the reply and Resolve share the
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
+- **About as cards.** Settings → About leads with Artoo's mark and what it is for, then Updates — this release, what
+  the last check said and the build under it, Check now, and the automatic check — and Settings files: the settings
+  file, opened in your editor, and the folder with its path, revealed in the Finder.
 - **Set up is a dialog.** It opens over Welcome or the page, dimmed under it, with its parts as steps on one line —
   the one here filled, one done before it checked — and Back and Next at its foot (Skip went: Next was the same).
   Agents says what Artoo does with them; Codex has Connect as Claude Code has, Artoo running its command, and each
