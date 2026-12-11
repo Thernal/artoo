@@ -1455,6 +1455,13 @@ impl Workspace {
         cx.notify();
     }
 
+    /// A keyboard row waits for its new key, in place.
+    fn record_keys_of(&mut self, name: &'static str, cx: &mut Context<Self>) {
+        self.recording = Some(name);
+        self.recorded = None;
+        cx.notify();
+    }
+
     /// ↵ in the filter: the row the keyboard is on waits for its new key.
     pub(super) fn keys_change_picked(&mut self, cx: &mut Context<Self>) {
         let rows = self.keyboard_rows(cx).0;
@@ -1463,15 +1470,14 @@ impl Workspace {
             .or(rows.first().map(|e| e.name));
         if let Some(name) = sel {
             self.keys_sel = Some(name);
-            self.recording = Some(name);
-            cx.notify();
+            self.record_keys_of(name, cx);
         }
     }
 
     fn render_keyboard_settings(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         use super::discussion::{Kind, button};
         use super::keymap::{self, Keymap};
-        use super::keys::{self, On};
+        use super::keys;
         let changed_only = self.keys_changed_only;
         let map = cx.global::<Keymap>();
         let (preset, changed_count) = (map.preset(), map.changed_count());
@@ -1586,9 +1592,10 @@ impl Workspace {
             let waiting = self.recording == Some(name);
             let clash = e.clash.clone();
             // A clash is a warning glyph and the other command; its sentence is the tooltip (#193).
-            let also = clash.as_ref().map(|(_, other)| {
+            let also = clash.as_ref().map(|(key, other)| {
                 let tip = gpui::SharedString::from(format!(
-                    "Also the key of {other}\nYours wins; Change picks another"
+                    "{} is also {other}'s; yours wins",
+                    keys::text(&keymap::symbols(key))
                 ));
                 div()
                     .id(gpui::SharedString::from(format!("key-clash-{name}")))
@@ -1600,15 +1607,24 @@ impl Workspace {
                     .text_color(theme::warning())
                     .child(
                         icons::icon("triangle-alert")
-                            .size(px(12.))
+                            .size(px(13.))
                             .text_color(theme::warning()),
                     )
-                    .child(other.to_string())
                     .tip(tip)
+            });
+            // The key pressed while the row waits, and whose it is if another command's (round 74 A3).
+            let pressed = waiting.then(|| self.recorded.clone()).flatten();
+            let taken = pressed.as_ref().and_then(|k| {
+                cx.global::<Keymap>()
+                    .entries()
+                    .into_iter()
+                    .find(|o| o.name != name && o.keys.iter().any(|ok| ok == k))
+                    .map(|o| o.label)
             });
             let keys = e.keys.iter().map(|k| {
                 div()
                     .id(gpui::SharedString::from(format!("key-{name}-{k}")))
+                    .when(waiting, |s| s.opacity(0.5).line_through())
                     .child(keys::cap_one(&keymap::symbols(k)))
             });
             let group = gpui::SharedString::from(format!("key-row-{name}"));
@@ -1625,8 +1641,12 @@ impl Workspace {
                 .when(waiting, |s| s.border_1().border_color(theme::focus()))
                 .when(picked, |s| s.bg(theme::selected()))
                 .when(!picked, |s| s.hover(|s| s.bg(theme::hover())))
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                // A double click records in place (round 74 A3).
+                .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
                     this.keys_sel = Some(name);
+                    if e.click_count() > 1 && this.recording != Some(name) {
+                        this.record_keys_of(name, cx);
+                    }
                     cx.notify();
                 }))
                 .child(
@@ -1636,17 +1656,17 @@ impl Workspace {
                         .flex()
                         .items_center()
                         .gap_2()
-                        .child(
+                        .child(super::hover::cut(
+                            gpui::SharedString::from(format!("key-label-{}", e.name)),
+                            e.label,
+                        ))
+                        .children(e.changed.then(|| {
                             div()
                                 .flex_none()
                                 .size(px(6.))
                                 .rounded_full()
-                                .when(e.changed, |s| s.bg(theme::accent())),
-                        )
-                        .child(super::hover::cut(
-                            gpui::SharedString::from(format!("key-label-{}", e.name)),
-                            e.label,
-                        )),
+                                .bg(theme::accent())
+                        })),
                 )
                 .child(
                     div()
@@ -1656,41 +1676,88 @@ impl Workspace {
                         .justify_end()
                         .items_center()
                         .gap(px(6.))
-                        .when(waiting, |s| {
-                            s.gap(px(14.))
-                                .text_size(px(12.))
-                                .text_color(theme::muted())
-                                .child("Press a key")
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap(px(4.))
-                                        .text_color(theme::faint())
-                                        .child("cancel")
-                                        .child(keys::caps_shown("esc", On::Plain)),
-                                )
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap(px(4.))
-                                        .text_color(theme::faint())
-                                        .child("no key")
-                                        .child(keys::caps_shown("⌫", On::Plain)),
-                                )
-                        })
                         .when(!waiting, |s| s.children(also))
-                        .when(!waiting && e.changed && !was.is_empty(), |s| {
+                        // Reset, a glyph before the keys, the keys it goes back to in its tooltip (round 74 A3).
+                        .when(!waiting && e.changed, |s| {
                             s.child(
-                                div()
-                                    .text_size(px(11.))
-                                    .text_color(theme::faint())
-                                    .line_through()
-                                    .child(keys::text(&was).into_owned()),
+                                artoo_ui_kit::components::icon_button(
+                                    ("key-reset", ix),
+                                    "rotate-ccw",
+                                    artoo_ui_kit::components::Size::Inner,
+                                )
+                                .tip(if was.is_empty() {
+                                    "Reset: no key".to_owned()
+                                } else {
+                                    format!("Reset to {}", keys::text(&was))
+                                })
+                                .on_click(cx.listener(
+                                    move |this, _: &ClickEvent, _, cx| {
+                                        keymap::set(name, None, cx);
+                                        this.refresh_menus(cx);
+                                        cx.notify();
+                                    },
+                                )),
                             )
                         })
-                        .when(!waiting, |s| s.children(keys))
+                        // The keys, struck while the row records; a click on them records (round 74 A3).
+                        .child(
+                            div()
+                                .id(gpui::SharedString::from(format!("key-keys-{name}")))
+                                .flex()
+                                .items_center()
+                                .gap(px(4.))
+                                .cursor_pointer()
+                                .children(keys)
+                                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                    cx.stop_propagation();
+                                    this.keys_sel = Some(name);
+                                    this.record_keys_of(name, cx);
+                                })),
+                        )
+                        .children(taken.map(|other| {
+                            let key = pressed.as_deref().map(keymap::symbols).unwrap_or_default();
+                            div()
+                                .id(gpui::SharedString::from(format!("key-taken-{name}")))
+                                .child(
+                                    icons::icon("triangle-alert")
+                                        .size(px(13.))
+                                        .text_color(theme::warning()),
+                                )
+                                .tip(format!("{} is {other}'s: ↵ takes it", keys::text(&key)))
+                        }))
+                        .when(waiting, |s| {
+                            s.child(
+                                div()
+                                    .id(gpui::SharedString::from(format!("key-recording-{name}")))
+                                    .h(px(24.))
+                                    .min_w(px(56.))
+                                    .px(px(6.))
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(5.))
+                                    .rounded(px(artoo_ui_kit::tokens::RADIUS_SM))
+                                    .border_1()
+                                    .border_color(theme::focus())
+                                    .child(
+                                        div()
+                                            .flex_none()
+                                            .size(px(6.))
+                                            .rounded_full()
+                                            .bg(theme::removed()),
+                                    )
+                                    .children(
+                                        pressed
+                                            .as_deref()
+                                            .map(|k| keys::cap_one(&keymap::symbols(k))),
+                                    )
+                                    .when(pressed.is_none(), |s| {
+                                        s.text_size(px(12.))
+                                            .text_color(theme::faint())
+                                            .child("Press a key")
+                                    })
+                                    .tip("↵ keeps · esc cancels · ⌫ clears"),
+                            )
+                        })
                         .when(!waiting && e.keys.is_empty(), |s| {
                             s.child(
                                 div()
@@ -1699,45 +1766,6 @@ impl Workspace {
                                     .child("no key"),
                             )
                         }),
-                )
-                // Reset and Change after the keys, as narrow as they are: the keys stand near the row's end.
-                .child(
-                    div()
-                        .flex_none()
-                        .flex()
-                        .justify_end()
-                        .gap(px(6.))
-                        .children(e.changed.then(|| {
-                            button(("key-reset", ix), "Reset", None, Kind::Quiet).on_click(
-                                cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                    keymap::set(name, None, cx);
-                                    this.refresh_menus(cx);
-                                    cx.notify();
-                                }),
-                            )
-                        }))
-                        // Change on the row pointed at, and on the keyboard's (#193).
-                        .child(
-                            div()
-                                .when(!waiting && !picked, |s| {
-                                    s.invisible().group_hover(group.clone(), |s| s.visible())
-                                })
-                                .child(
-                                    button(
-                                        ("key-change", ix),
-                                        if waiting { "Cancel" } else { "Change" },
-                                        None,
-                                        Kind::Plain,
-                                    )
-                                    .on_click(cx.listener(
-                                        move |this, _: &ClickEvent, _, cx| {
-                                            this.recording =
-                                                if waiting { None } else { Some(name) };
-                                            cx.notify();
-                                        },
-                                    )),
-                                ),
-                        ),
                 );
             div().children(head).child(row)
         });
@@ -1795,10 +1823,24 @@ impl Workspace {
             }
             return cx.notify();
         }
+        // The key pressed waits in the row; ↵ keeps it, esc cancels, ⌫ leaves the command no key (round 74 A3).
         match key.key.as_str() {
-            "escape" if plain => {}
-            "backspace" if plain => super::keymap::set(name, Some(Vec::new()), cx),
-            _ => super::keymap::set(name, Some(vec![key.unparse()]), cx),
+            "escape" if plain => {
+                self.recorded = None;
+            }
+            "backspace" if plain => {
+                self.recorded = None;
+                super::keymap::set(name, Some(Vec::new()), cx);
+            }
+            "enter" if plain => match self.recorded.take() {
+                Some(k) => super::keymap::set(name, Some(vec![k]), cx),
+                None => self.recording = Some(name),
+            },
+            _ => {
+                self.recorded = Some(key.unparse());
+                self.recording = Some(name);
+                return cx.notify();
+            }
         }
         self.refresh_menus(cx);
         cx.notify();

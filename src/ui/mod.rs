@@ -1087,6 +1087,15 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                             this.start_field(Field::Keys, cx);
                             continue;
                         }
+                        // A keyboard row recording in place, a key pressed that another command has (round 74 A3).
+                        "keys-record" => {
+                            this.open_settings(cx);
+                            this.settings_section = settings::KEYBOARD;
+                            this.keys_sel = Some("GoBack");
+                            this.recording = Some("GoBack");
+                            this.recorded = Some("cmd-b".to_owned());
+                            continue;
+                        }
                         // Settings → Keyboard waiting for keys to filter by (X55).
                         "keys-by" => {
                             this.open_settings(cx);
@@ -1630,6 +1639,8 @@ pub struct Workspace {
     overview_reply: Option<usize>,
     /// The action whose new key Settings → Keyboard is waiting for.
     recording: Option<&'static str>,
+    /// The key pressed while it waits, kept by ↵ (Design round 74 A3).
+    recorded: Option<String>,
     /// Zen (⌘.): whether Changes was open before it folded them; the side panel hides while it lasts.
     zen: Option<bool>,
     /// Zen shows one file at a time, at a reading width (⌥⌘., #55).
@@ -1875,6 +1886,7 @@ impl Workspace {
             side_room: Default::default(),
             swipe: Default::default(),
             recording: None,
+            recorded: None,
             note_sel: None,
             note_unit: None,
             overview_reply: None,

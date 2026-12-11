@@ -60,6 +60,10 @@ for someone using the app, not for someone reading the code; the commits follow 
   — with Done, Open request and the request's menu, and stays as the pane scrolls. Under it one line says who did
   what and on which file and line; the note it is about is lit in its discussion; the reply and Resolve share the
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
+- **Keys recorded in place.** In Settings → Keyboard, double-click a row or click its keys and the row records: its
+  keys struck, the key you press shown beside them, ↵ keeps it, esc cancels, ⌫ leaves it no key. A key another
+  command has is an amber glyph, whose it is on hover; Reset is a glyph before the keys, what it goes back to on
+  hover. The Change button is gone.
 - **Plugins: Sources and the order as icons, the facts in one row.** Right after the tabs, Sources (how many are
   searched on it) and the order are two icon buttons, named in their tooltips. A plugin's facts — stars, downloads,
   version, license — are one row, each with its glyph and no title over it; whether it has a build for this Artoo is
