@@ -256,6 +256,11 @@ pub fn all() -> Vec<Scene> {
             },
         ),
         Scene::new(
+            "settings/notifications",
+            "Settings → Notifications (Design round 90, A2): each kind's channels as glyphs, a plugin's group.",
+            |c| c.view("settings:notifications"),
+        ),
+        Scene::new(
             "agents/window",
             "The Agents window: no session, the reviewer's drafts not sent yet listed first, and a session with what is \
              between you.",
