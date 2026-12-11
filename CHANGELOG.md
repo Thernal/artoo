@@ -60,6 +60,9 @@ for someone using the app, not for someone reading the code; the commits follow 
   — with Done, Open request and the request's menu, and stays as the pane scrolls. Under it one line says who did
   what and on which file and line; the note it is about is lit in its discussion; the reply and Resolve share the
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
+- **Accounts in one card.** Each account is a line: its glyph, the host and who you are there, Signed in or No
+  token, and a folder with how many projects use it (their names on hover); Sign in when it has no token, else ⋯
+  with Change the token, Test the token and Sign out.
 - **About as cards.** Settings → About leads with Artoo's mark and what it is for, then Updates — this release, what
   the last check said and the build under it, Check now, and the automatic check — and Settings files: the settings
   file, opened in your editor, and the folder with its path, revealed in the Finder.

@@ -7,10 +7,10 @@ use crate::panel::{self, Fields, NO_TOKEN, Panel};
 use artoo_hosts_api::Host;
 use artoo_hosts_api::connect::Here;
 use artoo_shell_api::Frame;
-use artoo_ui_kit::{controls, hover, icons, px, theme};
-use gpui::{
-    AnyElement, App, AppContext, ClickEvent, Context, Entity, SharedString, Window, div, prelude::*,
-};
+use artoo_shell_api::MenuItem;
+use artoo_ui_kit::hover::Hover as _;
+use artoo_ui_kit::{components, hover, icons, px, theme, tokens};
+use gpui::{AnyElement, App, AppContext, ClickEvent, Context, Entity, Window, div, prelude::*};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -300,6 +300,51 @@ impl Accounts {
         })
     }
 
+    /// An account's ⋯: change its token (its ways in, open under it), test it, sign out.
+    fn account_menu(&mut self, key: &str, at: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
+        let this = cx.entity().downgrade();
+        let (change, test, out) = (this.clone(), this.clone(), this);
+        let (k1, k2, k3) = (key.to_owned(), key.to_owned(), key.to_owned());
+        let items = vec![
+            vec![
+                MenuItem::new("Change the token", move |_, cx| {
+                    change.update(cx, |a, cx| a.toggle(&k1, cx)).ok();
+                })
+                .icon("key"),
+                MenuItem::new("Test the token", move |_, cx| {
+                    test.update(cx, |a, cx| {
+                        let host = a
+                            .rows
+                            .iter()
+                            .find(|r| r.key == k2)
+                            .map(|r| crate::hosts::of(&r.web));
+                        if let Some(host) = host {
+                            a.test(k2.clone(), host, cx);
+                        }
+                    })
+                    .ok();
+                })
+                .icon("activity"),
+            ],
+            vec![
+                MenuItem::new("Sign out", move |_, cx| {
+                    out.update(cx, |a, cx| {
+                        if let Some(row) = a.rows.iter().find(|r| r.key == k3) {
+                            crate::hosts::of(&row.web).forget_token();
+                        }
+                        a.users.remove(&k3);
+                        a.tested.remove(&k3);
+                        a.read = None;
+                        cx.notify();
+                    })
+                    .ok();
+                })
+                .icon("x"),
+            ],
+        ];
+        self.frame.menu(at, items, cx);
+    }
+
     fn row(&mut self, i: usize, current: Option<&str>, cx: &mut Context<Self>) -> AnyElement {
         let row = self.rows[i].clone();
         let host = crate::hosts::of(&row.web);
@@ -307,27 +352,23 @@ impl Accounts {
         let source = host.token_source().map(|(_, from)| from);
         let who = self.users.get(&row.key).cloned();
         let here = current.is_some_and(|p| row.projects.iter().any(|n| n == p));
-        let project = row.projects.first().cloned().unwrap_or_default();
         let all = row.projects.join(", ");
-        let second = match source {
-            Some(from) => Some(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .text_color(theme::faint())
-                    .children(panel::way_name(&host, from))
-                    .children(who.map(|w| handle(&w).to_owned()))
-                    .into_any_element(),
-            ),
+        let none = source.is_none() && self.looked.contains(&row.key);
+        let said = self.tested.get(&row.key).cloned();
+        let (key, menu_key, count) = (row.key.clone(), row.key.clone(), row.projects.len());
+        // The account as one line (Design round 74 A2): its glyph, the host and who, its state; what uses it a folder
+        // and its count, the names on hover; Sign in, or ⋯ with the rest.
+        let state = if none {
             // Not said before the token has been looked for.
-            None => self.looked.contains(&row.key).then(|| {
+            Some(
                 panel::tipped(
                     div()
                         .id(("account-no-token", i))
+                        .flex_none()
                         .flex()
                         .items_center()
                         .gap(px(4.))
+                        .text_size(px(12.))
                         .text_color(theme::warning())
                         .child(
                             icons::icon("triangle-alert")
@@ -337,86 +378,132 @@ impl Accounts {
                         .child(NO_TOKEN),
                     "Merge requests stay hidden until a token is in use".to_owned(),
                 )
-                .into_any_element()
-            }),
+                .into_any_element(),
+            )
+        } else if source.is_some() {
+            Some(
+                panel::tipped(
+                    div()
+                        .id(("account-signed-in", i))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .text_size(px(12.))
+                        .text_color(theme::added())
+                        .child(
+                            icons::icon("check")
+                                .size(px(12.))
+                                .text_color(theme::added()),
+                        )
+                        .child("Signed in"),
+                    source
+                        .and_then(|from| panel::way_name(&host, from))
+                        .map_or_else(
+                            || "The token is in use".to_owned(),
+                            |way| format!("The token is in use · {way}"),
+                        ),
+                )
+                .into_any_element(),
+            )
+        } else {
+            None
         };
-        let none = source.is_none() && self.looked.contains(&row.key);
-        let label = match (open, none) {
-            (true, _) => "Close",
-            (false, true) => "Sign in",
-            (false, false) => "Change",
-        };
-        let said = self.tested.get(&row.key).cloned();
-        let (key, test_key) = (row.key.clone(), row.key.clone());
         let head = div()
             .flex()
             .items_center()
-            .gap(px(12.))
-            .min_h(px(44.))
-            .py(px(6.))
+            .gap(px(10.))
+            .min_h(px(48.))
+            .px(px(16.))
+            .child(
+                div()
+                    .flex_none()
+                    .size(px(24.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(tokens::RADIUS_SM))
+                    .bg(theme::hover())
+                    .child(
+                        icons::icon("pull-request")
+                            .size(px(13.))
+                            .text_color(theme::muted()),
+                    ),
+            )
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
                     .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .child(
+                    .items_center()
+                    .gap(px(6.))
+                    .child(hover::name(("account-host", i), host.host()).text_size(px(13.)))
+                    .children(who.map(|w| {
                         div()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .min_w_0()
-                            .child(hover::name(("account-host", i), host.host()).text_size(px(13.)))
-                            .child(panel::tipped(
-                                div()
-                                    .id(("account-projects", i))
-                                    .flex_none()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(4.))
-                                    .text_size(px(11.))
-                                    .text_color(theme::faint())
-                                    .children(here.then(|| {
-                                        icons::icon("pin").size(px(12.)).text_color(theme::faint())
-                                    }))
-                                    .child(SharedString::from(project)),
-                                if here {
-                                    format!("This repository uses it · {all}")
-                                } else {
-                                    all
-                                },
-                            )),
-                    )
-                    .child(div().h(px(16.)).text_size(px(11.)).children(second)),
+                            .flex_none()
+                            .text_size(px(13.))
+                            .text_color(theme::faint())
+                            .child(handle(&w).to_owned())
+                    }))
+                    .children(state.map(|st| div().flex_none().ml(px(4.)).child(st))),
             )
-            .when(source.is_some(), |d| {
-                d.child(panel::in_use_mark(("account-in-use", i)))
-                    .child(panel::tipped(
-                        controls::row_icon_button(("account-test", i), "activity").on_click(
-                            cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                let host = this.rows.iter().find(|r| r.key == test_key);
-                                if let Some(host) = host.map(|r| crate::hosts::of(&r.web)) {
-                                    this.test(test_key.clone(), host, cx);
-                                }
-                            }),
-                        ),
-                        "Test the token".to_owned(),
-                    ))
-            })
-            .child(
-                controls::row_button(("account-open", i), label).on_click(cx.listener(
-                    move |this, _: &ClickEvent, _, cx| {
-                        this.toggle(&key, cx);
-                    },
-                )),
-            );
+            .child(panel::tipped(
+                div()
+                    .id(("account-projects", i))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .text_size(px(12.))
+                    .text_color(theme::faint())
+                    .child(
+                        icons::icon("folder")
+                            .size(px(13.))
+                            .text_color(theme::faint()),
+                    )
+                    .child(count.to_string()),
+                if here {
+                    format!("This repository uses it · {all}")
+                } else {
+                    all
+                },
+            ))
+            .child(if none && !open {
+                components::button_with(
+                    ("account-open", i),
+                    components::Kind::Primary,
+                    components::Size::Row,
+                    None,
+                    "Sign in",
+                )
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.toggle(&key, cx);
+                }))
+                .into_any_element()
+            } else if open {
+                components::button_with(
+                    ("account-open", i),
+                    components::Kind::Quiet,
+                    components::Size::Row,
+                    None,
+                    "Close",
+                )
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.toggle(&key, cx);
+                }))
+                .into_any_element()
+            } else {
+                components::icon_button(("account-more", i), "ellipsis", components::Size::Row)
+                    .tip("More")
+                    .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
+                        this.account_menu(&menu_key, e.position(), cx);
+                    }))
+                    .into_any_element()
+            });
         let ways = open.then(|| self.ways(&row, cx)).flatten();
         div()
             .flex()
             .flex_col()
-            .border_b_1()
-            .border_color(theme::island_border())
             .child(head)
             .children(said.map(|said| {
                 let (text, color) = match said {
@@ -424,12 +511,13 @@ impl Accounts {
                     Err(why) => (why, theme::removed()),
                 };
                 div()
+                    .px(px(16.))
                     .pb(px(8.))
                     .text_size(px(12.))
                     .text_color(color)
                     .child(text)
             }))
-            .children(ways.map(|ways| div().pb(px(10.)).child(ways)))
+            .children(ways.map(|ways| div().px(px(16.)).pb(px(12.)).child(ways)))
             .into_any_element()
     }
 }
@@ -454,12 +542,31 @@ impl Render for Accounts {
         let rows: Vec<AnyElement> = (0..self.rows.len())
             .map(|i| self.row(i, current.as_deref(), cx))
             .collect();
+        let last = rows.len().saturating_sub(1);
         div()
             .w_full()
             .flex()
             .flex_col()
             .children(empty)
-            .children(rows)
+            // The accounts in one card, a hairline between them (Design round 74 A2).
+            .when(!rows.is_empty(), |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .rounded(px(tokens::RADIUS_MD))
+                        .border_1()
+                        .border_color(theme::island_border())
+                        .bg(theme::panel())
+                        .children(rows.into_iter().enumerate().map(|(i, row)| {
+                            div()
+                                .when(i < last, |d| {
+                                    d.border_b_1().border_color(theme::island_border())
+                                })
+                                .child(row)
+                        })),
+                )
+            })
     }
 }
 
