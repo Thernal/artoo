@@ -222,6 +222,21 @@ pub fn all() -> Vec<Scene> {
             ],
         )),
         Scene::new(
+            "requests/discussions-window",
+            "The Discussions window beside the login request (Design round 88): Open with its groups folding, Outdated \
+             with what became of each line, Resolved quieter.",
+            |c| {
+                c.set("ARTOO_SNAPSHOT_MR", "398");
+                c.view("tool-discussions");
+            },
+        )
+        .cross(
+            Axis::new("tab")
+                .value("open", |_| {})
+                .value("outdated", |c| c.set("ARTOO_SNAPSHOT_CLICK", "1215,152"))
+                .value("resolved", |c| c.set("ARTOO_SNAPSHOT_CLICK", "1293,152")),
+        ),
+        Scene::new(
             "agents/window",
             "The Agents window: no session, the reviewer's drafts not sent yet listed first, and a session with what is \
              between you.",

@@ -62,7 +62,9 @@ for someone using the app, not for someone reading the code; the commits follow 
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
 - **The Discussions window as Design draws it.** A card says where it is and how many notes first, then who and
   what; the coloured whose-turn glyph is gone (Reply is on the card's hover). Pending and Open fold by their heads,
-  and the tabs stand at the left, each its own width.
+  and the tabs stand at the left, each its own width. Each card holds who began it and their words over two lines,
+  its notes counted beside them; its place's line ends in when. An outdated one says Changed in amber or Line gone,
+  without its version, and offers Resolve under the pointer; a resolved one is quieter, with a grey tick.
 - **A request's commits by version.** Its Commits list each version newest first — its number, how it came and
   when, its commits counted — with the commits it brought under it; a version whose commits are gone says what
   replaced it. Each commit is two lines, its SHA and message over who wrote it, its size over its time. The list's

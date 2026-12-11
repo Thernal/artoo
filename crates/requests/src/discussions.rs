@@ -127,14 +127,16 @@ fn heading(word: &'static str, count: usize, chevron: Option<&'static str>) -> g
         )
 }
 
-/// One note on a discussion's card: the avatar, who and when on a line, the words under it, cut to `lines`.
+/// One note on a discussion's card: the avatar, who and `aside` on a line (its time, or on a card the notes counted),
+/// the words under it, cut to `lines`; `quiet` (a resolved one) all of it muted (Design round 88, A5).
 fn card_note(
     id: (&'static str, usize),
     author: &str,
     me: bool,
-    when: String,
+    aside: Option<AnyElement>,
     body: String,
     lines: usize,
+    quiet: bool,
 ) -> gpui::Div {
     div()
         .flex()
@@ -152,25 +154,24 @@ fn card_note(
                         .min_w_0()
                         .text_size(px(12.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(theme::text())
+                        .text_color(if quiet { theme::muted() } else { theme::text() })
                         .child(if me {
                             "You".to_owned()
                         } else {
                             author.to_owned()
                         }),
                 )
-                .child(
-                    div()
-                        .text_size(px(11.))
-                        .text_color(theme::faint())
-                        .child(when),
-                ),
+                .children(aside),
         )
         .child(
             hover::cut_to(id, body, lines)
                 .text_size(px(12.))
                 .line_height(px(18.))
-                .text_color(theme::muted()),
+                .text_color(if quiet {
+                    theme::faint()
+                } else {
+                    theme::muted()
+                }),
         )
 }
 
@@ -203,6 +204,16 @@ fn card(
         .hover(|s| s.bg(theme::hover()))
         .child(foot)
         .children(notes)
+}
+
+/// A time at a line's end, faint.
+fn when(ago: String) -> AnyElement {
+    div()
+        .flex_none()
+        .text_size(px(11.))
+        .text_color(theme::faint())
+        .child(ago)
+        .into_any_element()
 }
 
 /// A card's foot: the file's glyph and `LoginScreen.kt:31` (or General), then `end` at the right.
@@ -453,8 +464,20 @@ impl Requests {
             let id = t.id.clone();
             // At the head's end: how many notes. Whose turn is no glyph here: Reply is on the card's hover (Design
             // round 88, A1's note).
+            // The place's line: a resolved one's neutral tick, then when it began (Design round 88, A1, A5).
             let mut end: Vec<AnyElement> = Vec::new();
-            end.extend(note_count(ix, t.notes.len()));
+            if t.resolved {
+                end.push(
+                    icons::icon("circle-check")
+                        .flex_none()
+                        .size(px(12.))
+                        .text_color(theme::faint())
+                        .into_any_element(),
+                );
+            }
+            if !whole {
+                end.push(when(artoo_ui_kit::format::short_ago(t.notes[0].created)));
+            }
             let shown = card_notes(ix, t, me, look.rich, whole);
             let item = card(
                 ("comment-mr", ix),
@@ -542,9 +565,10 @@ impl Requests {
                     ("comment-draft-note", ix),
                     me.unwrap_or("You"),
                     true,
-                    String::new(),
+                    Some(when("Not sent".to_owned())),
                     words,
-                    4,
+                    2,
+                    false,
                 )],
                 card_foot(general, where_, Vec::new()),
             )
@@ -754,19 +778,8 @@ impl Requests {
             (None, Some(compare)) => compare,
             (None, None) => String::new(),
         };
+        // The place's line: what became of the line as a chip, no version (Design round 88, A4), then when it began.
         let mut end: Vec<AnyElement> = Vec::new();
-        end.push(
-            line_chip(
-                ("comment-old-version", ix),
-                written.map_or_else(|| "Earlier".to_owned(), |v| format!("v{v}")),
-                None,
-            )
-            .tip(written.map_or_else(
-                || "Written on an earlier version".to_owned(),
-                |v| format!("Written on v{v}"),
-            ))
-            .into_any_element(),
-        );
         let became = history.and_then(|h| match (h.changed(), h.line_now) {
             (_, None) => Some(("Line gone", None)),
             (true, _) => Some(("Changed", Some(theme::warning()))),
@@ -779,22 +792,24 @@ impl Requests {
                     .into_any_element(),
             );
         }
-        end.extend(note_count(ix, t.notes.len()));
-        // Outdated is not done: it is resolved here as an open one is (the owner, 2026-12-03).
-        if t.resolvable {
+        end.push(when(artoo_ui_kit::format::short_ago(t.notes[0].created)));
+        // Outdated is not done: it is resolved here as an open one is (the owner, 2026-12-03), from the card's hover.
+        let resolve = t.resolvable.then(|| {
             let resolve = acts.clone();
-            end.push(
-                small_button(
-                    ("outdated-resolve", ix),
-                    if t.resolved { "Reopen" } else { "Resolve" },
-                )
-                .on_click(move |_: &ClickEvent, _, cx| {
-                    cx.stop_propagation();
-                    resolve(Act::ToggleResolved(ix), cx)
-                })
-                .into_any_element(),
-            );
-        }
+            small_button(
+                ("outdated-resolve", ix),
+                if t.resolved { "Reopen" } else { "Resolve" },
+            )
+            .absolute()
+            .bottom(px(6.))
+            .right(px(8.))
+            .invisible()
+            .group_hover("outdated-card", |s| s.visible())
+            .on_click(move |_: &ClickEvent, _, cx| {
+                cx.stop_propagation();
+                resolve(Act::ToggleResolved(ix), cx)
+            })
+        });
         let me = self.login.as_deref();
         card(
             ("comment-old", ix),
@@ -802,6 +817,8 @@ impl Requests {
             card_notes(ix, t, me, look.rich, false),
             card_foot(false, place, end),
         )
+        .group("outdated-card")
+        .children(resolve)
         .when(!shows.is_empty(), |s| s.tip(shows))
         .on_click({
             let acts = acts.clone();
@@ -822,37 +839,33 @@ impl Requests {
     }
 }
 
-/// A card's notes (the owner, 2026-11-26): who began it and their words, `N more` between, the last word; read
-/// `whole` (a general one opened), every note.
+/// A card's notes: who began it, the notes counted at its line's end, and their words cut to two lines (Design round
+/// 88, A1); read `whole` (a general one opened), every note with its time.
 fn card_notes(ix: usize, t: &Thread, me: Option<&str>, rich: bool, whole: bool) -> Vec<gpui::Div> {
-    let note = |k: usize, n: &artoo_hosts_api::Note, lines: usize| {
+    let note = |k: usize, n: &artoo_hosts_api::Note, aside: Option<AnyElement>, lines: usize| {
         card_note(
             ("comment-mr-note", ix * 1000 + k),
             &n.author,
             me.is_some_and(|m| m == n.login),
-            artoo_ui_kit::format::short_ago(n.created),
+            aside,
             one_line(&n.body, rich),
             lines,
+            t.resolved && !whole,
         )
     };
-    let last = t.notes.len() - 1;
     if whole {
         return (t.notes.iter().enumerate())
-            .map(|(k, n)| note(k, n, 40))
+            .map(|(k, n)| {
+                note(
+                    k,
+                    n,
+                    Some(when(artoo_ui_kit::format::short_ago(n.created))),
+                    40,
+                )
+            })
             .collect();
     }
-    let more = (last > 1).then(|| {
-        div()
-            .flex()
-            .justify_center()
-            .text_size(px(11.))
-            .text_color(theme::faint())
-            .child(format!("{} more", last - 1))
-    });
-    std::iter::once(note(0, &t.notes[0], 4))
-        .chain(more)
-        .chain((last > 0).then(|| note(last, &t.notes[last], 3)))
-        .collect()
+    vec![note(0, &t.notes[0], note_count(ix, t.notes.len()), 2)]
 }
 
 /// At a card's foot: how many notes, when more than one, its words the tooltip.
@@ -877,8 +890,8 @@ fn note_count(ix: usize, n: usize) -> Option<AnyElement> {
     })
 }
 
-/// A small chip at an outdated card's foot, as the design's (`d44-line`): the version it was written on, quiet; what
-/// became of its line, `dot` its colour on that colour's faint ground (Changed), else quiet (Line gone).
+/// A small chip on an outdated card's place line, as the design's (`d44-line`): what became of its line, in `dot`'s
+/// colour on that colour's faint ground (Changed), else quiet (Line gone).
 fn line_chip(
     id: (&'static str, usize),
     word: String,
@@ -895,10 +908,7 @@ fn line_chip(
         .rounded(px(4.))
         .text_size(px(11.))
         .map(|s| match dot {
-            Some(color) => s
-                .bg(artoo_ui_kit::monogram::tint(color))
-                .text_color(theme::text())
-                .child(div().size(px(6.)).rounded_full().bg(color)),
+            Some(color) => s.bg(artoo_ui_kit::monogram::tint(color)).text_color(color),
             None => s.bg(theme::selected()).text_color(theme::muted()),
         })
         .child(word)
