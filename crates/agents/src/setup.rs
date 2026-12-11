@@ -11,8 +11,10 @@ use artoo_shell_api::setup::Part;
 use artoo_shell_api::{Frame, Toast};
 use artoo_ui_kit::discussion::{Kind, button};
 use artoo_ui_kit::hover::{self, Hover as _};
-use artoo_ui_kit::{ROW_RADIUS, icons, px, theme};
-use gpui::{AnyElement, App, AppContext, ClickEvent, Entity, FontWeight, div, prelude::*};
+use artoo_ui_kit::{ROW_RADIUS, components, icons, px, theme};
+use gpui::{
+    AnyElement, App, AppContext, ClickEvent, Entity, FontWeight, SharedString, div, prelude::*,
+};
 use std::rc::Rc;
 
 /// Each Claude Code profile (`~/.claude`) and whether Artoo is in it; whether Codex has it — looked at as the page
@@ -21,6 +23,8 @@ use std::rc::Rc;
 struct Seen {
     profiles: Vec<(String, bool)>,
     codex: bool,
+    /// Codex has a home here: it was run on this machine.
+    codex_here: bool,
 }
 
 impl Seen {
@@ -30,6 +34,7 @@ impl Seen {
             .map(|p| (crate::connect::profile_name(p), claude::connected(p)))
             .collect();
         self.codex = codex::connected();
+        self.codex_here = codex::installed();
     }
 }
 
@@ -71,7 +76,8 @@ pub(crate) fn part(connect: Entity<Connect>, frame: Rc<dyn Frame>, cx: &mut App)
     }
 }
 
-/// Claude Code with its profiles, Codex — Settings → Agents' rows.
+/// Claude Code with its profiles, Codex — Settings → Agents' rows; each with Connect, which Artoo runs, and the
+/// command it runs on a line of its own with a copy button (Design round 73 B4).
 fn body(
     seen: &Entity<Seen>,
     connect: &Entity<Connect>,
@@ -79,44 +85,59 @@ fn body(
     cx: &mut App,
 ) -> AnyElement {
     let server = agents::server_command();
+    let claude_cmd = claude::ClaudeCode.add_command(&server);
     let codex_cmd = codex::Codex.add_command(&server);
-    let (busy, said) = {
+    let (busy, busy_for, said) = {
         let c = connect.read(cx);
-        (c.busy, c.said.clone().map(|(_, text)| text))
+        (c.busy, c.busy_for, c.said.clone().map(|(_, text)| text))
     };
     let s = seen.read(cx);
-    let all_in = !s.profiles.is_empty() && s.profiles.iter().all(|(_, on)| *on);
-    let claude_end: Option<AnyElement> = if all_in {
-        Some(state(
-            "setup-claude-state",
-            "circle-check",
-            "Connected: listens with Artoo agent-watch".into(),
-        ))
-    } else if s.profiles.is_empty() {
-        None
-    } else {
-        let connect = connect.clone();
-        Some(
+    // Connect for agent `name`: Artoo runs its command; filled for the one found here and not connected.
+    let connect_button =
+        |id: &'static str, name: &'static str, label: &'static str, found: bool| {
+            let connect = connect.clone();
             button(
-                "setup-connect-claude",
-                match (busy, s.profiles.len()) {
-                    (true, _) => "Connecting…",
-                    (false, 1) => "Connect",
-                    (false, _) => "Connect all",
+                id,
+                if busy && busy_for == name {
+                    "Connecting…"
+                } else {
+                    label
                 },
                 None,
-                Kind::Plain,
+                if found {
+                    Kind::Primary(theme::accent())
+                } else {
+                    Kind::Plain
+                },
             )
             .on_click(move |_: &ClickEvent, _, cx| {
-                // The first agent Artoo connects itself (Claude Code).
-                let first = artoo_agents_api::provider::all(cx)
+                let provider = artoo_agents_api::provider::all(cx)
                     .into_iter()
-                    .find(|p| p.connects().is_some());
-                if let Some(provider) = first {
+                    .find(|p| p.name() == name && p.connects().is_some());
+                if let Some(provider) = provider {
                     connect.update(cx, |c, cx| c.connect(provider, cx));
                 }
             })
-            .into_any_element(),
+            .into_any_element()
+        };
+    let all_in = !s.profiles.is_empty() && s.profiles.iter().all(|(_, on)| *on);
+    let claude_end: AnyElement = if all_in {
+        state(
+            "setup-claude-state",
+            "circle-check",
+            "Connected: listens with Artoo agent-watch".into(),
+        )
+    } else {
+        let label = if s.profiles.len() > 1 {
+            "Connect all"
+        } else {
+            "Connect"
+        };
+        connect_button(
+            "setup-connect-claude",
+            "Claude Code",
+            label,
+            !s.profiles.is_empty(),
         )
     };
     let codex_end: AnyElement = if s.codex {
@@ -126,16 +147,7 @@ fn body(
             "Ready: a Codex running in a terminal listens by itself".into(),
         )
     } else {
-        let frame = frame.clone();
-        button("setup-codex-copy", "Copy the command", None, Kind::Plain)
-            .on_click(move |_: &ClickEvent, _, cx| {
-                cx.write_to_clipboard(gpui::ClipboardItem::new_string(codex_cmd.clone()));
-                frame.toast(
-                    Toast::new("The command is copied: run it in a terminal").success(),
-                    cx,
-                );
-            })
-            .into_any_element()
+        connect_button("setup-connect-codex", "Codex", "Connect", s.codex_here)
     };
     // Claude Code's profiles under its name: a glyph and the folder, cut in its middle, its sentence the tooltip.
     let profiles = div()
@@ -174,75 +186,129 @@ fn body(
                 )
         }))
         .when(s.profiles.is_empty(), |d| {
-            d.child("No Claude Code profile found (~/.claude)")
+            d.child("No profile found in ~/.claude")
         });
-    let row =
-        |id: &'static str, icon, name: &str, under: Option<AnyElement>, end: Option<AnyElement>| {
-            div()
-                .id(id)
-                .flex()
-                .items_center()
-                .gap(px(12.))
-                .px(px(14.))
-                .py(px(10.))
-                .child(
-                    // The agent's glyph on its tile.
-                    div()
-                        .flex_none()
-                        .size(px(28.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(px(ROW_RADIUS))
-                        .bg(theme::hover())
-                        .child(icons::icon(icon).size(px(15.)).text_color(theme::muted())),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.))
-                        .child(
-                            div()
-                                .text_size(px(13.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(name.to_owned()),
+    let codex_found = codex::Codex.found().unwrap_or_default();
+    let codex_under = div()
+        .text_size(px(12.))
+        .text_color(theme::muted())
+        .child(codex_found);
+    // An agent's card: its glyph, name and what was found, Connect at the end; the command under them.
+    let card = |id: &'static str,
+                icon: &'static str,
+                name: &'static str,
+                under: AnyElement,
+                end: AnyElement,
+                command: String| {
+        let (copy, frame) = (command.clone(), frame.clone());
+        div()
+            .id(id)
+            .flex()
+            .flex_col()
+            .rounded(px(10.))
+            .bg(theme::panel())
+            .border_1()
+            .border_color(theme::island_border())
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .px(px(14.))
+                    .pt(px(10.))
+                    .pb(px(8.))
+                    .child(
+                        // The agent's glyph on its tile.
+                        div()
+                            .flex_none()
+                            .size(px(28.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(ROW_RADIUS))
+                            .bg(theme::hover())
+                            .child(icons::icon(icon).size(px(15.)).text_color(theme::muted())),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.))
+                            .child(
+                                div()
+                                    .text_size(px(13.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(name),
+                            )
+                            .child(under),
+                    )
+                    .child(end),
+            )
+            .child(
+                div()
+                    .mx(px(14.))
+                    .mb(px(12.))
+                    .h(px(30.))
+                    .pl(px(10.))
+                    .pr(px(4.))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .rounded(px(ROW_RADIUS))
+                    .border_1()
+                    .border_color(theme::island_border())
+                    .bg(theme::base())
+                    .font_family(theme::code_font())
+                    .text_size(px(11.))
+                    .text_color(theme::muted())
+                    .child(
+                        hover::cut(SharedString::from(format!("{id}-command")), command).flex_1(),
+                    )
+                    .child(
+                        components::icon_button(
+                            SharedString::from(format!("{id}-copy")),
+                            "copy",
+                            components::Size::Inner,
                         )
-                        .children(under),
-                )
-                .children(end)
-        };
+                        .tip("Copy the command")
+                        .on_click(move |_: &ClickEvent, _, cx| {
+                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy.clone()));
+                            frame.toast(
+                                Toast::new("The command is copied: run it in a terminal").success(),
+                                cx,
+                            );
+                        }),
+                    ),
+            )
+    };
     div()
         .flex()
         .flex_col()
-        .gap(px(8.))
+        .gap(px(10.))
         .child(
             div()
-                .flex()
-                .flex_col()
-                .rounded(px(10.))
-                .bg(theme::panel())
-                .border_1()
-                .border_color(theme::island_border())
-                .overflow_hidden()
-                .child(row(
-                    "setup-claude",
-                    "bot",
-                    "Claude Code",
-                    Some(profiles.into_any_element()),
-                    claude_end,
-                ))
-                .child(div().h(px(1.)).bg(theme::island_border()))
-                .child(row(
-                    "setup-codex",
-                    "terminal",
-                    "Codex",
-                    None,
-                    Some(codex_end),
-                )),
+                .text_size(px(13.))
+                .text_color(theme::muted())
+                .child("Artoo talks to your coding agents: they show you their work here, and your comments reach them."),
         )
+        .child(card(
+            "setup-claude",
+            "bot",
+            "Claude Code",
+            profiles.into_any_element(),
+            claude_end,
+            claude_cmd,
+        ))
+        .child(card(
+            "setup-codex",
+            "terminal",
+            "Codex",
+            codex_under.into_any_element(),
+            codex_end,
+            codex_cmd,
+        ))
         .children(said.map(|said| {
             div()
                 .text_size(px(12.))

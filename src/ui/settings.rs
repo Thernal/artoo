@@ -1193,9 +1193,20 @@ impl Workspace {
             }))
     }
 
-    /// `key_presets_group` on a line of its own (Set up's Keys).
+    /// `key_presets_group` on a line of its own, what it is for before it (Set up's Keys, Design round 73 B5).
     pub(super) fn key_presets(&self, cx: &mut Context<Self>) -> gpui::Div {
-        div().pb(px(12.)).flex().child(self.key_presets_group(cx))
+        div()
+            .pb(px(12.))
+            .flex()
+            .items_center()
+            .child(
+                div()
+                    .flex_1()
+                    .text_size(px(13.))
+                    .text_color(theme::muted())
+                    .child("Start from the keys you know"),
+            )
+            .child(self.key_presets_group(cx))
     }
 
     /// Settings → Keyboard's rows as listed: the filter's and Changed only's, under their headings (Move · Comment ·

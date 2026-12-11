@@ -688,7 +688,6 @@ impl Render for Workspace {
             })
             .children(self.render_toasts(cx))
             .child(match self.root {
-                _ if self.setup_open(cx) => self.render_setup(cx),
                 _ if self.settings_open => self.render_settings(cx).into_any_element(),
                 None => self.render_welcome(cx).into_any_element(),
                 Some(_) => frame::body(
@@ -752,5 +751,7 @@ impl Render for Workspace {
             .children(self.render_merge_card(cx))
             .children(self.render_shortcuts(cx))
             .children(self.render_palette(cx))
+            // Set up, a dialog over Welcome or the page (Design round 73 B3).
+            .children(self.setup_open(cx).then(|| self.render_setup(cx)))
     }
 }

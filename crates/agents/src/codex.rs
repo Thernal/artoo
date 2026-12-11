@@ -50,6 +50,24 @@ impl Provider for Codex {
         add_command(server)
     }
 
+    /// Artoo runs `codex mcp add` itself, as it connects Claude Code (Design round 73 B4).
+    fn connects(&self) -> Option<&'static str> {
+        Some("Adds Artoo's MCP server to Codex's config; a Codex already running needs a restart.")
+    }
+
+    fn connect(&self) -> Result<String, String> {
+        connect()
+    }
+
+    fn found(&self) -> Option<String> {
+        let home = home()?;
+        Some(if home.is_dir() {
+            format!("Found in {}", tilde(&home))
+        } else {
+            format!("Not found ({})", tilde(&home))
+        })
+    }
+
     fn limits(&self) -> Option<&'static str> {
         Some(LIMITS)
     }
@@ -120,6 +138,50 @@ fn has_server(name: &str) -> bool {
     home()
         .and_then(|h| std::fs::read_to_string(h.join("config.toml")).ok())
         .is_some_and(|c| c.contains(&format!("[mcp_servers.{name}]")))
+}
+
+/// Whether Codex has a home here (`~/.codex`): it was run on this machine.
+pub(crate) fn installed() -> bool {
+    home().is_some_and(|h| h.is_dir())
+}
+
+/// `path` with the home as `~`.
+fn tilde(path: &Path) -> String {
+    match std::env::home_dir().and_then(|h| path.strip_prefix(h).ok().map(Path::to_path_buf)) {
+        Some(rest) => format!("~/{}", rest.display()),
+        None => path.display().to_string(),
+    }
+}
+
+/// Codex given Artoo's MCP server with its own `codex mcp add`, an entry already there (Artoo's, or GitLance's, the
+/// name Artoo had) removed first: what happened, or why it did not.
+pub(crate) fn connect() -> Result<String, String> {
+    let codex = program().ok_or("Codex's `codex` was not found.")?;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    for name in ["artoo", crate::agents::OLD_NAME] {
+        if has_server(name) {
+            let _ = std::process::Command::new(&codex)
+                .args(["mcp", "remove", name])
+                .output();
+        }
+    }
+    let out = std::process::Command::new(&codex)
+        .args(["mcp", "add", "artoo", "--"])
+        .arg(&exe)
+        .arg("mcp")
+        .output()
+        .map_err(|e| e.to_string())?;
+    if out.status.success() {
+        Ok(
+            "Connected: Codex. A Codex started from now on has Artoo; one running needs a restart."
+                .to_owned(),
+        )
+    } else {
+        Err(format!(
+            "Codex: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ))
+    }
 }
 
 /// What connects Codex to `server` (`agents::server_command`), GitLance's entry removed first when

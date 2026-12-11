@@ -60,6 +60,10 @@ for someone using the app, not for someone reading the code; the commits follow 
   — with Done, Open request and the request's menu, and stays as the pane scrolls. Under it one line says who did
   what and on which file and line; the note it is about is lit in its discussion; the reply and Resolve share the
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
+- **Set up is a dialog.** It opens over Welcome or the page, dimmed under it, with its parts as steps on one line —
+  the one here filled, one done before it checked — and Back and Next at its foot (Skip went: Next was the same).
+  Agents says what Artoo does with them; Codex has Connect as Claude Code has, Artoo running its command, and each
+  agent's command stands on its own line with a copy button. Keys says what its switch is for.
 - **Clone says where before it clones.** Clone from a URL has no URL label; under its field, Into names the folder
   the clone goes in (the last one picked, else ~/Code) as a chip that picks another, and Clone clones straight there.
   Recent stays under a welcome's card.

@@ -21,6 +21,8 @@ pub struct Connect {
     pub busy: bool,
     /// What the last one said, and the agent it was.
     pub said: Option<(&'static str, String)>,
+    /// The agent being connected, while `busy`.
+    pub busy_for: &'static str,
 }
 
 impl Connect {
@@ -30,10 +32,11 @@ impl Connect {
         if self.busy {
             return;
         }
+        let name = provider.name();
         self.busy = true;
+        self.busy_for = name;
         self.said = None;
         cx.notify();
-        let name = provider.name();
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
