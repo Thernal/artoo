@@ -240,7 +240,10 @@ pub fn all() -> Vec<Scene> {
             "branches/commit-overview",
             "A commit's Overview (Design round 89, B1): its subject, who and when, its message, its files.",
             |c| {
-                commit(c);
+                c.set(
+                    "ARTOO_SNAPSHOT_COMMIT",
+                    "{sha:Retry transient network failures}",
+                );
                 c.set("ARTOO_SNAPSHOT_CLICK", "590,58");
             },
         ),
