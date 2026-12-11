@@ -302,6 +302,14 @@ pub fn slot(
             .items_center()
             .justify_end()
             .whitespace_nowrap()
+            // A kept list's age carries the clock (Design round 87, A3).
+            .children(matches!(slot, Slot::AsOf(_)).then(|| {
+                crate::icons::icon("clock")
+                    .flex_none()
+                    .mr(px(4.))
+                    .size(px(12.))
+                    .text_color(ink_color(Ink::Grey))
+            }))
             .children(slot.parts().into_iter().map(|(text, ink)| {
                 div()
                     .text_color(ink_color(ink))
