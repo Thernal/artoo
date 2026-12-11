@@ -4,7 +4,6 @@
 
 use crate::find_files::{Toggle, option};
 use crate::review::{Review, ReviewEvent};
-use crate::toolbar;
 use artoo_core::rows::Row;
 use artoo_core::{rows, search};
 use artoo_shell_api::{Input, Typed};
@@ -78,16 +77,19 @@ impl Review {
                 .py(px(6.))
                 .border_b_1()
                 .border_color(theme::island_border())
+                // The field as wide as a word sought needs, the count and the arrows right after it; the arrows and
+                // the close quiet glyphs (Design round 89, C1).
                 .child(
                     div()
                         .flex_1()
+                        .max_w(px(360.))
                         .flex()
                         .items_center()
                         .gap_2()
                         .h(px(26.))
                         .px_2()
                         .rounded(px(ROW_RADIUS))
-                        .border_2()
+                        .border_1()
                         .border_color(if active {
                             theme::focus()
                         } else {
@@ -143,7 +145,7 @@ impl Review {
                         .child(count)
                         .when(!count_tip.is_empty(), |d| d.tip(count_tip)),
                 )
-                .child(toolbar::square(
+                .child(quiet(
                     "dfind-prev",
                     "up",
                     keys::text("Previous  ⇧↵").into_owned(),
@@ -152,7 +154,7 @@ impl Review {
                         rv.found(found, cx)
                     }),
                 ))
-                .child(toolbar::square(
+                .child(quiet(
                     "dfind-next",
                     "down",
                     keys::text("Next  ↵").into_owned(),
@@ -161,7 +163,7 @@ impl Review {
                         rv.found(found, cx)
                     }),
                 ))
-                .child(toolbar::square(
+                .child(quiet(
                     "dfind-close",
                     "x",
                     keys::text("Close  esc").into_owned(),
@@ -460,4 +462,16 @@ pub fn input(review: Entity<Review>) -> Input {
         }),
         caret: Rc::new(|_| false),
     }
+}
+
+/// A quiet glyph button of the find bar: no edge, a fill under the pointer, named in its tooltip.
+fn quiet(
+    id: &'static str,
+    icon: &'static str,
+    tip: String,
+    on_click: impl Fn(&ClickEvent, &mut gpui::Window, &mut App) + 'static,
+) -> gpui::Stateful<Div> {
+    artoo_ui_kit::components::icon_button(id, icon, artoo_ui_kit::components::Size::Inner)
+        .tip(tip)
+        .on_click(on_click)
 }
