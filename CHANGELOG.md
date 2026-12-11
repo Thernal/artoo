@@ -67,7 +67,8 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **Plugins: Sources and the order as icons, the facts in one row.** Right after the tabs, Sources (how many are
   searched on it) and the order are two icon buttons, named in their tooltips. A plugin's facts — stars, downloads,
   version, license — are one row, each with its glyph and no title over it; whether it has a build for this Artoo is
-  a green check or an amber glyph, its words on hover.
+  a green check or an amber glyph, its words on hover (the Artoo its newest build needs, when it names one). In the
+  list such a plugin's button is that amber glyph, and on its page Install waits.
 - **Accounts in one card.** Each account is a line: its glyph, the host and who you are there, Signed in or No
   token, and a folder with how many projects use it (their names on hover); Sign in when it has no token, else ⋯
   with Change the token, Test the token and Sign out.

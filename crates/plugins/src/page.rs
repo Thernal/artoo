@@ -815,6 +815,29 @@ fn word(text: &'static str, color: Rgba) -> gpui::Div {
 }
 
 /// A row's state as a glyph in a button's place: its sentence the tooltip, a second line when it has one.
+/// An Artoo release (`2.1`, `2.10.3`) as numbers, to find the newest.
+fn release_key(release: &str) -> Vec<u64> {
+    release
+        .split('.')
+        .map(|n| n.trim().parse().unwrap_or(0))
+        .collect()
+}
+
+/// Install, waiting: a plugin with no build for this Artoo (Design round 74 B3).
+fn waiting_install() -> AnyElement {
+    components::button_with(
+        "plugin-install-page",
+        components::Kind::Primary,
+        components::Size::Bar,
+        None,
+        "Install",
+    )
+    .opacity(0.45)
+    .cursor_default()
+    .tip(format!("No build for Artoo {ARTOO} yet"))
+    .into_any_element()
+}
+
 fn state_glyph(
     id: impl Into<gpui::ElementId>,
     glyph: &'static str,
@@ -934,10 +957,11 @@ impl Page {
                     item.name
                 )),
             )),
+            // An amber glyph for its button, its words on hover (Design round 74 B3).
             Act::NoBuild => Some(state_glyph(
                 ("plugin-state", n),
-                "package-x",
-                theme::muted(),
+                "triangle-alert",
+                theme::warning(),
                 "No build for this Artoo yet",
                 None,
             )),
@@ -1595,12 +1619,10 @@ impl Page {
         }
         match act {
             Act::Install | Act::TryAgain(_) => {
+                // Install waits while there is no build for this Artoo; its facts say why (Design round 74 B3).
                 let no_build = got.is_some_and(|d| !matches!(d.build, Build::Ready { .. }));
                 if no_build {
-                    return outline_button(&format!("No build for Artoo {ARTOO}"))
-                        .opacity(0.6)
-                        .cursor_default()
-                        .into_any_element();
+                    return waiting_install();
                 }
                 let words = if matches!(act, Act::TryAgain(_)) {
                     "Try again"
@@ -1616,10 +1638,7 @@ impl Page {
                     .on_click(cx.listener(move |p, _: &ClickEvent, _, cx| p.act(&i1, false, cx)))
                     .into_any_element()
             }
-            Act::NoBuild => outline_button(&format!("No build for Artoo {ARTOO}"))
-                .opacity(0.6)
-                .cursor_default()
-                .into_any_element(),
+            Act::NoBuild => waiting_install(),
             Act::Update(version) => bar_button(
                 "plugin-update-page",
                 &format!("Update to {version}"),
@@ -1745,17 +1764,31 @@ impl Page {
                     .tip(format!("Has a build for this Artoo: {ARTOO}"))
                     .into_any_element(),
             ),
-            Some(_) => Some(
-                div()
-                    .id("plugin-built")
-                    .child(
-                        icons::icon("triangle-alert")
-                            .size(px(13.))
-                            .text_color(theme::warning()),
-                    )
-                    .tip(format!("No build for Artoo {ARTOO} yet"))
-                    .into_any_element(),
-            ),
+            Some(build) => {
+                // Its newest build's Artoo, when it names one.
+                let need = match build {
+                    Build::Other(releases) => {
+                        releases.iter().max_by_key(|r| release_key(r)).cloned()
+                    }
+                    _ => None,
+                };
+                Some(
+                    div()
+                        .id("plugin-built")
+                        .child(
+                            icons::icon("triangle-alert")
+                                .size(px(13.))
+                                .text_color(theme::warning()),
+                        )
+                        .tip(match need {
+                            Some(need) => {
+                                format!("No build for Artoo {ARTOO}: its newest needs {need}")
+                            }
+                            None => format!("No build for Artoo {ARTOO} yet"),
+                        })
+                        .into_any_element(),
+                )
+            }
             None if reading => Some(
                 div()
                     .text_color(theme::faint())
