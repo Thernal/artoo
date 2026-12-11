@@ -22,8 +22,8 @@ use gpui::{
 const COMPARE_ROWS: usize = 8;
 /// A version's row.
 const VERSION_ROW: f32 = 28.;
-/// A row's height in a comparison's commits.
-const COMPARE_ROW: f32 = 28.;
+/// A row's height in a comparison's commits: two lines (Design round 89, B2).
+const COMPARE_ROW: f32 = 44.;
 
 /// The versions, newest first, for the side panel's Versions section; those from `new_from` on arrived since the
 /// user last looked, `read` the one you read when a push came after it (#187).
@@ -376,34 +376,53 @@ pub fn compare_row(
         .picked
         .is_some_and(|(newest, oldest)| (newest..=oldest).contains(&ix));
     let acts = acts.clone();
+    // Two lines as a branch's commits (Design round 89, B2): its message and when, its SHA and who; what a click does
+    // in its tooltip while it has no card.
     let item = row(("compare-commit", ix), picked)
         .h(px(COMPARE_ROW - 2.))
-        .gap_2()
+        .flex_col()
+        .items_start()
+        .justify_center()
+        .gap(px(2.))
         .child(
-            icons::icon("commit")
-                .size(px(13.))
-                .text_color(theme::faint()),
+            div()
+                .w_full()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_size(px(12.))
+                        .cut_in_tip()
+                        .child(info.summary.clone()),
+                )
+                .child(
+                    format::time_cell(info.time)
+                        .text_size(px(11.))
+                        .text_color(theme::faint()),
+                ),
         )
         .child(
             div()
-                .flex_none()
-                .font_family(theme::code_font())
+                .w_full()
+                .flex()
+                .items_center()
+                .gap_2()
                 .text_size(px(11.))
                 .text_color(theme::faint())
-                .child(format::short(info.id)),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .text_size(px(12.))
-                .cut_in_tip()
-                .child(info.summary.clone()),
-        )
-        .child(
-            format::time_cell(info.time)
-                .text_size(px(11.))
-                .text_color(theme::faint()),
+                .child(
+                    div()
+                        .flex_none()
+                        .font_family(theme::code_font())
+                        .child(format::short(info.id)),
+                )
+                .child(
+                    hover::cut(("compare-commit-author", ix), info.author.clone())
+                        .flex_1()
+                        .min_w_0(),
+                ),
         )
         .on_click(move |e: &ClickEvent, _, cx| {
             let span = e.modifiers().shift;
@@ -414,7 +433,7 @@ pub fn compare_row(
             let card = std::rc::Rc::new(card);
             item.card(move |_, cx| CommitCard::show(&card, cx))
         }
-        None => item,
+        None => item.tip("Click: this commit alone · ⇧-click: a range"),
     };
     div()
         .w_full()
