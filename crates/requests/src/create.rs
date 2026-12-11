@@ -1371,6 +1371,7 @@ impl Requests {
                     .text_color(theme::faint()),
             )
             .child(
+                // clip: a field being typed in scrolls with its caret.
                 div()
                     .flex_1()
                     .min_w_0()
@@ -1681,24 +1682,20 @@ impl Requests {
         let branch = |id: &'static str, focus: Focus, text: &str| {
             let on = typing && n.focus == focus;
             let body = if n.focus == focus {
+                // clip: a field being typed in scrolls with its caret.
                 div()
                     .overflow_hidden()
                     .whitespace_nowrap()
                     .child(n.area.field(text, on, "branch", false, area_of, cx))
                     .into_any_element()
             } else {
-                div()
+                // Cut in its middle past 240 px, whole in a long hover.
+                hover::name("name", text.to_owned())
                     .max_w(px(240.))
-                    .truncate()
-                    .child(text.to_owned())
                     .into_any_element()
             };
-            // A name the chip cuts is whole in its tooltip.
-            let long = text.chars().count() > 36;
-            let whole = text.to_owned();
             div()
                 .id(id)
-                .when(long, |s| s.tip(whole))
                 .h(px(tokens::CONTROL_HEIGHT_SM))
                 .max_w(px(300.))
                 .overflow_hidden()
@@ -2032,6 +2029,7 @@ impl Requests {
             side_field(
                 "create-reviewers",
                 "users",
+                // clip: a field being typed in scrolls with its caret.
                 div()
                     .overflow_hidden()
                     .whitespace_nowrap()
@@ -2681,7 +2679,7 @@ fn menu_row(
                 .text_color(theme::faint())
                 .child(lead),
         )
-        .child(div().flex_1().min_w_0().truncate().child(label))
+        .child(hover::cut("label", label).flex_1().min_w_0())
         .children(end.map(|e| {
             div()
                 .flex_none()
