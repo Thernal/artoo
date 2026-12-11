@@ -62,6 +62,9 @@ for someone using the app, not for someone reading the code; the commits follow 
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
 - **A commit's Overview as Design draws it.** Its subject larger, the page no wider than it reads well, and its
   files one framed row — their count and lines, Changes at its end — that opens them whole.
+- **A note on a request goes back to the request.** A note you wrote for your agent on a merge request's diff, once
+  answered, opens that request on its diff at the note's line, from the Agents window and from the Inbox, instead of
+  the file in Code, which does not draw it.
 - **Copy link on a pinned page.** A pinned page's menu has Copy link between Move to and Close in every project:
   its page on the host, for a page of this project.
 - **A commit's card in lines, its SHA as code.** A SHA found in a description is drawn as code; its card opens with

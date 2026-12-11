@@ -243,7 +243,13 @@ impl Workspace {
         else {
             return;
         };
-        if path.ends_with('/') || old || self.root.is_none() {
+        // A folder's, one on the old side, and one written on a request's diff (artoo-reports #36) go where they were
+        // written; the rest to the file in Code.
+        let on_request = (self.comments(cx).iter())
+            .find(|c| c.id == id)
+            .and_then(|c| c.page.as_deref())
+            .is_some_and(|p| p.starts_with("request:"));
+        if path.ends_with('/') || old || on_request || self.root.is_none() {
             self.inbox = false;
             return self.jump_to(id, cx);
         }

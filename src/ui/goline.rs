@@ -166,17 +166,31 @@ impl Workspace {
             }
             return;
         }
-        let Some((path, line, old)) = self
+        let Some((path, line, old, page)) = self
             .comments(cx)
             .iter()
             .find(|c| c.id == id)
-            .map(|c| (c.path.clone(), c.line, c.old))
+            .map(|c| (c.path.clone(), c.line, c.old, c.page.clone()))
         else {
             return;
         };
         // A folder's note: the folder's page, where it is written (#97).
         if let Some(folder) = path.strip_suffix('/') {
             return self.open_folder_page(folder.to_owned(), cx);
+        }
+        // A note written on a request's diff goes back to that request, at its line, where it is drawn — not to the
+        // file in Code, which does not draw it (artoo-reports #36).
+        if let Some(iid) = written_on_request(page.as_deref())
+            && !(self.nav.space == super::spaces::REQUESTS && self.current_request(cx) == Some(iid))
+        {
+            let at = Some(line);
+            let line = crate::links::DiffLine {
+                file: crate::links::path_hash(&path),
+                new: at.filter(|_| !old),
+                old: at.filter(|_| old),
+            };
+            let (note, line) = (None, Some(line));
+            return self.go_to(crate::links::Target::Request { iid, note, line }, cx);
         }
         self.jump = Some(id);
         if self.current_path(cx).as_ref() == Some(&path) {
@@ -235,5 +249,20 @@ impl Workspace {
             self.rv().reveal_rows(at.saturating_sub(1)..at + 1, cx);
             cx.notify();
         }
+    }
+}
+
+/// The request a note was written on, from its `Comment::page` (`request:398`).
+fn written_on_request(page: Option<&str>) -> Option<u64> {
+    page?.strip_prefix("request:")?.parse().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_note_on_a_requests_diff_names_its_request() {
+        assert_eq!(super::written_on_request(Some("request:398")), Some(398));
+        assert_eq!(super::written_on_request(Some("code")), None);
+        assert_eq!(super::written_on_request(None), None);
     }
 }
