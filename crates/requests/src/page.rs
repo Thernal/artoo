@@ -501,7 +501,7 @@ impl Requests {
 }
 
 /// The request's state as a chip: open, a draft, merged or closed (#114).
-fn state_chip(m: &Mr) -> Div {
+pub(crate) fn state_chip(m: &Mr) -> Div {
     let (word, color) = match m.state {
         MrState::Merged => ("Merged", theme::accent()),
         MrState::Closed => ("Closed", theme::removed()),

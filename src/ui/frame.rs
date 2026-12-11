@@ -741,7 +741,13 @@ impl Render for Workspace {
             }))
             // A key said a moment after the mouse did what it does (#193), over the page.
             .children(artoo_ui_kit::keys::hint())
-            .children(self.render_mention_card(cx))
+            // ⌘ marking a link says where it goes, under it: no card over that (Design round 85, A1).
+            .children(
+                artoo_ui_kit::marked::address(window)
+                    .is_none()
+                    .then(|| self.render_mention_card(cx))
+                    .flatten(),
+            )
             .children(self.render_whole(cx))
             .children(self.rv().render_blame_tip(cx))
             .children(self.render_open_ask(cx))

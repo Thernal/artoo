@@ -1,6 +1,6 @@
-//! A request's card on a long hover over a link to it (Design round 46): its number, its pipeline and the link's
-//! glyphs in the head; its title; who wrote it and when it changed; its branches, open discussions and approvals —
-//! each said when it is known.
+//! A request's card on a long hover over a link to it (Design round 85, A2): its glyph, number and state and the link's
+//! glyphs in the head; its title; who wrote it and when it changed; its branches as chips; a foot with its pipeline
+//! said, its open discussions and its approvals — each when it is known.
 
 use crate::requests::Requests;
 use artoo_core::mr::{Approvals, Mr, Pipeline};
@@ -56,53 +56,114 @@ impl Render for Card {
                 .gap(px(8.))
                 .text_color(theme::muted())
         };
+        // Its glyph, its number, its state; the link's glyphs at the end (Design round 85, A2).
         let head = line()
             .child(
-                div()
-                    .flex_none()
-                    .font_family(theme::code_font())
-                    .child(self.claim.name.clone()),
-            )
-            .children(self.pipeline.as_ref().map(|p| {
-                let (glyph, colour) = crate::bar::pipeline_icon(p);
-                icons::icon(glyph)
+                icons::icon(self.claim.icon)
                     .size(px(14.))
                     .flex_none()
-                    .text_color(colour)
-            }))
-            .child(div().flex_1())
-            .child(links::glyphs(&self.address, &self.claim));
-        let who = line()
-            .child(avatar(&m.author, false, 16.))
-            .child(cut("request-card-author", m.author.clone()).min_w_0())
-            .child(div().flex_1())
-            .child(div().flex_none().child(format::short_ago(m.updated)));
-        let approvals = (self.approvals.as_ref()).and_then(crate::list::approvals_count);
-        let open = self.open;
-        let branches = line()
-            .child(
-                name(
-                    "request-card-branches",
-                    format!("{} \u{2192} {}", m.source, m.target),
-                )
-                .min_w_0()
-                .font_family(theme::code_font()),
+                    .text_color(theme::faint()),
             )
-            .child(div().flex_1())
-            .children((open > 0).then(|| {
+            .child(
                 div()
                     .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(px(4.))
-                    .child(
-                        icons::icon("message")
-                            .size(px(13.))
-                            .text_color(theme::muted()),
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme::text())
+                    .child(self.claim.name.clone()),
+            )
+            .child(crate::page::state_chip(m))
+            .child(div().flex_1())
+            .child(links::glyphs(&self.address, &self.claim));
+        let who = line().child(avatar(&m.author, false, 16.)).child(
+            cut(
+                "request-card-author",
+                format!("{} · {}", m.author, format::short_ago(m.updated)),
+            )
+            .min_w_0(),
+        );
+        // Its branches as the page writes them: each a chip, `into` between.
+        let chip = |id: &'static str, branch: String, glyph: bool| {
+            div()
+                .flex_none()
+                .max_w(px(200.))
+                .px(px(6.))
+                .h(px(20.))
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .rounded(px(4.))
+                .bg(theme::hover())
+                .font_family(theme::code_font())
+                .text_size(px(11.))
+                .text_color(theme::text())
+                .when(glyph, |s| {
+                    s.child(
+                        icons::icon("branch")
+                            .size(px(11.))
+                            .flex_none()
+                            .text_color(theme::faint()),
                     )
-                    .child(open.to_string())
-            }))
-            .children(approvals.map(|said| div().flex_none().child(said)));
+                })
+                .child(name(id, branch).min_w_0())
+        };
+        let branches = line()
+            .child(chip("request-card-source", m.source.clone(), true))
+            .child(div().flex_none().child("into"))
+            .child(chip("request-card-target", m.target.clone(), false));
+        // Its foot, apart: the pipeline said, the open discussions, the approvals.
+        let said = (self.pipeline.as_ref()).map(|p| {
+            let (glyph, colour) = crate::bar::pipeline_icon(p);
+            let (_, word, _) = crate::bar::pipeline_word(p);
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .min_w_0()
+                .child(
+                    icons::icon(glyph)
+                        .size(px(13.))
+                        .flex_none()
+                        .text_color(colour),
+                )
+                .child(cut("request-card-pipeline", format!("Pipeline {word}")).min_w_0())
+        });
+        let approvals = self.approvals.as_ref().and_then(|a| {
+            (a.required > 0)
+                .then(|| {
+                    let got = a.required - a.left.min(a.required);
+                    format!("{got} of {} approvals", a.required)
+                })
+                .or_else(|| match a.by.len() {
+                    0 => None,
+                    1 => Some("1 approval".to_owned()),
+                    n => Some(format!("{n} approvals")),
+                })
+        });
+        let open = self.open;
+        let foot = (said.is_some() || approvals.is_some() || open > 0).then(|| {
+            line()
+                .mt(px(2.))
+                .pt(px(8.))
+                .border_t_1()
+                .border_color(theme::island_border())
+                .text_size(px(12.))
+                .children(said)
+                .child(div().flex_1())
+                .children((open > 0).then(|| {
+                    div()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .child(
+                            icons::icon("message")
+                                .size(px(13.))
+                                .text_color(theme::muted()),
+                        )
+                        .child(open.to_string())
+                }))
+                .children(approvals.map(|said| div().flex_none().child(said)))
+        });
         motion::appear(
             card_frame()
                 .w(px(340.))
@@ -113,7 +174,8 @@ impl Render for Card {
                         .font_weight(FontWeight::SEMIBOLD),
                 )
                 .child(who)
-                .child(branches),
+                .child(branches)
+                .children(foot),
             "card-in",
             motion::FAST,
             |c, v| c.opacity(v),

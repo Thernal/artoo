@@ -1,5 +1,5 @@
 //! The link under the pointer while ⌘ (Ctrl elsewhere) is held (Design round 46): it is marked where it is drawn,
-//! and the tab's line at the window's foot says where a ⌘-click goes. Each place a link is drawn says when the
+//! and the tab's tip under it says where a ⌘-click goes (round 85). Each place a link is drawn says when the
 //! pointer is over it (`over`); every move forgets the last first (`watch`, once in the window).
 
 use crate::{px, theme};

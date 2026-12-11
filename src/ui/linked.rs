@@ -264,49 +264,61 @@ impl Workspace {
         self.link_menu(&linked.address, at, cx)
     }
 
-    /// The line at the window's foot while ⌘ marks a link (Design round 46): where a ⌘-click goes.
+    /// Where a ⌘-click goes while ⌘ marks a link (Design round 85, A1): a tip under it — what opens it, the address —,
+    /// nothing at the window's foot.
     pub(super) fn render_link_foot(&self, window: &Window, cx: &App) -> Option<AnyElement> {
         let address = marked::address(window)?;
         let claim = self.linked(&address, cx)?.claim;
         let url = claim.url.clone()?;
+        let at = window.mouse_position();
         Some(
-            div()
-                .absolute()
-                .left(px(8.))
-                .bottom(px(10.))
-                .max_w(px(640.))
-                .h(px(26.))
-                .px(px(10.))
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .rounded(px(6.))
-                .border_1()
-                .border_color(theme::island_border())
-                .bg(theme::panel())
-                .shadow_lg()
-                .text_size(px(11.))
-                .text_color(theme::muted())
-                .child(
-                    artoo_ui_kit::icons::icon("external")
-                        .size(px(13.))
-                        .flex_none()
-                        .text_color(theme::muted()),
-                )
-                .child(
-                    div()
-                        .flex_none()
-                        .text_color(theme::text())
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(claim.open_in()),
-                )
-                .child(
-                    artoo_ui_kit::hover::cut("link-foot", bare(&url).to_owned())
-                        .min_w_0()
-                        .font_family(theme::code_font())
-                        .text_color(theme::faint()),
-                )
-                .into_any_element(),
+            gpui::deferred(
+                gpui::anchored()
+                    .position(point(at.x - px(8.), at.y + px(14.)))
+                    .snap_to_window_with_margin(px(8.))
+                    .child(
+                        div()
+                            .id("link-tip")
+                            .max_w(px(420.))
+                            .px(px(10.))
+                            .py(px(6.))
+                            .flex()
+                            .items_start()
+                            .gap(px(8.))
+                            .rounded(px(6.))
+                            .border_1()
+                            .border_color(theme::island_border())
+                            .bg(theme::panel())
+                            .shadow_lg()
+                            .child(
+                                artoo_ui_kit::icons::icon("external")
+                                    .size(px(13.))
+                                    .mt(px(2.))
+                                    .flex_none()
+                                    .text_color(theme::muted()),
+                            )
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .flex()
+                                    .flex_col()
+                                    .child(
+                                        div()
+                                            .text_size(px(12.))
+                                            .text_color(theme::text())
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .child(claim.open_in()),
+                                    )
+                                    .child(
+                                        cut("link-tip-address", bare(&url).to_owned())
+                                            .text_size(px(11.))
+                                            .text_color(theme::faint()),
+                                    ),
+                            ),
+                    ),
+            )
+            .with_priority(3)
+            .into_any_element(),
         )
     }
 

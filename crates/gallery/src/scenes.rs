@@ -140,6 +140,28 @@ pub fn all() -> Vec<Scene> {
                 .value("405-your-draft", |c| c.set("ARTOO_SNAPSHOT_MR", "405"))
                 .value("399-conflicts", |c| c.set("ARTOO_SNAPSHOT_MR", "399")),
         ),
+        Scene::new(
+            "requests/links",
+            "Request 398's description with a link of each kind (Design round 85): none pointed at, ⌘ held over !412 \
+             with where it goes under it, and the cards a long hover opens.",
+            |c| {
+                c.world = World::linked();
+                c.set("ARTOO_SNAPSHOT_MR", "398");
+            },
+        )
+        .cross(
+            Axis::new("hover")
+                .value("none", |_| {})
+                .value("cmd-412", |c| c.set("ARTOO_SNAPSHOT_HOVER", "cmd:599,362"))
+                .value("card-412", |c| c.set("ARTOO_SNAPSHOT_HOVER", "599,362"))
+                .value("sha", |c| c.set("ARTOO_SNAPSHOT_HOVER", "370,362"))
+                .value("person", |c| c.set("ARTOO_SNAPSHOT_HOVER", "340,383"))
+                .value("url", |c| c.set("ARTOO_SNAPSHOT_HOVER", "900,362"))
+                .value("menu-412", |c| {
+                    c.set("ARTOO_SNAPSHOT_CLICK", "right:599,362");
+                    c.set("ARTOO_SNAPSHOT_HOVER", "-100,-100");
+                }),
+        ),
         Scene::new("code", "Code: the project's tree and a file.", |c| {
             keys(c, "ctrl-cmd-2")
         })

@@ -703,6 +703,22 @@ impl World {
         w
     }
 
+    /// Request 398's description with links of every kind under its first line, as Design's (round 85): a commit, a
+    /// request, an issue's key, a web address and a person.
+    pub fn linked() -> World {
+        let mut w = World::typical();
+        w.name = "linked".into();
+        if let Some(r) = w.requests.iter_mut().find(|r| r.iid == 398) {
+            r.description = r.description.replacen(
+                "\n\n",
+                "\n\nBuilds on e98ee07 and keeps the retry from !412 working (PAY-412); the incident is at \
+                 https://status.example.com/incidents/88. Asked for by @ember.\n\n",
+                1,
+            );
+        }
+        w
+    }
+
     /// The working tree left with changes, as Branches and Code show them.
     pub fn with_changes(mut self) -> World {
         self.name = format!("{}-dirty", self.name);
