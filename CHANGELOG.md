@@ -35,6 +35,11 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **A note to your agent is your comment.** Your face and name, To your agent and Draft as tags, Edit, Delete and
   Send on its head; once sent, You with To Claude. The agent's answers have its face and no line at their left.
   An option of the agent's form no longer turns white in the Linear theme before it is picked.
+- **A new merge request looks like the request it will be.** The branches are chips with Merges cleanly and the
+  commits beside them, the title is the page's title, and the description has an editor of its own: Write and
+  Preview at its head, Bold, Code, Link, List and @ at its foot. Reviewers, Labels, Milestone and When it merges
+  stand in a column at the right, Reviewers first: a field to search the members, those chosen under it, and the
+  code owners not chosen one click away under Suggested.
 - **Toasts as a deck.** Several toasts fold into one deck, the newest in front and a count on it; point at it and
   it spreads. They leave one at a time, the front first, and the ones behind keep their time until they come to the
   front.

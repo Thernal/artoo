@@ -16,18 +16,20 @@ use crate::requests::{Act, Acts, Event, Requests};
 use artoo_branches_api::Branches;
 use artoo_core::codeowners;
 use artoo_core::git::{BranchRef, RefKind, Repo};
+use artoo_core::markdown::Helper;
 use artoo_core::request_drafts::{self, Kept};
 use artoo_hosts_api::{Host, Label, Milestone, NewOptions};
 use artoo_shell_api::{Input, Services, Typed};
 use artoo_ui_kit::complete::{list_key, render_list};
+use artoo_ui_kit::components::{self, Size};
 use artoo_ui_kit::controls::chip;
 use artoo_ui_kit::format::plural;
 use artoo_ui_kit::hover::Hover as _;
 use artoo_ui_kit::input::Area;
 use artoo_ui_kit::input::{self, Edit};
-use artoo_ui_kit::markdown::{self, Selecting};
+use artoo_ui_kit::markdown::{self, Selecting, helper_look};
 use artoo_ui_kit::room::Widths;
-use artoo_ui_kit::{ROW_RADIUS, discussion, hover, icons, keys, motion, px, theme, words};
+use artoo_ui_kit::{ROW_RADIUS, discussion, hover, icons, keys, motion, px, theme, tokens, words};
 use git2::Oid;
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, FontWeight, KeyDownEvent, Pixels, div, prelude::*,
@@ -1163,20 +1165,15 @@ impl Requests {
         )
     }
 
-    /// Beside From › Into: whether it merges cleanly (a glyph, its sentence the tooltip) and how many commits are
-    /// ahead, `↑3`.
+    /// After the branches, in words (round 71 A1): whether it merges cleanly, then how many commits it brings.
     fn render_merge_state(&self, n: &NewRequest) -> gpui::Div {
         let target = n.target.clone();
-        let ahead = if n.commits == 0 {
-            format!("Nothing ahead of {target}")
-        } else {
-            format!("{} ahead of {target}", plural(n.commits, "commit"))
-        };
         let state = match &n.conflicts {
             _ if n.commits == 0 => None,
             Some(files) if files.is_empty() => Some((
-                "circle-check",
+                "check",
                 theme::added(),
+                "Merges cleanly".to_owned(),
                 format!("Merges cleanly into {target}"),
             )),
             Some(files) => Some((
@@ -1186,28 +1183,39 @@ impl Requests {
                     [one] => format!("Conflicts in {}", one.rsplit('/').next().unwrap_or(one)),
                     _ => format!("Conflicts in {}", plural(files.len(), "file")),
                 },
+                files.join("\n"),
             )),
             None => None,
         };
+        let commits = if n.commits == 0 {
+            format!("Nothing ahead of {target}")
+        } else {
+            plural(n.commits, "commit")
+        };
+        let known = state.is_some();
         div()
             .flex_none()
             .flex()
             .items_center()
-            .gap(px(8.))
-            .text_size(px(12.))
-            .text_color(theme::muted())
-            .children(state.map(|(icon, color, tip)| {
+            .gap(px(6.))
+            .ml(px(6.))
+            .text_size(px(tokens::FONT_SIZE_SMALL))
+            .text_color(theme::secondary())
+            .children(state.map(|(icon, color, said, tip)| {
                 div()
                     .id("create-merge-state")
-                    .child(icons::icon(icon).size(px(16.)).text_color(color))
+                    .flex()
+                    .items_center()
+                    .gap(px(5.))
+                    .text_color(color)
+                    .child(icons::icon(icon).size(px(13.)).text_color(color))
+                    .child(said)
                     .tip(tip)
             }))
-            .child(
-                div()
-                    .id("create-ahead")
-                    .child(format!("↑{}", n.commits))
-                    .tip(ahead),
-            )
+            .when(known, |s| {
+                s.child(div().text_color(theme::faint()).child("·"))
+            })
+            .child(div().id("create-ahead").child(commits))
     }
 
     /// A list under a field: rows of `(label, chosen, dotted, end)`, each a click; a dotted one (a label) leads with
@@ -1296,10 +1304,15 @@ impl Requests {
         .into_any_element()
     }
 
-    /// Labels and Milestone side by side, each opening the project's list under it.
-    fn render_labels_row(&self, n: &NewRequest, cx: &mut Context<Self>) -> AnyElement {
-        let menu = match n.menu {
-            Some(Menu::Labels) if !n.all_labels.is_empty() => Some(
+    /// Labels' or Milestone's list while it is open, with the menu it belongs to.
+    fn render_side_menu(
+        &self,
+        n: &NewRequest,
+        cx: &mut Context<Self>,
+    ) -> Option<(Menu, AnyElement)> {
+        match n.menu {
+            Some(Menu::Labels) if !n.all_labels.is_empty() => Some((
+                Menu::Labels,
                 self.create_menu(
                     "create-label-menu",
                     n.all_labels
@@ -1322,8 +1335,9 @@ impl Requests {
                     cx,
                 )
                 .into_any_element(),
-            ),
-            Some(Menu::Milestone) if !n.milestones.is_empty() => Some(
+            )),
+            Some(Menu::Milestone) if !n.milestones.is_empty() => Some((
+                Menu::Milestone,
                 self.create_menu(
                     "create-milestone-menu",
                     std::iter::once((
@@ -1354,116 +1368,37 @@ impl Requests {
                     cx,
                 )
                 .into_any_element(),
-            ),
+            )),
             _ => None,
+        }
+    }
+
+    /// A helper of the description's toolbar pressed: it applies at the description's caret, which takes the
+    /// keyboard; `None` is @, which opens the list of people.
+    pub(crate) fn description_helper(&mut self, helper: Option<Helper>) {
+        let Some(n) = self.creating.as_mut() else {
+            return;
         };
-        let field =
-            |id: &'static str, menu: Menu, body: AnyElement| {
-                let on = n.menu == Some(menu);
-                div()
-                    .id(id)
-                    .flex_1()
-                    .min_w_0()
-                    .h(px(32.))
-                    .px_2()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .rounded(px(ROW_RADIUS))
-                    .border_2()
-                    .border_color(if on {
-                        theme::focus()
-                    } else {
-                        theme::island_border()
-                    })
-                    .bg(theme::base())
-                    .cursor_pointer()
-                    .child(div().flex_1().min_w_0().overflow_hidden().child(body))
-                    .child(
-                        icons::icon("chevron")
-                            .size(px(12.))
-                            .text_color(theme::faint()),
-                    )
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.toggle_create_menu(menu, cx)
-                    }))
-            };
-        let faint = |text: &str| {
-            div()
-                .text_color(theme::faint())
-                .child(text.to_owned())
-                .into_any_element()
-        };
-        // Still being read: a bar where the value will be, not "No labels in this project".
-        let reading = |id: &'static str| {
-            motion::breathe(
-                id,
-                div()
-                    .w(px(90.))
-                    .h(px(10.))
-                    .rounded(px(4.))
-                    .bg(theme::hover()),
-            )
-        };
-        let labels = if n.labels.is_empty() && !n.lists_read {
-            reading("create-labels-loading")
-        } else if n.labels.is_empty() {
-            faint(if n.all_labels.is_empty() {
-                "No labels in this project"
-            } else {
-                "None"
-            })
-        } else {
-            div()
-                .flex()
-                .gap(px(6.))
-                .children((n.labels.iter()).map(|name| artoo_ui_kit::components::tag(name.clone())))
-                .into_any_element()
-        };
-        let milestone = match n
-            .milestone
-            .and_then(|id| n.milestones.iter().find(|m| m.id == id))
-        {
-            Some(m) => hover::cut("create-milestone-title", m.title.clone()).into_any_element(),
-            None if !n.lists_read => reading("create-milestone-loading"),
-            None => faint(if n.milestones.is_empty() {
-                "No open milestones"
-            } else {
-                "None"
-            }),
-        };
-        let label = |text: &'static str| artoo_ui_kit::components::section_head(text);
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(6.))
-            .child(
-                div()
-                    .flex()
-                    .gap_3()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .gap(px(4.))
-                            .child(label("Labels"))
-                            .child(field("create-labels", Menu::Labels, labels)),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .gap(px(4.))
-                            .child(label("Milestone"))
-                            .child(field("create-milestone", Menu::Milestone, milestone)),
-                    ),
-            )
-            .children(menu)
-            .into_any_element()
+        if n.focus != Focus::Description || n.preview {
+            n.focus = Focus::Description;
+            n.preview = false;
+            n.reset_field();
+        }
+        input::sync(&n.description, &mut n.area.edit);
+        match helper {
+            Some(helper) => artoo_core::markdown::apply(&mut n.area.edit, helper),
+            None => {
+                let at = n
+                    .area
+                    .edit
+                    .selection()
+                    .unwrap_or(n.area.edit.caret()..n.area.edit.caret());
+                let after = at.start + 1;
+                n.area.edit.replace(at, "@", after..after);
+            }
+        }
+        n.description = n.area.edit.text().to_owned();
+        n.closed = None;
     }
 
     /// From's (`source`) or Into's list while its field has the keyboard: hung under the field,
@@ -1614,7 +1549,9 @@ impl Requests {
         )
     }
 
-    /// The form, in place of the diff (`pieces::create_form`, which gives it the keyboard on a press).
+    /// The form in the diff's place (`pieces::create_form`, which gives it the keyboard on a press), as the request will
+    /// look once made (round 71 A1): the branches, the title as the title, the description in its editor; the column at
+    /// its right with Reviewers first, then Labels, Milestone and what happens when it merges.
     pub fn render_create_form(
         &self,
         look: &CreateLook,
@@ -1628,7 +1565,7 @@ impl Requests {
         // Built first: they need the context to themselves.
         let template_menu = (n.menu == Some(Menu::Templates))
             .then(|| self.render_template_menu(n, acts.clone(), cx));
-        let labels_row = self.render_labels_row(n, cx);
+        let side_menu = self.render_side_menu(n, cx);
         // From's and Into's lists, each under its field while it has the keyboard (#159).
         let source_list = self.render_branch_list(n, true, look.branches, acts.clone());
         let target_list = self.render_branch_list(n, false, look.branches, acts);
@@ -1636,122 +1573,398 @@ impl Requests {
             .then(|| self.completion(&n.description, n.area.caret(&n.description), n.closed))
             .flatten()
             .map(|(_, choices)| render_list(&choices, n.pick));
-        let label = |text: &'static str| artoo_ui_kit::components::section_head(text);
-        let boxed = |id: &'static str, focus: Option<Focus>, body: AnyElement| {
-            let on = typing && focus.is_some_and(|f| n.focus == f);
-            div()
-                .id(id)
-                .px_2()
-                .py(px(5.))
-                .min_w_0()
-                .rounded(px(ROW_RADIUS))
-                .border_2()
-                .border_color(if on {
-                    theme::focus()
-                } else {
-                    theme::island_border()
-                })
-                .bg(theme::base())
-                .when(focus.is_some(), |s| s.cursor_text())
-                .child(body)
-                .when_some(focus, |s, focus| {
-                    s.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        if let Some(n) = this.creating.as_mut()
-                            && n.focus != focus
-                        {
-                            n.focus = focus;
-                            n.preview = false;
-                            n.reset_field();
-                            cx.notify();
-                        }
-                    }))
-                })
+        let focus_on = |focus: Focus| {
+            cx.listener(move |this: &mut Self, _: &ClickEvent, _, cx| {
+                if let Some(n) = this.creating.as_mut()
+                    && (n.focus != focus || n.preview)
+                {
+                    n.focus = focus;
+                    n.preview = false;
+                    n.reset_field();
+                    cx.notify();
+                }
+            })
         };
-        let check = |id: &'static str, on: bool, text: &'static str| {
+
+        // From → Into: chips a click makes fields (#159). Typed, a field scrolls with its caret; shown, a long name
+        // is whole in a hover.
+        let branch = |id: &'static str, focus: Focus, text: &str| {
+            let on = typing && n.focus == focus;
+            let body = if n.focus == focus {
+                div()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .child(n.area.field(text, on, "branch", false, area_of, cx))
+                    .into_any_element()
+            } else {
+                div()
+                    .max_w(px(240.))
+                    .truncate()
+                    .child(text.to_owned())
+                    .into_any_element()
+            };
+            // A name the chip cuts is whole in its tooltip.
+            let long = text.chars().count() > 36;
+            let whole = text.to_owned();
             div()
                 .id(id)
+                .when(long, |s| s.tip(whole))
+                .h(px(tokens::CONTROL_HEIGHT_SM))
+                .max_w(px(300.))
+                .overflow_hidden()
+                .when(n.focus == focus, |s| s.min_w(px(160.)))
+                .pl(px(8.))
+                .pr(px(6.))
                 .flex()
                 .items_center()
-                .gap_2()
+                .gap(px(6.))
+                .rounded(px(tokens::RADIUS_SM))
+                .border_1()
+                .border_color(if on { theme::focus() } else { theme::border() })
+                .bg(theme::overlay(2))
+                .hover(|s| s.bg(theme::overlay(4)))
                 .cursor_pointer()
-                .child(artoo_ui_kit::components::checkbox(on))
-                .child(keys::text(text).into_owned())
+                .font_family(theme::code_font())
+                .text_size(px(tokens::FONT_SIZE_CODE))
+                .text_color(theme::text())
+                .child(
+                    icons::icon("branch")
+                        .size(px(12.))
+                        .text_color(theme::faint()),
+                )
+                // As wide as the name, up to a long one's cut.
+                .child(div().flex_none().child(body))
+                .child(
+                    icons::icon("chevron")
+                        .size(px(11.))
+                        .text_color(theme::faint()),
+                )
+                .on_click(focus_on(focus))
         };
-        let note = if n.local_only || n.unpushed {
-            Some((
-                words::say(&if n.local_only {
-                    format!(
-                        "{} is only on this Mac: Create pushes it to origin first.",
-                        n.source
-                    )
-                } else {
-                    format!(
-                        "{} has commits origin has not got: Create pushes them first.",
-                        n.source
-                    )
-                })
-                .into_owned(),
-                false,
+        let branches = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(
+                div()
+                    .relative()
+                    .min_w_0()
+                    .child(n.widths.measure("create-source"))
+                    .child(branch("create-source", Focus::Source, &n.source))
+                    .children(source_list),
+            )
+            .child(
+                icons::icon("arrow-right")
+                    .flex_none()
+                    .size(px(13.))
+                    .text_color(theme::faint()),
+            )
+            .child(
+                div()
+                    .relative()
+                    .min_w_0()
+                    .child(n.widths.measure("create-target"))
+                    .child(branch("create-target-field", Focus::Target, &n.target))
+                    .children(target_list),
+            )
+            .child(self.render_merge_state(n));
+        let title = div()
+            .id("create-title")
+            .cursor_text()
+            .text_size(px(tokens::FONT_SIZE_DISPLAY))
+            .font_weight(FontWeight::SEMIBOLD)
+            .line_height(px(32.))
+            .text_color(theme::text())
+            .child(n.area.field(
+                &n.title,
+                typing && n.focus == Focus::Title,
+                "Title",
+                true,
+                area_of,
+                cx,
             ))
+            .on_click(focus_on(Focus::Title));
+        // Under the title, a line: what Create does first, or the request this pair already has.
+        let note = if n.local_only || n.unpushed {
+            let said = words::say(if n.local_only {
+                "Only on this Mac: Push and create pushes it to origin first."
+            } else {
+                "Origin has not got all of it: Push and create pushes it first."
+            })
+            .into_owned();
+            Some(("cloud-off", said))
         } else {
             n.existing.map(|iid| {
-                (
-                    keys::text(&format!(
-                        "{} already exists for {} → {}. ⌘↵ opens it.",
-                        words::number(iid),
-                        n.source,
-                        n.target
-                    ))
-                    .into_owned(),
-                    false,
-                )
+                let said = format!(
+                    "{} already exists for {} → {}. ⌘↵ opens it.",
+                    words::number(iid),
+                    n.source,
+                    n.target
+                );
+                ("pull-request", keys::text(&said).into_owned())
             })
         };
-        // Reviewers (#190): those chosen as pills, the code owners not chosen offered beside them, and a field that
-        // searches the project's members, its list under it.
-        let suggested = n.suggested.clone();
-        let mut people: Vec<String> = n.reviewers.clone();
-        for s in &suggested {
-            if !people.contains(s) {
-                people.push(s.clone());
-            }
-        }
-        let pills: Vec<AnyElement> = people
-            .into_iter()
-            .enumerate()
-            .map(|(i, who)| {
-                let on = n.reviewers.contains(&who);
-                let name = self.reviewer_name(&who);
+        let note = note.map(|(icon, said)| {
+            let strong = said.find("Push and create").map(|at| {
+                (
+                    at..at + "Push and create".len(),
+                    gpui::HighlightStyle {
+                        color: Some(theme::secondary().into()),
+                        font_weight: Some(FontWeight::MEDIUM),
+                        ..Default::default()
+                    },
+                )
+            });
+            div()
+                .flex()
+                .items_center()
+                .gap(px(7.))
+                .text_size(px(tokens::FONT_SIZE_SMALL))
+                .text_color(theme::faint())
+                .child(icons::icon(icon).flex_none().size(px(13.)))
+                .child(gpui::StyledText::new(said).with_highlights(strong))
+        });
+
+        // The description's editor: Write | Preview and the template at its head, the field, the helpers at its foot.
+        let set_preview = |preview: bool| {
+            cx.listener(move |this: &mut Self, _: &ClickEvent, _, cx| {
+                if let Some(n) = this.creating.as_mut() {
+                    n.preview = preview;
+                }
+                cx.notify();
+            })
+        };
+        let template = n
+            .templates
+            .iter()
+            .find(|(_, text)| *text == n.started)
+            .map(|(name, _)| template_name(name).to_owned());
+        let template_chip = (n.templates.len() > 1).then(|| {
+            let open = n.menu == Some(Menu::Templates);
+            let said = match &template {
+                Some(name) => format!("Template: {name}"),
+                None => "Template".to_owned(),
+            };
+            let name = template.as_ref().map(|name| {
+                (
+                    said.len() - name.len()..said.len(),
+                    gpui::HighlightStyle {
+                        color: Some(theme::text().into()),
+                        font_weight: Some(FontWeight::MEDIUM),
+                        ..Default::default()
+                    },
+                )
+            });
+            div()
+                .id("create-templates")
+                .flex_none()
+                .h(px(26.))
+                .px(px(8.))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .rounded(px(tokens::RADIUS_SM))
+                .text_size(px(tokens::FONT_SIZE_SMALL))
+                .text_color(if open {
+                    theme::text()
+                } else {
+                    theme::secondary()
+                })
+                .when(open, |s| s.bg(theme::overlay(7)))
+                .hover(|s| s.bg(theme::overlay(4)))
+                .cursor_pointer()
+                .child(icons::icon("file").size(px(13.)))
+                .child(gpui::StyledText::new(said).with_highlights(name))
+                .child(
+                    icons::icon("chevron")
+                        .size(px(11.))
+                        .text_color(theme::faint()),
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.toggle_create_menu(Menu::Templates, cx)
+                }))
+        });
+        // Where the words came from when no template says it: the commit's message, the agent, a kept draft.
+        let source = n
+            .started_from
+            .clone()
+            .filter(|_| template.is_none() && !n.description.is_empty());
+        let on_description = typing && n.focus == Focus::Description && !n.preview;
+        let body: AnyElement = if n.preview {
+            if n.description.trim().is_empty() {
                 div()
-                    .id(("create-reviewer", i))
-                    .flex_none()
+                    .text_color(theme::faint())
+                    .child("Nothing to preview")
+                    .into_any_element()
+            } else {
+                markdown::body(
+                    &n.description,
+                    true,
+                    "create-preview",
+                    look.base.as_deref(),
+                    look.selecting.clone(),
+                    cx,
+                )
+            }
+        } else {
+            // Markdown's source in the code face, the placeholder in the interface's.
+            div()
+                .when(!n.description.is_empty(), |s| {
+                    s.font_family(theme::code_font())
+                })
+                .line_height(px(22.))
+                .child(n.area.field(
+                    &n.description,
+                    on_description,
+                    "What it changes and why",
+                    true,
+                    area_of,
+                    cx,
+                ))
+                .into_any_element()
+        };
+        let helpers = [
+            Some(Helper::Bold),
+            Some(Helper::Code),
+            Some(Helper::Link),
+            Some(Helper::Bullet),
+            None,
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(i, helper)| {
+            let (icon, tip) = helper.map_or(("at-sign", "Mention someone  @"), helper_look);
+            components::icon_button(("create-helper", i), icon, Size::Row)
+                .text_color(theme::faint())
+                .tip(keys::text(tip).into_owned())
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.description_helper(helper);
+                    cx.notify();
+                }))
+        });
+        let editor = div()
+            .relative()
+            .flex()
+            .flex_col()
+            .rounded(px(tokens::RADIUS_LG))
+            .border_1()
+            .border_color(if on_description {
+                theme::focus()
+            } else {
+                theme::border()
+            })
+            .bg(theme::overlay(2))
+            .child(
+                div()
+                    .h(px(40.))
+                    .pl(px(10.))
+                    .pr(px(8.))
                     .flex()
                     .items_center()
-                    .gap(px(6.))
-                    .h(px(24.))
-                    .pl(px(3.))
-                    .pr(px(8.))
-                    .rounded_full()
-                    .cursor_pointer()
-                    .when(on, |s| s.bg(theme::selected()))
-                    .when(!on, |s| s.border_1().border_color(theme::island_border()))
-                    .hover(|s| s.bg(theme::hover()))
-                    .child(discussion::avatar(&name, false, 18.))
-                    .child(name)
+                    .gap(px(8.))
+                    .border_b_1()
+                    .border_color(theme::border())
+                    .child(
+                        artoo_ui_kit::controls::group()
+                            .child(
+                                chip("create-write", "Write", !n.preview)
+                                    .on_click(set_preview(false)),
+                            )
+                            .child(
+                                chip("create-preview", "Preview", n.preview)
+                                    .on_click(set_preview(true)),
+                            ),
+                    )
+                    .child(div().flex_1())
+                    .children(source.map(|from| {
+                        div()
+                            .text_size(px(tokens::FONT_SIZE_SMALL))
+                            .text_color(theme::faint())
+                            .child(capitalized(&from))
+                    }))
+                    .children(template_chip),
+            )
+            .children(template_menu)
+            .child(
+                div()
+                    .id("create-description")
+                    .min_h(px(230.))
+                    .px(px(16.))
+                    .py(px(14.))
+                    .cursor_text()
+                    .child(body)
+                    .on_click(focus_on(Focus::Description)),
+            )
+            .children(completion)
+            .child(
+                div()
+                    .h(px(38.))
+                    .px(px(8.))
+                    .flex()
+                    .items_center()
+                    .gap(px(2.))
+                    .border_t_1()
+                    .border_color(theme::border())
+                    .children(helpers)
+                    .child(div().flex_1())
                     .child(
                         div()
+                            .text_size(px(tokens::FONT_SIZE_SMALL))
                             .text_color(theme::faint())
-                            .child(if on { "×" } else { "+" }),
-                    )
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        cx.stop_propagation();
-                        this.toggle_reviewer(&who);
-                        cx.notify();
-                    }))
-                    .into_any_element()
-            })
-            .collect();
-        let searching = typing && n.focus == Focus::Reviewers;
+                            .child("Markdown"),
+                    ),
+            );
+
+        // The column: a section a head and its rows, a hairline under each but the last.
+        let section = |head: &'static str, rows: Vec<AnyElement>, last: bool| {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .py(px(14.))
+                .when(!last, |s| {
+                    s.border_b_1().border_color(theme::island_border())
+                })
+                .child(
+                    div()
+                        .text_size(px(tokens::FONT_SIZE_SMALL))
+                        .text_color(theme::muted())
+                        .child(head),
+                )
+                .child(div().flex().flex_col().gap(px(2.)).children(rows))
+        };
+        // Reviewers (#190): a field that searches the project's members, its list under it; those chosen under the
+        // field, the likely ones not chosen (the code owners) one click away under Suggested.
+        let searching = n.focus == Focus::Reviewers;
+        let reviewer_field = if searching {
+            side_field(
+                "create-reviewers",
+                "users",
+                div()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .child(n.area.field(
+                        &n.reviewer_query,
+                        typing,
+                        "Search the project's members",
+                        false,
+                        area_of,
+                        cx,
+                    ))
+                    .into_any_element(),
+                true,
+            )
+            .when(typing, |s| s.border_color(theme::focus()))
+            .cursor_text()
+        } else {
+            side_field(
+                "create-reviewer-add",
+                "users",
+                div().child("Add reviewers").into_any_element(),
+                true,
+            )
+            .on_click(focus_on(Focus::Reviewers))
+        };
         let choices = self.reviewer_choices();
         let typed = n.reviewer_query.trim().to_lowercase();
         // Under the field while a few rows fit there, else over it; never over the field itself, which shows what
@@ -1760,11 +1973,11 @@ impl Requests {
         let up = under < px(120.) && over > under;
         let room = if up { over } else { under };
         let member_list =
-            (!choices.is_empty()).then(|| {
+            (searching && !choices.is_empty()).then(|| {
                 let list =
                     div()
                         .id("create-members")
-                        .w(px(320.))
+                        .w(px(n.widths.width("create-reviewers").max(220.)))
                         .max_h(px(260.).min(room.max(px(80.))))
                         .overflow_y_scroll()
                         .track_scroll(&n.reviewer_scroll)
@@ -1775,7 +1988,7 @@ impl Requests {
                         .border_color(theme::island_border())
                         .bg(theme::panel())
                         .shadow_lg()
-                        .text_size(px(13.))
+                        .text_size(px(tokens::FONT_SIZE_BODY))
                         .children(choices.into_iter().enumerate().map(
                             |(i, (login, name, added))| {
                                 let shown = if name.is_empty() { login.clone() } else { name };
@@ -1802,7 +2015,7 @@ impl Requests {
                                     .child(
                                         div()
                                             .flex_none()
-                                            .text_size(px(11.))
+                                            .text_size(px(tokens::FONT_SIZE_CAPTION))
                                             .text_color(theme::faint())
                                             .font_family(if added {
                                                 theme::ui_font()
@@ -1854,334 +2067,309 @@ impl Requests {
         .top_0()
         .left_0()
         .size_full();
-        // One line: the word, `+` to search the members, and a chip a person.
-        let find = div()
-            .id("create-reviewer-add")
-            .size(px(22.))
-            .flex()
-            .flex_none()
-            .items_center()
-            .justify_center()
-            .rounded(px(ROW_RADIUS))
-            .bg(theme::hover())
-            .cursor_pointer()
-            .hover(|s| s.bg(theme::selected()))
-            .child(icons::icon("plus").size(px(14.)).text_color(theme::muted()))
-            .tip("Add a reviewer")
-            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                if let Some(n) = this.creating.as_mut() {
-                    n.focus = Focus::Reviewers;
-                    n.preview = false;
-                    n.reset_field();
-                    cx.notify();
-                }
-            }));
-        let reviewers = div()
-            .relative()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(px(8.))
-            .child(label("Reviewers"))
-            .child(find)
-            .children(pills)
-            // The search field shows while it has the keyboard (`+`, ⇥).
-            .children((n.focus == Focus::Reviewers).then(|| {
-                div().flex_1().min_w(px(180.)).child(boxed(
-                    "create-reviewers",
-                    Some(Focus::Reviewers),
-                    n.area
-                        .field(
-                            &n.reviewer_query,
-                            searching,
-                            "Search the project's members",
-                            false,
-                            area_of,
-                            cx,
-                        )
-                        .into_any_element(),
-                ))
-            }))
-            .child(measure_room)
-            .children(member_list);
-        let description: AnyElement = if n.preview {
+        // A person: the face, the name with why they are likely under it, and a button that adds or removes them.
+        let person = |id: (&'static str, usize), login: &str, chosen: bool| {
+            let name = self.reviewer_name(login);
+            let owner = n.suggested.iter().any(|s| s == login);
+            let who = login.to_owned();
             div()
-                .min_h(px(200.))
-                .child(if n.description.trim().is_empty() {
-                    div()
-                        .text_color(theme::faint())
-                        .child("Nothing to preview")
-                        .into_any_element()
-                } else {
-                    markdown::body(
-                        &n.description,
-                        true,
-                        "create-preview",
-                        look.base.as_deref(),
-                        look.selecting.clone(),
-                        cx,
-                    )
-                })
-                .into_any_element()
-        } else {
-            div()
-                .min_h(px(200.))
                 .flex()
-                .items_start()
-                .child(n.area.field(
-                    &n.description,
-                    typing && n.focus == Focus::Description,
-                    "What it changes and why",
-                    true,
-                    area_of,
-                    cx,
-                ))
-                .into_any_element()
-        };
-        let set_preview = |preview: bool| {
-            cx.listener(move |this: &mut Self, _: &ClickEvent, _, cx| {
-                if let Some(n) = this.creating.as_mut() {
-                    n.preview = preview;
-                }
-                cx.notify();
-            })
-        };
-        let form =
-            div()
-                .id("create-form")
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scroll()
-                .px(px(16.))
-                .py(px(14.))
-                .flex()
-                .flex_col()
-                .gap_3()
-                .max_w(px(920.))
-                .text_size(px(13.))
+                .items_center()
+                .gap(px(8.))
+                .min_h(px(34.))
+                .child(discussion::avatar(&name, false, 20.))
                 .child(
                     div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .child(
-                            div()
-                                .relative()
-                                .flex_1()
-                                .min_w_0()
-                                .child(n.widths.measure("create-source"))
-                                .child(boxed(
-                                    "create-source",
-                                    Some(Focus::Source),
-                                    // Typed, it scrolls with the caret; shown, its whole in a
-                                    // long hover.
-                                    branch_field(if n.focus == Focus::Source {
-                                        // clip: a field being typed in scrolls with its caret.
-                                        div()
-                                            .overflow_hidden()
-                                            .whitespace_nowrap()
-                                            .font_family(theme::code_font())
-                                            .child(n.area.field(
-                                                &n.source, typing, "branch", false, area_of, cx,
-                                            ))
-                                            .into_any_element()
-                                    } else {
-                                        hover::name("create-source-name", n.source.clone())
-                                            .font_family(theme::code_font())
-                                            .into_any_element()
-                                    }),
-                                ))
-                                .children(source_list),
-                        )
-                        .child(
-                            icons::icon("chevron-right")
-                                .size(px(14.))
-                                .text_color(theme::faint()),
-                        )
-                        .child(
-                            div()
-                                .relative()
-                                .flex_1()
-                                .min_w_0()
-                                .child(n.widths.measure("create-target"))
-                                .child(boxed(
-                                    "create-target-field",
-                                    Some(Focus::Target),
-                                    branch_field(
-                                        div()
-                                            .font_family(theme::code_font())
-                                            .child(n.area.field(
-                                                &n.target,
-                                                typing && n.focus == Focus::Target,
-                                                "main",
-                                                false,
-                                                area_of,
-                                                cx,
-                                            ))
-                                            .into_any_element(),
-                                    ),
-                                ))
-                                .children(target_list),
-                        )
-                        .child(self.render_merge_state(n)),
-                )
-                .children(note.map(|(text, warn)| {
-                    div()
-                        .px_2()
-                        .py(px(5.))
-                        .rounded(px(ROW_RADIUS))
-                        .border_1()
-                        .border_color(if warn {
-                            theme::warning()
-                        } else {
-                            theme::island_border()
-                        })
-                        .text_size(px(12.))
-                        .text_color(if warn {
-                            theme::warning()
-                        } else {
-                            theme::muted()
-                        })
-                        .child(text)
-                }))
-                .child(
-                    div()
+                        .flex_1()
+                        .min_w_0()
                         .flex()
                         .flex_col()
-                        .gap(px(4.))
-                        .child(label("Title"))
-                        .child(boxed(
-                            "create-title",
-                            Some(Focus::Title),
-                            n.area
-                                .field(
-                                    &n.title,
-                                    typing && n.focus == Focus::Title,
-                                    "Title",
-                                    true,
-                                    area_of,
-                                    cx,
-                                )
-                                .into_any_element(),
-                        )),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(4.))
                         .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .child(div().flex_1().child(label("Description")))
-                                .child(
-                                    artoo_ui_kit::controls::group()
-                                        .child(
-                                            chip("create-write", "Write", !n.preview)
-                                                .on_click(set_preview(false)),
-                                        )
-                                        .child(
-                                            chip("create-preview", "Preview", n.preview)
-                                                .on_click(set_preview(true)),
-                                        ),
-                                )
-                                .children(n.started_from.clone().map(|from| {
-                                    div()
-                                        .px(px(8.))
-                                        .h(px(22.))
-                                        .flex()
-                                        .items_center()
-                                        .rounded_full()
-                                        .bg(theme::info_bg())
-                                        .text_size(px(11.))
-                                        .text_color(theme::muted())
-                                        .child(from)
-                                }))
-                                .children((n.templates.len() > 1).then(|| {
-                                    chip(
-                                        "create-templates",
-                                        "Templates",
-                                        n.menu == Some(Menu::Templates),
-                                    )
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(4.))
-                                    .child(
-                                        icons::icon("chevron-down")
-                                            .size(px(12.))
-                                            .text_color(theme::muted()),
-                                    )
-                                    .on_click(cx.listener(
-                                        |this, _: &ClickEvent, _, cx| {
-                                            this.toggle_create_menu(Menu::Templates, cx)
-                                        },
-                                    ))
-                                })),
-                        )
-                        .children(template_menu)
-                        .child(boxed(
-                            "create-description",
-                            Some(Focus::Description),
-                            description,
-                        ))
-                        .children(completion),
-                )
-                .child(reviewers)
-                .child(labels_row)
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap_x(px(20.))
-                        .gap_y(px(8.))
-                        .text_color(theme::muted())
-                        .child(
-                            check("create-draft", n.draft, "Draft")
-                                .tip("Draft  ⌘D")
-                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                    if let Some(n) = this.creating.as_mut() {
-                                        n.draft = !n.draft;
-                                    }
-                                    cx.notify();
-                                })),
-                        )
-                        .child(
-                            check(
-                                "create-delete",
-                                n.delete_branch,
-                                "Delete the branch after merge",
+                            hover::cut(
+                                ("create-person-name", id.1 * 2 + chosen as usize),
+                                name.clone(),
                             )
-                            .on_click(cx.listener(
-                                |this, _: &ClickEvent, _, cx| {
-                                    if let Some(n) = this.creating.as_mut() {
-                                        n.delete_branch = !n.delete_branch;
-                                    }
-                                    cx.notify();
-                                },
-                            )),
+                            .text_color(theme::body())
+                            .line_height(px(17.)),
                         )
-                        // GitHub squashes when merging, not when opening.
-                        .children((!github).then(|| {
-                            check("create-squash", n.squash, "Squash").on_click(cx.listener(
-                                |this, _: &ClickEvent, _, cx| {
-                                    if let Some(n) = this.creating.as_mut() {
-                                        n.squash = !n.squash;
-                                    }
-                                    cx.notify();
-                                },
-                            ))
+                        .children(owner.then(|| {
+                            div()
+                                .text_size(px(tokens::FONT_SIZE_CAPTION))
+                                .text_color(theme::faint())
+                                .line_height(px(15.))
+                                .child("Code owner")
                         })),
                 )
-                .children(n.error.clone().map(|e| {
-                    div()
-                        .text_size(px(12.))
-                        .text_color(theme::removed())
-                        .child(e)
-                }));
-        Some(form)
+                .child(
+                    components::icon_button(id, if chosen { "x" } else { "plus" }, Size::Row)
+                        .border_1()
+                        .border_color(theme::border())
+                        .tip(format!("{} {name}", if chosen { "Remove" } else { "Add" }))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            cx.stop_propagation();
+                            this.toggle_reviewer(&who);
+                            cx.notify();
+                        })),
+                )
+                .into_any_element()
+        };
+        let mut reviewers = vec![
+            div()
+                .relative()
+                .child(n.widths.measure("create-reviewers"))
+                .child(reviewer_field)
+                .child(measure_room)
+                .children(member_list)
+                .into_any_element(),
+        ];
+        reviewers.extend(
+            n.reviewers
+                .iter()
+                .enumerate()
+                .map(|(i, login)| person(("create-reviewer", i), login, true)),
+        );
+        let likely: Vec<&String> = (n.suggested.iter())
+            .filter(|s| !n.reviewers.contains(s))
+            .collect();
+        if !likely.is_empty() {
+            reviewers.push(
+                div()
+                    .mt(px(4.))
+                    .text_size(px(tokens::FONT_SIZE_CAPTION))
+                    .text_color(theme::faint())
+                    .child("Suggested")
+                    .into_any_element(),
+            );
+            reviewers.extend(
+                likely
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, login)| person(("create-suggested", i), login, false)),
+            );
+        }
+
+        // Labels and Milestone: a row each, its list under it.
+        // Still being read: a bar where the value will be, not "No labels in this project".
+        let reading = |id: &'static str| {
+            motion::breathe(
+                id,
+                div()
+                    .w(px(90.))
+                    .h(px(10.))
+                    .rounded(px(4.))
+                    .bg(theme::hover()),
+            )
+        };
+        let quiet = |said: &'static str| div().child(said).into_any_element();
+        let labels = if n.labels.is_empty() && !n.lists_read {
+            reading("create-labels-loading")
+        } else if n.labels.is_empty() {
+            quiet(if n.all_labels.is_empty() {
+                "No labels in this project"
+            } else {
+                "Add labels"
+            })
+        } else {
+            div()
+                .flex()
+                .gap(px(6.))
+                .children((n.labels.iter()).map(|name| components::tag(name.clone())))
+                .into_any_element()
+        };
+        let milestone = match n
+            .milestone
+            .and_then(|id| n.milestones.iter().find(|m| m.id == id))
+        {
+            Some(m) => hover::cut("create-milestone-title", m.title.clone())
+                .text_color(theme::text())
+                .into_any_element(),
+            None if !n.lists_read => reading("create-milestone-loading"),
+            None => quiet(if n.milestones.is_empty() {
+                "No open milestones"
+            } else {
+                "No milestone"
+            }),
+        };
+        let (mut labels_menu, mut milestone_menu) = (None, None);
+        match side_menu {
+            Some((Menu::Labels, menu)) => labels_menu = Some(menu),
+            Some((_, menu)) => milestone_menu = Some(menu),
+            None => {}
+        }
+        let open = |menu: Menu| n.menu == Some(menu);
+        let labels = vec![
+            side_field("create-labels", "tag", labels, open(Menu::Labels))
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.toggle_create_menu(Menu::Labels, cx)
+                }))
+                .into_any_element(),
+        ]
+        .into_iter()
+        .chain(labels_menu)
+        .collect();
+        let milestone = vec![
+            side_field("create-milestone", "flag", milestone, open(Menu::Milestone))
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.toggle_create_menu(Menu::Milestone, cx)
+                }))
+                .into_any_element(),
+        ]
+        .into_iter()
+        .chain(milestone_menu)
+        .collect();
+
+        // When it merges: what the host does with it.
+        let option = |id: &'static str, on: bool, said: &'static str| {
+            div()
+                .id(id)
+                .h(px(26.))
+                .flex()
+                .items_center()
+                .gap(px(9.))
+                .cursor_pointer()
+                .text_color(theme::body())
+                .child(components::checkbox(on))
+                .child(said)
+        };
+        let mut options = vec![
+            option("create-draft", n.draft, "Start as a draft")
+                .tip(keys::text("Draft  ⌘D").into_owned())
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    if let Some(n) = this.creating.as_mut() {
+                        n.draft = !n.draft;
+                    }
+                    cx.notify();
+                }))
+                .into_any_element(),
+            option("create-delete", n.delete_branch, "Delete the branch")
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    if let Some(n) = this.creating.as_mut() {
+                        n.delete_branch = !n.delete_branch;
+                    }
+                    cx.notify();
+                }))
+                .into_any_element(),
+        ];
+        // GitHub squashes when merging, not when opening.
+        if !github {
+            options.push(
+                option("create-squash", n.squash, "Squash the commits")
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        if let Some(n) = this.creating.as_mut() {
+                            n.squash = !n.squash;
+                        }
+                        cx.notify();
+                    }))
+                    .into_any_element(),
+            );
+        }
+
+        let main = div()
+            .id("create-form")
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .overflow_y_scroll()
+            .px(px(40.))
+            .pt(px(28.))
+            .pb(px(40.))
+            .child(
+                div()
+                    .max_w(px(760.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(18.))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(10.))
+                            .child(branches)
+                            .child(title)
+                            .children(note),
+                    )
+                    .child(editor)
+                    .children(n.error.clone().map(|e| {
+                        div()
+                            .text_size(px(tokens::FONT_SIZE_SMALL))
+                            .text_color(theme::removed())
+                            .child(e)
+                    })),
+            );
+        let side = div()
+            .id("create-side")
+            .w(px(300.))
+            .flex_none()
+            .min_h_0()
+            .overflow_y_scroll()
+            .border_l_1()
+            .border_color(theme::island_border())
+            .px(px(16.))
+            .child(section("Reviewers", reviewers, false))
+            .child(section("Labels", labels, false))
+            .child(section("Milestone", milestone, false))
+            .child(section("When it merges", options, true));
+        Some(
+            div()
+                .id("create-page")
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .text_size(px(tokens::FONT_SIZE_BODY))
+                .child(main)
+                .child(side),
+        )
     }
+}
+
+/// A row of the column that opens something (round 71): its glyph, what it holds, a chevron; `boxed` while it is open,
+/// or always for the one that asks first (Reviewers).
+fn side_field(
+    id: &'static str,
+    icon: &'static str,
+    holds: AnyElement,
+    boxed: bool,
+) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .h(px(30.))
+        .px(px(8.))
+        .mx(px(-8.))
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .rounded(px(tokens::RADIUS_SM))
+        .border_1()
+        .border_color(if boxed {
+            theme::border().into()
+        } else {
+            gpui::transparent_black()
+        })
+        .when(boxed, |s| s.bg(theme::overlay(3)))
+        .hover(|s| s.bg(theme::overlay(4)))
+        .cursor_pointer()
+        .text_size(px(tokens::FONT_SIZE_BODY))
+        .text_color(if boxed {
+            theme::text()
+        } else {
+            theme::secondary()
+        })
+        .child(icons::icon(icon).flex_none().size(px(14.)))
+        .child(div().flex_1().min_w_0().overflow_hidden().child(holds))
+        .child(
+            icons::icon("chevron")
+                .flex_none()
+                .size(px(12.))
+                .text_color(theme::faint()),
+        )
+}
+
+/// `said` with its first letter a capital: "from the commit's message" as a caption.
+fn capitalized(said: &str) -> String {
+    let mut letters = said.chars();
+    letters.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(letters).collect()
+    })
 }
 
 /// A branch's name in the list, cut in its middle, the letters `typed` (lower case) in the accent colour.
@@ -2294,26 +2482,6 @@ pub fn input(requests: Entity<Requests>, services: Rc<Services>) -> Input {
                 .is_some_and(|rq| rq.read(cx).typing_description())
         }),
     }
-}
-
-/// What a From or Into field holds, as the design draws it: the branch's glyph before the name, a chevron after it.
-fn branch_field(name: AnyElement) -> AnyElement {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(8.))
-        .child(
-            icons::icon("branch")
-                .size(px(14.))
-                .text_color(theme::faint()),
-        )
-        .child(div().flex_1().min_w_0().child(name))
-        .child(
-            icons::icon("chevron")
-                .size(px(14.))
-                .text_color(theme::muted()),
-        )
-        .into_any_element()
 }
 
 #[cfg(test)]
