@@ -144,7 +144,7 @@ impl History {
                     ids.into_iter()
                         .map(|id| {
                             let stat = repo.as_ref().and_then(|r| r.commit_stat(id).ok());
-                            (id, stat.map(|(_, added, removed)| (added, removed)))
+                            (id, stat)
                         })
                         .collect::<Vec<_>>()
                 })
@@ -179,113 +179,131 @@ impl History {
         let run = self.picked_run();
         // The tooltip holds what the row cuts (#202): its whole message, its why, who, exactly when.
         let this = cx.entity().downgrade();
-        let rows: Vec<_> = self
-            .commits
-            .iter()
-            .enumerate()
-            .map(|(ix, c)| {
-                let selected = match run {
-                    Some((newest, oldest)) => (newest..=oldest).contains(&ix),
-                    None => picked == Some(ix),
-                };
-                let (menu, open, this) = (acts.clone(), acts.clone(), this.clone());
-                // The subject and the author are cut to their room; the tip says them only when they were.
-                let [summary_cut, author_cut] = [(); 2].map(|_| hover::WasCut::default());
-                let mut tip: Vec<(Option<hover::WasCut>, SharedString)> =
-                    vec![(Some(summary_cut.clone()), c.summary.clone().into())];
-                // The why, its body's first line (#188, Design A5): the row has one line.
-                tip.extend(first_line_of_body(&c.message).map(|line| (None, line.into())));
-                tip.push((Some(author_cut.clone()), c.author.clone().into()));
-                tip.push((None, hover::full_date(c.time).into()));
-                // Two lines (Design round 87, C1): its SHA and message, who under them; at the right its size over
-                // its time.
-                let stats = (self.stats.get(&c.id).copied().flatten()).map(|(added, removed)| {
-                    div()
-                        .flex()
-                        .gap_1()
-                        .child(div().text_color(theme::added()).child(format!("+{added}")))
-                        .child(
-                            div()
-                                .text_color(theme::removed())
-                                .child(format!("−{removed}")),
-                        )
-                });
-                // How much of it you viewed (#209).
-                let viewed = (self.viewed.get(&c.id))
-                    .and_then(|&(done, total)| crate::side::viewed_word(done, total));
-                row(("request-commit", ix), selected)
-                    .h(px(48.))
-                    .gap(px(10.))
-                    .px(px(10.))
-                    .child(
+        let rows: Vec<_> =
+            self.commits
+                .iter()
+                .enumerate()
+                .map(|(ix, c)| {
+                    let selected = match run {
+                        Some((newest, oldest)) => (newest..=oldest).contains(&ix),
+                        None => picked == Some(ix),
+                    };
+                    let (menu, open, this) = (acts.clone(), acts.clone(), this.clone());
+                    // The subject and the author are cut to their room; the tip says them only when they were.
+                    let [summary_cut, author_cut] = [(); 2].map(|_| hover::WasCut::default());
+                    let mut tip: Vec<(Option<hover::WasCut>, SharedString)> =
+                        vec![(Some(summary_cut.clone()), c.summary.clone().into())];
+                    // The why, its body's first line (#188, Design A5): the row has one line.
+                    tip.extend(first_line_of_body(&c.message).map(|line| (None, line.into())));
+                    tip.push((Some(author_cut.clone()), c.author.clone().into()));
+                    tip.push((None, hover::full_date(c.time).into()));
+                    // Two lines (Design round 87, C1): its SHA and message, who under them; at the right its size over
+                    // its time.
+                    let stat = self.stats.get(&c.id).copied().flatten();
+                    // Under its author, how many files it touches (Design round 87, C1).
+                    let files = stat.map(|(files, ..)| match files {
+                        1 => " · 1 file".to_owned(),
+                        n => format!(" · {n} files"),
+                    });
+                    let stats = stat.map(|(_, added, removed)| {
                         div()
-                            .flex_1()
-                            .min_w_0()
                             .flex()
-                            .flex_col()
-                            .gap(px(2.))
+                            .gap_1()
+                            .child(div().text_color(theme::added()).child(format!("+{added}")))
                             .child(
                                 div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(10.))
-                                    .child(
-                                        div()
-                                            .flex_none()
-                                            .font_family(theme::code_font())
-                                            .text_size(px(12.))
-                                            .text_color(theme::faint())
-                                            .child(format::short(c.id)),
-                                    )
-                                    .child(
-                                        hover::cut_in_row(
-                                            c.summary.clone(),
-                                            c.summary.clone(),
-                                            &summary_cut,
-                                        )
-                                        .flex_1()
-                                        .min_w_0(),
-                                    ),
+                                    .text_color(theme::removed())
+                                    .child(format!("−{removed}")),
                             )
-                            .child(
-                                hover::cut_in_row(c.author.clone(), c.author.clone(), &author_cut)
-                                    .min_w_0()
-                                    .text_size(px(11.))
-                                    .text_color(theme::muted()),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .flex()
-                            .flex_col()
-                            .items_end()
-                            .gap(px(2.))
-                            .text_size(px(11.))
-                            .children(stats)
-                            .children(viewed.map(|w| w.text_size(px(11.))))
-                            .child(format::time_cell(c.time).text_color(theme::faint())),
-                    )
-                    .row_tip_cut(selected, tip)
-                    // Its SHA, its message, its link (#162).
-                    .on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, _, cx| {
-                        menu(Act::CommitMenu { ix, at: e.position }, cx)
-                    })
-                    .on_click(move |event: &ClickEvent, _, cx| {
-                        let (shift, clicks) = (event.modifiers().shift, event.click_count());
-                        let opens = this
-                            .update(cx, |h, cx| {
-                                let opens = h.click_pick(ix, shift, clicks);
-                                cx.notify();
-                                opens
-                            })
-                            .unwrap_or(false);
-                        if opens {
-                            open(Act::Commit(ix), cx)
-                        }
-                    })
-            })
-            .collect::<Vec<_>>();
+                    });
+                    // How much of it you viewed (#209).
+                    let viewed = (self.viewed.get(&c.id))
+                        .and_then(|&(done, total)| crate::side::viewed_word(done, total));
+                    row(("request-commit", ix), selected)
+                        .h(px(48.))
+                        .gap(px(10.))
+                        .px(px(10.))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .gap(px(2.))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(10.))
+                                        .child(
+                                            div()
+                                                .flex_none()
+                                                .font_family(theme::code_font())
+                                                .text_size(px(12.))
+                                                .text_color(theme::faint())
+                                                .child(format::short(c.id)),
+                                        )
+                                        .child(
+                                            hover::cut_in_row(
+                                                c.summary.clone(),
+                                                c.summary.clone(),
+                                                &summary_cut,
+                                            )
+                                            .flex_1()
+                                            .min_w_0(),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .min_w_0()
+                                        .text_size(px(11.))
+                                        .text_color(theme::muted())
+                                        .child(
+                                            hover::cut_in_row(
+                                                c.author.clone(),
+                                                c.author.clone(),
+                                                &author_cut,
+                                            )
+                                            .min_w_0(),
+                                        )
+                                        .children(files.map(|f| {
+                                            div().flex_none().whitespace_nowrap().child(f)
+                                        })),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex_none()
+                                .flex()
+                                .flex_col()
+                                .items_end()
+                                .gap(px(2.))
+                                .text_size(px(11.))
+                                .children(stats)
+                                .children(viewed.map(|w| w.text_size(px(11.))))
+                                .child(format::time_cell(c.time).text_color(theme::faint())),
+                        )
+                        .row_tip_cut(selected, tip)
+                        // Its SHA, its message, its link (#162).
+                        .on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, _, cx| {
+                            menu(Act::CommitMenu { ix, at: e.position }, cx)
+                        })
+                        .on_click(move |event: &ClickEvent, _, cx| {
+                            let (shift, clicks) = (event.modifiers().shift, event.click_count());
+                            let opens = this
+                                .update(cx, |h, cx| {
+                                    let opens = h.click_pick(ix, shift, clicks);
+                                    cx.notify();
+                                    opens
+                                })
+                                .unwrap_or(false);
+                            if opens {
+                                open(Act::Commit(ix), cx)
+                            }
+                        })
+                })
+                .collect::<Vec<_>>();
         let rows = self.by_version(rows, &came);
         island()
             .flex_1()
