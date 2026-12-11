@@ -51,6 +51,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   glyph in green, HEAD stands beside its name and the one checked out says so; a branch's request has its glyph.
   A branch's preview leads with its glyph in a green tile and its name, then its facts as labelled rows: what it
   tracks or is counted against, and its last commit.
+- **A file's place, as breadcrumbs.** A file open in Code leads its header with its name, then its folders smaller
+  after it, the middle ones folded past four, the whole path in the tooltip; Copy path is a button there.
 - **Toasts as a deck.** Several toasts fold into one deck, the newest in front and a count on it; point at it and
   it spreads. They leave one at a time, the front first, and the ones behind keep their time until they come to the
   front.

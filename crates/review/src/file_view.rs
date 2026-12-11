@@ -591,14 +591,8 @@ impl Review {
                     .child(icons::file_icon(&view.path, 14.))
                     .when_some(binary.clone(), |d, tip| d.tip(tip)),
             )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .text_color(theme::muted())
-                    .font_family(theme::code_font())
-                    .child(artoo_ui_kit::hover::path("file-path", view.path.clone())),
-            )
+            // Its name first, then its folders smaller, the middle ones folded (round 72 C1a).
+            .child(path_crumbs(&view.path))
             .children(self.render_file_line(line_typing).map(|field| {
                 match self.frame.as_ref().and_then(std::rc::Weak::upgrade) {
                     Some(frame) => {
@@ -660,6 +654,18 @@ impl Review {
                         }),
                     )
             }))
+            .child({
+                let path = view.path.clone();
+                artoo_ui_kit::components::icon_button(
+                    "file-copy-path",
+                    "copy",
+                    artoo_ui_kit::components::Size::Inner,
+                )
+                .tip("Copy path")
+                .on_click(move |_: &ClickEvent, _, cx| {
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(path.clone()))
+                })
+            })
             .children(view.stamp.clone().map(|(id, title, time)| {
                 let tip = SharedString::from(format!(
                     "{title}\n{}",
@@ -1230,6 +1236,54 @@ impl artoo_review_api::FileView for FileViewImpl {
     fn close(&self, cx: &mut App) {
         self.0.update(cx, |rv, _| rv.file_view = None).ok();
     }
+}
+
+/// A file's place, as VS Code's breadcrumbs say it (round 72 C1a): its name in the text colour, then its folders
+/// smaller and faint, the middle ones folded to "…" past four; the whole path in its tooltip.
+fn path_crumbs(path: &str) -> gpui::Stateful<gpui::Div> {
+    let mut parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
+    let name = parts.pop().unwrap_or(path).to_owned();
+    let folders: Vec<String> = if parts.len() > 4 {
+        (parts[..2].iter().map(|p| (*p).to_owned()))
+            .chain(std::iter::once("…".to_owned()))
+            .chain(parts[parts.len() - 2..].iter().map(|p| (*p).to_owned()))
+            .collect()
+    } else {
+        parts.iter().map(|p| (*p).to_owned()).collect()
+    };
+    let whole = path.to_owned();
+    div()
+        .id("file-path")
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .overflow_hidden()
+        // clip: the folders past the room left go; the whole path is the tooltip.
+        .whitespace_nowrap()
+        .tip(whole)
+        .child(
+            div()
+                .flex_none()
+                .text_size(px(13.))
+                .font_weight(gpui::FontWeight::MEDIUM)
+                .text_color(theme::text())
+                .child(name),
+        )
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .text_size(px(12.))
+                .text_color(theme::faint())
+                .children(folders.into_iter().enumerate().flat_map(|(i, folder)| {
+                    let sep = (i > 0).then(|| div().child("/").into_any_element());
+                    sep.into_iter()
+                        .chain(std::iter::once(div().child(folder).into_any_element()))
+                })),
+        )
 }
 
 #[cfg(test)]
