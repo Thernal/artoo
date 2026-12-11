@@ -201,9 +201,11 @@ pub fn turn(
             },
         };
     };
-    // The threads you wrote in whose last word came after yours: replies waiting on you.
+    // The threads you wrote in whose last word came after yours: replies waiting on you. A resolved one waits on
+    // nobody: its reply was read and the thread closed (artoo-reports #28).
     let replies = threads
         .iter()
+        .filter(|t| !t.resolvable || !t.resolved)
         .filter(|t| t.notes.iter().any(|n| n.login == me))
         .filter(|t| {
             t.notes.last().is_some_and(|last| {
@@ -308,6 +310,16 @@ mod tests {
         assert_eq!(
             turn("you", &m, None, &replied, &[100]),
             Turn::You { waiting: 1 }
+        );
+        // Resolved after the author replied: nothing waits on you.
+        let mut closed = thread(vec![note("you", 200), note("juniper", 300)]);
+        closed.resolved = true;
+        assert_eq!(
+            turn("you", &m, None, &[closed], &[100]),
+            Turn::Them {
+                who: "Juniper".into(),
+                owes: Owes::Step
+            }
         );
         // A push after your comment gives the turn back to you.
         assert_eq!(
