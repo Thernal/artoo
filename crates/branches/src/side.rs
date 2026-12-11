@@ -237,10 +237,17 @@ pub fn commit_row(
 ) -> Div {
     let commit = &h.commits[ix];
     let selected = h.selection == Selection::Commit(ix);
+    // In a run picked as one diff (round 72 B1): lit in the added colour with its edge, the run one block.
+    let picked = matches!(h.selection, Selection::Commits { newest, oldest } if (newest..=oldest).contains(&ix));
     // Its anatomy (#79): the title and sha always; who and when while the panel has 260 px;
     // its labels under 360 px leave first. Its card holds them all.
     let (menu, pick) = (acts.clone(), acts.clone());
     let item = row(("commit", ix), selected)
+        .when(picked, |s| {
+            s.bg(theme::tint(theme::T::Success, 12))
+                .border_l_2()
+                .border_color(theme::added())
+        })
         // Its card on a long hover; F1 opens its whole message (#184).
         .row_whole(selected, commit.message.trim().to_owned())
         .h(px(crate::panel::COMMIT_ROW))

@@ -23,8 +23,8 @@ use artoo_requests_api::{
 use artoo_shell_api::{Frame, ListZone, input_box};
 use artoo_ui_kit::motion::{self, Folds, Marks, folding};
 use artoo_ui_kit::panel::{self, Head, open_share, rule};
-use artoo_ui_kit::px;
 use artoo_ui_kit::room::Heights;
+use artoo_ui_kit::{px, theme, tokens};
 use gpui::{
     AnyElement, App, Context, Div, Entity, MouseButton, MouseDownEvent, Render, Stateful, Window,
     div, prelude::*,
@@ -420,6 +420,17 @@ impl History {
         // The branch checked out: its page is the Working tree already, its commits as tall as their rows (#209).
         let checked_out = self.checked_out().is_some();
         let mut end: Vec<AnyElement> = Vec::new();
+        // A run picked as one diff says how many (round 72 B1).
+        if let Selection::Commits { newest, oldest } = self.selection {
+            end.push(
+                div()
+                    .flex_none()
+                    .text_size(px(tokens::FONT_SIZE_SMALL))
+                    .text_color(theme::added())
+                    .child(format!("{} picked", oldest.abs_diff(newest) + 1))
+                    .into_any_element(),
+            );
+        }
         end.extend(
             working_chip(
                 look.working,

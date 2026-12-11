@@ -45,7 +45,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   reads Nov 28.
 - **Calmer side sections.** Every fold header in a page's side panel is one band: its chevron, its name and count,
   what it holds at its right while folded. Changes opens with one file too. A rendered document's header drops the
-  added / changed / removed legend; Rendered and Source stand there alone.
+  added / changed / removed legend; Rendered and Source stand there alone. A run of commits picked as one diff
+  is lit as one block with a green edge, and Commits says how many are picked.
 - **Toasts as a deck.** Several toasts fold into one deck, the newest in front and a count on it; point at it and
   it spreads. They leave one at a time, the front first, and the ones behind keep their time until they come to the
   front.
