@@ -389,22 +389,22 @@ fn call(
     }
     let comments = bus.comments(&root);
     // A chat's own notes, and those sent to no chat in particular (#77).
-    let me = agents::whoami().map(|(_, me)| me.session);
+    let mine = my_sessions(bus, &root);
     let open: Vec<_> = comments
         .iter()
         .filter(|c| c.state == crate::review::State::Sent)
         .filter(|c| {
             let to = c.sent.as_ref().map_or("", |s| s.session.as_str());
-            me.as_deref().is_none_or(|me| to.is_empty() || to == me)
+            mine.is_empty() || to.is_empty() || mine.iter().any(|s| s == to)
         })
         .collect();
     if name == "list_comments" {
         // The reviewer's messages to this chat that it has not read, with the comments: their words come first.
-        let session = me.clone().unwrap_or_default();
+        // To any session of this chat's process (artoo-reports #33).
         let messages = bus.messages(&root);
         let unread: Vec<&agents::Message> = messages
             .iter()
-            .filter(|m| !m.read && (m.session.is_empty() || m.session == session))
+            .filter(|m| !m.read && (m.session.is_empty() || mine.contains(&m.session)))
             .collect();
         for m in &unread {
             let _ = bus.answer(
@@ -466,6 +466,31 @@ fn call(
     })
 }
 
+/// This chat's sessions, asked at each call (artoo-reports #33): the MCP server keeps the environment of the agent's
+/// first session, and after Claude Code's /clear the same process goes on under a new one, which its watcher
+/// registers with the process's pid. The environment's session first, then those of the other chats of its process.
+fn my_sessions(bus: &Bus, root: &Path) -> Vec<String> {
+    let Some((_, me)) = agents::whoami() else {
+        return Vec::new();
+    };
+    let later = later_of_process(&bus.chats(root), me.pid, &me.session);
+    std::iter::once(me.session).chain(later).collect()
+}
+
+/// The session this chat speaks under now: the latest its process registered after the first, else the first.
+fn my_session(bus: &Bus, root: &Path) -> Option<String> {
+    let sessions = my_sessions(bus, root);
+    sessions.get(1).or(sessions.first()).cloned()
+}
+
+/// The sessions of `chats` (newest first) that process `pid` registered besides its first, `first`.
+fn later_of_process(chats: &[artoo_agents_api::bus::Chat], pid: u32, first: &str) -> Vec<String> {
+    (chats.iter())
+        .filter(|c| pid != 0 && c.pid == pid && c.session != first)
+        .map(|c| c.session.clone())
+        .collect()
+}
+
 /// `say` (#220): what the agent tells the reviewer of its own accord, kept in Artoo's own record of the
 /// conversation (not Claude Code's transcript, so Codex has it too).
 fn say(bus: &Bus, root: &Path, args: &Value) -> Result<String, String> {
@@ -473,9 +498,7 @@ fn say(bus: &Bus, root: &Path, args: &Value) -> Result<String, String> {
     if text.is_empty() {
         return Err("text is missing".to_owned());
     }
-    let session = agents::whoami()
-        .map(|(_, me)| me.session)
-        .unwrap_or_default();
+    let session = my_session(bus, root).unwrap_or_default();
     bus.say(
         root,
         &agents::Said {
@@ -664,6 +687,21 @@ pub fn run(hosts: Arc<dyn Hosts>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_chat_after_clear_is_the_same_process_under_a_later_session() {
+        let chat = |session: &str, pid: u32| artoo_agents_api::bus::Chat {
+            session: session.into(),
+            pid,
+            ..Default::default()
+        };
+        // Newest first: the session after /clear, the first, another agent's.
+        let chats = [chat("new", 7), chat("first", 7), chat("other", 9)];
+        assert_eq!(super::later_of_process(&chats, 7, "first"), ["new"]);
+        assert!(super::later_of_process(&chats, 9, "other").is_empty());
+        // A process that does not say its pid is never matched.
+        assert!(super::later_of_process(&[chat("x", 0)], 0, "first").is_empty());
+    }
 
     #[test]
     fn the_apps_own_tools_say_no_plugin_and_are_given_the_project() {

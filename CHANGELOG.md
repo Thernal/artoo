@@ -62,6 +62,9 @@ for someone using the app, not for someone reading the code; the commits follow 
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
 - **A commit's Overview as Design draws it.** Its subject larger, the page no wider than it reads well, and its
   files one framed row — their count and lines, Changes at its end — that opens them whole.
+- **A chat after /clear gets its comments.** After /clear in Claude Code, a comment or a message sent to the new chat
+  reaches it: the agent's list_comments takes what was sent to any session of its own process, and what it says goes
+  to the chat it is now.
 - **A request gathered again stays closed.** An agent that gathers its whole list again with the same lines no
   longer brings back the requests you closed: only a request new to its gathering, or with a new line, is put back
   and told.
