@@ -994,18 +994,14 @@ fn day_of(at: i64, now: &chrono::DateTime<chrono::Local>) -> Group {
     }
 }
 
-/// `Into main by Ember Lind, 2h ago` and its commit, for a merged request: into what, by whom and when, as far as
-/// the host says.
+/// `Into main by (E) Ember Lind 2h ago · ⊸ 3f2a1c9` for a merged request (Design round 87, B1): into what, by whom with
+/// their face, when, and its commit, as far as the host says.
 pub(crate) fn merged_line(m: &Mr) -> gpui::Stateful<Div> {
-    let by = (m.merged_by.as_ref()).map_or_else(String::new, |by| format!(" by {by}"));
-    let when = match m.merged_at {
-        0 => String::new(),
-        at => format!(", {}", format::ago(at)),
-    };
     let commit = m
         .merged_with
         .as_ref()
         .map(|c| c[..c.len().min(7)].to_owned());
+    let dot = || div().flex_none().text_color(theme::faint()).child("·");
     div()
         .id(("merged-line", m.iid))
         .flex()
@@ -1020,14 +1016,51 @@ pub(crate) fn merged_line(m: &Mr) -> gpui::Stateful<Div> {
                 .flex_none()
                 .text_color(theme::accent_text()),
         )
+        .child(div().flex_none().child("Into"))
         .child(
-            hover::cut(
-                ("merged-words", m.iid),
-                format!("Into {}{by}{when}", m.target),
-            )
-            .min_w_0(),
+            div()
+                .flex_none()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme::text())
+                .child(m.target.clone()),
         )
-        .children(commit.map(|c| div().flex_none().font_family(theme::code_font()).child(c)))
+        .children(m.merged_by.as_ref().map(|by| {
+            div()
+                .min_w_0()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .child(div().flex_none().child("by"))
+                .child(artoo_ui_kit::discussion::avatar(by, false, 16.))
+                .child(
+                    hover::cut(("merged-by", m.iid), by.clone())
+                        .min_w_0()
+                        .text_color(theme::text()),
+                )
+        }))
+        .children((m.merged_at != 0).then(|| {
+            // `2h ago`; a date or `now` as it is.
+            let at = format::short_ago(m.merged_at);
+            let counted =
+                at.starts_with(|c: char| c.is_ascii_digit()) && at.ends_with(['m', 'h', 'd']);
+            div()
+                .flex_none()
+                .child(if counted { format!("{at} ago") } else { at })
+        }))
+        .children(commit.map(|c| {
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .child(dot())
+                .child(
+                    icons::icon("commit")
+                        .size(px(13.))
+                        .text_color(theme::faint()),
+                )
+                .child(div().font_family(theme::code_font()).child(c))
+        }))
 }
 
 /// No request to list: why, per filter, and the way to more.

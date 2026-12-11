@@ -62,6 +62,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
 - **A commit's Overview as Design draws it.** Its subject larger, the page no wider than it reads well, and its
   files one framed row — their count and lines, Changes at its end — that opens them whole.
+- **Who merged it, with their face.** A merged request says Into and its branch, by whom with their avatar, how
+  long ago, then its commit after a dot with the commit glyph.
 - **A host out of reach, said over the list.** While the requests' host does not answer and the list is kept, an
   amber band over it says Can't reach and the host, asks whether the VPN is on and offers Try again; the head says
   only how old the list is, As of 09:30.
