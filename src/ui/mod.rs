@@ -1571,6 +1571,10 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
             eprintln!("snapshot failed: {err:#}");
         }
         cx.update(|cx| cx.quit());
+        // A window with no project stays after its quit (2026-12-11, cause not found): its picture is saved, so the
+        // process ends itself rather than keep the gallery waiting out its timeout.
+        wait(3000).await;
+        std::process::exit(0);
     })
     .detach();
 }
