@@ -62,6 +62,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
 - **A commit's Overview as Design draws it.** Its subject larger, the page no wider than it reads well, and its
   files one framed row — their count and lines, Changes at its end — that opens them whole.
+- **A resolved discussion opened in its card.** A click on a resolved one in the Discussions window opens it whole
+  where it is: who resolved it and when, → to its line, every note, and Reopen.
 - **Who merged it, with their face.** A merged request says Into and its branch, by whom with their avatar, how
   long ago, then its commit after a dot with the commit glyph.
 - **A host out of reach, said over the list.** While the requests' host does not answer and the list is kept, an

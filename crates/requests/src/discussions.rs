@@ -453,7 +453,8 @@ impl Requests {
         let mut row = |ix: usize, t: &Thread| -> AnyElement {
             let target = t.path.clone().zip(t.new_line.or(t.old_line));
             let general = target.is_none();
-            let whole = general && folds.general.contains(&t.id);
+            // A general one and a resolved one open whole in their card (#199; Design round 88, A6).
+            let whole = (general || t.resolved) && folds.general.contains(&t.id);
             let where_ = match &target {
                 Some((p, n)) => format!("{}:{n}", p.rsplit('/').next().unwrap_or(p)),
                 None => "General".to_owned(),
@@ -466,7 +467,7 @@ impl Requests {
             // round 88, A1's note).
             // The place's line: a resolved one's neutral tick, then when it began (Design round 88, A1, A5).
             let mut end: Vec<AnyElement> = Vec::new();
-            if t.resolved {
+            if t.resolved && !whole {
                 end.push(
                     icons::icon("circle-check")
                         .flex_none()
@@ -478,7 +479,49 @@ impl Requests {
             if !whole {
                 end.push(when(artoo_ui_kit::format::short_ago(t.notes[0].created)));
             }
-            let shown = card_notes(ix, t, me, look.rich, whole);
+            let mut shown = card_notes(ix, t, me, look.rich, whole);
+            // Opened, a resolved one says first who resolved it and when, and → goes to its line (A6).
+            if whole && t.resolved {
+                let to_line = target.is_some().then(|| {
+                    let acts = acts.clone();
+                    artoo_ui_kit::components::icon_button(
+                        ("resolved-to-line", ix),
+                        "arrow-right",
+                        artoo_ui_kit::components::Size::Inner,
+                    )
+                    .tip("Show its line")
+                    .on_click(move |_: &ClickEvent, _, cx| {
+                        cx.stop_propagation();
+                        acts(Act::ShowThread(ix), cx)
+                    })
+                });
+                let by = (t.resolved_by.as_ref()).map(|(name, _)| name.clone());
+                let at =
+                    (t.resolved_at != 0).then(|| artoo_ui_kit::format::short_ago(t.resolved_at));
+                let words = match (by, at) {
+                    (Some(by), Some(at)) => format!("Resolved by {by} · {at}"),
+                    (Some(by), None) => format!("Resolved by {by}"),
+                    (None, Some(at)) => format!("Resolved · {at}"),
+                    (None, None) => "Resolved".to_owned(),
+                };
+                shown.insert(
+                    0,
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .text_size(px(12.))
+                        .text_color(theme::muted())
+                        .child(
+                            icons::icon("circle-check")
+                                .flex_none()
+                                .size(px(13.))
+                                .text_color(theme::faint()),
+                        )
+                        .child(div().flex_1().min_w_0().child(words))
+                        .children(to_line),
+                );
+            }
             let item = card(
                 ("comment-mr", ix),
                 false,
@@ -489,9 +532,10 @@ impl Requests {
             .when(waits, |s| s.opacity(FADED))
             .on_click({
                 let (acts, on_fold) = (acts.clone(), on_fold.clone());
+                let resolved = t.resolved;
                 move |_: &ClickEvent, _, cx| match target.clone() {
-                    Some(_) => acts(Act::ShowThread(ix), cx),
-                    None => {
+                    Some(_) if !resolved => acts(Act::ShowThread(ix), cx),
+                    _ => {
                         acts(Act::PickThread(ix), cx);
                         on_fold(Fold::General(id.clone()), cx)
                     }
@@ -512,25 +556,28 @@ impl Requests {
                     .flex()
                     .items_center()
                     .gap(px(6.))
-                    .child(
-                        div()
-                            .id(("general-reply", ix))
-                            .flex_1()
-                            .min_w_0()
-                            .h(px(28.))
-                            .px(px(8.))
-                            .flex()
-                            .items_center()
-                            .rounded(px(ROW_RADIUS))
-                            .border_1()
-                            .border_color(theme::island_border())
-                            .bg(theme::editor())
-                            .cursor_text()
-                            .text_size(px(12.))
-                            .text_color(theme::faint())
-                            .child("Reply…")
-                            .on_click(move |_: &ClickEvent, _, cx| reply(Act::Reply(ix), cx)),
-                    )
+                    // A resolved one offers Reopen alone (Design round 88, A6).
+                    .when(!t.resolved, |s| {
+                        s.child(
+                            div()
+                                .id(("general-reply", ix))
+                                .flex_1()
+                                .min_w_0()
+                                .h(px(28.))
+                                .px(px(8.))
+                                .flex()
+                                .items_center()
+                                .rounded(px(ROW_RADIUS))
+                                .border_1()
+                                .border_color(theme::island_border())
+                                .bg(theme::editor())
+                                .cursor_text()
+                                .text_size(px(12.))
+                                .text_color(theme::faint())
+                                .child("Reply…")
+                                .on_click(move |_: &ClickEvent, _, cx| reply(Act::Reply(ix), cx)),
+                        )
+                    })
                     .children(t.resolvable.then(|| {
                         small_button(
                             ("general-resolve", ix),

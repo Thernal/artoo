@@ -234,7 +234,10 @@ pub fn all() -> Vec<Scene> {
             Axis::new("tab")
                 .value("open", |_| {})
                 .value("outdated", |c| c.set("ARTOO_SNAPSHOT_CLICK", "1215,152"))
-                .value("resolved", |c| c.set("ARTOO_SNAPSHOT_CLICK", "1293,152")),
+                .value("resolved", |c| c.set("ARTOO_SNAPSHOT_CLICK", "1293,152"))
+                .value("resolved-open", |c| {
+                    c.set("ARTOO_SNAPSHOT_CLICK", "1293,152;1250,215")
+                }),
         ),
         Scene::new(
             "branches/commit-overview",
