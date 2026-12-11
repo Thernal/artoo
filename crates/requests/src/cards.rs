@@ -195,22 +195,25 @@ impl Requests {
                     .text_size(px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child("Discussions")
-                    .when(count > 0, |s| {
-                        s.child(
-                            div()
-                                .text_size(px(12.))
-                                .font_weight(FontWeight::NORMAL)
-                                .text_color(theme::faint())
-                                .child(count.to_string()),
-                        )
-                    }),
+                    // Its count, 0 too (Design round 86, A2).
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::NORMAL)
+                            .text_color(theme::faint())
+                            .child(count.to_string()),
+                    ),
             )
             .when(count == 0 && resolved == 0, |s| {
                 s.child(
                     div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
                         .text_size(px(12.))
                         .text_color(theme::faint())
-                        .child("No discussions yet."),
+                        .child(icons::icon("message").size(px(14.)).flex_none())
+                        .child("No discussions yet"),
                 )
             })
             .children(cards)

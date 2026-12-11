@@ -47,12 +47,9 @@ pub(super) fn overview_composers(this: WeakEntity<Workspace>) -> OverviewCompose
 }
 
 impl Workspace {
-    /// What a comment at Overview's end says while empty.
-    pub(super) fn first_words(&self, cx: &App) -> SharedString {
-        match self.request_threads(cx).is_empty() && self.request_drafts(cx).is_empty() {
-            true => "Start the first discussion".into(),
-            false => "Start a discussion".into(),
-        }
+    /// What a comment at Overview's end says while empty, with or without discussions (Design round 86, A2).
+    pub(super) fn first_words(&self, _: &App) -> SharedString {
+        "Start a discussion".into()
     }
 
     fn overview_composer(&self, iid: u64, this: WeakEntity<Self>, cx: &App) -> OverviewComposer {

@@ -60,6 +60,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   — with Done, Open request and the request's menu, and stays as the pane scrolls. Under it one line says who did
   what and on which file and line; the note it is about is lit in its discussion; the reply and Resolve share the
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
+- **No discussions yet.** A request with none says Discussions 0 and a line with its glyph, and its composer asks to
+  start a discussion, the same words as when it has some.
 - **A link's tip and a request's card.** ⌘ held over a link says where a click goes in a tip under it — what opens
   it and the address —, no longer at the window's foot, and no card comes over it. A request's card has its glyph,
   number and state at its head, who and when on one line, its branches as chips, and a foot with its pipeline said
