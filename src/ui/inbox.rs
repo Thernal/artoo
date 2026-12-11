@@ -347,6 +347,7 @@ impl Workspace {
             InboxEvent::Menu { iid, at } => self.request_context(iid, at, cx),
             InboxEvent::OnWeb(iid) => self.open_request_or_browser(iid, true, cx),
             InboxEvent::OpenRequest(iid) => self.open_request_or_browser(iid, false, cx),
+            InboxEvent::ReadAll => self.read_all_notices(cx),
         }
     }
 

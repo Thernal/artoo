@@ -267,12 +267,7 @@ impl Workspace {
     fn count_of(&self, space: Space, cx: &App) -> Option<String> {
         let root = self.nav_page().is_none();
         match space {
-            // Not said before a read answered (round 41).
-            INBOX if (self.requests_api()).is_some_and(|r| !r.inbox_counted(cx)) => None,
-            INBOX => Some(match self.inbox_unread(cx) {
-                0 => "Nothing new".to_owned(),
-                n => format!("{n} new"),
-            }),
+            // The Inbox's header is its name alone: what is unread is the list's first row (Design round 73 A1).
             BRANCHES if root => Some(self.branches_count(cx)),
             _ => None,
         }
@@ -336,26 +331,8 @@ impl Workspace {
                 if let Some(slot) = self.requests_api().and_then(|r| r.inbox_slot(retry, cx)) {
                     out.push(BarAction::new("fresh", slot));
                 }
+                // Read all is the list's first row now, the bar's ✓✓ gone (Design round 73 A1).
                 out.push(BarAction::new("filter", self.bar_filter("Filter", cx)));
-                if self.inbox_unread(cx) > 0 {
-                    out.push(
-                        BarAction::new(
-                            "read-all",
-                            bar_icon("bar-read-all", "check-check", "Mark all read".to_owned())
-                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                    this.read_all_notices(cx)
-                                })),
-                        )
-                        .folds(MenuItem::new(
-                            "Mark all read",
-                            on_tab(&tab, |this, cx| this.read_all_notices(cx)),
-                        )),
-                    );
-                } else {
-                    // Its box stays, so the slot before it does not move when a read brings something new.
-                    let room = gpui::div().size(artoo_ui_kit::px(28.));
-                    out.push(BarAction::new("read-all", room));
-                }
             }
             // A folder's page: a note for your agent on it (#97), then Open in.
             (CODE, Some(Page::Folder(path))) => {

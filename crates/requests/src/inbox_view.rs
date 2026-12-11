@@ -18,7 +18,9 @@ use artoo_ui_kit::markdown::{self, Selecting};
 use artoo_ui_kit::marked::{self, Marked};
 use artoo_ui_kit::motion;
 use artoo_ui_kit::room::Heights;
-use artoo_ui_kit::{ROW_RADIUS, format, fresh, gap, icons, island, monogram, px, theme, words};
+use artoo_ui_kit::{
+    ROW_RADIUS, components, format, fresh, gap, icons, island, monogram, px, theme, words,
+};
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, Div, Entity, FontWeight, MouseButton, MouseDownEvent,
     Pixels, SharedString, Stateful, canvas, div, prelude::*,
@@ -689,14 +691,75 @@ pub fn lead(face: Face, badge: Option<&'static str>, size: f32) -> Div {
         }))
 }
 
-/// A group's head in the list: `New 7`, the rows not read, and `Read` (round 16). A row read stays in its group
-/// until the Inbox is left.
-pub fn group_head(new: bool, unread: usize) -> AnyElement {
-    let name = match new {
-        true => counted("New", unread),
-        false => "Read".to_owned(),
-    };
-    head_box().child(name).into_any_element()
+/// The list's first row over the new ones (Design round 73 A1, from round 56): `2 unread`, and Read all while any
+/// is. A row read stays in its group until the Inbox is left.
+pub fn unread_row(unread: usize, on: &OnInbox) -> AnyElement {
+    let on = on.clone();
+    div()
+        .flex_none()
+        .h(px(34.))
+        .pl(px(16.))
+        .pr(px(10.))
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .text_size(px(12.))
+        .text_color(theme::faint())
+        .child(if unread > 0 {
+            format!("{unread} unread")
+        } else {
+            "All read".to_owned()
+        })
+        .child(div().flex_1())
+        .children((unread > 0).then(|| {
+            components::button_with(
+                "inbox-read-all",
+                components::Kind::Quiet,
+                components::Size::Row,
+                Some("check-check"),
+                "Read all",
+            )
+            .on_click(move |_: &ClickEvent, _, cx| on(InboxEvent::ReadAll, cx))
+        }))
+        .into_any_element()
+}
+
+/// The band over the rows read before the Inbox was opened: `Earlier 2`, as the requests' groups are.
+pub fn earlier_band(count: usize) -> AnyElement {
+    div()
+        .flex_none()
+        .px(px(16.))
+        .pt(px(12.))
+        .pb(px(4.))
+        .child(
+            div()
+                .h(px(24.))
+                .mx(px(-8.))
+                .px(px(8.))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .rounded(px(ROW_RADIUS))
+                .bg(theme::base())
+                .text_size(px(12.))
+                .child(
+                    div()
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(theme::muted())
+                        .child("Earlier"),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .px(px(6.))
+                        .rounded_full()
+                        .bg(theme::hover())
+                        .text_size(px(11.))
+                        .text_color(theme::faint())
+                        .child(count.to_string()),
+                ),
+        )
+        .into_any_element()
 }
 
 fn head_box() -> Div {
@@ -783,17 +846,20 @@ fn draw_row(row: RowDraw) -> Stateful<Div> {
         cut.push((Some(gist_cut.clone()), gist.clone().into()));
     }
     cut.push((None, tip.into()));
-    // The list's whole width, lit edge to edge as the design's rows are; its words where they stood.
+    // Apart from the list's edges and rounded, as the requests' rows are (Design round 73 A1).
     div()
         .id(id)
-        .px(px(16.))
-        .py(px(10.))
+        .mx(px(6.))
+        .my(px(1.))
+        .px(px(10.))
+        .py(px(8.))
         .flex()
         .items_center()
         .gap(px(10.))
+        .rounded(px(ROW_RADIUS))
         .cursor_pointer()
         .when(on, |s| s.bg(theme::selected()))
-        .hover(|s| s.bg(theme::hover()))
+        .when(!on, |s| s.hover(|s| s.bg(theme::hover())))
         // Read where it is: the dot fades and the title's weight goes regular (round 41).
         .child(motion::toward(
             div()

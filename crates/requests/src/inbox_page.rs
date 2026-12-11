@@ -299,11 +299,19 @@ impl InboxPage {
         let unread = (rows.iter())
             .filter(|&&r| view.is_fresh(r, notices, answers, parts))
             .count();
-        // New, then Read (round 16): the head of a group before its first row.
+        // The rows read before the Inbox was opened, under Earlier.
+        let earlier = (rows.iter())
+            .filter(|&&r| !view.is_new(r, notices, answers, parts))
+            .count();
+        // New, then Earlier (Design round 73 A1): `2 unread · Read all` over the new rows, a band over the rest.
         let mut headed = None;
         let mut place = |list: &mut Vec<AnyElement>, new: bool, row: AnyElement| {
             if headed.replace(new) != Some(new) {
-                list.push(inbox_view::group_head(new, unread));
+                list.push(if new {
+                    inbox_view::unread_row(unread, on)
+                } else {
+                    inbox_view::earlier_band(earlier)
+                });
             }
             list.push(row);
         };

@@ -216,6 +216,8 @@ pub enum InboxEvent {
     OnWeb(u64),
     /// Request `iid` opened from Done (a notice no longer listed).
     OpenRequest(u64),
+    /// Every row read: the list's first row, `2 unread · Read all` (Design round 73 A1).
+    ReadAll,
 }
 
 /// How the tab answers the Inbox's clicks.
