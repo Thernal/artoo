@@ -124,6 +124,11 @@ fn form_at(
     let form = reply.form.as_ref();
     let answer = c.answer.clone().unwrap_or_default();
     let answered = c.answer.is_some();
+    // A choice made, or left to the agent: else what goes is the note alone.
+    let chose = c
+        .answer
+        .as_ref()
+        .is_none_or(|a| a.your_call || !a.picks.is_empty() || !a.value.is_empty());
     let order: Vec<usize> = match form {
         Some(f) if f.kind == FormKind::Order => {
             if answer.picks.len() == f.choices().len() {
@@ -249,52 +254,56 @@ fn form_at(
                         call(FormEvent::Pick(id, None), cx);
                     }),
             )
+            // The note and the send in one row (Design round 75 D2): one field, one button that says what it sends —
+            // the answer with a choice, the note alone without one.
             .child(
                 div()
-                    .id(("form-note", id as usize))
                     .mt(px(4.))
-                    .min_h(px(30.))
-                    .px(px(10.))
-                    .py(px(5.))
                     .flex()
                     .items_center()
-                    .rounded(px(ROW_RADIUS))
-                    .border_1()
-                    .border_color(theme::island_border())
-                    .bg(theme::editor())
-                    .cursor_text()
-                    .text_size(px(12.))
-                    .tooltip_show_delay(hover::LONG)
-                    .tooltip(|_, cx| {
-                        cx.new(|_| hover::Tip("Add a note to your answer  ⇧N"))
-                            .into()
-                    })
-                    .child(if answer.note.is_empty() {
+                    .gap(px(6.))
+                    .child(
                         div()
-                            .text_color(theme::faint())
-                            .child("Anything to add — optional")
-                    } else {
-                        div().child(answer.note.clone())
-                    })
-                    .on_click(move |_, _, cx| {
-                        note(FormEvent::Note(id), cx);
-                    }),
-            )
-            // An answer goes at once (round 11): `Send answer ↵` at the foot's right is the whole of it, no line saying
-            // so (the owner, 2026-11-27).
-            .child(
-                div()
-                    .pt(px(6.))
-                    .flex()
-                    .items_center()
-                    .justify_end()
-                    .gap_2()
+                            .id(("form-note", id as usize))
+                            .flex_1()
+                            .min_w_0()
+                            .min_h(px(28.))
+                            .px(px(10.))
+                            .py(px(4.))
+                            .flex()
+                            .items_center()
+                            .rounded(px(ROW_RADIUS))
+                            .border_1()
+                            .border_color(theme::island_border())
+                            .bg(theme::editor())
+                            .cursor_text()
+                            .text_size(px(12.))
+                            .tooltip_show_delay(hover::LONG)
+                            .tooltip(|_, cx| {
+                                cx.new(|_| hover::Tip("Add a note to your answer  ⇧N"))
+                                    .into()
+                            })
+                            .child(if answer.note.is_empty() {
+                                div().text_color(theme::faint()).child("Anything to add?")
+                            } else {
+                                div().child(answer.note.clone())
+                            })
+                            .on_click(move |_, _, cx| {
+                                note(FormEvent::Note(id), cx);
+                            }),
+                    )
                     .child(
                         button(
                             ("form-all", id as usize),
-                            keys::text("Send answer  ↵").into_owned(),
+                            keys::text(if chose {
+                                "Send answer  ↵"
+                            } else {
+                                "Send  ↵"
+                            })
+                            .into_owned(),
                             true,
                         )
+                        .flex_none()
                         .h(px(28.))
                         .when(!answered, |s| s.opacity(0.5))
                         .when(answered, |s| {

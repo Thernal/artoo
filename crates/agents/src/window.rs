@@ -716,6 +716,10 @@ impl AgentsWindow {
             .iter()
             .find(|(g, _)| *g == Group::Drafts)
             .map_or(0, |(_, l)| l.len());
+        // While something needs you, the rest start folded under their counts (Design round 75); Done always does.
+        let needs_you = groups.iter().any(|(g, _)| *g == Group::NeedsYou);
+        let starts_folded =
+            |g: Group, needs_you: bool| g == Group::Done || (needs_you && g != Group::NeedsYou);
         let host = self.host();
         let this = cx.entity().downgrade();
         let (fold_this, own_this) = (this.clone(), this);
@@ -734,7 +738,7 @@ impl AgentsWindow {
                 Group::Done,
             ]
             .into_iter()
-            .filter(|g| self.flipped.contains(g) != (*g == Group::Done))
+            .filter(|g| self.flipped.contains(g) != starts_folded(*g, needs_you))
             .collect(),
             fold: Rc::new(move |group, cx| {
                 fold_this

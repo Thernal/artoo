@@ -60,6 +60,12 @@ for someone using the app, not for someone reading the code; the commits follow 
   — with Done, Open request and the request's menu, and stays as the pane scrolls. Under it one line says who did
   what and on which file and line; the note it is about is lit in its discussion; the reply and Resolve share the
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
+- **A session's discussions, read at a glance.** In the Agents window what needs you comes first, then what the
+  agent works on, your drafts and what is done — the rest folded under their counts while something needs you. Each
+  card says where it is with its file's glyph and when it last moved, your words as a quote, then the agent by name and
+  what it did: asks, or says it did it. What it says it did has Done, Reply and Show the change, and Needs you's header
+  Done all; a question stays until you answer it. A question's note and its send are one row: Send answer with a
+  choice, Send with the note alone.
 - **The Agents window's drafts as items.** With no session to take them, your drafts fold under Drafts and its count,
   why they wait in the tooltip of the ⓘ beside it; each is an item, its words first and where it is under them, its
   branch only when it is not the one open.

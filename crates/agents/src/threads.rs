@@ -9,9 +9,9 @@ use crate::review::{Comment, FormKind, State};
 use artoo_agents_api::comment::{Kind, kind_of};
 use artoo_agents_api::view::{Act, AgentsHost, FormEvent, OnForm};
 use artoo_ui_kit::controls::edge;
-use artoo_ui_kit::discussion::{self, Kind as Button};
+
 use artoo_ui_kit::hover::{self, Hover as _};
-use artoo_ui_kit::{ROW_RADIUS, format, icons, markdown, monogram, px, theme};
+use artoo_ui_kit::{ROW_RADIUS, format, icons, markdown, px, theme};
 use gpui::{AnyElement, App, ClickEvent, FontWeight, Rgba, SharedString, div, prelude::*};
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -81,10 +81,11 @@ pub fn grouped<'a>(
         list.sort_by_key(|c| std::cmp::Reverse(last_moved(c)));
     }
     let drafts = crate::sessions::drafts_of(comments, chat);
+    // Design round 75: what needs you, what the agent works on, your drafts, what is done.
     [
         (Group::NeedsYou, needs),
-        (Group::Drafts, drafts),
         (Group::WithAgent, with),
+        (Group::Drafts, drafts),
         (Group::Done, done),
     ]
     .into_iter()
@@ -148,7 +149,7 @@ pub fn view(groups: &[(Group, Vec<&Comment>)], look: &Rc<Look>, cx: &App) -> Vec
         // Each keeps its own height: the scrolling column shrank them to fit as a group opened (the owner,
         // 2026-12-03: Done's heading changed size as it folded and opened).
         let whole = |e: AnyElement| div().flex_none().child(e).into_any_element();
-        out.push(whole(heading(*group, list.len(), open, look)));
+        out.push(whole(heading(*group, list, open, look)));
         if open {
             out.extend(list.iter().map(|c| whole(card(c, *group, look, cx))));
         }
@@ -156,49 +157,30 @@ pub fn view(groups: &[(Group, Vec<&Comment>)], look: &Rc<Look>, cx: &App) -> Vec
     out
 }
 
-/// A group's heading: its word and count, the chevron at the far end; the whole row folds it, lit under the pointer.
-fn heading(group: Group, count: usize, open: bool, look: &Rc<Look>) -> AnyElement {
+/// A group's heading (Design round 75): the chevron first, its word and count; Needs you's Done all at the far end,
+/// closing what the agent says it did (a question stays until answered). The whole row folds it, lit under the
+/// pointer.
+fn heading(group: Group, list: &[&Comment], open: bool, look: &Rc<Look>) -> AnyElement {
     let fold = look.fold.clone();
-    let tint = match group {
-        Group::NeedsYou => theme::warning(),
-        _ => theme::muted(),
-    };
+    let did: Vec<u64> = list
+        .iter()
+        .filter(|c| c.state == State::Addressed)
+        .map(|c| c.id)
+        .collect();
+    let own = look.own.clone();
     div()
         .id(SharedString::from(format!("agents-group-{}", group.word())))
         .mx(px(8.))
         .mt(px(6.))
         .mb(px(4.))
         .h(px(28.))
-        .px(px(8.))
+        .px(px(4.))
         .flex()
         .items_center()
-        .gap(px(8.))
+        .gap(px(6.))
         .rounded(px(ROW_RADIUS))
         .cursor_pointer()
         .hover(|d| d.bg(theme::hover()))
-        .child(
-            div()
-                .text_size(px(12.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(tint)
-                .child(group.word()),
-        )
-        .child(
-            div()
-                .min_w(px(18.))
-                .h(px(18.))
-                .px(px(5.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded_full()
-                .bg(monogram::tint(tint))
-                .text_size(px(11.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(tint)
-                .child(count.to_string()),
-        )
-        .child(div().flex_1())
         .child(
             icons::icon(if open {
                 "chevron-down"
@@ -208,6 +190,31 @@ fn heading(group: Group, count: usize, open: bool, look: &Rc<Look>) -> AnyElemen
             .size(px(14.))
             .text_color(theme::muted()),
         )
+        .child(
+            div()
+                .text_size(px(13.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme::text())
+                .child(group.word()),
+        )
+        .child(artoo_ui_kit::components::count(list.len().to_string()))
+        .child(div().flex_1())
+        .children((group == Group::NeedsYou && !did.is_empty()).then(|| {
+            artoo_ui_kit::components::button_with(
+                "agents-done-all",
+                artoo_ui_kit::components::Kind::Quiet,
+                artoo_ui_kit::components::Size::Inner,
+                Some("check-check"),
+                "Done all",
+            )
+            .tip("Close what it says it did; a question stays until answered")
+            .on_click(move |_: &ClickEvent, _, cx| {
+                cx.stop_propagation();
+                for id in &did {
+                    own(Own::Close(*id), cx);
+                }
+            })
+        }))
         .tip(if open {
             format!("Fold {}", group.word())
         } else {
@@ -217,35 +224,33 @@ fn heading(group: Group, count: usize, open: bool, look: &Rc<Look>) -> AnyElemen
         .into_any_element()
 }
 
-/// A note of the discussion: the face, who and when on a line, the words under it.
-fn note(face: gpui::Div, who: String, when: i64, body: AnyElement) -> gpui::Div {
+/// What the agent said: its face, its name and what it is (`asks`, `says it did it`) on a line, the words under it.
+fn said(look: &Look, verb: &'static str, body: AnyElement) -> gpui::Div {
     div()
         .flex()
         .flex_col()
-        .gap(px(4.))
+        .gap(px(6.))
         .child(
             div()
                 .flex()
                 .items_center()
-                .gap(px(8.))
-                .child(face)
+                .gap(px(6.))
+                .child(agent_face(look))
                 .child(
                     div()
-                        .flex_1()
-                        .min_w_0()
-                        .text_size(px(12.))
-                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_size(px(13.))
+                        .font_weight(FontWeight::MEDIUM)
                         .text_color(theme::text())
-                        .child(who),
+                        .child(look.agent.clone()),
                 )
-                .children((when > 0).then(|| {
+                .child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(px(12.))
                         .text_color(theme::faint())
-                        .child(format::short_ago(when))
-                })),
+                        .child(verb),
+                ),
         )
-        .child(div().pl(px(26.)).min_w_0().text_size(px(13.)).child(body))
+        .child(div().min_w_0().text_size(px(13.)).child(body))
 }
 
 /// The agent's face: its chat's letter on its tint.
@@ -294,19 +299,23 @@ fn card(c: &Comment, group: Group, look: &Rc<Look>, cx: &App) -> AnyElement {
         && c.answer.is_none()
         && c.replies.last().is_some_and(|r| r.form.is_some());
     let last = c.replies.len().saturating_sub(1);
-    let mut notes: Vec<gpui::Div> = vec![note(
-        discussion::avatar("You", true, 18.),
-        "You".to_owned(),
-        c.written,
-        markdown::body(
-            &c.body,
-            look.rich,
-            format!("agent-thread-{id}"),
-            None,
-            None,
-            cx,
-        ),
-    )];
+    // Your words, a quote under where it is (Design round 75).
+    let mut notes: Vec<gpui::Div> = vec![
+        div()
+            .pl(px(10.))
+            .border_l_2()
+            .border_color(theme::island_border())
+            .text_size(px(13.))
+            .text_color(theme::muted())
+            .child(markdown::body(
+                &c.body,
+                look.rich,
+                format!("agent-thread-{id}"),
+                None,
+                None,
+                cx,
+            )),
+    ];
     for (n, r) in c.replies.iter().enumerate() {
         let words = crate::talk::words(
             id as usize * 1000 + n,
@@ -340,12 +349,15 @@ fn card(c: &Comment, group: Group, look: &Rc<Look>, cx: &App) -> AnyElement {
             }
             None => {}
         }
-        notes.push(note(
-            agent_face(look),
-            look.short().to_owned(),
-            r.at,
-            body.into_any_element(),
-        ));
+        // Who said it and what it is: asks, says it did it, says.
+        let verb = if r.form.is_some() {
+            "asks"
+        } else if n == last && c.state == State::Addressed {
+            "says it did it"
+        } else {
+            "says"
+        };
+        notes.push(said(look, verb, body.into_any_element()));
     }
     // An answer given, waiting to go with the next send.
     let answer = (c.state == State::Draft)
@@ -374,7 +386,6 @@ fn card(c: &Comment, group: Group, look: &Rc<Look>, cx: &App) -> AnyElement {
         });
     let rail = match group {
         Group::Drafts => Some(theme::warning()),
-        Group::NeedsYou => Some(look.mark.1),
         _ => None,
     };
     let show = look.clone();
@@ -386,11 +397,11 @@ fn card(c: &Comment, group: Group, look: &Rc<Look>, cx: &App) -> AnyElement {
         .py(px(8.))
         .flex()
         .flex_col()
-        .gap(px(10.))
+        .gap(px(8.))
         .rounded(px(8.))
         .border_1()
         .border_color(theme::island_border())
-        .bg(theme::editor())
+        .bg(theme::panel())
         .relative()
         .when(group == Group::Done, |d| d.opacity(0.75))
         .children(rail.map(|r| edge(r, 2., 8.)))
@@ -404,7 +415,7 @@ fn card(c: &Comment, group: Group, look: &Rc<Look>, cx: &App) -> AnyElement {
                 .cursor_pointer()
                 .text_color(theme::faint())
                 .hover(|d| d.text_color(theme::text()))
-                .child(
+                .child(if c.path.is_empty() {
                     icons::icon(if c.thread.is_some() || request.is_some() {
                         "pull-request"
                     } else {
@@ -412,14 +423,24 @@ fn card(c: &Comment, group: Group, look: &Rc<Look>, cx: &App) -> AnyElement {
                     })
                     .flex_none()
                     .size(px(12.))
-                    .text_color(theme::faint()),
-                )
+                    .text_color(theme::faint())
+                    .into_any_element()
+                } else {
+                    icons::file_icon(&c.path, 12.)
+                })
                 .child(
                     hover::cut(("agent-thread-where", id as usize), place)
                         .flex_1()
                         .min_w_0()
                         .font_family(theme::code_font())
                         .text_size(px(11.)),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .text_size(px(11.))
+                        .text_color(theme::faint())
+                        .child(format::short_ago(last_moved(c))),
                 )
                 .tip("Show it on its line")
                 .on_click(move |_: &ClickEvent, _, cx| show.act(Act::Show(id), cx)),
@@ -514,27 +535,44 @@ fn foot(c: &Comment, group: Group, look: &Rc<Look>) -> Option<AnyElement> {
                     .into_any_element(),
             )
         }
+        // What it says it did (Design round 75 D3): Done closes it, and it leaves the Inbox; Reply says what is
+        // missing, a draft again; Show the change goes to its line.
         Group::NeedsYou if c.state == State::Addressed => {
-            let (reopen, close) = (look.own.clone(), look.own.clone());
+            let (reply, close, show) = (look.own.clone(), look.own.clone(), look.clone());
             Some(
                 row()
-                    .child(div().flex_1())
                     .child(
-                        small(("agent-thread-reopen", id), "rotate-ccw", "Reopen")
-                            .tip("Not done: a draft again, to say what is missing and send")
-                            .on_click(move |_: &ClickEvent, _, cx| reopen(Own::Reopen(id), cx)),
-                    )
-                    .child(
-                        discussion::button(
+                        artoo_ui_kit::components::button_with(
                             ("agent-thread-close", id as usize),
-                            "Close",
-                            None,
-                            Button::Primary(look.mark.1),
+                            artoo_ui_kit::components::Kind::Outlined,
+                            artoo_ui_kit::components::Size::Row,
+                            Some("check"),
+                            "Done",
                         )
-                        .h(px(26.))
-                        .px(px(10.))
                         .tip("It is done: close it")
                         .on_click(move |_: &ClickEvent, _, cx| close(Own::Close(id), cx)),
+                    )
+                    .child(
+                        artoo_ui_kit::components::button_with(
+                            ("agent-thread-reopen", id as usize),
+                            artoo_ui_kit::components::Kind::Quiet,
+                            artoo_ui_kit::components::Size::Row,
+                            None,
+                            "Reply",
+                        )
+                        .tip("Not done: a draft again, to say what is missing and send")
+                        .on_click(move |_: &ClickEvent, _, cx| reply(Own::Reopen(id), cx)),
+                    )
+                    .child(div().flex_1())
+                    .child(
+                        artoo_ui_kit::components::button_with(
+                            ("agent-thread-show", id as usize),
+                            artoo_ui_kit::components::Kind::Quiet,
+                            artoo_ui_kit::components::Size::Row,
+                            Some("eye"),
+                            "Show the change",
+                        )
+                        .on_click(move |_: &ClickEvent, _, cx| show.act(Act::Show(id), cx)),
                     )
                     .into_any_element(),
             )
@@ -638,8 +676,8 @@ mod tests {
             order,
             vec![
                 (Group::NeedsYou, vec![3, 4, 1]),
-                (Group::Drafts, vec![5]),
                 (Group::WithAgent, vec![2]),
+                (Group::Drafts, vec![5]),
             ]
         );
     }
