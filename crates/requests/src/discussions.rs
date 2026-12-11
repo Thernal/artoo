@@ -176,7 +176,7 @@ fn card_note(
 
 /// A discussion as the design's card (the owner, 2026-11-26): its notes (`card_note`), framed, on a colour of its own
 /// over the window's (the owner, 2026-11-27); a pending one with the warning's line down its whole left edge, bending
-/// with its corners. `foot` is where it is, its count and whose turn.
+/// with its corners. `foot` is where it is and its count, drawn at its head (Design round 88, A1).
 fn card(
     id: (&'static str, usize),
     pending: bool,
@@ -201,8 +201,8 @@ fn card(
         .when(pending, |s| s.child(edge(theme::warning(), 2., 8.)))
         .cursor_pointer()
         .hover(|s| s.bg(theme::hover()))
-        .children(notes)
         .child(foot)
+        .children(notes)
 }
 
 /// A card's foot: the file's glyph and `LoginScreen.kt:31` (or General), then `end` at the right.
@@ -234,14 +234,11 @@ fn tabs(shown: Tab, counts: [usize; 3], on_fold: &OnFold) -> gpui::Div {
     let tab = |id: &'static str, word: &'static str, tab: Tab, n: usize| {
         let on_fold = on_fold.clone();
         artoo_ui_kit::controls::chip(id, format!("{word} {n}"), shown == tab)
-            .flex_1()
-            .flex()
-            .justify_center()
             .on_click(move |_: &ClickEvent, _, cx| on_fold(Fold::Tab(tab), cx))
     };
-    div().px(px(8.)).pt(px(4.)).pb(px(6.)).child(
+    div().flex().px(px(8.)).pt(px(4.)).pb(px(6.)).child(
+        // At the left, each its own width (Design round 88).
         artoo_ui_kit::controls::group()
-            .w_full()
             .child(tab("discussions-open", "Open", Tab::Open, counts[0]))
             .child(tab(
                 "discussions-outdated",
@@ -285,12 +282,16 @@ pub struct Folds {
     pub tab: Tab,
     /// The general discussions read whole, by their ids.
     pub general: HashSet<String>,
+    /// The groups folded by their heads: Pending, Open (Design round 88, A1).
+    pub shut: HashSet<&'static str>,
 }
 
 /// One fold of the window opened or closed; a tab picked.
 pub enum Fold {
     Tab(Tab),
     General(String),
+    /// A group's head clicked: Pending or Open.
+    Group(&'static str),
 }
 
 /// Opens or closes a fold, the window drawn again.
@@ -313,6 +314,11 @@ impl Render for DiscussionsView {
                     Fold::General(id) => {
                         if !folds.general.remove(&id) {
                             folds.general.insert(id);
+                        }
+                    }
+                    Fold::Group(word) => {
+                        if !folds.shut.remove(word) {
+                            folds.shut.insert(word);
                         }
                     }
                 }
@@ -444,34 +450,11 @@ impl Requests {
             // Faded while a change to it waits on the host (#139).
             let waits = self.thread_waits(&t.id).is_some()
                 || t.notes.iter().any(|n| self.note_time(n.id, n.created).1);
-            let waiting = waiting_on(t, me);
             let id = t.id.clone();
-            // At the first line's end (Design D2): how many notes, and whose turn as a glyph, its words the tooltip.
+            // At the head's end: how many notes. Whose turn is no glyph here: Reply is on the card's hover (Design
+            // round 88, A1's note).
             let mut end: Vec<AnyElement> = Vec::new();
             end.extend(note_count(ix, t.notes.len()));
-            if let Some(w) = &waiting {
-                let you = w == "waiting on you";
-                end.push(
-                    div()
-                        .id(("comment-mr-turn", ix))
-                        .flex_none()
-                        .child(
-                            icons::icon(if you { "reply" } else { "clock" })
-                                .size(px(13.))
-                                .text_color(if you {
-                                    theme::warning()
-                                } else {
-                                    theme::faint()
-                                }),
-                        )
-                        .tip(if you {
-                            "Waiting on you".to_owned()
-                        } else {
-                            w.replacen('w', "W", 1)
-                        })
-                        .into_any_element(),
-                );
-            }
             let shown = card_notes(ix, t, me, look.rich, whole);
             let item = card(
                 ("comment-mr", ix),
@@ -685,11 +668,35 @@ impl Requests {
                         tabs(folds.tab, [open_count, old.len(), resolved_count], &on_fold)
                     }),
                 )
+                // Each group folds by its head (Design round 88, A1).
                 .when(total > 0 && folds.tab == Tab::Open, |s| {
-                    s.children((pending > 0).then(|| heading("Pending", pending, None)))
-                        .children(draft_items)
-                        .children((open_count > 0).then(|| heading("Open", open_count, None)))
-                        .children(open_items)
+                    let shut = |word: &'static str| folds.shut.contains(word);
+                    let head = |word: &'static str, count: usize| {
+                        let on_fold = on_fold.clone();
+                        heading(
+                            word,
+                            count,
+                            Some(if shut(word) {
+                                "chevron-right"
+                            } else {
+                                "chevron-down"
+                            }),
+                        )
+                        .id(gpui::SharedString::from(format!(
+                            "discussions-group-{word}"
+                        )))
+                        .cursor_pointer()
+                        .on_click(move |_: &ClickEvent, _, cx| on_fold(Fold::Group(word), cx))
+                    };
+                    s.children((pending > 0).then(|| head("Pending", pending)))
+                        .children(
+                            (!shut("Pending"))
+                                .then_some(draft_items)
+                                .into_iter()
+                                .flatten(),
+                        )
+                        .children((open_count > 0).then(|| head("Open", open_count)))
+                        .children((!shut("Open")).then_some(open_items).into_iter().flatten())
                         .children((pending == 0 && open_count == 0).then(|| empty("Nothing open")))
                 })
                 .when(total > 0 && folds.tab == Tab::Outdated, |s| {
