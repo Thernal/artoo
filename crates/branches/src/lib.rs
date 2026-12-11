@@ -31,6 +31,7 @@ mod reading;
 mod refs;
 mod roots;
 mod search;
+mod shas;
 mod shown;
 mod side;
 mod since;
@@ -92,6 +93,8 @@ fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts {
     let goes = frame.clone();
     let panel = panel::view(history.clone(), &frame, cx);
     services.set(panel.clone());
+    // A commit's SHA in the tab's texts, a link with its card (Design round 85, C1).
+    let (shas, sha_kind) = shas::links(&history, cx);
     services.set(commits_page::view(history.clone(), &frame, cx));
     services.set(overview::view(history.clone(), &frame, cx));
     Parts {
@@ -108,6 +111,8 @@ fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts {
             search::scope(Rc::downgrade(&frame.services())),
             search::commits(Rc::downgrade(&frame.services())),
         ],
+        links: vec![shas],
+        link_kinds: vec![sha_kind],
         lists: refs::lists(history.downgrade(), frame.clone()),
         pages: Some(page::pages(history, panel, frame, cx)),
         actions: vec![(

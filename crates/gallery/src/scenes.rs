@@ -154,7 +154,7 @@ pub fn all() -> Vec<Scene> {
                 .value("none", |_| {})
                 .value("cmd-412", |c| c.set("ARTOO_SNAPSHOT_HOVER", "cmd:599,362"))
                 .value("card-412", |c| c.set("ARTOO_SNAPSHOT_HOVER", "599,362"))
-                .value("sha", |c| c.set("ARTOO_SNAPSHOT_HOVER", "370,362"))
+                .value("sha", |c| c.set("ARTOO_SNAPSHOT_HOVER", "395,362"))
                 .value("person", |c| c.set("ARTOO_SNAPSHOT_HOVER", "340,383"))
                 .value("url", |c| c.set("ARTOO_SNAPSHOT_HOVER", "900,362"))
                 .value("menu-412", |c| {

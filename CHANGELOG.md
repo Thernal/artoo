@@ -63,7 +63,8 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **A link's tip and a request's card.** ⌘ held over a link says where a click goes in a tip under it — what opens
   it and the address —, no longer at the window's foot, and no card comes over it. A request's card has its glyph,
   number and state at its head, who and when on one line, its branches as chips, and a foot with its pipeline said
-  and its approvals counted in words.
+  and its approvals counted in words. A commit's SHA written in a text is a link to its page, its card on a long
+  hover.
 - **The menu in its sections.** The places first, each a row; Pinned after them, before Open; Open with what is open
   in each place under a head of its own — its glyph in its colour, its name, how many pages — which folds it; Groups
   last, while it holds a group. No tree's line under the pages. A page's menu has Rename…, Pin to every project and
