@@ -62,6 +62,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
 - **A commit's Overview as Design draws it.** Its subject larger, the page no wider than it reads well, and its
   files one framed row — their count and lines, Changes at its end — that opens them whole.
+- **⌘K's rows without keys at rest.** A row of the search window says its key only while ⌘ is held, in plain
+  faint glyphs as a menu's row does, not in boxed caps.
 - **Find, compact.** The find field is as wide as a word sought needs, its count and arrows right after it, the
   arrows and the close quiet glyphs.
 - **A file that is not text says why.** Under This file can’t be shown as text: images are shown here, other

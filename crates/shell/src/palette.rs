@@ -176,9 +176,15 @@ fn rows(
                             aside.aside(ix, window, cx)
                         })
                 }))
-                .children(
-                    (!item.key.is_empty()).then(|| keys::caps_shown(&item.key, keys::On::Plain)),
-                )
+                // No key on the resting screen (Design round 76, A1); while ⌘ is held, its glyphs plain and faint
+                // as a menu's (round 91, D1).
+                .children((!item.key.is_empty() && keys::showing()).then(|| {
+                    div()
+                        .flex_none()
+                        .text_size(px(11.))
+                        .text_color(theme::faint())
+                        .child(keys::text(&item.key).into_owned())
+                }))
                 // The one in force, checked (#204).
                 .children((item.checked || item.swatch.is_some()).then(|| {
                     div()
