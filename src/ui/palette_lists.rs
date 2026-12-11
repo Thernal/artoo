@@ -216,9 +216,15 @@ fn recent(tab: WeakEntity<Workspace>) -> Finds {
             .map(|o| (o.item.clone(), this.open_words(o, cx)))
             .filter(|(_, w)| matches(&words, &format!("{} {}", w.label, w.detail)))
             .map(|(item, w)| {
-                let glyph = page_glyph(super::nav::Page::from_route(&item).as_ref());
+                let page = super::nav::Page::from_route(&item);
+                let glyph = page_glyph(page.as_ref());
+                // A branch's name in the code font, as everywhere (Design round 91, D2).
+                let branch = matches!(page, Some(super::nav::Page::Branch(_)));
                 let open = doing(&picks, move |this, cx| this.show_open(&item, cx));
                 let mut find = Find::new("Open", w.label, w.detail, open);
+                if branch {
+                    find = find.face(artoo_ui_kit::theme::code_font());
+                }
                 if let Some((text, tip)) = w.review {
                     find = find.badge_text("eye", text, tip);
                 }
