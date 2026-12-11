@@ -712,15 +712,11 @@ pub fn unread_row(unread: usize, on: &OnInbox) -> AnyElement {
             "All read".to_owned()
         })
         .child(div().flex_1())
+        // A double check, named in its tooltip (Design round 76 B2).
         .children((unread > 0).then(|| {
-            components::button_with(
-                "inbox-read-all",
-                components::Kind::Quiet,
-                components::Size::Row,
-                Some("check-check"),
-                "Read all",
-            )
-            .on_click(move |_: &ClickEvent, _, cx| on(InboxEvent::ReadAll, cx))
+            components::icon_button("inbox-read-all", "check-check", components::Size::Row)
+                .tip("Read all")
+                .on_click(move |_: &ClickEvent, _, cx| on(InboxEvent::ReadAll, cx))
         }))
         .into_any_element()
 }

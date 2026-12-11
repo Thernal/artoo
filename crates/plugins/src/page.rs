@@ -1188,27 +1188,28 @@ impl Page {
     fn field(&self, cx: &mut Context<Self>) -> AnyElement {
         let active = self.frame.typing(cx) == Some(SEARCH);
         let this = cx.weak_entity();
-        let field =
-            components::field_frame("plugins-search", active, artoo_ui_kit::height::FIELD)
-                .mx(px(6.))
-                .mt(px(6.))
-                .mb(px(4.))
-                .child(
-                    icons::icon("search")
-                        .size(px(14.))
-                        .text_color(theme::faint()),
-                )
-                .child(self.area.field_of(
-                    &self.text,
-                    active,
-                    "Search plugins",
-                    false,
-                    |p: &mut Page| Some(&mut p.area),
-                    this,
-                ))
-                .child(div().text_size(px(11.)).text_color(theme::faint()).child(
-                    keys::text(if self.text.is_empty() { "⌘F" } else { "esc" }).into_owned(),
-                ));
+        let field = components::field_frame("plugins-search", active, artoo_ui_kit::height::FIELD)
+            .mx(px(6.))
+            .mt(px(6.))
+            .mb(px(4.))
+            .child(
+                icons::icon("search")
+                    .size(px(14.))
+                    .text_color(theme::faint()),
+            )
+            .child(self.area.field_of(
+                &self.text,
+                active,
+                "Search plugins",
+                false,
+                |p: &mut Page| Some(&mut p.area),
+                this,
+            ))
+            // Its key only while ⌘ is held (Design round 76 A1).
+            .child(keys::caps(
+                if self.text.is_empty() { "⌘F" } else { "esc" },
+                keys::On::Plain,
+            ));
         input_box(field, SEARCH, &self.frame).into_any_element()
     }
 

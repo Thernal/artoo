@@ -110,7 +110,9 @@ impl Review {
                             .text_color(theme::text())
                             .cursor_pointer()
                             .hover(|s| s.bg(theme::selected()))
-                            .child("Show it anyway  ↵")
+                            .child("Show it anyway")
+                            // Its key only while ⌘ is held (Design round 76 A1).
+                            .child(artoo_ui_kit::keys::caps("↵", artoo_ui_kit::keys::On::Plain))
                             .on_click(move |_: &ClickEvent, _, cx| {
                                 unfold.pane(PaneEvent::Unfold(path.clone()), cx)
                             }),

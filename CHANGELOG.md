@@ -60,6 +60,9 @@ for someone using the app, not for someone reading the code; the commits follow 
   — with Done, Open request and the request's menu, and stays as the pane scrolls. Under it one line says who did
   what and on which file and line; the note it is about is lit in its discussion; the reply and Resolve share the
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
+- **Fewer words at rest.** The Inbox's Read all is a double check, named in its tooltip. The last keys drawn on the
+  resting screen — Send answer's ↵, Show it anyway's ↵, the plugins' search's ⌘F — show only while ⌘ is held, as
+  every other key does.
 - **Chats archived and deleted.** In the Agents window a session's head is the chat you are in — the agent, its
   title, ▾ to the chats — with ⋯ for Rename, Archive and Delete…. In the chats' list a row under the pointer has
   Archive and Delete…; at the foot, Archive quiet ones archives those that ended with nothing waiting, and Archived

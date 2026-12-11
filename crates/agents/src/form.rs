@@ -295,14 +295,11 @@ fn form_at(
                     .child(
                         button(
                             ("form-all", id as usize),
-                            keys::text(if chose {
-                                "Send answer  ↵"
-                            } else {
-                                "Send  ↵"
-                            })
-                            .into_owned(),
+                            if chose { "Send answer" } else { "Send" }.to_owned(),
                             true,
                         )
+                        // Its key only while ⌘ is held (Design round 76 A1).
+                        .child(keys::caps("↵", keys::On::Plain))
                         .flex_none()
                         .h(px(28.))
                         .when(!answered, |s| s.opacity(0.5))
