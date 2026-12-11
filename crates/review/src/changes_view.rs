@@ -12,7 +12,7 @@ use artoo_core::git::{ChangeKind, FileDiff};
 use artoo_core::storage;
 use artoo_ui_kit::format::{self, plural};
 use artoo_ui_kit::hover::{self, CutInTip, Hover, LONG, RowTip, Tip, TipOwned};
-use artoo_ui_kit::panel::{self, Head, count, open_share};
+use artoo_ui_kit::panel::{self, Head, open_share};
 use artoo_ui_kit::{icons, motion, px, row, theme};
 use gpui::{
     AnyElement, App, ClickEvent, Context, FontWeight, MouseButton, MouseDownEvent, div, prelude::*,
@@ -76,8 +76,9 @@ impl Review {
         let Some(diff) = self.diff.as_ref().filter(|d| !d.files.is_empty()) else {
             return self.changes_reading(look, host);
         };
+        // One file's opens too, its file an item (round 72 B3).
         let one = diff.files.len() == 1;
-        let folded = one || !self.changes_open;
+        let folded = !self.changes_open;
         let summary = if one {
             diff.files[0].path().to_owned()
         } else {
@@ -114,15 +115,13 @@ impl Review {
                 if self.all_reviewed() { " ✓" } else { "" },
                 look.tag
             ),
+            count: Some(diff.file_count().to_string()),
             summary: Some(summary),
-            end: files_as
-                .into_iter()
-                .chain([count(diff.file_count().to_string())])
-                .collect(),
+            end: files_as.into_iter().collect(),
             folded,
-            opens: !one,
+            opens: true,
         };
-        let rows = !folded || (!one && self.changes_motion.recent(OPEN_KEY));
+        let rows = !folded || self.changes_motion.recent(OPEN_KEY);
         let (press, fold) = (host.clone(), host.clone());
         let section = div()
             .flex()
@@ -150,6 +149,7 @@ impl Review {
         let folded = !self.changes_open;
         let header = Head {
             title: format!("Changes{}", look.tag),
+            count: None,
             summary: None,
             end: Vec::new(),
             folded,

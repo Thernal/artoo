@@ -22,7 +22,7 @@ use artoo_requests_api::{
 };
 use artoo_shell_api::{Frame, ListZone, input_box};
 use artoo_ui_kit::motion::{self, Folds, Marks, folding};
-use artoo_ui_kit::panel::{self, Head, count, open_share, rule};
+use artoo_ui_kit::panel::{self, Head, open_share, rule};
 use artoo_ui_kit::px;
 use artoo_ui_kit::room::Heights;
 use gpui::{
@@ -366,8 +366,9 @@ impl History {
         });
         let look = Head {
             title: "Versions".into(),
+            count: Some(self.versions.len().to_string()),
             summary,
-            end: vec![count(self.versions.len().to_string())],
+            end: Vec::new(),
             folded,
             opens: true,
         };
@@ -431,12 +432,13 @@ impl History {
         end.push(search_chip(self.find.text.is_some(), &acts).into_any_element());
         // Older history not read yet: "1000+" (#25).
         let more = if self.older.is_some() { "+" } else { "" };
-        end.push(count(format!("{}{more}", self.commits.len())));
+
         let folded = self.sections.commits;
         // Folded or opened a moment ago: what was not drawn before comes in from the other end, as `folding` does.
         let moving = self.sections.moving(Fold::Commits);
         let header = Head {
             title: format!("Commits{}", look.tag),
+            count: Some(format!("{}{more}", self.commits.len())),
             summary,
             end,
             folded,
@@ -508,8 +510,9 @@ impl History {
         let folded = self.sections.commits;
         let header = Head {
             title: format!("Commits{tag}"),
+            count: Some(n.to_string()),
             summary: c.summary(),
-            end: vec![count(n.to_string())],
+            end: Vec::new(),
             folded,
             opens: true,
         };

@@ -4,18 +4,23 @@
 //! sections with these; the tab puts them in the panel.
 
 use crate::hover::cut;
-use crate::{icons, island, motion, px, theme};
+use crate::{icons, island, motion, px, theme, tokens};
 use gpui::{AnyElement, App, ClickEvent, Div, SharedString, Stateful, div, prelude::*};
 
 /// The height of a section's header, folded or open.
 pub const HEADER: f32 = 34.;
 
+/// The height of the band inside it.
+const BAND: f32 = 26.;
+
 /// A section's header: its words, folded or open.
 pub struct Head {
     pub title: String,
+    /// How many it holds, after the title.
+    pub count: Option<String>,
     /// What it holds, said while it is folded.
     pub summary: Option<String>,
-    /// At its right: its count and controls.
+    /// At its right: its controls.
     pub end: Vec<AnyElement>,
     /// Folded, or it does not open.
     pub folded: bool,
@@ -23,20 +28,29 @@ pub struct Head {
     pub opens: bool,
 }
 
-/// Section `id`'s header (`fold-commits`): the fold chevron, its title, what it holds when folded, and on the
-/// right its count and controls; a click on it calls `fold`.
+/// Section `id`'s header (`fold-commits`), one band (round 72 B3): the fold chevron, its title and count, what it
+/// holds when folded at its right, then its controls; a click on it calls `fold`.
 pub fn head(id: &'static str, h: Head, fold: impl Fn(&mut App) + 'static) -> Stateful<Div> {
     let folded = h.folded;
     let (title, key) = split_key(&h.title);
-    div()
-        .id(id)
-        .flex_none()
-        .h(px(HEADER))
-        .pl(px(8.))
-        .pr(px(10.))
+    let band = div()
+        .flex_1()
+        .min_w_0()
+        .h(px(BAND))
+        .pl(px(6.))
+        .pr(px(4.))
         .flex()
         .items_center()
         .gap(px(6.))
+        .rounded(px(tokens::RADIUS_SM))
+        .bg(theme::overlay(3));
+    let inside = div()
+        .id(id)
+        .flex_none()
+        .h(px(HEADER))
+        .px(px(8.))
+        .flex()
+        .items_center()
         .when(h.opens, |s| {
             s.cursor_pointer().on_click(
                 // A double click folds or opens it once, as one click does.
@@ -46,7 +60,8 @@ pub fn head(id: &'static str, h: Head, fold: impl Fn(&mut App) + 'static) -> Sta
                     }
                 },
             )
-        })
+        });
+    let band = band
         // The chevron turns as it folds (#56, 1).
         .child(motion::toward(
             icons::icon("chevron").size(px(14.)).text_color(if h.opens {
@@ -65,21 +80,32 @@ pub fn head(id: &'static str, h: Head, fold: impl Fn(&mut App) + 'static) -> Sta
             },
         ))
         .child(crate::components::section_head(title).flex_none())
+        .children(h.count.map(|n| {
+            div()
+                .flex_none()
+                .text_size(px(tokens::FONT_SIZE_SMALL))
+                .text_color(theme::faint())
+                .child(SharedString::from(n))
+        }))
         // The key that gives its list the keyboard, while it has it: a keycap, not words (#208).
         .children(key.map(|key| crate::keys::caps(&key, crate::keys::On::Plain)))
+        // What it holds, at the right while it is folded.
         .child(
             div()
                 .flex_1()
                 .min_w_0()
-                .text_size(px(12.))
-                .text_color(theme::muted())
+                .flex()
+                .justify_end()
+                .text_size(px(tokens::FONT_SIZE_SMALL))
+                .text_color(theme::faint())
                 .children(
                     h.summary
                         .filter(|_| folded)
                         .map(|said| cut("summary", said)),
                 ),
         )
-        .children(h.end)
+        .children(h.end);
+    inside.child(band)
 }
 
 /// A title and the key at its end, `Commits · ⌃2` (`Ctrl+2` off a Mac): the key apart.
@@ -124,16 +150,6 @@ pub fn open_share(section: Div, id: &'static str, open: bool) -> impl IntoElemen
             .flex_basis(px(0.))
             .min_h(px(motion::mix(HEADER, 120., v)))
     })
-}
-
-/// A section's count, at the right of its header.
-pub fn count(n: String) -> AnyElement {
-    div()
-        .flex_none()
-        .text_size(px(11.))
-        .text_color(theme::faint())
-        .child(SharedString::from(n))
-        .into_any_element()
 }
 
 #[cfg(test)]
