@@ -226,7 +226,7 @@ impl Review {
         let state = self.review_state(ix);
         let active = ix == self.file;
         let first = self.stack.as_ref().and_then(|s| s.block_of(ix)) == Some(0);
-        let switch = self.switch_of(ix, true, this.clone());
+        let switch = self.switch_of(ix, this.clone());
         let (fold, mark, fold_viewed) = (host.clone(), this, host.clone());
         let viewing = self.viewing();
         // Drawn twice while stuck never: the list's own is above the rows then.

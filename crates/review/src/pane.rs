@@ -235,7 +235,7 @@ impl Review {
                     .children(
                         self.stack
                             .is_none()
-                            .then(|| self.switch_of(self.file, false, cx.entity().downgrade()))
+                            .then(|| self.switch_of(self.file, cx.entity().downgrade()))
                             .flatten(),
                     )
                     .children(

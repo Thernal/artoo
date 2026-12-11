@@ -43,6 +43,9 @@ for someone using the app, not for someone reading the code; the commits follow 
   menu over the field with what each template asks for and No template; no empty menu opens. Labels' and
   Milestone's menus float from their rows, a filter first, and nothing under them moves; a milestone's due date
   reads Nov 28.
+- **Calmer side sections.** Every fold header in a page's side panel is one band: its chevron, its name and count,
+  what it holds at its right while folded. Changes opens with one file too. A rendered document's header drops the
+  added / changed / removed legend; Rendered and Source stand there alone.
 - **Toasts as a deck.** Several toasts fold into one deck, the newest in front and a count on it; point at it and
   it spreads. They leave one at a time, the front first, and the ones behind keep their time until they come to the
   front.

@@ -210,18 +210,13 @@ pub fn emitting(this: WeakEntity<Review>) -> OnPage {
 
 impl Review {
     /// File `ix`'s switch (`page_switch`), its clicks said to the tab (`emitting`).
-    pub fn switch_of(
-        &self,
-        ix: usize,
-        legend: bool,
-        this: WeakEntity<Review>,
-    ) -> Option<AnyElement> {
+    pub fn switch_of(&self, ix: usize, this: WeakEntity<Review>) -> Option<AnyElement> {
         let file = self.diff.as_ref()?.files.get(ix)?;
-        self.page_switch(file, legend, emitting(this))
+        self.page_switch(file, emitting(this))
     }
 
-    /// Rendered | Source, M, and with `legend` what the bars mean while rendered, for a document's header.
-    pub fn page_switch(&self, file: &FileDiff, legend: bool, on: OnPage) -> Option<AnyElement> {
+    /// Rendered | Source and M for a document's header; no legend of the bars beside it (round 72 B2).
+    pub fn page_switch(&self, file: &FileDiff, on: OnPage) -> Option<AnyElement> {
         if !markdown::is_document(file.path()) || file.note.is_some() || file.hunks.is_empty() {
             return None;
         }
@@ -239,14 +234,6 @@ impl Review {
                     cx,
                 );
             }
-        };
-        let key = |color: Rgba, word: &'static str| {
-            div()
-                .flex()
-                .items_center()
-                .gap(px(4.))
-                .child(div().w(px(3.)).h(px(12.)).rounded(px(2.)).bg(color))
-                .child(word)
         };
         Some(
             div()
@@ -281,17 +268,6 @@ impl Review {
                         ),
                 )
                 .child(keys::caps("M", keys::On::Plain))
-                .children((legend && !source).then(|| {
-                    div()
-                        .flex()
-                        .gap(px(10.))
-                        .ml(px(4.))
-                        .text_size(px(11.))
-                        .text_color(theme::muted())
-                        .child(key(theme::added(), "added"))
-                        .child(key(theme::warning(), "changed"))
-                        .child(key(theme::removed(), "removed"))
-                }))
                 .into_any_element(),
         )
     }
