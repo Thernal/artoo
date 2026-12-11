@@ -133,6 +133,12 @@ impl Bus {
         out
     }
 
+    /// Forgets chat `session` here (Design round 75 D1, Delete): what Artoo keeps of it, not the agent's transcript. A
+    /// watcher still running writes it again at its next beat.
+    pub fn forget_chat(&self, session: &str) {
+        let _ = std::fs::remove_file(self.chat_file(session));
+    }
+
     fn chat_file(&self, session: &str) -> PathBuf {
         self.dir
             .join("chats")

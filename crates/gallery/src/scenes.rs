@@ -192,7 +192,8 @@ pub fn all() -> Vec<Scene> {
             Axis::new("comments")
                 .value("none", |_| {})
                 .value("drafts", crate::seeds::agent_comments)
-                .value("session", crate::seeds::agent_session),
+                .value("session", crate::seeds::agent_session)
+                .value("chats", crate::seeds::agent_chats),
         ),
         Scene::new("toasts", "The toasts, each kind.", |_| {}).cross(
             views(

@@ -56,6 +56,22 @@ pub struct AgentsWindow {
     typing: Rc<Cell<bool>>,
     /// A snapshot run's first act (`ARTOO_SNAPSHOT_AGENTS`: `send-all`, `jump`), done once.
     snapshot: Cell<Option<&'static str>>,
+    /// The chats archived (Design round 75 D1), by session: out of the list until shown under Archived.
+    archived: std::collections::HashSet<String>,
+    /// The list shows the archived chats instead.
+    show_archived: bool,
+}
+
+/// The chats archived, a session a line (`AgentsWindow::archived`).
+const ARCHIVED: &str = "agents-archived.txt";
+
+fn load_archived() -> std::collections::HashSet<String> {
+    artoo_core::storage::read(ARCHIVED)
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 /// A field at the tab's foot with its button (#243): one line sits in the row's middle, the button beside it at the
@@ -121,6 +137,8 @@ pub fn tool(
             note_area: Area::default(),
             typing: Rc::new(Cell::new(false)),
             snapshot: Cell::new(snapshot_act()),
+            archived: load_archived(),
+            show_archived: false,
         }
     });
     let (opened, keys, typed) = (window.clone(), window.clone(), window.clone());
@@ -210,8 +228,14 @@ impl AgentsWindow {
         });
     }
 
-    /// The sessions of the list, in its order.
+    /// The sessions of the list, in its order: those not archived, or the archived ones while they are shown.
     fn sessions(&self, cx: &App) -> Vec<Session> {
+        let mut all = self.all_sessions(cx);
+        all.retain(|s| self.archived.contains(&s.chat.session) == self.show_archived);
+        all
+    }
+
+    fn all_sessions(&self, cx: &App) -> Vec<Session> {
         let chats = self.chats.read(cx);
         sessions::sessions(
             &chats.list,
@@ -220,6 +244,57 @@ impl AgentsWindow {
             &chats.spoken,
             format::now(),
         )
+    }
+
+    /// Archives chats `sessions`, or takes them out of the archive (Design round 75 D1).
+    fn archive(&mut self, sessions: &[String], on: bool, cx: &mut Context<Self>) {
+        for s in sessions {
+            if on {
+                self.archived.insert(s.clone());
+            } else {
+                self.archived.remove(s);
+            }
+        }
+        let mut lines: Vec<&String> = self.archived.iter().collect();
+        lines.sort();
+        artoo_core::storage::save(
+            ARCHIVED,
+            lines
+                .into_iter()
+                .map(|l| format!("{l}\n"))
+                .collect::<String>(),
+        );
+        if on && matches!(&self.level, Level::Chat(id) if sessions.contains(id)) {
+            self.level = Level::List;
+        }
+        cx.notify();
+    }
+
+    /// Deletes chat `session` (Design round 75 D1): what Artoo keeps of it goes, and it stays out of the list should
+    /// its watcher write it again; the agent's own transcript is left.
+    fn delete_chat(&mut self, session: String, cx: &mut Context<Self>) {
+        if let Some(bus) = crate::agents::Bus::new() {
+            bus.forget_chat(&session);
+        }
+        self.archive(std::slice::from_ref(&session), true, cx);
+        self.refresh_chats(cx);
+    }
+
+    /// Delete…'s question, as a menu at `at`: what goes and what stays.
+    fn ask_delete(&self, session: String, at: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
+        let this = cx.entity().downgrade();
+        self.frame.menu(
+            at,
+            vec![vec![
+                MenuItem::new("Delete the chat", move |_, cx| {
+                    this.update(cx, |w, cx| w.delete_chat(session.clone(), cx))
+                        .ok();
+                })
+                .icon("trash")
+                .under("What Artoo keeps of it goes; the agent's transcript stays"),
+            ]],
+            cx,
+        );
     }
 
     /// The session whose conversation is open, if any: the one asked for while it is still listed, the only one
@@ -292,8 +367,12 @@ impl AgentsWindow {
         } else {
             theme::muted()
         };
+        let group: gpui::SharedString = format!("session-row-{ix}").into();
+        let (archive_id, delete_id) = (chat.session.clone(), chat.session.clone());
+        let archived = self.show_archived;
         div()
             .id(("session-row", ix))
+            .group(group.clone())
             // Its right click names it (the developer, 2026-10-23: chats mixed up).
             .on_mouse_down(
                 MouseButton::Right,
@@ -317,6 +396,7 @@ impl AgentsWindow {
                     )
                 }),
             )
+            .relative()
             .mx(px(6.))
             .px(px(8.))
             .py(px(6.))
@@ -387,12 +467,57 @@ impl AgentsWindow {
                             .child(hover::cut(("session-line", ix), s.line())),
                     ),
             )
-            // A way in: its chevron at the far end (the owner, 2026-11-27).
+            // A way in: its chevron at the far end (the owner, 2026-11-27); under the pointer, Archive and Delete…
+            // in its place (Design round 75 D1).
             .child(
-                icons::icon("chevron-right")
+                div()
                     .flex_none()
-                    .size(px(14.))
-                    .text_color(theme::faint()),
+                    .group_hover(group.clone(), |d| d.invisible())
+                    .child(
+                        icons::icon("chevron-right")
+                            .size(px(14.))
+                            .text_color(theme::faint()),
+                    ),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .right(px(8.))
+                    .top_0()
+                    .bottom_0()
+                    .flex()
+                    .items_center()
+                    .gap(px(2.))
+                    .invisible()
+                    .group_hover(group, |d| d.visible())
+                    .child(
+                        artoo_ui_kit::components::icon_button(
+                            ("session-archive", ix),
+                            if archived { "rotate-ccw" } else { "archive" },
+                            artoo_ui_kit::components::Size::Inner,
+                        )
+                        .tip(if archived { "Unarchive" } else { "Archive" })
+                        .on_click(cx.listener(
+                            move |this, _: &ClickEvent, _, cx| {
+                                cx.stop_propagation();
+                                this.archive(std::slice::from_ref(&archive_id), !archived, cx);
+                            },
+                        )),
+                    )
+                    .child(
+                        artoo_ui_kit::components::icon_button(
+                            ("session-delete", ix),
+                            "trash",
+                            artoo_ui_kit::components::Size::Inner,
+                        )
+                        .tip("Delete…")
+                        .on_click(cx.listener(
+                            move |this, e: &ClickEvent, _, cx| {
+                                cx.stop_propagation();
+                                this.ask_delete(delete_id.clone(), e.position(), cx);
+                            },
+                        )),
+                    ),
             )
             .into_any_element()
     }
@@ -570,7 +695,68 @@ impl AgentsWindow {
             }
             rows.push(self.row(ix, s, cx));
         }
-        let unsent = self.unsent(cx);
+        let unsent = (!self.show_archived).then(|| self.unsent(cx)).flatten();
+        // The foot (Design round 75 D1): the quiet ones — ended, nothing waiting — archived at once; the archive.
+        let quiet: Vec<String> = list
+            .iter()
+            .filter(|s| s.ended() && !s.waits())
+            .map(|s| s.chat.session.clone())
+            .collect();
+        let kept = self.archived.len();
+        let archived_label = if self.show_archived {
+            "Back to the chats".to_owned()
+        } else {
+            format!("Archived {kept}")
+        };
+        let foot = (!quiet.is_empty() || kept > 0 || self.show_archived).then(|| {
+            div()
+                .flex_none()
+                .px(px(8.))
+                .py(px(6.))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .border_t_1()
+                .border_color(theme::island_border())
+                .children((!self.show_archived && !quiet.is_empty()).then(|| {
+                    let n = quiet.len();
+                    artoo_ui_kit::components::button_with(
+                        "agents-archive-quiet",
+                        artoo_ui_kit::components::Kind::Quiet,
+                        artoo_ui_kit::components::Size::Row,
+                        Some("archive"),
+                        "Archive quiet ones",
+                    )
+                    .child(artoo_ui_kit::components::count(n.to_string()))
+                    .tip("The chats that ended with nothing waiting")
+                    .on_click(cx.listener(
+                        move |this, _: &ClickEvent, _, cx| {
+                            this.archive(&quiet, true, cx);
+                        },
+                    ))
+                }))
+                .child(div().flex_1())
+                .children((kept > 0 || self.show_archived).then(|| {
+                    artoo_ui_kit::components::button_with(
+                        "agents-archived",
+                        artoo_ui_kit::components::Kind::Quiet,
+                        artoo_ui_kit::components::Size::Row,
+                        None,
+                        &archived_label,
+                    )
+                    .when(!self.show_archived, |b| {
+                        b.child(
+                            icons::icon("chevron-right")
+                                .size(px(13.))
+                                .text_color(theme::faint()),
+                        )
+                    })
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.show_archived = !this.show_archived;
+                        cx.notify();
+                    }))
+                }))
+        });
         div()
             .flex_1()
             .min_h_0()
@@ -595,6 +781,7 @@ impl AgentsWindow {
                     .overflow_y_scroll()
                     .children(rows),
             )
+            .children(foot)
             .into_any_element()
     }
 
@@ -635,30 +822,53 @@ impl AgentsWindow {
         others_wait: usize,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        // What it is doing, then the chats it leads to.
         let back_tip: gpui::SharedString = if others_wait > 0 {
-            format!("This project's sessions \u{b7} {total} \u{b7} {others_wait} wait for you")
+            format!(
+                "{}\nThe chats \u{b7} {total} \u{b7} {others_wait} wait for you",
+                s.head_line()
+            )
         } else {
-            format!("This project's sessions \u{b7} {total}")
+            format!("{}\nThe chats \u{b7} {total}", s.head_line())
         }
         .into();
-        let back = div()
+        // The chat you are in, a way to the chats' list (Design round 75 D1): its face, the agent, its title, ▾; the
+        // other chats waiting for you counted after it.
+        let pick = div()
             .id("agents-back")
-            .flex_none()
-            .h(px(28.))
-            .px(px(4.))
+            .flex_1()
+            .min_w_0()
+            .h(px(30.))
+            .px(px(6.))
             .flex()
             .items_center()
-            .gap(px(2.))
+            .gap(px(8.))
             .rounded(px(ROW_RADIUS))
             .cursor_pointer()
-            .text_color(theme::muted())
             .hover(|d| d.bg(theme::hover()))
             .tooltip_show_delay(hover::LONG)
             .tooltip(move |_, cx| cx.new(|_| hover::TipOwned(back_tip.clone())).into())
+            .child(self.avatar(&s.chat, s.ended(), 20., cx))
+            .child(
+                div()
+                    .flex_none()
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(s.chat.agent.clone()),
+            )
+            .child(
+                div()
+                    .min_w_0()
+                    .cut_in_tip()
+                    .font_family(theme::code_font())
+                    .text_size(px(12.))
+                    .text_color(theme::faint())
+                    .child(sessions::name(&s.chat)),
+            )
             // An svg draws in its own colour only: without one the chevron is not seen (#243).
             .child(
-                icons::icon("chevron-left")
-                    .size(px(16.))
+                icons::icon("chevron-down")
+                    .flex_none()
+                    .size(px(14.))
                     .text_color(theme::muted()),
             )
             .children((others_wait > 0).then(|| {
@@ -672,41 +882,65 @@ impl AgentsWindow {
                 this.level = Level::List;
                 cx.notify();
             }));
+        let (session, agent) = (s.chat.session.clone(), s.chat.agent.clone());
+        let more = artoo_ui_kit::components::icon_button(
+            "agents-chat-more",
+            "ellipsis",
+            artoo_ui_kit::components::Size::Row,
+        )
+        .tip("More: Rename, Archive, Delete…")
+        .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
+            let at = e.position();
+            let w = cx.entity().downgrade();
+            let (rename, archive, delete) = (session.clone(), session.clone(), session.clone());
+            let (agent, host) = (agent.clone(), this.host());
+            let (w1, w2) = (w.clone(), w);
+            this.frame.menu(
+                at,
+                vec![
+                    vec![
+                        MenuItem::new("Rename…", move |_, cx| {
+                            if let Some(host) = &host {
+                                host.act(
+                                    Act::NameChat {
+                                        session: rename.clone(),
+                                        agent: agent.clone(),
+                                    },
+                                    cx,
+                                );
+                            }
+                        })
+                        .icon("pencil"),
+                        MenuItem::new("Archive", move |_, cx| {
+                            w1.update(cx, |w, cx| {
+                                w.archive(std::slice::from_ref(&archive), true, cx)
+                            })
+                            .ok();
+                        })
+                        .icon("archive"),
+                    ],
+                    vec![
+                        MenuItem::new("Delete…", move |_, cx| {
+                            w2.update(cx, |w, cx| w.ask_delete(delete.clone(), at, cx))
+                                .ok();
+                        })
+                        .icon("trash"),
+                    ],
+                ],
+                cx,
+            );
+        }));
         let head = div()
             .flex_none()
-            .px(px(8.))
-            .pt(px(8.))
-            .pb(px(6.))
+            .px(px(6.))
+            .py(px(4.))
             .flex()
             .items_center()
-            .gap(px(8.))
+            .gap(px(4.))
             .border_b_1()
             .border_color(theme::island_border())
-            .child(back)
-            .child(self.avatar(&s.chat, s.ended(), 28., cx))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .cut_in_tip()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(sessions::name(&s.chat)),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(if s.waits() {
-                                theme::warning()
-                            } else {
-                                theme::muted()
-                            })
-                            .child(s.head_line()),
-                    ),
-            );
+            .child(pick)
+            .child(more);
         let chats = self.chats.read(cx);
         let listening = chats.listening();
         let mark = chats.mark(&s.chat.session);

@@ -223,6 +223,50 @@ pub fn agent_session(c: &mut Case) {
     );
 }
 
+/// The project's chats (Design round 75 D1): `agent_session`'s, a Codex one listening on main, and two that ended
+/// yesterday with nothing waiting — the quiet ones; the list is on screen, more than one being here.
+pub fn agent_chats(c: &mut Case) {
+    agent_session(c);
+    let chat = |session: &str, agent: &str, branch: &str, title: &str, ago: i64| {
+        serde_json::json!({
+            "session": session,
+            "agent": agent,
+            "repo": "{repo}",
+            "project": "{repo}",
+            "branch": branch,
+            "title": title,
+            "pid": 1,
+            "watcher": if agent == "Codex" { 0 } else { 1 },
+            "beat": NOW - ago,
+        })
+        .to_string()
+    };
+    c.data(
+        "agents/chats/s2.json",
+        chat("s2", "Codex", "main", "Round money half-even", 0),
+    );
+    c.data(
+        "agents/chats/s3.json",
+        chat(
+            "s3",
+            "Claude Code",
+            "feature/retry-backoff",
+            "Payment retry with backoff",
+            5 * HOUR,
+        ),
+    );
+    c.data(
+        "agents/chats/s4.json",
+        chat(
+            "s4",
+            "Claude Code",
+            "main",
+            "Explain the README's build",
+            7 * HOUR,
+        ),
+    );
+}
+
 /// Six requests open under Merge requests (`nav.txt`, #246), on request 398's page, in groups three deep: Refunds
 /// holding a page and Ledger, Ledger holding a page and Rates; Docs folded; 398 and 405 in no group.
 pub fn groups(c: &mut Case) {

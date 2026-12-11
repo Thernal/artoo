@@ -60,6 +60,10 @@ for someone using the app, not for someone reading the code; the commits follow 
   — with Done, Open request and the request's menu, and stays as the pane scrolls. Under it one line says who did
   what and on which file and line; the note it is about is lit in its discussion; the reply and Resolve share the
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
+- **Chats archived and deleted.** In the Agents window a session's head is the chat you are in — the agent, its
+  title, ▾ to the chats — with ⋯ for Rename, Archive and Delete…. In the chats' list a row under the pointer has
+  Archive and Delete…; at the foot, Archive quiet ones archives those that ended with nothing waiting, and Archived
+  shows the archive, where a row comes back. Delete forgets what Artoo keeps of a chat, not the agent's transcript.
 - **A session's discussions, read at a glance.** In the Agents window what needs you comes first, then what the
   agent works on, your drafts and what is done — the rest folded under their counts while something needs you. Each
   card says where it is with its file's glyph and when it last moved, your words as a quote, then the agent by name and
