@@ -295,6 +295,13 @@ impl Groups {
         }
     }
 
+    /// Every page in the Groups tab's groups, at every depth.
+    pub fn shared_pages(&self) -> Vec<Route> {
+        let mut out = Vec::new();
+        pages_in(&self.shared, &mut out);
+        out
+    }
+
     /// Every page under group `id`, at every depth.
     pub fn pages(&self, id: u64) -> Vec<Route> {
         let mut out = Vec::new();

@@ -204,17 +204,16 @@ fn group_head(
         .relative()
         .flex_none()
         .h(px(28.))
-        .ml(px(UNDER + if nested { NESTED } else { INSET }))
-        // Its chevron nearer the rows in it, as the design's tree stands.
-        .pl(px(14. + indent(open.depth)))
+        // In line with the pages under Open, no tree's line (Design round 77).
+        .ml(px(if nested { UNDER + NESTED } else { INSET }))
+        .pl(px(6. + indent(open.depth)))
         .pr(px(8.))
         .flex()
         .items_center()
         .gap(px(6.))
-        // On the tree's line as every page row is (the owner, 2026-11-26: a group's row lost it).
         .border_l_1()
-        .border_color(theme::island_border())
-        .rounded_r(px(ROW_RADIUS))
+        .border_color(gpui::transparent_black())
+        .rounded(px(ROW_RADIUS))
         .text_size(px(12.))
         .text_color(theme::muted())
         .cursor_pointer()
@@ -330,6 +329,130 @@ impl SpacesRenderer for Renderer {
 }
 
 /// The menu.
+/// A space of the menu drawn: its row, what is open in it, and what its head under Open says.
+struct Drawn {
+    head: AnyElement,
+    opens: Option<AnyElement>,
+    space: artoo_shell_api::spaces::Space,
+    label: &'static str,
+    icon: &'static str,
+    /// Its pages open, those in folded groups too.
+    pages: usize,
+    shut: bool,
+}
+
+/// The menu in its sections (Design round 77): the places, each a row; Pinned after them, before Open, while it holds a
+/// page; Open, what is open in each place under a head of its own — its glyph in its hue, its name, its count — which
+/// folds it; Groups last, while it holds a group. Folded to its icons, the places alone.
+fn sections(drawn: Vec<Drawn>, named: bool, host: &Rc<dyn SpacesHost>) -> Vec<AnyElement> {
+    let (pinned, grouped) = (
+        artoo_shell_api::spaces::PINNED,
+        artoo_shell_api::spaces::GROUPS,
+    );
+    let section =
+        |id: &'static str,
+         title: &'static str,
+         shut: Option<(bool, Rc<dyn SpacesHost>, artoo_shell_api::spaces::Space)>| {
+            div()
+                .id(id)
+                .flex_none()
+                .h(px(28.))
+                .mt(px(10.))
+                .pl(px(INSET + 2.))
+                .pr(px(8.))
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .rounded(px(ROW_RADIUS))
+                .text_size(px(12.))
+                .text_color(theme::faint())
+                .child(title)
+                .when_some(shut, |s, (shut, host, space)| {
+                    // Its chevron while it is folded, or under the pointer.
+                    s.cursor_pointer()
+                        .group(id)
+                        .hover(|s| s.text_color(theme::muted()))
+                        .child(
+                            icons::icon(if shut {
+                                "chevron-right"
+                            } else {
+                                "chevron-down"
+                            })
+                            .size(px(12.))
+                            .text_color(theme::faint())
+                            .when(!shut, |s| s.opacity(0.).group_hover(id, |s| s.opacity(1.))),
+                        )
+                        .on_click(move |_: &ClickEvent, window, cx| host.toggle(space, window, cx))
+                })
+                .into_any_element()
+        };
+    let mut places = Vec::new();
+    let mut pinned_part = Vec::new();
+    let mut open_part = Vec::new();
+    let mut groups_part = Vec::new();
+    for d in drawn {
+        // Pinned and Groups are sections of the menu, their titles folding them.
+        if d.space == pinned || d.space == grouped {
+            if named {
+                let (part, id, title) = match d.space == pinned {
+                    true => (&mut pinned_part, "menu-section-pinned", "Pinned"),
+                    false => (&mut groups_part, "menu-section-groups", "Groups"),
+                };
+                part.push(section(id, title, Some((d.shut, host.clone(), d.space))));
+                part.extend(d.opens);
+            }
+            continue;
+        }
+        places.push(d.head);
+        if !named || d.opens.is_none() && d.pages == 0 {
+            continue;
+        }
+        let (toggle, space) = (host.clone(), d.space);
+        let id = space.id();
+        open_part.push(
+            div()
+                .id((id.clone(), 40usize))
+                .flex_none()
+                .h(px(26.))
+                .pl(px(INSET + 2.))
+                .pr(px(8.))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .rounded(px(ROW_RADIUS))
+                .cursor_pointer()
+                .text_size(px(12.))
+                .text_color(theme::faint())
+                .hover(|s| s.bg(theme::hover()).text_color(theme::muted()))
+                .child(
+                    icons::icon(d.icon)
+                        .size(px(12.))
+                        .text_color(space_hue(space.name())),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(words::say(d.label).into_owned()),
+                )
+                .child(d.pages.to_string())
+                .tooltip_show_delay(hover::LONG)
+                .tooltip(move |_, cx| cx.new(|_| Tip("Show or hide what is open here")).into())
+                .on_click(move |_: &ClickEvent, window, cx| toggle.toggle(space, window, cx))
+                .into_any_element(),
+        );
+        open_part.extend(d.opens);
+    }
+    let mut out = places;
+    out.extend(pinned_part);
+    if !open_part.is_empty() {
+        out.push(section("menu-section-open", "Open", None));
+        out.extend(open_part);
+    }
+    out.extend(groups_part);
+    out
+}
+
 fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
     let folded = menu.folded;
     let (open, edge) = (menu.width, menu.edge);
@@ -370,7 +493,8 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
             None => format!("{label}  {}", row.key),
         }
         .into();
-        let disclose = (!folded && !opens.is_empty()).then(|| {
+        // What is open in a place is under Open now, its fold on its head there (Design round 77): no chevron here.
+        let disclose = (!folded && !opens.is_empty() && foot).then(|| {
             div()
                 .id((id.clone(), 5usize))
                 .flex_none()
@@ -587,6 +711,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                 .child(words::say(m).into_owned())
         });
         let shows = !folded && !shut && !opens.is_empty();
+        let pages = row.pages;
         let opens = opens
             .into_iter()
             .enumerate()
@@ -645,8 +770,9 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                     })
                     .flex_none()
                     .min_h(px(28.))
-                    .ml(px(UNDER + if nested { NESTED } else { INSET }))
-                    .pl(px(12. + indent(depth)))
+                    // Under its place's head in Open, a step in from it (Design round 77).
+                    .ml(px(if nested { UNDER + NESTED } else { INSET }))
+                    .pl(px(8. + indent(depth)))
                     .pr(px(6.))
                     .relative()
                     .flex()
@@ -666,11 +792,13 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                             .text_color(theme::text())
                             .child(reveal(menu.places, format!("{id}:{}", open.tip)))
                     })
+                    // No tree's line under Open (Design round 77): the row lit under the pointer.
                     .when(!on, |s| {
                         s.border_l_1()
-                            .border_color(theme::island_border())
+                            .border_color(gpui::transparent_black())
+                            .rounded(px(ROW_RADIUS))
                             .text_color(theme::muted())
-                            .hover(|s| s.text_color(theme::text()))
+                            .hover(|s| s.bg(theme::hover()).text_color(theme::text()))
                     })
                     // Picked with shift, for ⌘W.
                     .when(picked && !on, |s| {
@@ -868,31 +996,39 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                 .gap(px(2.))
                 .children(opens),
         );
-        div()
-            .flex_none()
-            .flex()
-            .flex_col()
-            .child(line)
-            .children(why)
-            .children(opens)
-            // Pinned is the app's, over the project's tabs: a hairline under it (Design round 49).
-            .when(space == artoo_shell_api::spaces::PINNED && !foot, |s| {
-                s.pb(px(6.))
-                    .mb(px(6.))
-                    .border_b_1()
-                    .border_color(theme::island_border())
-            })
-            .into_any_element()
+        Drawn {
+            head: div()
+                .flex_none()
+                .flex()
+                .flex_col()
+                .child(line)
+                .children(why)
+                .into_any_element(),
+            opens,
+            space,
+            label,
+            icon: row.icon,
+            pages,
+            shut,
+        }
     };
-    let mut drawn = Some(
-        (menu.rows.into_iter())
-            .map(|row| draw(row, false))
-            .collect::<Vec<_>>(),
-    );
+    let drawn: Vec<Drawn> = (menu.rows.into_iter())
+        .map(|row| draw(row, false))
+        .collect();
     let foot = (menu.foot.into_iter())
         .map(|row| draw(row, true))
+        .map(|d| {
+            div()
+                .flex_none()
+                .flex()
+                .flex_col()
+                .child(d.head)
+                .children(d.opens)
+                .into_any_element()
+        })
         .collect::<Vec<_>>();
-    let under = if nested { None } else { drawn.take() };
+    let under = Some(sections(drawn, named, &host));
+    let mut drawn: Option<Vec<AnyElement>> = None;
     // After the last space, while a group dragged there would go to the Groups tab (Design round 48, M3).
     let end = menu.end.onto.then(|| {
         let host = host.clone();

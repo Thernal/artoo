@@ -60,9 +60,15 @@ for someone using the app, not for someone reading the code; the commits follow 
   — with Done, Open request and the request's menu, and stays as the pane scrolls. Under it one line says who did
   what and on which file and line; the note it is about is lit in its discussion; the reply and Resolve share the
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
+- **The menu in its sections.** The places first, each a row; Pinned after them, before Open; Open with what is open
+  in each place under a head of its own — its glyph in its colour, its name, how many pages — which folds it; Groups
+  last, while it holds a group. No tree's line under the pages. A page's menu has Rename…, Pin to every project and
+  Move to first; a pinned page's Rename…, Unpin and Move to; a group's New subgroup…, Rename…, Move to and Ungroup, then
+  Pin to every project, then Close its pages, saying how many.
 - **Fewer words at rest.** The Inbox's Read all is a double check, named in its tooltip. The last keys drawn on the
   resting screen — Send answer's ↵, Show it anyway's ↵, the plugins' search's ⌘F — show only while ⌘ is held, as
-  every other key does.
+  every other key does. A menu's keys too, and the last ones left: Save's ⌘S in the theme editor, the commits'
+  search's ⌘⇧F, the agent picker's ↑↓ and esc.
 - **Chats archived and deleted.** In the Agents window a session's head is the chat you are in — the agent, its
   title, ▾ to the chats — with ⋯ for Rename, Archive and Delete…. In the chats' list a row under the pointer has
   Archive and Delete…; at the foot, Archive quiet ones archives those that ended with nothing waiting, and Archived

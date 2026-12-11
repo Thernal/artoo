@@ -210,6 +210,7 @@ pub fn field(h: &History, active: bool, this: WeakEntity<History>, acts: &Acts) 
     let on_click = acts.clone();
     let field = div()
         .id("find")
+        .relative()
         .flex_none()
         .flex()
         .items_center()
@@ -241,12 +242,11 @@ pub fn field(h: &History, active: bool, this: WeakEntity<History>, acts: &Acts) 
             |h: &mut History| Some(&mut h.find.area),
             this.clone(),
         ))
-        .child(
-            div()
-                .text_size(px(11.))
-                .text_color(theme::faint())
-                .child(keys::text(if text.is_empty() { "⌘⇧F" } else { "esc" }).into_owned()),
-        );
+        // Its key only while ⌘ is held (Design round 76, A1).
+        .child(keys::caps(
+            if text.is_empty() { "⌘⇧F" } else { "esc" },
+            keys::On::Plain,
+        ));
     let tags = active.then(|| {
         div()
             .flex_none()

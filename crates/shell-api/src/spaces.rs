@@ -282,6 +282,8 @@ pub struct SpaceRow {
     /// What is open under it is folded away.
     pub shut: bool,
     pub opens: Vec<Open>,
+    /// How many pages are open in it, those in folded groups too: its count under Open (Design round 77).
+    pub pages: usize,
     /// What is open under it is folding away or back.
     pub opens_moving: bool,
     /// A row dropped on it (`onto`): to the bottom of its list (`SpacesHost::dropped_on`).

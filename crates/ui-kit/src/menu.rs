@@ -263,7 +263,8 @@ fn end<A>(entry: &Entry<A>) -> impl IntoElement {
                 )
                 .tip(tip)
                 .into_any_element(),
-            None if entry.key.is_empty() => div().into_any_element(),
+            // No key on the resting screen, a menu's row neither (Design round 76, A1): its words while ⌘ is held.
+            None if entry.key.is_empty() || !keys::showing() => div().into_any_element(),
             None => div()
                 .text_size(px(11.))
                 .text_color(theme::faint())

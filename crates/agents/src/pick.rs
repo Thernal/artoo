@@ -347,10 +347,17 @@ impl Render for CardView {
                             .pt_1()
                             .text_size(px(12.))
                             .text_color(theme::faint())
-                            .child(keys::text(
-                                "A Claude Code chat listens once it runs Artoo's watcher (Settings → Agents); a Codex session open here listens by itself. ↑↓ choose, esc cancels.",
-                            ).into_owned()),
-                    ),
+                            .child(
+                                "A Claude Code chat listens once it runs Artoo's watcher (Settings → Agents); a Codex session open here listens by itself.",
+                            ),
+                    )
+                    // Its keys only while ⌘ is held, their room kept (Design round 76, A1).
+                    .child(keys::hint_row(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme::faint())
+                            .child(keys::text("↑↓ choose, esc cancels.").into_owned()),
+                    )),
             )
             .into_any_element()
     }

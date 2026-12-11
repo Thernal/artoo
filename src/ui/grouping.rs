@@ -304,7 +304,7 @@ impl Workspace {
     /// `Move to ▸` in the menu of a page or a group: where it may go, a second menu opened on hover.
     pub(super) fn move_to_entry(&self, unit: Unit, cx: &App) -> Entry {
         Entry::new("Move to", Act::new(|_, _, _| {}))
-            .icon("folder")
+            .icon("folders")
             .subs(self.move_groups(unit, cx))
     }
 
@@ -414,7 +414,8 @@ impl Workspace {
         )
     }
 
-    /// A group's head right-clicked: New subgroup…, Rename…, Move to ▸, then Ungroup and Close pages.
+    /// A group's head right-clicked (Design round 77, B2): New subgroup…, Rename…, Move to ▸, Ungroup; Pin to every
+    /// project; Close its pages, saying how many.
     pub(super) fn group_context(&mut self, id: u64, at: Point<Pixels>, cx: &mut Context<Self>) {
         // Groups go five deep at most: the deepest takes no subgroup.
         let deepest = !self.nav.groups.takes_subgroup(id);
@@ -429,7 +430,7 @@ impl Workspace {
                 }
             }),
         )
-        .icon("plus");
+        .icon("folder-plus");
         let rename = Entry::new(
             "Rename\u{2026}",
             Act::new(move |this, _, cx| this.start_group_rename(id, cx)),
@@ -440,9 +441,19 @@ impl Workspace {
             Act::new(move |this, _, cx| {
                 this.regroup(cx, |g, tabs| g.ungroup(id, &|item| tabs.of(item)));
             }),
-        );
+        )
+        .icon("ungroup");
+        let pin = Entry::new(
+            "Pin to every project",
+            Act::new(move |this, _, cx| this.pin_group(id, cx)),
+        )
+        .icon("pin");
+        let pages = self.nav.groups.pages(id).len();
         let close = Entry::new(
-            "Close pages",
+            match pages {
+                1 => "Close its page".to_owned(),
+                n => format!("Close its {n} pages"),
+            },
             Act::new(move |this, _, cx| this.close_group(id, cx)),
         )
         .icon("x");
@@ -457,17 +468,18 @@ impl Workspace {
             )
             .icon("trash")
             .danger();
-            vec![delete]
+            vec![vec![delete]]
         } else {
-            vec![ungroup, close]
+            vec![vec![pin], vec![close]]
         };
         let first = (!deepest).then_some(sub).into_iter();
-        let menu = vec![
+        let mut menu = vec![
             first
                 .chain([rename, self.move_to_entry(Unit::Group(id), cx)])
+                .chain((!empty).then_some(ungroup))
                 .collect(),
-            last,
         ];
+        menu.extend(last);
         self.open_menu(at, menu, cx);
     }
 

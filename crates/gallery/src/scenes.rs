@@ -541,6 +541,12 @@ pub fn all() -> Vec<Scene> {
                     row_menu(c, "group:Rates@190,312", "Move to>Refunds")
                 }),
         ),
+        Scene::new(
+            "groups/shared",
+            "The menu in its sections (Design round 77): the places, Pinned with two pages of the project, Open by \
+             place, and Groups with Release 2.5, a group of two pages taken from Merge requests.",
+            crate::seeds::groups_shared,
+        ),
         Scene::new("menus", "The menus a click opens.", |_| {}).cross(views(
             "menu",
             &[

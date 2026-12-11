@@ -294,6 +294,37 @@ pub fn groups(c: &mut Case) {
     );
 }
 
+/// Pages in groups as `groups` has them, 398 and 405 in Release 2.5, a group of the Groups tab, and 390 and 386
+/// pinned to every project (`pinned.json`): Pinned after the places, Groups after Open (Design round 77).
+pub fn groups_shared(c: &mut Case) {
+    let page = |n: u64| format!("requests.request{{\"number\":{n}}}");
+    let tree = serde_json::json!({
+        "tabs": [["requests", [
+            {"name": "Refunds", "kids": [page(412), {"name": "Ledger", "kids": []}]},
+            {"name": "Docs", "shut": true, "kids": [page(399)]},
+        ]]],
+        "shared": [{"name": "Release 2.5", "kids": [page(405), page(398)]}],
+    });
+    let open: Vec<String> = [398, 412, 399, 405, 390, 386].map(page).to_vec();
+    c.data(
+        "nav.txt",
+        format!(
+            "{{repo_key}}\t3\t-\t-\t-\t{}\t{}\ttree={tree}\n",
+            page(398),
+            open.join(" ")
+        ),
+    );
+    let pin = |n: u64, label: &str| serde_json::json!({"project": "{repo}", "item": page(n), "label": label});
+    c.data(
+        "pinned.json",
+        serde_json::json!({"pins": [
+            pin(390, "!390 Round money half-even"),
+            pin(386, "!386 Cache the rates"),
+        ]})
+        .to_string(),
+    );
+}
+
 /// A newer release than the app, as GitHub lists it (`ARTOO_RELEASES_FIXTURE`): its notes, then its commits.
 pub fn releases(c: &mut Case) {
     let body = "Pages remember where you left them, and the Agents window lists the drafts no session has taken.\n\n\

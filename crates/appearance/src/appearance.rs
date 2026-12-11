@@ -943,6 +943,7 @@ impl Appearance {
                     .child(
                         div()
                             .id("theme-save")
+                            .relative()
                             .px(px(12.))
                             .h(px(26.))
                             .flex()
@@ -955,11 +956,7 @@ impl Appearance {
                             .cursor_pointer()
                             .gap(px(6.))
                             .child("Save")
-                            .child(
-                                div()
-                                    .font_weight(FontWeight::NORMAL)
-                                    .child(keys::text("⌘S").into_owned()),
-                            )
+                            .child(keys::caps("⌘S", keys::On::Plain))
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save(cx))),
                     )
                     .child(

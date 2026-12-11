@@ -693,6 +693,7 @@ impl Workspace {
                 inert: false,
                 waiting: 0,
                 shut: pinned.shut,
+                pages: 0,
                 opens: (opens.into_iter())
                     .map(|open| {
                         let drops = match (&open.head, &open.item) {
@@ -709,6 +710,7 @@ impl Workspace {
                 drops: self.pinned_list_drops(cx),
             });
         }
+        let shared = groups.shared_pages();
         for info in ordered(&self.layout.spaces, &self.offered_spaces(cx)) {
             let space = info.space;
             // The key that goes there in force: one changed in Settings → Keyboard shows the new one.
@@ -749,6 +751,13 @@ impl Workspace {
                 inert: false,
                 waiting: self.waiting(space, cx),
                 shut: self.nav.folded.contains(&space),
+                // A pinned page is Pinned's, one in a group of the Groups tab is that tab's: not its place's.
+                pages: match space == GROUPS {
+                    true => 0,
+                    false => (self.open_items(space).iter())
+                        .filter(|o| !self.nav.pinned.contains(&o.item) && !shared.contains(&o.item))
+                        .count(),
+                },
                 opens,
                 opens_moving: self.motion.recent(&format!("opens-{}", space.id())),
                 drops: self.list_drops(&groups, &tabs, dragged, space),
@@ -771,6 +780,7 @@ impl Workspace {
                 inert: false,
                 waiting: (foot.waiting)(cx),
                 shut: true,
+                pages: 0,
                 opens: Vec::new(),
                 opens_moving: false,
                 drops: Drops::default(),

@@ -650,7 +650,7 @@ impl Workspace {
         });
     }
 
-    /// A pinned page's right click (Design round 49, s5): Rename…, Move to ▸, Unpin; Close in every project, Close
+    /// A pinned page's right click (Design round 77, A3): Rename…, Unpin, Move to ▸; Close in every project, Close
     /// others.
     pub(super) fn pinned_context(
         &mut self,
@@ -671,14 +671,16 @@ impl Workspace {
             )
             .icon("pencil")
             .key("or double-click"),
+            Entry::new("Unpin", Act::new(move |this, _, cx| this.unpin(&unpin, cx)))
+                .icon("pin-off"),
             self.pinned_move_to_entry(super::groups::Unit::Page(key.clone()), cx),
-            Entry::new("Unpin", Act::new(move |this, _, cx| this.unpin(&unpin, cx))).icon("pin"),
         ];
         let second = vec![
             Entry::new(
                 "Close in every project",
                 Act::new(move |this, _, cx| this.close_pinned(&close, cx)),
             )
+            .icon("x")
             .key("⌘W"),
             if others.is_empty() {
                 Entry::off("Close others")
