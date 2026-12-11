@@ -1378,26 +1378,35 @@ impl Page {
         self.frame.menu(at, vec![items, accounts], cx);
     }
 
-    /// One labelled fact of a plugin's page.
+    /// One fact of a plugin's page: its glyph and its value, in one row with the others; what it is, in its tooltip
+    /// (Design round 74 B2: the titles' row goes).
     fn fact(label: &'static str, value: AnyElement, last: bool) -> AnyElement {
+        let glyph = match label {
+            "Source" => Some("lock"),
+            "Stars" => Some("star"),
+            "Downloads" => Some("download"),
+            "Version" => Some("tag"),
+            "Kind" => Some("palette"),
+            "License" => Some("scale"),
+            "Loaded" => Some("circle-dot"),
+            "Folder" => Some("folder"),
+            "Built" => Some("clock"),
+            _ => None,
+        };
+        // Said by its own tooltip, which says more.
+        let own_tip = label == "For this Artoo";
         div()
+            .id(SharedString::from(format!("plugin-fact-{label}")))
             .flex_none()
             .flex()
-            .flex_col()
-            .gap(px(4.))
-            .pr(px(16.))
-            .when(!last, |s| {
-                s.mr(px(16.))
-                    .border_r_1()
-                    .border_color(theme::island_border())
-            })
-            .child(components::section_head(label))
-            .child(
-                div()
-                    .text_size(px(13.))
-                    .text_color(theme::text())
-                    .child(value),
-            )
+            .items_center()
+            .gap(px(6.))
+            .when(!last, |s| s.mr(px(18.)))
+            .text_size(px(13.))
+            .text_color(theme::text())
+            .children(glyph.map(|g| icons::icon(g).size(px(13.)).text_color(theme::muted())))
+            .child(value)
+            .when(!own_tip, |s| s.tip(label))
             .into_any_element()
     }
 
@@ -1663,15 +1672,7 @@ impl Page {
     /// was not.
     fn facts(&self, item: &Item, got: Option<&Detail>, reading: bool, cx: &App) -> Vec<AnyElement> {
         let mut facts: Vec<(&'static str, AnyElement)> = Vec::new();
-        let stat = |icon: &'static str, n: u64| {
-            div()
-                .flex()
-                .items_center()
-                .gap(px(4.))
-                .child(icons::icon(icon).size(px(12.)).text_color(theme::muted()))
-                .child(grouped(n))
-                .into_any_element()
-        };
+        let stat = |n: u64| div().child(grouped(n)).into_any_element();
         if let Some(o) = item.offer.as_ref().filter(|o| o.private) {
             facts.push((
                 "Source",
@@ -1680,18 +1681,17 @@ impl Page {
                     .flex()
                     .items_center()
                     .gap(px(4.))
-                    .child(icons::icon("lock").size(px(12.)).text_color(theme::muted()))
                     .child("Private")
                     .tip(format!("On {}, visible to those with access", o.host))
                     .into_any_element(),
             ));
         }
         if let Some(stars) = item.stars {
-            facts.push(("Stars", stat("star", stars)));
+            facts.push(("Stars", stat(stars)));
         }
         // A host's release does not count its downloads.
         if let Some(d) = got.filter(|d| d.from.is_empty()) {
-            facts.push(("Downloads", stat("download", d.downloads)));
+            facts.push(("Downloads", stat(d.downloads)));
         }
         let installed = item
             .plugin
@@ -1733,24 +1733,27 @@ impl Page {
         }
         let built = match got.map(|d| &d.build) {
             _ if item.plugin.is_some() => None,
+            // A glyph, its words on hover (Design round 74 B2, B3).
             Some(Build::Ready { .. }) => Some(
                 div()
-                    .flex()
-                    .items_center()
-                    .gap(px(4.))
-                    .text_color(theme::added())
+                    .id("plugin-built")
                     .child(
                         icons::icon("check")
-                            .size(px(12.))
+                            .size(px(13.))
                             .text_color(theme::added()),
                     )
-                    .child("Has a build")
+                    .tip(format!("Has a build for this Artoo: {ARTOO}"))
                     .into_any_element(),
             ),
             Some(_) => Some(
                 div()
-                    .text_color(theme::removed())
-                    .child(format!("No build for {ARTOO}"))
+                    .id("plugin-built")
+                    .child(
+                        icons::icon("triangle-alert")
+                            .size(px(13.))
+                            .text_color(theme::warning()),
+                    )
+                    .tip(format!("No build for Artoo {ARTOO} yet"))
                     .into_any_element(),
             ),
             None if reading => Some(
@@ -1991,90 +1994,74 @@ fn bar(page: &Entity<Page>, cx: &mut App) -> BarParts {
                 .folds(MenuItem::new("Update all", |_, cx| market::update_all(cx))),
             );
         }
-        // Sources: GitHub's and each host searched; a dot when one could not be (Sources, #179).
+    }
+    // Sources and the order, two icon buttons right after the tabs, named in their tooltips (Design round 74 B1).
+    let tools = (tab != Tab::Local || typed).then(|| {
+        // Sources: GitHub's and each host searched, their count on the glyph; a dot when one could not be (#179).
         let sources_page = page.clone();
-        let (searched, failed) = {
+        let (searched, all, failed) = {
             let market = cx.global::<Market>();
             let on = market.team.iter().filter(|s| s.on);
             (
                 1 + on.clone().count(),
+                1 + market.team.len(),
                 on.clone().any(|s| matches!(s.found, Found::Failed(_))),
             )
         };
-        // Always there (the owner, 2026-11-26): without a host of your team, its menu says GitHub is searched and offers
-        // to sign in to another host.
-        {
-            actions.push(BarAction::new(
-                "plugins-sources",
-                div()
-                    .id("plugins-sources")
-                    .h(px(28.))
-                    .px(px(8.))
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .rounded(px(ROW_RADIUS))
-                    .cursor_pointer()
-                    .text_size(px(13.))
-                    .text_color(theme::muted())
-                    .hover(|s| s.bg(theme::hover()).text_color(theme::text()))
-                    .children(
-                        failed.then(|| div().size(px(6.)).rounded_full().bg(theme::warning())),
-                    )
-                    .child("Sources")
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(theme::faint())
-                            .child(searched.to_string()),
-                    )
-                    .child(
-                        icons::icon("chevron")
-                            .size(px(12.))
-                            .text_color(theme::faint()),
-                    )
-                    .tip(if failed {
-                        "A host could not be searched"
-                    } else {
-                        "Where plugins are searched"
-                    })
-                    .on_click(move |e: &ClickEvent, _, cx| {
-                        let position = e.position();
-                        sources_page.update(cx, |p, cx| p.sources_menu(position, cx))
-                    }),
-            ));
-        }
-        let at = page.clone();
-        actions.push(BarAction::new(
-            "plugins-sort",
+        let sources = components::button(
+            "plugins-sources",
+            components::Kind::Quiet,
+            components::Size::Bar,
+        )
+        .px(px(6.))
+        .gap(px(3.))
+        .child(components::glyph("list-filter", components::Kind::Quiet))
+        .child(
             div()
-                .id("plugins-sort")
-                .h(px(28.))
-                .px(px(8.))
-                .flex()
-                .items_center()
-                .gap(px(4.))
-                .rounded(px(ROW_RADIUS))
-                .cursor_pointer()
-                .text_size(px(13.))
-                .text_color(theme::muted())
-                .hover(|s| s.bg(theme::hover()).text_color(theme::text()))
-                .child(sort.label())
-                .child(
-                    icons::icon("chevron")
-                        .size(px(12.))
-                        .text_color(theme::faint()),
-                )
-                .on_click(move |e: &ClickEvent, _, cx| {
-                    let position = e.position();
-                    at.update(cx, |p, cx| p.sort_menu(position, cx))
-                }),
-        ));
-    }
+                .text_size(px(11.))
+                .font_weight(gpui::FontWeight::MEDIUM)
+                .text_color(if failed {
+                    theme::warning()
+                } else {
+                    theme::faint()
+                })
+                .child(searched.to_string()),
+        )
+        .tip(if failed {
+            format!("Sources: {searched} of {all} · a host could not be searched")
+        } else {
+            format!("Sources: {searched} of {all}")
+        })
+        .on_click(move |e: &ClickEvent, _, cx| {
+            let position = e.position();
+            sources_page.update(cx, |p, cx| p.sources_menu(position, cx))
+        });
+        let at = page.clone();
+        let order = components::icon_button(
+            "plugins-sort",
+            "arrow-down-wide-narrow",
+            components::Size::Bar,
+        )
+        .tip(format!("Order: {}", sort.label()))
+        .on_click(move |e: &ClickEvent, _, cx| {
+            let position = e.position();
+            at.update(cx, |p, cx| p.sort_menu(position, cx))
+        });
+        div()
+            .flex()
+            .items_center()
+            .gap(px(2.))
+            .child(sources)
+            .child(order)
+    });
     BarParts {
         view: Some(
-            artoo_ui_kit::components::tabs()
-                .children(tabs)
+            div()
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .child(artoo_ui_kit::components::tabs().children(tabs))
+                .children(tools)
                 .into_any_element(),
         ),
         actions,

@@ -184,6 +184,28 @@ const ICONS: &[(&str, &str)] = &[
             r#"<path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>"#
         ),
     ),
+    // Where plugins are searched (Design round 74 B1).
+    (
+        "list-filter",
+        lucide!(r#"<path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/>"#),
+    ),
+    // A license (Design round 74 B2).
+    (
+        "scale",
+        lucide!(
+            r#"<path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/>"#
+            r#"<path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/>"#
+            r#"<path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/>"#
+        ),
+    ),
+    // An order (Design round 74 B1).
+    (
+        "arrow-down-wide-narrow",
+        lucide!(
+            r#"<path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="M11 4h10"/><path d="M11 8h7"/>"#
+            r#"<path d="M11 12h4"/>"#
+        ),
+    ),
     (
         "package-x",
         lucide!(
