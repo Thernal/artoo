@@ -1,10 +1,16 @@
-//! Clone from a URL, a way into the welcome (#54): the URL typed, the folder it goes in asked, `git clone` there with
-//! the user's own git, then the clone opened in the tab (`Frame::open_project`). Its field is one of the tab's inputs.
+//! Clone from a URL, a way into the welcome (#54): the URL typed, `git clone` into the folder under it (`Into ~/Code`,
+//! the last one picked kept; Design round 73 B2) with the user's own git, then the clone opened in the tab
+//! (`Frame::open_project`). Its field is one of the tab's inputs.
 
 use artoo_shell_api::welcome::{Card, Field, Tone, Way};
 use artoo_shell_api::{Frame, Input, Parts, Typed};
+use artoo_ui_kit::hover::Hover;
 use artoo_ui_kit::input::{self, Area, Edit, Look};
-use gpui::{App, AppContext, Context, Entity, IntoElement, Keystroke, PathPromptOptions, Window};
+use artoo_ui_kit::{icons, px, theme, tokens};
+use gpui::{
+    App, AppContext, Context, Entity, InteractiveElement, IntoElement, Keystroke, ParentElement,
+    PathPromptOptions, StatefulInteractiveElement, Styled, Window, div,
+};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::rc::Rc;
@@ -20,6 +26,32 @@ struct Cloning {
     area: Area,
     /// What the last try said: where it is cloning, or why not.
     said: Option<Result<String, String>>,
+    /// The folder a clone goes in: the last one picked, else `~/Code` where there is one.
+    into: Option<PathBuf>,
+}
+
+/// Where the folder clones go in is kept.
+const INTO_FILE: &str = "clone-into.txt";
+
+/// The folder clones go in first: the one picked last, else the home's `Code` where there is one.
+fn first_into() -> Option<PathBuf> {
+    let kept = artoo_core::storage::read(INTO_FILE);
+    let kept = PathBuf::from(kept.trim());
+    if !kept.as_os_str().is_empty() && kept.is_dir() {
+        return Some(kept);
+    }
+    let code = std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Code"))?;
+    code.is_dir().then_some(code)
+}
+
+/// `path` as one reads it, the home as `~`.
+fn said_path(path: &Path) -> String {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    match home.as_deref().and_then(|h| path.strip_prefix(h).ok()) {
+        Some(rest) if rest.as_os_str().is_empty() => "~".to_owned(),
+        Some(rest) => format!("~/{}", rest.display()),
+        None => path.display().to_string(),
+    }
 }
 
 impl Cloning {
@@ -56,13 +88,8 @@ impl Cloning {
         Typed::Kept
     }
 
-    /// The folder the clone goes in asked, then git clones it there and it opens.
-    fn clone_it(&mut self, cx: &mut Context<Self>) {
-        let url = self.url.trim().to_owned();
-        let Some(name) = clone_name(&url) else {
-            self.said = Some(Err("That does not look like a repository's URL.".to_owned()));
-            return cx.notify();
-        };
+    /// The folder clones go in, picked: kept for the next, then the clone goes on when `then` asks.
+    fn pick_into(&mut self, then: bool, cx: &mut Context<Self>) {
         let picked = cx.prompt_for_paths(PathPromptOptions {
             files: false,
             directories: true,
@@ -76,6 +103,30 @@ impl Cloning {
             let Some(parent) = paths.into_iter().next() else {
                 return;
             };
+            artoo_core::storage::save(INTO_FILE, parent.display().to_string());
+            this.update(cx, |this, cx| {
+                this.into = Some(parent);
+                if then {
+                    this.clone_it(cx);
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Git clones the URL into the folder under the field and it opens; with no folder yet, one is asked first.
+    fn clone_it(&mut self, cx: &mut Context<Self>) {
+        let url = self.url.trim().to_owned();
+        let Some(name) = clone_name(&url) else {
+            self.said = Some(Err("That does not look like a repository's URL.".to_owned()));
+            return cx.notify();
+        };
+        let Some(parent) = self.into.clone() else {
+            return self.pick_into(true, cx);
+        };
+        cx.spawn(async move |this, cx| {
             let into: PathBuf = parent.join(&name);
             if into.exists() {
                 this.update(cx, |this, cx| {
@@ -120,12 +171,53 @@ impl Cloning {
         }
         let active = typing == Some(INPUT);
         let this = cx.entity().downgrade();
-        let (back, go) = (this.clone(), this.clone());
+        let (back, go, pick) = (this.clone(), this.clone(), this.clone());
+        // Into ~/Code under the field, the folder a chip that picks another (Design round 73 B2).
+        let into = self
+            .into
+            .as_deref()
+            .map_or_else(|| "Choose…".to_owned(), said_path);
+        let foot = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .text_size(px(12.))
+            .text_color(theme::muted())
+            .child("Into")
+            .child(
+                div()
+                    .id("welcome-into")
+                    .h(px(22.))
+                    .px(px(6.))
+                    .flex()
+                    .items_center()
+                    .gap(px(5.))
+                    .rounded(px(tokens::RADIUS_XS))
+                    .border_1()
+                    .border_color(theme::island_border())
+                    .bg(theme::base())
+                    .cursor_pointer()
+                    .hover(|s| s.bg(theme::hover()))
+                    .font_family(theme::code_font())
+                    .text_size(px(11.))
+                    .text_color(theme::body())
+                    .child(
+                        icons::icon("folder")
+                            .size(px(12.))
+                            .text_color(theme::muted()),
+                    )
+                    .child(into)
+                    .tip("Where the clone goes: another folder…")
+                    .on_click(move |_: &gpui::ClickEvent, _, cx| {
+                        pick.update(cx, |c, cx| c.pick_into(false, cx)).ok();
+                    }),
+            )
+            .into_any_element();
         Some(Card {
             title: "Clone from a URL",
             text: "",
             fields: vec![Field {
-                label: "URL",
+                label: "",
                 link: None,
                 id: "welcome-url",
                 input: INPUT,
@@ -147,12 +239,17 @@ impl Cloning {
                 Some(Err(e)) => Some((e.clone(), Tone::Bad)),
                 None => None,
             },
+            foot: Some(foot),
             back: Rc::new(move |_, cx| {
                 back.update(cx, |c, cx| c.close(cx)).ok();
             }),
             go: (
                 "welcome-go",
-                "Clone…",
+                if self.into.is_some() {
+                    "Clone"
+                } else {
+                    "Clone…"
+                },
                 Rc::new(move |_, cx| {
                     go.update(cx, |c, cx| c.clone_it(cx)).ok();
                 }),
@@ -227,6 +324,7 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
         url: String::new(),
         area: Area::default(),
         said: None,
+        into: first_into(),
     });
     // Drawn inside the tab: a change draws the tab again.
     let redraw = frame.clone();

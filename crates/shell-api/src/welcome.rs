@@ -38,6 +38,8 @@ pub struct Card {
     pub text: &'static str,
     pub fields: Vec<Field>,
     pub said: Option<(String, Tone)>,
+    /// What stands at the start of its last line, before Back: Clone's `Into ~/Code` (Design round 73 B2).
+    pub foot: Option<AnyElement>,
     /// Back, and esc in a field: the ways again.
     pub back: Press,
     /// Its button, with ↵: the element's id, its words, what it does.

@@ -60,6 +60,9 @@ for someone using the app, not for someone reading the code; the commits follow 
   — with Done, Open request and the request's menu, and stays as the pane scrolls. Under it one line says who did
   what and on which file and line; the note it is about is lit in its discussion; the reply and Resolve share the
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
+- **Clone says where before it clones.** Clone from a URL has no URL label; under its field, Into names the folder
+  the clone goes in (the last one picked, else ~/Code) as a chip that picks another, and Clone clones straight there.
+  Recent stays under a welcome's card.
 - **A note on a rendered document says where.** Its head reads On "Build" after Your agent: the block it is on.
 - **Toasts as a deck.** Several toasts fold into one deck, the newest in front and a count on it; point at it and
   it spreads. They leave one at a time, the front first, and the ones behind keep their time until they come to the

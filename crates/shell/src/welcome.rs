@@ -21,7 +21,6 @@ impl WelcomeRenderer for Renderer {
 /// The page.
 fn page(page: Page, host: Rc<dyn WelcomeHost>, frame: Rc<dyn Frame>) -> AnyElement {
     let open = host.clone();
-    let shows = page.card.is_none();
     let body = match page.card {
         Some(card) => self::card(card, &frame),
         None => div()
@@ -91,7 +90,8 @@ fn page(page: Page, host: Rc<dyn WelcomeHost>, frame: Rc<dyn Frame>) -> AnyEleme
                         )),
                 )
                 .child(body)
-                .children((!page.recent.is_empty() && shows).then(|| {
+                // Recent stays under a card (Design round 73 B2).
+                .children((!page.recent.is_empty()).then(|| {
                     div()
                         .flex()
                         .flex_col()
@@ -128,7 +128,9 @@ fn card(card: Card, frame: &Rc<dyn Frame>) -> AnyElement {
     };
     let mut fields = div().flex().flex_col().gap(px(6.));
     for (ix, field) in card.fields.into_iter().enumerate() {
-        fields = if ix == 0 && field.link.is_none() {
+        fields = if field.label.is_empty() && field.link.is_none() {
+            fields
+        } else if ix == 0 && field.link.is_none() {
             fields.child(label(field.label))
         } else {
             fields.child(
@@ -166,7 +168,7 @@ fn card(card: Card, frame: &Rc<dyn Frame>) -> AnyElement {
             .child(field.inside);
         fields = fields.child(artoo_shell_api::input_box(el, field.input, frame));
     }
-    let (back, (go_id, go_label, go)) = (card.back, card.go);
+    let (back, (go_id, go_label, go), foot) = (card.back, card.go, card.foot);
     div()
         .p(px(20.))
         .flex()
@@ -206,8 +208,10 @@ fn card(card: Card, frame: &Rc<dyn Frame>) -> AnyElement {
         .child(
             div()
                 .flex()
-                .justify_end()
+                .items_center()
                 .gap_2()
+                .children(foot)
+                .child(div().flex_1())
                 .child(
                     bar_button("welcome-back", "Back", "esc", false)
                         .on_click(move |_: &ClickEvent, window, cx| back(window, cx)),

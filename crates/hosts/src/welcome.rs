@@ -216,6 +216,7 @@ impl Connecting {
                 (Some(Err(e)), _) => Some((e.clone(), Tone::Bad)),
                 _ => None,
             },
+            foot: None,
             back: Rc::new(move |_, cx| {
                 back.update(cx, |c, cx| c.close(cx)).ok();
             }),
