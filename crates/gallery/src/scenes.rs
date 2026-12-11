@@ -386,7 +386,11 @@ pub fn all() -> Vec<Scene> {
                     c.view(list);
                 });
             }
-            form
+            // Into's menu open (Design round 87, E1).
+            form.value("create-into", |c| {
+                c.view("create");
+                c.set("ARTOO_SNAPSHOT_CLICK", "860,175");
+            })
         }),
         Scene::new(
             "requests/merge",

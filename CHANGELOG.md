@@ -62,6 +62,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
 - **A commit's Overview as Design draws it.** Its subject larger, the page no wider than it reads well, and its
   files one framed row — their count and lines, Changes at its end — that opens them whole.
+- **Into's menu in words.** A new request's Into lists origin's branches, then those Only on this Mac, in the
+  interface's type; the default says default, one only here says not on origin, and the one chosen is ticked.
 - **A resolved discussion opened in its card.** A click on a resolved one in the Discussions window opens it whole
   where it is: who resolved it and when, → to its line, every note, and Reopen.
 - **Who merged it, with their face.** A merged request says Into and its branch, by whom with their avatar, how

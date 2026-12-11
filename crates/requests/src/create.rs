@@ -1546,9 +1546,19 @@ impl Requests {
                         *last = Some(local);
                         Some((i, name, local, heading))
                     })
-                    .map(|(i, name, _, heading)| {
+                    .map(|(i, name, local, heading)| {
                         let pick = name.clone();
                         let default = !source && ["main", "master"].contains(&name.as_str());
+                        let chosen = !source && name == n.target;
+                        // At its end, in words (Design round 87, E1): the default, a branch only here; the one
+                        // chosen ticked.
+                        let fit = if default {
+                            Some("default")
+                        } else if local {
+                            Some("not on origin")
+                        } else {
+                            None
+                        };
                         div()
                             .flex()
                             .flex_col()
@@ -1560,7 +1570,7 @@ impl Requests {
                                     .items_center()
                                     .text_size(px(11.))
                                     .text_color(theme::faint())
-                                    .child(if local { "local only" } else { "origin" })
+                                    .child(if local { "Only on this Mac" } else { "origin" })
                             }))
                             .child(
                                 div()
@@ -1581,19 +1591,20 @@ impl Requests {
                                     )
                                     .child(
                                         branch_name(("create-target-name", i), &name, &typed)
-                                            .flex_1()
-                                            .font_family(theme::code_font()),
+                                            .flex_1(),
                                     )
-                                    .children(default.then(|| {
+                                    .children(fit.map(|fit| {
                                         div()
-                                            .id("create-default")
                                             .flex_none()
-                                            .child(
-                                                icons::icon("house")
-                                                    .size(px(14.))
-                                                    .text_color(theme::faint()),
-                                            )
-                                            .tip("Default branch")
+                                            .text_size(px(11.))
+                                            .text_color(theme::faint())
+                                            .child(fit)
+                                    }))
+                                    .children(chosen.then(|| {
+                                        icons::icon("check")
+                                            .flex_none()
+                                            .size(px(13.))
+                                            .text_color(theme::muted())
                                     }))
                                     .on_click({
                                         let acts = acts.clone();
