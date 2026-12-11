@@ -423,6 +423,11 @@ pub fn all() -> Vec<Scene> {
             .value("compare", |c| {
                 c.set("ARTOO_SNAPSHOT_COMPARE", "main,feature/login-state")
             })
+            // One of its commits alone, its chip over the diff (Design round 89, B2).
+            .value("compare-alone", |c| {
+                c.set("ARTOO_SNAPSHOT_COMPARE", "main,feature/login-state");
+                c.set("ARTOO_SNAPSHOT_CLICK", "380,137");
+            })
             .value("search", |c| c.set("ARTOO_SNAPSHOT_SEARCH", "login")),
         ),
         Scene::new(

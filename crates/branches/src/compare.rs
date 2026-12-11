@@ -147,7 +147,8 @@ fn step_to(picked: Option<(usize, usize)>, down: bool, len: usize) -> Option<usi
     }
 }
 
-/// Over the diff narrowed to the run `c` picked: "a41f9c0 only" (a run its ends), its × the whole comparison.
+/// Over the diff narrowed to the run `c` picked: "a41f9c0 alone" (a run its ends), its × the whole comparison; a
+/// chip in the accent (Design round 89, B2).
 pub fn only_pill(c: &CompareCommits, acts: &Acts) -> Option<Div> {
     let (newest, oldest) = c.picked_ids()?;
     let what = if newest == oldest {
@@ -165,16 +166,19 @@ pub fn only_pill(c: &CompareCommits, acts: &Acts) -> Option<Div> {
             .flex()
             .items_center()
             .gap(px(6.))
-            .rounded_full()
-            .bg(theme::selected())
+            .rounded(px(6.))
+            .border_1()
+            .border_color(theme::tint(theme::T::Accent, 40))
+            .bg(theme::tint(theme::T::Accent, 12))
             .text_size(px(12.))
+            .font_family(theme::code_font())
             .child(
                 icons::icon("commit")
                     .size(px(13.))
-                    .text_color(theme::muted()),
+                    .text_color(theme::accent_text()),
             )
-            .child(div().font_family(theme::code_font()).child(what))
-            .child("only")
+            .child(what)
+            .child("alone")
             .child(
                 div()
                     .id("compare-whole")
@@ -182,7 +186,7 @@ pub fn only_pill(c: &CompareCommits, acts: &Acts) -> Option<Div> {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded_full()
+                    .rounded(px(4.))
                     .cursor_pointer()
                     .hover(|s| s.bg(theme::hover()))
                     .child(icons::icon("x").size(px(12.)).text_color(theme::muted()))

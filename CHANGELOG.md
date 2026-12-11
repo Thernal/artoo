@@ -62,6 +62,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
 - **A commit's Overview as Design draws it.** Its subject larger, the page no wider than it reads well, and its
   files one framed row — their count and lines, Changes at its end — that opens them whole.
+- **A comparison says what it compares.** Its Commits head says base → head while open; one commit picked shows
+  as a chip in the accent over the diff, 1a17ce3 alone, its × the whole comparison again.
 - **Into's menu in words.** A new request's Into lists origin's branches, then those Only on this Mac, in the
   interface's type; the default says default, one only here says not on origin, and the one chosen is ticked.
 - **A resolved discussion opened in its card.** A click on a resolved one in the Discussions window opens it whole
