@@ -3,7 +3,7 @@
 //! itself; the tab gives it the keyboard and answers what it asks (`Act`), and hears the host merged
 //! (`Event::Merged`).
 
-use crate::merge::{self, Merge, Method, Squash};
+use crate::merge::{self, Merge, MergeChoice, Method, Squash};
 use crate::requests::{Act, Acts, Event, Requests};
 use crate::waiting::FADED;
 use artoo_hosts_api::Host;
@@ -50,7 +50,11 @@ impl Requests {
             return false;
         };
         let message = format!("{} ({})", m.title, reference(iid, github));
-        let merge = Merge::defaults(host, &m.head, message.clone(), when);
+        let mut merge = Merge::defaults(host, &m.head, message.clone(), when);
+        // The options this project last merged with, where the host lets them be chosen (artoo-reports #38).
+        if let Some(choice) = self.choice_key().and_then(|key| kept_choice(&key)) {
+            merge = merge.with_choice(host, choice);
+        }
         self.merging = Some(MergeCard {
             iid,
             merge,
@@ -60,6 +64,12 @@ impl Requests {
             area: Area::new(message),
         });
         true
+    }
+
+    /// The project its merge options are kept under: its place on the host, else its folder.
+    fn choice_key(&self) -> Option<String> {
+        (self.web.as_ref().map(|w| w.base.clone()))
+            .or_else(|| self.root.as_ref().map(|r| r.display().to_string()))
     }
 
     /// Esc, Cancel or ×; not while the merge is on its way.
@@ -105,6 +115,7 @@ impl Requests {
         card.busy = true;
         card.error = None;
         let merge = card.merge.clone();
+        let key = self.choice_key();
         self.page_reads();
         self.merge_task = Some(cx.spawn(async move |this, cx| {
             let sent = merge.clone();
@@ -116,6 +127,10 @@ impl Requests {
                 match result {
                     Ok(()) => {
                         rq.merging = None;
+                        // Kept once it went, not as it is toggled: a card cancelled changes nothing.
+                        if let Some(key) = &key {
+                            keep_choice(key, merge.choice());
+                        }
                         cx.emit(Event::Merged { iid, merge });
                     }
                     Err(e) => {
@@ -589,4 +604,24 @@ fn mono(text: &str) -> gpui::Div {
         .font_family(theme::code_font())
         .text_size(px(12.))
         .child(text.to_owned())
+}
+
+/// Where the options each project last merged with are kept.
+const CHOICES: &str = "merge-choices.json";
+
+/// The options project `key` last merged with.
+fn kept_choice(key: &str) -> Option<MergeChoice> {
+    let mut all: std::collections::HashMap<String, MergeChoice> =
+        serde_json::from_str(&artoo_core::storage::read(CHOICES)).ok()?;
+    all.remove(key)
+}
+
+/// Keeps `choice` as the options project `key` last merged with.
+fn keep_choice(key: &str, choice: MergeChoice) {
+    let mut all: std::collections::HashMap<String, MergeChoice> =
+        serde_json::from_str(&artoo_core::storage::read(CHOICES)).unwrap_or_default();
+    all.insert(key.to_owned(), choice);
+    if let Ok(body) = serde_json::to_string(&all) {
+        artoo_core::storage::save(CHOICES, body);
+    }
 }

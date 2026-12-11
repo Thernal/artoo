@@ -6,7 +6,7 @@
 
 use crate::requests::Requests;
 use artoo_hosts_api::{Approvals, MrState, Pipeline};
-pub use artoo_hosts_api::{Merge, MergeState, Method, Squash};
+pub use artoo_hosts_api::{Merge, MergeChoice, MergeState, Method, Squash};
 pub use artoo_requests_api::{Block, Fix, Stand};
 
 /// What the page knows besides the host's word: fresher than it after an approval or a

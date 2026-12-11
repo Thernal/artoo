@@ -329,7 +329,7 @@ pub enum Squash {
 }
 
 /// How GitHub puts a pull request into its base.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Method {
     Merge,
     Squash,
@@ -392,6 +392,36 @@ impl Merge {
             when_pipeline_succeeds,
         }
     }
+
+    /// What it was sent with, to start the project's next merge from.
+    pub fn choice(&self) -> MergeChoice {
+        MergeChoice {
+            squash: self.squash,
+            delete_branch: self.delete_branch,
+            method: self.method,
+        }
+    }
+
+    /// The card's start with the options last merged with in the project (artoo-reports #38), where the host lets
+    /// them be chosen: squash unless the project says always or never, the method while it is still offered.
+    pub fn with_choice(mut self, host: &MergeState, choice: MergeChoice) -> Self {
+        if matches!(host.squash, Squash::Choose(_)) {
+            self.squash = choice.squash;
+        }
+        if host.methods.contains(&choice.method) {
+            self.method = choice.method;
+        }
+        self.delete_branch = choice.delete_branch;
+        self
+    }
+}
+
+/// The options a merge was sent with, kept per project: the next merge card starts from them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct MergeChoice {
+    pub squash: bool,
+    pub delete_branch: bool,
+    pub method: Method,
 }
 
 /// A request's base and head as its host compares it (GitLab: the latest version's `diff_refs`;
@@ -435,5 +465,37 @@ pub fn source_of(branch: &BranchRef) -> String {
             .split_once('/')
             .map_or(branch.name.clone(), |(_, n)| n.to_owned()),
         RefKind::Local | RefKind::Request => branch.name.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Merge, MergeChoice, MergeState, Method, Squash};
+
+    #[test]
+    fn a_merge_starts_from_the_options_last_merged_with_where_the_host_lets_them_be_chosen() {
+        let host = MergeState {
+            squash: Squash::Choose(false),
+            delete_branch: false,
+            methods: vec![Method::Merge, Method::Squash],
+            ..Default::default()
+        };
+        let last = MergeChoice {
+            squash: true,
+            delete_branch: true,
+            method: Method::Squash,
+        };
+        let m = Merge::defaults(&host, "abc", "T".into(), false).with_choice(&host, last);
+        assert_eq!(m.choice(), last);
+        // The project says always or never, and a method no longer offered: the host wins.
+        let strict = MergeState {
+            squash: Squash::Never,
+            methods: vec![Method::Merge],
+            ..host
+        };
+        let m = Merge::defaults(&strict, "abc", "T".into(), false).with_choice(&strict, last);
+        assert!(!m.squash);
+        assert_eq!(m.method, Method::Merge);
+        assert!(m.delete_branch);
     }
 }
