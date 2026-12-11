@@ -663,7 +663,11 @@ pub fn all() -> Vec<Scene> {
             "The menu in its sections (Design round 77): the places, Pinned with two pages of the project, Open by \
              place, and Groups with Release 2.5, a group of two pages taken from Merge requests.",
             crate::seeds::groups_shared,
-        ),
+        )
+        .cross(Axis::new("menu").value("none", |_| {}).value("pinned-menu", |c| {
+            // A pinned page's right click (Design round 77, A3).
+            c.set("ARTOO_SNAPSHOT_CLICK", "right:150,233");
+        })),
         Scene::new("menus", "The menus a click opens.", |_| {}).cross(views(
             "menu",
             &[

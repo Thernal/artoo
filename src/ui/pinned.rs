@@ -675,6 +675,20 @@ impl Workspace {
                 .icon("pin-off"),
             self.pinned_move_to_entry(super::groups::Unit::Page(key.clone()), cx),
         ];
+        // Its link on the host (Design round 77, A3), for a page of this project; another's is read in its own tab.
+        let here = (of(cx).pin(key).cloned())
+            .filter(|p| self.root.as_deref() == Some(p.project.as_path()));
+        let copy = match here {
+            Some(pin) => {
+                let item = pin.item;
+                Entry::new(
+                    "Copy link",
+                    Act::new(move |this, _, cx| this.copy_pinned_link(item.clone(), cx)),
+                )
+            }
+            None => Entry::off("Copy link"),
+        }
+        .icon("link");
         let second = vec![
             Entry::new(
                 "Close in every project",
@@ -695,7 +709,23 @@ impl Workspace {
                 )
             },
         ];
-        self.open_menu(at, vec![first, second], cx);
+        self.open_menu(at, vec![first, vec![copy], second], cx);
+    }
+
+    /// Copy link on a pinned page of this project: its link copied, or why it has none. Read once the tab's update is
+    /// over, as Copy link on the page on screen is: the page's owner may read the tab.
+    fn copy_pinned_link(&mut self, route: Route, cx: &mut Context<Self>) {
+        let tab = cx.weak_entity();
+        let app: &mut gpui::App = cx;
+        app.defer(move |cx| {
+            let said = tab.read_with(cx, |this, cx| this.route_link(&route, false, cx));
+            tab.update(cx, |this, cx| match said {
+                Ok(Ok(link)) => this.link_copied(link.url, &link.what, cx),
+                Ok(Err(why)) => this.toast_info(why.into(), cx),
+                Err(_) => {}
+            })
+            .ok();
+        });
     }
 
     /// Rename… on a pinned page: its row becomes the field, the name kept for its project's page.
