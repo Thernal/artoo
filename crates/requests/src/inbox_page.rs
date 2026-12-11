@@ -33,6 +33,8 @@ pub struct InboxPage {
     widths: Widths,
     /// The heights of rows just done, as last drawn: what their gaps close from.
     heights: Heights,
+    /// Earlier folded by its band's chevron (Design round 73, A1).
+    earlier_shut: Rc<std::cell::Cell<bool>>,
 }
 
 /// The Inbox's page in a tab.
@@ -55,6 +57,7 @@ pub fn pages(
             frame,
             widths: Widths::default(),
             heights: Heights::default(),
+            earlier_shut: Rc::default(),
         }
     });
     Pages {
@@ -303,17 +306,28 @@ impl InboxPage {
         let earlier = (rows.iter())
             .filter(|&&r| !view.is_new(r, notices, answers, parts))
             .count();
-        // New, then Earlier (Design round 73 A1): `2 unread · Read all` over the new rows, a band over the rest.
+        // New, then Earlier (Design round 73 A1): `2 unread · Read all` over the new rows, a band over the rest that
+        // folds them by its chevron.
         let mut headed = None;
+        let shut = self.earlier_shut.get();
+        let fold = {
+            let (shut, view) = (self.earlier_shut.clone(), self.view.clone());
+            Rc::new(move |cx: &mut App| {
+                shut.set(!shut.get());
+                view.update(cx, |_, cx| cx.notify());
+            })
+        };
         let mut place = |list: &mut Vec<AnyElement>, new: bool, row: AnyElement| {
             if headed.replace(new) != Some(new) {
                 list.push(if new {
                     inbox_view::unread_row(unread, on)
                 } else {
-                    inbox_view::earlier_band(earlier)
+                    inbox_view::earlier_band(earlier, shut, fold.clone())
                 });
             }
-            list.push(row);
+            if new || !shut {
+                list.push(row);
+            }
         };
         for &row in rows {
             let at = match row {

@@ -721,8 +721,9 @@ pub fn unread_row(unread: usize, on: &OnInbox) -> AnyElement {
         .into_any_element()
 }
 
-/// The band over the rows read before the Inbox was opened: `Earlier 2`, as the requests' groups are.
-pub fn earlier_band(count: usize) -> AnyElement {
+/// The band over the rows read before the Inbox was opened: `Earlier 2`, as the requests' groups are, its chevron
+/// folding them (Design round 73, A1).
+pub fn earlier_band(count: usize, shut: bool, fold: Rc<dyn Fn(&mut App)>) -> AnyElement {
     div()
         .flex_none()
         .px(px(16.))
@@ -730,6 +731,7 @@ pub fn earlier_band(count: usize) -> AnyElement {
         .pb(px(4.))
         .child(
             div()
+                .id("inbox-earlier")
                 .h(px(24.))
                 .mx(px(-8.))
                 .px(px(8.))
@@ -738,7 +740,18 @@ pub fn earlier_band(count: usize) -> AnyElement {
                 .gap(px(6.))
                 .rounded(px(ROW_RADIUS))
                 .bg(theme::base())
+                .cursor_pointer()
                 .text_size(px(12.))
+                .child(
+                    icons::icon(if shut {
+                        "chevron-right"
+                    } else {
+                        "chevron-down"
+                    })
+                    .flex_none()
+                    .size(px(12.))
+                    .text_color(theme::faint()),
+                )
                 .child(
                     div()
                         .font_weight(gpui::FontWeight::SEMIBOLD)
@@ -754,7 +767,9 @@ pub fn earlier_band(count: usize) -> AnyElement {
                         .text_size(px(11.))
                         .text_color(theme::faint())
                         .child(count.to_string()),
-                ),
+                )
+                .tip(if shut { "Unfold" } else { "Fold" })
+                .on_click(move |_: &ClickEvent, _, cx| fold(cx)),
         )
         .into_any_element()
 }
