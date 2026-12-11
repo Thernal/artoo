@@ -62,6 +62,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
 - **A commit's Overview as Design draws it.** Its subject larger, the page no wider than it reads well, and its
   files one framed row — their count and lines, Changes at its end — that opens them whole.
+- **Recent places, plainer.** ⌘E's field says Recent places, no list of kinds after it; a request's number stands in
+  bold before its title there and in ⌘K.
 - **⌘K's rows without keys at rest.** A row of the search window says its key only while ⌘ is held, in plain
   faint glyphs as a menu's row does, not in boxed caps.
 - **Find, compact.** The find field is as wide as a word sought needs, its count and arrows right after it, the

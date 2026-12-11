@@ -85,6 +85,7 @@ fn rows(
             picked = Some(rows.len());
         }
         let (run, aside) = (host.clone(), host.clone());
+        let (number, title) = request_number(&item.label);
         rows.push(
             row(("palette-item", ix), selected)
                 .when(!item.wear.tip.is_empty(), |s| s.tip(item.wear.tip.clone()))
@@ -102,11 +103,18 @@ fn rows(
                         .filter(|_| item.wear.mark.is_none())
                         .map(|name| icons::icon(name).size(px(16.)).text_color(theme::muted())),
                 )
+                // A request's number, its first word, in bold before its title (Design round 91, D2).
+                .children(number.map(|n| {
+                    div()
+                        .flex_none()
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .child(n.to_owned())
+                }))
                 .child(
                     hover::cut_with(
                         "label",
-                        keys::text(&item.label).into_owned(),
-                        controls::words_marked(keys::text(&item.label).into_owned(), words),
+                        keys::text(title).into_owned(),
+                        controls::words_marked(keys::text(title).into_owned(), words),
                     )
                     // A face is drawn in itself (#24).
                     .when_some(item.face, |s, face| s.font_family(face))
@@ -483,6 +491,18 @@ fn scopes(
         .into_any_element()
 }
 
+/// A request's label split at its number (`!398 Refactor…` → `!398`, `Refactor…`); any other, whole.
+fn request_number(label: &str) -> (Option<&str>, &str) {
+    match label.split_once(' ') {
+        Some((n, rest))
+            if n.len() > 1 && n.starts_with('!') && n[1..].bytes().all(|b| b.is_ascii_digit()) =>
+        {
+            (Some(n), rest)
+        }
+        _ => (None, label),
+    }
+}
+
 /// The foot: each key after its words, in a cap — the tab on with its key and how to move (a search), then
 /// open and close. A list without tabs says the last two.
 fn foot(on: Option<String>, verb: &str) -> AnyElement {
@@ -531,4 +551,20 @@ fn foot(on: Option<String>, verb: &str) -> AnyElement {
             false => hint("close", "esc"),
         })
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::request_number;
+
+    #[test]
+    fn a_request_label_gives_its_number_and_any_other_stays_whole() {
+        assert_eq!(
+            request_number("!398 Refactor the login"),
+            (Some("!398"), "Refactor the login")
+        );
+        assert_eq!(request_number("main"), (None, "main"));
+        assert_eq!(request_number("! not a number"), (None, "! not a number"));
+        assert_eq!(request_number("!x9 Title"), (None, "!x9 Title"));
+    }
 }

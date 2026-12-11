@@ -261,6 +261,15 @@ pub fn all() -> Vec<Scene> {
             |c| c.view("settings:notifications"),
         ),
         Scene::new(
+            "palette/recent",
+            "Recent places (⌘E) over the login request (Design round 91, D2): what is open, then the files, commits and \
+             requests opened lately.",
+            |c| {
+                c.set("ARTOO_SNAPSHOT_MR", "398");
+                keys(c, "cmd-e");
+            },
+        ),
+        Scene::new(
             "agents/window",
             "The Agents window: no session, the reviewer's drafts not sent yet listed first, and a session with what is \
              between you.",

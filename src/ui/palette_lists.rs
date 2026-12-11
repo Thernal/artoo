@@ -112,10 +112,7 @@ pub(super) fn lists(tab: WeakEntity<Workspace>) -> Vec<List> {
         list(
             RECENT,
             recent(tab.clone()),
-            says(
-                "Recent places — what is open, then files, commits, merge requests",
-                "Nothing opened yet.",
-            ),
+            says("Recent places", "Nothing opened yet."),
         ),
         list(
             BOOKMARKS,
