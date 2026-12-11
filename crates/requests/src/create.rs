@@ -1224,13 +1224,14 @@ impl Requests {
                                 .flex()
                                 .items_center()
                                 .gap(px(6.))
-                                // The form is kept while its changes are read: a dot says so.
+                                // The form is kept while its changes are read: a dot in the accent says so, its
+                                // sentence the tooltip (Design round 87, E2).
                                 .children(n.changes.then(|| {
-                                    div().size(px(6.)).rounded_full().bg(theme::warning())
+                                    div().size(px(6.)).rounded_full().bg(theme::accent())
                                 }))
                                 .on_click(set(false))
                                 .tip(if n.changes {
-                                    "Draft kept  ⌃⇥"
+                                    "Your title and description are kept here until you create it  ⌃⇥"
                                 } else {
                                     "⌃⇥"
                                 }),
