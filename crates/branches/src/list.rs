@@ -12,7 +12,7 @@ use artoo_ui_kit::format::{self, plural};
 use artoo_ui_kit::hover::{self, CutInTip, Hover, RowTip};
 use artoo_ui_kit::marked::{self, Marked};
 use artoo_ui_kit::room::Room;
-use artoo_ui_kit::{ROW_RADIUS, icons, motion, px, theme, words};
+use artoo_ui_kit::{ROW_RADIUS, discussion, icons, motion, px, theme, tokens, words};
 use gpui::{
     AnyElement, AnyView, App, ClickEvent, Div, FontWeight, MouseButton, MouseDownEvent, Rgba,
     SharedString, Window, div, prelude::*,
@@ -160,34 +160,24 @@ pub fn draw(h: &History, item: &Item, look: &ListLook, acts: &Acts) -> AnyElemen
         } => {
             let (key, open) = (remote_key(remote), *open);
             let (name, acts) = (remote.clone(), acts.clone());
-            div()
+            // The chevron turns as its branches fold (#56, 1).
+            let chevron = motion::toward(
+                icons::icon("chevron")
+                    .size(px(12.))
+                    .text_color(theme::muted()),
+                SharedString::from(format!("{key}-chevron")),
+                open,
+                false,
+                motion::FAST,
+                |chevron, v| {
+                    chevron.with_transformation(gpui::Transformation::rotate(gpui::radians(
+                        -std::f32::consts::FRAC_PI_2 * (1. - v),
+                    )))
+                },
+            );
+            group_band(chevron, remote.clone(), Some(count.to_string()))
                 .id(SharedString::from(key.clone()))
-                .flex()
-                .items_center()
-                .gap(px(4.))
-                .px(px(12.))
-                .pt(px(10.))
-                .pb(px(4.))
-                .text_size(px(11.))
-                .text_color(theme::faint())
                 .cursor_pointer()
-                .hover(|s| s.text_color(theme::text()))
-                // The chevron turns as its branches fold (#56, 1).
-                .child(motion::toward(
-                    icons::icon("chevron")
-                        .size(px(14.))
-                        .text_color(theme::faint()),
-                    SharedString::from(format!("{key}-chevron")),
-                    open,
-                    false,
-                    motion::FAST,
-                    |chevron, v| {
-                        chevron.with_transformation(gpui::Transformation::rotate(gpui::radians(
-                            -std::f32::consts::FRAC_PI_2 * (1. - v),
-                        )))
-                    },
-                ))
-                .child(format!("{remote} {count}"))
                 .on_click(move |e: &ClickEvent, _, cx| {
                     if e.click_count() < 2 {
                         acts(Act::ToggleRemote(name.clone()), cx)
@@ -398,6 +388,10 @@ fn branch_row(
                 let b = &h.branches[ix];
                 let beside = (look.beside)(ix);
                 card = beside.card;
+                // A branch of this Mac's in green, as Design draws it (round 72 A1); a remote's faint.
+                if b.kind == RefKind::Local {
+                    glyph = theme::added();
+                }
                 let name = match (b.kind, flat) {
                     (RefKind::Remote, false) => {
                         b.name.split_once('/').map_or(b.name.as_str(), |(_, n)| n)
@@ -417,13 +411,30 @@ fn branch_row(
                                 SharedString::from(format!("branch-name-{ix}")),
                                 name.to_owned(),
                             ))
-                            .flex_1()
+                            .flex_shrink(1.)
                             .font_family(theme::code_font())
                             .when(b.kind == RefKind::Local, |s| {
                                 s.font_weight(FontWeight::SEMIBOLD)
                             })
                             .when(b.kind == RefKind::Remote, |s| s.text_color(theme::muted())),
                     )
+                    // HEAD beside the name.
+                    .children((b.is_head && room.third()).then(|| {
+                        div()
+                            .flex_none()
+                            .h(px(18.))
+                            .px(px(5.))
+                            .flex()
+                            .items_center()
+                            .rounded(px(tokens::RADIUS_XS))
+                            .border_1()
+                            .border_color(theme::border())
+                            .text_size(px(10.))
+                            .font_family(theme::code_font())
+                            .text_color(theme::muted())
+                            .child("HEAD")
+                    }))
+                    .child(div().flex_1())
                     .children(
                         beside
                             .part
@@ -443,18 +454,8 @@ fn branch_row(
                     }))
                     .into_any_element();
                 let mut parts: Vec<AnyElement> = Vec::new();
-                if b.is_head && room.third() {
-                    parts.push(
-                        div()
-                            .px(px(6.))
-                            .rounded_full()
-                            .border_1()
-                            .border_color(theme::accent_mark())
-                            .text_size(px(10.))
-                            .text_color(theme::accent_text())
-                            .child("HEAD")
-                            .into_any_element(),
-                    );
+                if b.is_head {
+                    parts.push(div().child("Checked out").into_any_element());
                 }
                 // At the line's end: in step with its upstream as a glyph, then its request's number.
                 let mut end: Vec<AnyElement> = Vec::new();
@@ -498,9 +499,17 @@ fn branch_row(
                             )
                             .link_mark(format!("branch-card-request-{iid}"), marked::request(iid))
                             .flex_none()
+                            .flex()
+                            .items_center()
+                            .gap(px(4.))
                             .text_color(theme::accent_text())
                             .cursor_pointer()
                             .hover(|s| s.underline())
+                            .child(
+                                icons::icon("pull-request")
+                                    .size(px(12.))
+                                    .text_color(theme::accent_text()),
+                            )
                             .child(words::number(iid))
                             .on_click(move |e: &ClickEvent, _, cx| {
                                 cx.stop_propagation();
@@ -741,71 +750,154 @@ fn branch_preview(
         return div().into_any_element();
     };
     let fact = h.roots.facts.get(&b.refname);
+    let local = b.kind == RefKind::Local;
+    let ink = if local {
+        theme::added()
+    } else {
+        theme::muted()
+    };
     let props = div()
         .flex()
         .items_center()
         .gap(px(8.))
         .text_size(px(12.))
         .text_color(theme::muted())
-        .child(
-            icons::icon("branch")
-                .size(px(15.))
-                .text_color(theme::muted()),
-        )
+        .child(icons::icon("branch").size(px(14.)).text_color(ink))
         .child(match b.kind {
             RefKind::Local if b.is_head => "Local branch · checked out".to_owned(),
             RefKind::Local => "Local branch".to_owned(),
             RefKind::Remote => "Remote branch".to_owned(),
             RefKind::Request => "A merge request's head".to_owned(),
-        })
-        .child(div().flex_1())
-        .children(fact.map(|f| {
-            div()
-                .text_color(theme::faint())
-                .child(format!("last commit {}", format::ago(f.time)))
-        }));
-    let title = div()
-        .text_size(px(19.))
-        .line_height(px(26.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .font_family(theme::code_font())
-        .child(crate::key::name("branch-preview-name", b.name.clone()));
-    let mut facts: Vec<String> = Vec::new();
-    if let Some((against, ahead, behind)) = fact.and_then(|f| f.against.as_ref()) {
-        facts.push(if (*ahead, *behind) == (0, 0) {
-            format!("up to date with {against}")
-        } else {
-            format!(
-                "{} ahead of {against}, {} behind",
-                plural(*ahead, "commit"),
-                behind
-            )
         });
-    }
-    let last = fact.map(|f| {
+    // Its glyph in a tile of its colour, then its name (round 72 A1).
+    let title = div()
+        .flex()
+        .items_center()
+        .gap(px(12.))
+        .child(
+            div()
+                .flex_none()
+                .size(px(32.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(tokens::RADIUS_MD))
+                .bg(if local {
+                    theme::tint(theme::T::Success, 14)
+                } else {
+                    theme::hover()
+                })
+                .child(icons::icon("branch").size(px(16.)).text_color(ink)),
+        )
+        .child(
+            div()
+                .min_w_0()
+                .text_size(px(tokens::FONT_SIZE_TITLE))
+                .line_height(px(26.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .font_family(theme::code_font())
+                .child(crate::key::name("branch-preview-name", b.name.clone())),
+        );
+    // Its facts as labelled rows, a hairline under each.
+    let fact_row = |label: &'static str, value: AnyElement| {
         div()
-            .flex()
-            .flex_col()
-            .gap(px(2.))
-            .px(px(12.))
+            .min_h(px(40.))
             .py(px(8.))
-            .rounded(px(8.))
-            .border_1()
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .border_b_1()
             .border_color(theme::island_border())
-            .bg(theme::panel())
-            .child(div().text_size(px(13.)).child(f.summary.clone()))
             .child(
                 div()
+                    .w(px(120.))
+                    .flex_none()
                     .text_size(px(12.))
                     .text_color(theme::muted())
-                    .child(format!(
-                        "{} · {} · {}",
-                        format::short(b.tip),
-                        f.author,
-                        format::short_ago(f.time)
-                    )),
+                    .child(label),
             )
-    });
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .text_size(px(13.))
+                    .text_color(theme::body())
+                    .child(value),
+            )
+    };
+    let mut rows: Vec<Div> = Vec::new();
+    if let Some((against, ahead, behind)) = fact.and_then(|f| f.against.as_ref()) {
+        // Its upstream when it is the main line itself, else the main line it is counted against.
+        let label = if against.contains('/') {
+            "Tracks"
+        } else {
+            "Against"
+        };
+        let said = if (*ahead, *behind) == (0, 0) {
+            "up to date".to_owned()
+        } else {
+            format!("{} ahead, {behind} behind", plural(*ahead, "commit"))
+        };
+        rows.push(fact_row(
+            label,
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(
+                    div()
+                        .flex_none()
+                        .h(px(20.))
+                        .px(px(6.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(tokens::RADIUS_XS))
+                        .border_1()
+                        .border_color(theme::border())
+                        .font_family(theme::code_font())
+                        .text_size(px(12.))
+                        .child(against.clone()),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(theme::faint())
+                        .child(said),
+                )
+                .into_any_element(),
+        ));
+    }
+    if let Some(f) = fact {
+        rows.push(fact_row(
+            "Last commit",
+            div()
+                .min_w_0()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(discussion::avatar(&f.author, false, 18.))
+                .child(div().min_w_0().cut_in_tip().child(f.summary.clone()))
+                .child(
+                    div()
+                        .flex_none()
+                        .font_family(theme::code_font())
+                        .text_size(px(12.))
+                        .text_color(theme::faint())
+                        .child(format::short(b.tip)),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .text_size(px(12.))
+                        .text_color(theme::faint())
+                        .child(format::short_ago(f.time)),
+                )
+                .into_any_element(),
+        ));
+    }
     let open = acts.clone();
     let mut actions: Vec<AnyElement> = vec![
         primary_button("branch-open", "Open", "↵")
@@ -854,25 +946,14 @@ fn branch_preview(
         .max_w(px(820.))
         .child(props)
         .child(title)
-        .children(request.map(|(iid, title)| {
-            div().text_size(px(13.)).text_color(theme::muted()).child(
-                words::say(&format!(
-                    "{} is open for this branch: {title}",
-                    words::number(iid)
-                ))
-                .into_owned(),
-            )
-        }))
         .child(
             div()
                 .flex()
-                .flex_wrap()
-                .gap(px(14.))
-                .text_size(px(12.))
-                .text_color(theme::muted())
-                .children(facts.into_iter().map(|f| div().child(f))),
+                .flex_col()
+                .border_t_1()
+                .border_color(theme::island_border())
+                .children(rows),
         )
-        .children(last)
         .child(div().flex().items_center().gap(px(10.)).children(actions))
         .into_any_element()
 }
@@ -981,15 +1062,52 @@ fn draft_preview(h: &History, ix: usize, acts: &Acts) -> AnyElement {
         .into_any_element()
 }
 
-/// A group's heading in the list: "Local · 3".
+/// A group's heading in the list (round 72 A1), as the requests' groups have it: a band with its name and its count,
+/// "Local 7".
 fn heading(text: String) -> Div {
+    let (name, count) = match text.rsplit_once(' ') {
+        Some((name, n)) if n.parse::<usize>().is_ok() => (name.to_owned(), Some(n.to_owned())),
+        _ => (text, None),
+    };
+    group_band(div(), name, count)
+}
+
+/// A group's band: `lead` (a chevron, or nothing), then its name and its count in a pill.
+fn group_band(lead: impl IntoElement, name: String, count: Option<String>) -> Div {
     div()
         .px(px(16.))
-        .pt(px(10.))
+        .pt(px(12.))
         .pb(px(4.))
-        .text_size(px(11.))
+        .text_size(px(12.))
+        .line_height(px(16.))
         .text_color(theme::faint())
-        .child(text)
+        .child(
+            div()
+                .h(px(24.))
+                .mx(px(-8.))
+                .px(px(8.))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .rounded(px(ROW_RADIUS))
+                .bg(theme::base())
+                .child(lead)
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(theme::muted())
+                        .child(name),
+                )
+                .children(count.map(|n| {
+                    div()
+                        .flex_none()
+                        .px(px(6.))
+                        .rounded_full()
+                        .bg(theme::hover())
+                        .text_size(px(11.))
+                        .child(n)
+                })),
+        )
 }
 
 fn change_letter(change: ChangeKind) -> (&'static str, Rgba) {

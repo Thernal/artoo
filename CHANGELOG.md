@@ -47,6 +47,10 @@ for someone using the app, not for someone reading the code; the commits follow 
   what it holds at its right while folded. Changes opens with one file too. A rendered document's header drops the
   added / changed / removed legend; Rendered and Source stand there alone. A run of commits picked as one diff
   is lit as one block with a green edge, and Commits says how many are picked.
+- **Branches reads like the requests' list.** Its groups are bands with a count, a branch of this Mac's has its
+  glyph in green, HEAD stands beside its name and the one checked out says so; a branch's request has its glyph.
+  A branch's preview leads with its glyph in a green tile and its name, then its facts as labelled rows: what it
+  tracks or is counted against, and its last commit.
 - **Toasts as a deck.** Several toasts fold into one deck, the newest in front and a count on it; point at it and
   it spreads. They leave one at a time, the front first, and the ones behind keep their time until they come to the
   front.
