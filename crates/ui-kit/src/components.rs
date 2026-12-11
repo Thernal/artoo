@@ -486,6 +486,29 @@ pub fn segment_glyph(id: impl Into<ElementId>, icon: &'static str, on: bool) -> 
         )
 }
 
+/// Rendered · Source as Design draws them (round 89 C4): an eye and a code glyph in one switch, the one shown lit, each
+/// named in its tooltip; `pick(&rendered)` on a click (a listener fits).
+pub fn rendered_source(
+    id: &'static str,
+    rendered: bool,
+    pick: impl Fn(&bool, &mut gpui::Window, &mut gpui::App) + 'static,
+) -> Div {
+    use crate::hover::Hover;
+    let pick = std::rc::Rc::new(pick);
+    let (to_rendered, to_source) = (pick.clone(), pick);
+    segments()
+        .child(
+            segment_glyph((id, 0usize), "eye", rendered)
+                .tip_two("Rendered", "M shows its source")
+                .on_click(move |_, window, cx| to_rendered(&true, window, cx)),
+        )
+        .child(
+            segment_glyph((id, 1usize), "code", !rendered)
+                .tip_two("Source", "M shows it rendered")
+                .on_click(move |_, window, cx| to_source(&false, window, cx)),
+        )
+}
+
 /// A select: its value and a chevron, an edge on a faint fill, 28; under the pointer a step brighter.
 pub fn select(id: impl Into<ElementId>, value: impl Into<SharedString>) -> Stateful<Div> {
     div()

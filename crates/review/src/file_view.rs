@@ -630,29 +630,11 @@ impl Review {
                     }),
             )
             .children(markdown.then(|| {
-                let rendered = view.rendered;
-                let (glyph, tip) = if rendered {
-                    ("book-open", ("Rendered", "M shows its source"))
-                } else {
-                    ("code", ("Source", "M shows it rendered"))
-                };
-                div()
-                    .id("file-rendered")
-                    .size(px(22.))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(ROW_RADIUS))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(theme::hover()))
-                    .child(icons::icon(glyph).size(px(14.)).text_color(theme::muted()))
-                    .tip_two(tip.0, tip.1)
-                    .on_click(
-                        cx.listener(move |rv, _: &ClickEvent, _, cx| {
-                            rv.set_rendered(!rendered, cx)
-                        }),
-                    )
+                artoo_ui_kit::components::rendered_source(
+                    "file-rendered",
+                    view.rendered,
+                    cx.listener(move |rv, rendered: &bool, _, cx| rv.set_rendered(*rendered, cx)),
+                )
             }))
             .child({
                 let path = view.path.clone();

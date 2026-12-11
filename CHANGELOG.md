@@ -62,6 +62,9 @@ for someone using the app, not for someone reading the code; the commits follow 
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
 - **A commit's Overview as Design draws it.** Its subject larger, the page no wider than it reads well, and its
   files one framed row — their count and lines, Changes at its end — that opens them whole.
+- **Rendered · Source as two glyphs.** A document's page and the project's README switch between an eye and a code
+  glyph, the one shown lit, where one glyph stood for both; the README can be read as its source, and reads at the
+  width text reads well.
 - **Only main, said.** With one local branch, Branches says under it why the list is short — branches made in a
   terminal or an editor show up by themselves — and previews that branch beside it.
 - **A comparison's commits in two lines.** Each says its message and when over its SHA and who wrote it, as a

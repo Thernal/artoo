@@ -9,7 +9,7 @@ use artoo_core::git::{BranchRef, Repo, WebRemote};
 use artoo_core::route::{Place, Route};
 use artoo_review_api::{FileView, Review};
 use artoo_shell_api::{Frame, ItemRow, Link, MenuItem, NameHover, PagePath, Pages, PathUp, Screen};
-use artoo_ui_kit::hover::{CutInTip, Hover, Tip, TipOwned};
+use artoo_ui_kit::hover::{CutInTip, Tip, TipOwned};
 use artoo_ui_kit::{icons, island, keys, markdown, px, theme};
 use git2::Oid;
 use gpui::{
@@ -55,6 +55,8 @@ pub struct Code {
     tab_scroll: gpui::ScrollHandle,
     /// The root's README at the revision: its path and text.
     readme: Option<(String, String)>,
+    /// The root's README shown as its source, not rendered (Design round 89, C4).
+    readme_source: bool,
     /// The folder page's README (#97): the folder, then its README's path and text, read at
     /// `read_at`'s revision.
     folder_readme: Option<(String, Option<(String, String)>)>,
@@ -1661,7 +1663,9 @@ impl CodeSpace {
             return self.render_root(shown, cx).into_any_element();
         };
         let selecting = self.frame.selecting(cx);
-        let body = if path.ends_with(".md") || path.ends_with(".markdown") {
+        let document = path.ends_with(".md") || path.ends_with(".markdown");
+        let source = self.code.readme_source;
+        let body = if document && !source {
             markdown::body(text, true, "folder-readme", None, selecting, cx)
         } else {
             div()
@@ -1693,24 +1697,18 @@ impl CodeSpace {
                     .border_color(theme::island_border())
                     .text_size(px(12.))
                     .child(icons::file_icon(path, 14.))
-                    .child(
-                        div()
-                            .font_family(theme::code_font())
-                            .text_color(theme::muted())
-                            .child(path.clone()),
-                    )
+                    .child(div().text_color(theme::text()).child(path.clone()))
                     .child(div().flex_1())
-                    .child(
-                        div()
-                            .id("folder-page-rendered")
-                            .flex_none()
-                            .child(
-                                icons::icon("book-open")
-                                    .size(px(14.))
-                                    .text_color(theme::faint()),
-                            )
-                            .tip_two("Rendered", "M shows its source"),
-                    ),
+                    .children(document.then(|| {
+                        artoo_ui_kit::components::rendered_source(
+                            "folder-page-rendered",
+                            !source,
+                            cx.listener(|this, rendered: &bool, _, cx| {
+                                this.code.readme_source = !*rendered;
+                                cx.notify();
+                            }),
+                        )
+                    })),
             )
             .child(
                 div()
@@ -1718,10 +1716,11 @@ impl CodeSpace {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
-                    .px(px(24.))
-                    .py(px(18.))
+                    .px(px(40.))
+                    .py(px(20.))
                     .text_size(px(13.))
-                    .child(body),
+                    // As wide as it reads well (Design round 89, C4).
+                    .child(div().max_w(px(720.)).child(body)),
             )
             .into_any_element()
     }
