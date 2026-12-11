@@ -516,7 +516,16 @@ pub fn gather_requests(
         ));
     }
     let agent = agents::agent_name();
-    for (m, note) in &found {
+    // What this agent gathered before, each request's latest note: gathered again with the same note, it changes
+    // nothing for the reviewer — no row back, no dot, no toast, no copy in the marks (artoo-reports #29).
+    let before = gathered_before(&bus.marks(project), &agent);
+    let again = |m: &Mr, note: &str| {
+        before
+            .get(&m.iid)
+            .is_some_and(|n| n.as_deref() == Some(note))
+    };
+    let fresh: Vec<&(Mr, &str)> = found.iter().filter(|(m, note)| !again(m, note)).collect();
+    for (m, note) in &fresh {
         let mark = Mark {
             agent: agent.clone(),
             iid: m.iid,
@@ -526,12 +535,14 @@ pub fn gather_requests(
         };
         bus.mark(project, &mark).map_err(|e| e.to_string())?;
     }
-    let iids = found.iter().map(|(m, _)| m.iid).collect();
-    bus.event(&agents::event(
-        project.to_path_buf(),
-        What::Gathered { iids },
-    ))
-    .map_err(|e| e.to_string())?;
+    let iids: Vec<u64> = fresh.iter().map(|(m, _)| m.iid).collect();
+    if !iids.is_empty() {
+        bus.event(&agents::event(
+            project.to_path_buf(),
+            What::Gathered { iids },
+        ))
+        .map_err(|e| e.to_string())?;
+    }
     let mut out = String::from("Under Merge requests in Artoo, in this order:\n");
     for (m, note) in &found {
         let _ = write!(out, "- !{} {}", m.iid, m.title);
@@ -539,6 +550,17 @@ pub fn gather_requests(
             let _ = write!(out, " — {note}");
         }
         out.push('\n');
+    }
+    let kept: Vec<u64> = (found.iter())
+        .filter(|(m, note)| again(m, note))
+        .map(|(m, _)| m.iid)
+        .collect();
+    if !kept.is_empty() {
+        let _ = writeln!(
+            out,
+            "Already gathered with the same line, not put back for the reviewer: {}.",
+            numbers(&kept)
+        );
     }
     if !missing.is_empty() {
         let _ = writeln!(
@@ -548,6 +570,14 @@ pub fn gather_requests(
         );
     }
     Ok(format!("{}{}", out.trim_end(), super::unseen(bus)))
+}
+
+/// The requests `agent` gathered before, each with the note of its latest gathering (a mark with no draft).
+fn gathered_before(marks: &[Mark], agent: &str) -> std::collections::HashMap<u64, Option<String>> {
+    (marks.iter())
+        .filter(|m| m.agent == agent && m.draft.is_none())
+        .map(|m| (m.iid, m.note.clone()))
+        .collect()
 }
 
 /// Request `iid` as `show` points at it (#154): at comment `comment` of one of its discussions or
@@ -966,6 +996,25 @@ mod tests {
         assert!(gather(json!({"requests": [{"iid": 99}]})).is_err());
         assert!(gather(json!({})).is_err());
         assert_eq!(bus.events().len(), 1);
+        // Gathered again (artoo-reports #29): the same line changes nothing for the reviewer; a new line is told.
+        let said = gather(json!({"requests": [
+            {"iid": 8, "note": "2 pending comments"}, {"iid": 7, "note": "now approved"}
+        ]}))
+        .unwrap();
+        assert!(said.contains("- !8 Quieter — 2 pending comments"), "{said}");
+        assert!(
+            said.contains("not put back for the reviewer: !8."),
+            "{said}"
+        );
+        let events = bus.events();
+        assert_eq!(events.len(), 2);
+        let told = What::Gathered { iids: vec![7] };
+        assert!(events.iter().any(|e| e.what == told), "{events:?}");
+        assert_eq!(bus.marks(&here).len(), 4);
+        // Only what is already there: nothing told at all.
+        gather(json!({"requests": [{"iid": 7, "note": "now approved"}]})).unwrap();
+        assert_eq!(bus.events().len(), 2);
+        assert_eq!(bus.marks(&here).len(), 4);
         artoo_hosts::test_fixture(None);
     }
 

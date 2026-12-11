@@ -62,6 +62,9 @@ for someone using the app, not for someone reading the code; the commits follow 
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
 - **A commit's Overview as Design draws it.** Its subject larger, the page no wider than it reads well, and its
   files one framed row — their count and lines, Changes at its end — that opens them whole.
+- **A request gathered again stays closed.** An agent that gathers its whole list again with the same lines no
+  longer brings back the requests you closed: only a request new to its gathering, or with a new line, is put back
+  and told.
 - **A resolved thread no longer waits on you.** A reply in a thread that was then resolved no longer makes a request
   yours to review: Next merge request (⌥↓) skips one you approved and viewed whole.
 - **A note on a request goes back to the request.** A note you wrote for your agent on a merge request's diff, once

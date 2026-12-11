@@ -165,7 +165,7 @@ fn tools() -> Value {
         },
         {
             "name": "gather_requests",
-            "description": "Put the merge requests you worked on under Merge requests in Artoo's menu, in this order, each with a line on what you did there, for the reviewer to read one by one. Answers which are there and which numbers are not merge requests of this project.",
+            "description": "Put the merge requests you worked on under Merge requests in Artoo's menu, in this order, each with a line on what you did there, for the reviewer to read one by one. Answers which are there and which numbers are not merge requests of this project. One gathered again with the same line is not put back for the reviewer: send only what is new or changed.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
