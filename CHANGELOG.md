@@ -60,6 +60,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   — with Done, Open request and the request's menu, and stays as the pane scrolls. Under it one line says who did
   what and on which file and line; the note it is about is lit in its discussion; the reply and Resolve share the
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
+- **A commit's Overview as Design draws it.** Its subject larger, the page no wider than it reads well, and its
+  files one framed row — their count and lines, Changes at its end — that opens them whole.
 - **The Discussions window as Design draws it.** A card says where it is and how many notes first, then who and
   what; the coloured whose-turn glyph is gone (Reply is on the card's hover). Pending and Open fold by their heads,
   and the tabs stand at the left, each its own width. Each card holds who began it and their words over two lines,

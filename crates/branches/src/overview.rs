@@ -115,6 +115,7 @@ impl Render for CommitOverview {
             .flex_col()
             .gap_4()
             .p(px(24.))
+            .max_w(px(808.))
             .child(
                 div()
                     .flex()
@@ -124,7 +125,7 @@ impl Render for CommitOverview {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(16.))
+                            .text_size(px(20.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(text(
                                 format!("commit-summary-{}", commit.id),
@@ -144,7 +145,7 @@ impl Render for CommitOverview {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .font_weight(FontWeight::MEDIUM)
                             .child(commit.author.clone()),
                     )
                     .child(
@@ -163,35 +164,48 @@ impl Render for CommitOverview {
             }))
             .children(files.map(|(n, added, removed)| {
                 let acts = acts.clone();
+                // Its files as one framed row, the whole row going to Changes (Design round 89, B1).
                 div()
+                    .id("commit-to-changes")
+                    .h(px(40.))
+                    .px(px(12.))
                     .flex()
                     .items_center()
                     .gap_2()
-                    .pt_4()
-                    .border_t_1()
+                    .rounded(px(8.))
+                    .border_1()
                     .border_color(theme::island_border())
                     .text_size(px(12.))
-                    .child(div().text_color(theme::muted()).child(plural(n, "file")))
-                    .child(div().text_color(theme::added()).child(format!("+{added}")))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(theme::hover()))
+                    .child(icons::icon("file").size(px(14.)).text_color(theme::muted()))
+                    .child(div().child(plural(n, "file")))
                     .child(
                         div()
+                            .font_family(theme::code_font())
+                            .text_size(px(11.))
+                            .text_color(theme::added())
+                            .child(format!("+{added}")),
+                    )
+                    .child(
+                        div()
+                            .font_family(theme::code_font())
+                            .text_size(px(11.))
                             .text_color(theme::removed())
                             .child(format!("−{removed}")),
                     )
                     .child(div().flex_1())
+                    .child(div().text_color(theme::muted()).child("Changes"))
                     .child(
-                        div()
-                            .id("commit-to-changes")
-                            .text_color(theme::accent_text())
-                            .cursor_pointer()
-                            .hover(|s| s.text_color(theme::text()))
-                            .child("Changes ›")
-                            .on_click(move |_: &ClickEvent, _, cx| {
-                                if let Some(acts) = &acts {
-                                    acts(Act::CommitChanges, cx)
-                                }
-                            }),
+                        icons::icon("chevron-right")
+                            .size(px(12.))
+                            .text_color(theme::faint()),
                     )
+                    .on_click(move |_: &ClickEvent, _, cx| {
+                        if let Some(acts) = &acts {
+                            acts(Act::CommitChanges, cx)
+                        }
+                    })
             }));
         div()
             .flex_1()

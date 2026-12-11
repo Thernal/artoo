@@ -237,6 +237,14 @@ pub fn all() -> Vec<Scene> {
                 .value("resolved", |c| c.set("ARTOO_SNAPSHOT_CLICK", "1293,152")),
         ),
         Scene::new(
+            "branches/commit-overview",
+            "A commit's Overview (Design round 89, B1): its subject, who and when, its message, its files.",
+            |c| {
+                commit(c);
+                c.set("ARTOO_SNAPSHOT_CLICK", "590,58");
+            },
+        ),
+        Scene::new(
             "agents/window",
             "The Agents window: no session, the reviewer's drafts not sent yet listed first, and a session with what is \
              between you.",
