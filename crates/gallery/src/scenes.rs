@@ -245,6 +245,14 @@ pub fn all() -> Vec<Scene> {
             },
         ),
         Scene::new(
+            "branches/only-main",
+            "Branches in a new project, main alone (Design round 89, A2).",
+            |c| {
+                keys(c, "ctrl-cmd-3");
+                c.world = World::empty();
+            },
+        ),
+        Scene::new(
             "agents/window",
             "The Agents window: no session, the reviewer's drafts not sent yet listed first, and a session with what is \
              between you.",

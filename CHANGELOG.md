@@ -62,6 +62,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
 - **A commit's Overview as Design draws it.** Its subject larger, the page no wider than it reads well, and its
   files one framed row — their count and lines, Changes at its end — that opens them whole.
+- **Only main, said.** With one local branch, Branches says under it why the list is short — branches made in a
+  terminal or an editor show up by themselves — and previews that branch beside it.
 - **A comparison's commits in two lines.** Each says its message and when over its SHA and who wrote it, as a
   branch's commits do; without its card, its tooltip says a click takes it alone and ⇧ a range.
 - **The Discussions window as Design draws it.** A card says where it is and how many notes first, then who and

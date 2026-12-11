@@ -5,9 +5,7 @@
 use crate::history::{Act, Acts, History};
 use crate::roots::{BranchRow, remote_key};
 use artoo_core::git::{ChangeKind, RefKind};
-use artoo_ui_kit::controls::{
-    danger_button, empty_state, outline_button, primary_button, progress_badge,
-};
+use artoo_ui_kit::controls::{danger_button, outline_button, primary_button, progress_badge};
 use artoo_ui_kit::format::{self, plural};
 use artoo_ui_kit::hover::{self, CutInTip, Hover, RowTip};
 use artoo_ui_kit::marked::{self, Marked};
@@ -68,6 +66,8 @@ pub enum Item {
         open: bool,
     },
     NoMatch(String),
+    /// Under the one local branch: why the list is short (Design round 89, A2).
+    OnlyOne(String),
     /// The room under the last row.
     Tail,
 }
@@ -105,6 +105,9 @@ pub fn items(h: &History, rows: &[BranchRow], filter: &str) -> Vec<Item> {
             .filter(|(_, b)| b.kind == RefKind::Local)
             .map(|(ix, _)| row(BranchRow::Branch(ix), false)),
     );
+    if let (Some(only), 1) = (local.clone().next(), local.count()) {
+        list.push(Item::OnlyOne(only.name.clone()));
+    }
     for (remote, ixs) in h.remote_branches() {
         let open = h.roots.open_remotes.contains(&remote);
         let moving = h.roots.remote_motion.recent(&remote_key(&remote));
@@ -151,6 +154,43 @@ pub fn draw(h: &History, item: &Item, look: &ListLook, acts: &Acts) -> AnyElemen
             .text_size(px(12.))
             .text_color(theme::muted())
             .child(format!("No branch matches “{filter}”."))
+            .into_any_element(),
+        Item::OnlyOne(name) => div().w_full().px(px(8.)).py(px(6.)).child(
+            div()
+            .w_full()
+            .px(px(12.))
+            .py(px(10.))
+            .flex()
+            .items_start()
+            .gap(px(10.))
+            .rounded(px(8.))
+            .border_1()
+            .border_color(theme::border())
+            .whitespace_normal()
+            .child(
+                icons::icon("branch")
+                    .flex_none()
+                    .mt(px(2.))
+                    .size(px(14.))
+                    .text_color(theme::added()),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .text_size(px(12.))
+                    .child(
+                        div()
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .child(format!("Only {name}")),
+                    )
+                    .child(div().text_color(theme::muted()).child(
+                        "Branches you make in your terminal or editor show up here by themselves.",
+                    )),
+            ))
             .into_any_element(),
         Item::Tail => div().h(px(6.)).into_any_element(),
         Item::Remote {
@@ -205,22 +245,14 @@ pub fn draw(h: &History, item: &Item, look: &ListLook, acts: &Acts) -> AnyElemen
     }
 }
 
-/// Beside the list: the row picked previewed, or, with one local branch and nothing to commit, that state alone
-/// (#185).
+/// Beside the list: the row picked previewed, or, with one local branch and none picked, that branch (Design round
+/// 89, A2; the list says why it is short).
 pub fn preview(h: &History, look: &ListLook, acts: &Acts) -> AnyElement {
-    let mut local = h.branches.iter().filter(|b| b.kind == RefKind::Local);
-    let alone = look.filter.is_empty() && local.clone().count() == 1 && look.changes == 0;
-    if alone {
-        let name = local.next().map(|b| b.name.clone()).unwrap_or_default();
-        return empty_state(
-            "branch",
-            format!("Only {name}, nothing ahead"),
-            String::new(),
-            None,
-        )
-        .into_any_element();
-    }
-    match look.picked {
+    let mut local = (h.branches.iter().enumerate()).filter(|(_, b)| b.kind == RefKind::Local);
+    let alone = (look.filter.is_empty() && local.clone().count() == 1)
+        .then(|| local.next().map(|(ix, _)| ix))
+        .flatten();
+    match look.picked.or(alone.map(BranchRow::Branch)) {
         Some(BranchRow::WorkingTree) => {
             tree_preview(h, look.changes, look.editor, acts).into_any_element()
         }
