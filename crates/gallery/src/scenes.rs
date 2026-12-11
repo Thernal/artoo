@@ -279,6 +279,15 @@ pub fn all() -> Vec<Scene> {
             },
         ),
         Scene::new(
+            "requests/out-of-reach",
+            "The open list kept while its host does not answer (Design round 87, A3): the amber band with Try again, \
+             the head's slot the list's age.",
+            |c| {
+                c.view("requests");
+                c.set("ARTOO_SNAPSHOT_FRESH", "error");
+            },
+        ),
+        Scene::new(
             "agents/window",
             "The Agents window: no session, the reviewer's drafts not sent yet listed first, and a session with what is \
              between you.",

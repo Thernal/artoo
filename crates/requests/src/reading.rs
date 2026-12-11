@@ -193,7 +193,8 @@ impl Requests {
         if self.error.is_some() {
             return match (self.refused, at) {
                 (true, _) => Slot::TokenExpired,
-                (false, Some(at)) => Slot::CantReach(at),
+                // The band over the list says it and offers Try again (Design round 87, A3).
+                (false, Some(at)) => Slot::AsOf(at),
                 (false, None) => Slot::CantRead,
             };
         }
@@ -880,10 +881,7 @@ mod tests {
         });
         assert!(matches!(rq.slot(), Slot::Waiting(_, 1, Where::NewAbove)));
         rq.error = Some("Can't reach gitlab.example".into());
-        assert!(
-            matches!(rq.slot(), Slot::CantReach(_)),
-            "rows kept, host away"
-        );
+        assert!(matches!(rq.slot(), Slot::AsOf(_)), "rows kept, host away");
         rq.refused = true;
         assert_eq!(rq.slot(), Slot::TokenExpired);
         rq.refused = false;
