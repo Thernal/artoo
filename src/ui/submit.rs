@@ -72,6 +72,7 @@ impl Workspace {
         Some(ToolView {
             title: "Submit review".into(),
             count: None,
+            level: None,
             actions: Vec::new(),
             // A press anywhere in the window gives it the keyboard (#168).
             body: typing::input_box(body, Input::Submit, cx).into_any_element(),

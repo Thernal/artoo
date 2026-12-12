@@ -171,6 +171,7 @@ pub fn tool(
         list_key: Some(Rc::new(move |key, cx| {
             keys.update(cx, |w, cx| w.list_key(key, cx))
         })),
+        level: None,
     }
 }
 

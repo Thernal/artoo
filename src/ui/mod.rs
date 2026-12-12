@@ -3157,6 +3157,17 @@ impl Workspace {
     }
 
     fn go_back_action(&mut self, _: &GoBack, _: &mut Window, cx: &mut Context<Self>) {
+        // A tool window with the keyboard and a level open: back to its list (Design round 68, A1).
+        if self.zone == zones::Zone::Tool
+            && let Some(back) = (self.tool())
+                .and_then(|id| self.part_tool(id))
+                .and_then(|t| t.level.as_ref())
+                .and_then(|level| level(cx))
+                .map(|level| level.back)
+        {
+            back(cx);
+            return cx.notify();
+        }
         self.go_back(cx);
     }
 

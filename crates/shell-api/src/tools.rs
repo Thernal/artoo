@@ -11,6 +11,8 @@ use std::rc::Rc;
 pub struct ToolView {
     pub title: SharedString,
     pub count: Option<String>,
+    /// The level open, its name and back in place of the title and count (Design round 68, A1).
+    pub level: Option<crate::Level>,
     pub actions: Vec<AnyElement>,
     pub body: AnyElement,
     pub foot: Option<AnyElement>,

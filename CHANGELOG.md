@@ -62,6 +62,9 @@ for someone using the app, not for someone reading the code; the commits follow 
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
 - **A commit's Overview as Design draws it.** Its subject larger, the page no wider than it reads well, and its
   files one framed row — their count and lines, Changes at its end — that opens them whole.
+- **A tool window goes one level down.** Its head can hold a level: a back chevron and the level's name in place of
+  the title, ⌘[ back while the window has the keyboard. A general discussion in the Discussions window opens there,
+  alone under how many comments and whose turn it is.
 - **A long discussion's middle folds.** A general discussion read whole in the Discussions window keeps its first two
   notes and its last two; the ones between fold to "4 more comments", which unfolds them.
 - **Your pick, your own note.** Under an agent's question you answered, its choices stand plain, the one picked

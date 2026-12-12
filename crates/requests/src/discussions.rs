@@ -9,7 +9,7 @@ use crate::waiting::{FADED, is_temp};
 use artoo_branches_api::Branches;
 use artoo_hosts_api::{Draft, Thread};
 use artoo_requests_api::{DISCUSSIONS, DiscussionsHost};
-use artoo_shell_api::{Badge, ListKey, Services, Tool};
+use artoo_shell_api::{Badge, Level, ListKey, Services, Tool};
 use artoo_ui_kit::controls::{edge, skeleton, tool_foot};
 use artoo_ui_kit::format::one_line;
 use artoo_ui_kit::hover::{self, Hover, Tip};
@@ -39,13 +39,31 @@ pub(crate) fn tool(
     acts: Acts,
     cx: &mut App,
 ) -> Tool {
+    let folds = Rc::new(RefCell::new(Folds::default()));
     let view = cx.new(|_| DiscussionsView {
         requests: requests.clone(),
         host: host.clone(),
         services,
         acts: acts.clone(),
-        folds: Rc::new(RefCell::new(Folds::default())),
+        folds: folds.clone(),
     });
+    // A general discussion opened one level down (Design round 88, A3): its head says General, back to the list.
+    let level = {
+        let (requests, view) = (requests.clone(), view.downgrade());
+        Rc::new(move |cx: &App| {
+            let id = folds.borrow().level.clone()?;
+            requests.read(cx).threads.iter().find(|t| t.id == id)?;
+            let (folds, view) = (folds.clone(), view.clone());
+            Some(Level {
+                name: "General".to_owned(),
+                icon: Some("message"),
+                back: Rc::new(move |cx| {
+                    folds.borrow_mut().level = None;
+                    view.update(cx, |_, cx| cx.notify()).ok();
+                }),
+            })
+        })
+    };
     // Asked while the tab draws its stripe and the window's title: the tab is not read. The work left: the open
     // discussions and the pending comments (#199).
     let total = Rc::new(move |cx: &App| {
@@ -98,6 +116,7 @@ pub(crate) fn tool(
             cx.defer(move |cx| acts(Act::StepThread { down }, cx));
             true
         })),
+        level: Some(level),
     }
 }
 
@@ -295,6 +314,8 @@ pub struct Folds {
     pub general: HashSet<String>,
     /// The long ones read whole whose middle is unfolded too (Design round 88, A3).
     pub middles: HashSet<String>,
+    /// The general discussion opened one level down, the list under it (Design round 88, A3).
+    pub level: Option<String>,
     /// The groups folded by their heads: Pending, Open (Design round 88, A1).
     pub shut: HashSet<&'static str>,
 }
@@ -305,6 +326,8 @@ pub enum Fold {
     General(String),
     /// A long discussion's folded middle clicked (Design round 88, A3).
     Middle(String),
+    /// A general discussion opened one level down (Design round 88, A3).
+    Level(String),
     /// A group's head clicked: Pending or Open.
     Group(&'static str),
 }
@@ -336,6 +359,7 @@ impl Render for DiscussionsView {
                             folds.middles.insert(id);
                         }
                     }
+                    Fold::Level(id) => folds.level = Some(id),
                     Fold::Group(word) => {
                         if !folds.shut.remove(word) {
                             folds.shut.insert(word);
@@ -462,8 +486,9 @@ impl Requests {
         let mut row = |ix: usize, t: &Thread| -> AnyElement {
             let target = t.path.clone().zip(t.new_line.or(t.old_line));
             let general = target.is_none();
-            // A general one and a resolved one open whole in their card (#199; Design round 88, A6).
-            let whole = (general || t.resolved) && folds.general.contains(&t.id);
+            // A resolved one opens whole in its card (Design round 88, A6), a general one one level down (A3).
+            let level = folds.level.as_deref() == Some(t.id.as_str());
+            let whole = level || (t.resolved && folds.general.contains(&t.id));
             let where_ = match &target {
                 Some((p, n)) => format!("{}:{n}", p.rsplit('/').next().unwrap_or(p)),
                 None => "General".to_owned(),
@@ -568,25 +593,30 @@ impl Requests {
                         .children(to_line),
                 );
             }
-            let item = card(
-                ("comment-mr", ix),
-                false,
-                shown,
-                card_foot(general, where_, end),
-            )
-            .when(whole, |s| s.border_color(theme::focus()))
-            .when(waits, |s| s.opacity(FADED))
-            .on_click({
-                let (acts, on_fold) = (acts.clone(), on_fold.clone());
-                let resolved = t.resolved;
-                move |_: &ClickEvent, _, cx| match target.clone() {
-                    Some(_) if !resolved => acts(Act::ShowThread(ix), cx),
-                    _ => {
-                        acts(Act::PickThread(ix), cx);
-                        on_fold(Fold::General(id.clone()), cx)
+            // One level down, the head says where it is: no place line on its card.
+            let foot = match level {
+                true => div(),
+                false => card_foot(general, where_, end),
+            };
+            let item = card(("comment-mr", ix), false, shown, foot)
+                .when(whole, |s| s.border_color(theme::focus()))
+                .when(waits, |s| s.opacity(FADED))
+                .on_click({
+                    let (acts, on_fold) = (acts.clone(), on_fold.clone());
+                    let resolved = t.resolved;
+                    move |_: &ClickEvent, _, cx| match target.clone() {
+                        _ if level => {}
+                        Some(_) if !resolved => acts(Act::ShowThread(ix), cx),
+                        None if !resolved => {
+                            acts(Act::PickThread(ix), cx);
+                            on_fold(Fold::Level(id.clone()), cx)
+                        }
+                        _ => {
+                            acts(Act::PickThread(ix), cx);
+                            on_fold(Fold::General(id.clone()), cx)
+                        }
                     }
-                }
-            });
+                });
             if !whole {
                 return item.into_any_element();
             }
@@ -762,6 +792,38 @@ impl Requests {
                     .into_any_element(),
             ),
         };
+        // A general discussion one level down: it alone, under how many notes and whose turn (Design round 88, A3).
+        let leveled = (folds.level.as_ref())
+            .and_then(|id| threads.iter().enumerate().find(|(_, t)| &t.id == id));
+        if let Some((ix, t)) = leveled {
+            let n = t.notes.len();
+            let mut said = format!("{n} comment{}", if n == 1 { "" } else { "s" });
+            if let Some(turn) = waiting_on(t, me) {
+                let mut turn = turn.chars();
+                let first = turn.next().map(|c| c.to_uppercase().collect::<String>());
+                said = format!("{said} · {}{}", first.unwrap_or_default(), turn.as_str());
+            }
+            return DiscussionsWindow {
+                body: div()
+                    .id("comments-level")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .py(px(6.))
+                    .child(
+                        div()
+                            .px(px(14.))
+                            .pt(px(4.))
+                            .pb(px(6.))
+                            .text_size(px(12.))
+                            .text_color(theme::muted())
+                            .child(said),
+                    )
+                    .child(row(ix, t))
+                    .into_any_element(),
+                foot: None,
+            };
+        }
         let (resolved_count, open_count) = (resolved.len(), open.len());
         let empty = |words: &'static str| {
             div()

@@ -60,6 +60,7 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
             typing,
             key: Rc::new(move |event, _, cx| key.update(cx, |r, cx| r.key(event, cx))),
             list_key: None,
+            level: None,
         }),
         actions: vec![(
             Box::new(ReportProblem),

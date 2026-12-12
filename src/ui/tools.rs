@@ -110,6 +110,7 @@ impl Workspace {
         Some(ToolView {
             title,
             count,
+            level: tool.level.as_ref().and_then(|level| level(cx)),
             actions: Vec::new(),
             body: tool.view.clone().into_any_element(),
             foot: None,

@@ -73,6 +73,7 @@ pub(crate) fn tool(requests: Entity<Requests>, host: Rc<dyn RunsHost>, cx: &mut 
         typing: Rc::new(Cell::new(false)),
         key: Rc::new(|_, _, _| {}),
         list_key: None,
+        level: None,
     }
 }
 

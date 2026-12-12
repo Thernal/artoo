@@ -853,7 +853,21 @@ pub struct Tool {
     pub key: OnKey,
     /// A window that lists: ↑ ↓ ↵ while it has the keyboard, ⌫ while it is open, as the shell's lists take them.
     pub list_key: Option<OnListKey>,
+    /// The level open under its list, asked as the window is drawn (Design round 68, A1): its head holds it.
+    pub level: Option<OnLevel>,
 }
+
+/// A level of a tool window open under its list (Design round 68, A1): the head reads a back chevron and its name in
+/// place of the title; the chevron, or ⌘[ while the window has the keyboard, goes back.
+pub struct Level {
+    pub name: String,
+    /// A glyph before its name (`message` for a general discussion).
+    pub icon: Option<&'static str>,
+    pub back: Rc<dyn Fn(&mut App)>,
+}
+
+/// The level a tool window has open (`Tool::level`), asked as it is drawn: it reads its own state, never the tab.
+pub type OnLevel = Rc<dyn Fn(&App) -> Option<Level>>;
 
 /// What a tool window's icon says, asked as the stripe is drawn: while the tab draws, so it reads its own state and
 /// never the tab (through a host or otherwise).

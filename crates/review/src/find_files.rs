@@ -140,6 +140,7 @@ pub(crate) fn tool(review: Entity<Review>, frame: Rc<dyn Frame>, cx: &mut App) -
             }
         }),
         list_key: None,
+        level: None,
     }
 }
 

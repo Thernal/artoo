@@ -162,8 +162,11 @@ fn window(view: ToolView, place: Place, close: OnClose) -> impl IntoElement {
                         .gap_2()
                         .border_b_1()
                         .border_color(theme::island_border())
-                        .child(
-                            div()
+                        .when(view.level.is_some(), |s| s.pl(px(6.)))
+                        .child(match view.level {
+                            // A level open: back, then its name (Design round 68, A1).
+                            Some(level) => level_head(level),
+                            None => div()
                                 .flex_1()
                                 .min_w_0()
                                 .flex()
@@ -180,7 +183,7 @@ fn window(view: ToolView, place: Place, close: OnClose) -> impl IntoElement {
                                     view.count
                                         .map(|c| hover::cut("count", c).text_color(theme::faint())),
                                 ),
-                        )
+                        })
                         .children(view.actions)
                         .child(close),
                 )
@@ -202,4 +205,37 @@ fn window(view: ToolView, place: Place, close: OnClose) -> impl IntoElement {
                 .opacity(((v - 0.4) / 0.6).clamp(0., 1.))
         },
     )
+}
+
+/// A level's head: a back chevron, ⌘[ in its tooltip, then the level's glyph and name, cut when long.
+fn level_head(level: artoo_shell_api::Level) -> gpui::Div {
+    use artoo_ui_kit::hover::Hover;
+    let back = level.back.clone();
+    div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .child(
+            artoo_ui_kit::components::icon_button(
+                "tool-level-back",
+                "chevron-left",
+                artoo_ui_kit::components::Size::Inner,
+            )
+            .tip(keys::text("Back  ⌘[").into_owned())
+            .on_click(move |_: &ClickEvent, _, cx| back(cx)),
+        )
+        .children(level.icon.map(|icon| {
+            icons::icon(icon)
+                .flex_none()
+                .size(px(14.))
+                .text_color(theme::muted())
+        }))
+        .child(
+            hover::cut("tool-level", level.name)
+                .flex_shrink(1.)
+                .min_w_0()
+                .font_weight(FontWeight::SEMIBOLD),
+        )
 }
