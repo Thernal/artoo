@@ -386,12 +386,30 @@ fn login_request() -> Request {
                 version: None,
                 resolved: Some(YOU),
             },
+            // A long one, its middle folded when read whole (Design round 88, A3).
             Discussion {
-                notes: vec![note(
-                    KESTREL,
-                    "Lint fails on the unused import in `LoginState.kt` — unrelated, but blocks the pipeline.",
-                    2 * HOUR,
-                )],
+                notes: vec![
+                    note(
+                        KESTREL,
+                        "Lint fails on the unused import in `LoginState.kt` — unrelated, but blocks the pipeline.",
+                        2 * HOUR,
+                    ),
+                    note(JUNIPER, "Which import? `LoginState.kt` builds clean here.", 110 * MIN),
+                    note(
+                        KESTREL,
+                        "`kotlinx.coroutines.flow.map`: CI runs ktlint with the strict rules.",
+                        100 * MIN,
+                    ),
+                    note(JUNIPER, "Ah, the strict set. I only had the default one.", 90 * MIN),
+                    note(
+                        YOU,
+                        "The strict set is in `.editorconfig` since last week; worth a line in the README.",
+                        HOUR,
+                    ),
+                    note(JUNIPER, "Added it to the README in this branch.", 50 * MIN),
+                    note(KESTREL, "Thanks. If it passes I am happy to approve.", 40 * MIN),
+                    note(JUNIPER, "Pushed the fix; lint is green now.", 12 * MIN),
+                ],
                 at: None,
                 version: None,
                 resolved: None,

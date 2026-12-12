@@ -62,6 +62,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
 - **A commit's Overview as Design draws it.** Its subject larger, the page no wider than it reads well, and its
   files one framed row — their count and lines, Changes at its end — that opens them whole.
+- **A long discussion's middle folds.** A general discussion read whole in the Discussions window keeps its first two
+  notes and its last two; the ones between fold to "4 more comments", which unfolds them.
 - **Your pick, your own note.** Under an agent's question you answered, its choices stand plain, the one picked
   marked, and your answer follows as your own note: "From the toast — keep the toast short."
 - **The line marker outlines its line.** After `c`, the line marked is framed in the focus colour across both sides,

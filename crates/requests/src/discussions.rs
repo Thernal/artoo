@@ -293,6 +293,8 @@ pub struct Folds {
     pub tab: Tab,
     /// The general discussions read whole, by their ids.
     pub general: HashSet<String>,
+    /// The long ones read whole whose middle is unfolded too (Design round 88, A3).
+    pub middles: HashSet<String>,
     /// The groups folded by their heads: Pending, Open (Design round 88, A1).
     pub shut: HashSet<&'static str>,
 }
@@ -301,6 +303,8 @@ pub struct Folds {
 pub enum Fold {
     Tab(Tab),
     General(String),
+    /// A long discussion's folded middle clicked (Design round 88, A3).
+    Middle(String),
     /// A group's head clicked: Pending or Open.
     Group(&'static str),
 }
@@ -325,6 +329,11 @@ impl Render for DiscussionsView {
                     Fold::General(id) => {
                         if !folds.general.remove(&id) {
                             folds.general.insert(id);
+                        }
+                    }
+                    Fold::Middle(id) => {
+                        if !folds.middles.remove(&id) {
+                            folds.middles.insert(id);
                         }
                     }
                     Fold::Group(word) => {
@@ -480,6 +489,43 @@ impl Requests {
                 end.push(when(artoo_ui_kit::format::short_ago(t.notes[0].created)));
             }
             let mut shown = card_notes(ix, t, me, look.rich, whole);
+            // A long one read whole keeps its first two notes and its last two, its middle folded to a line that
+            // unfolds it (Design round 88, A3).
+            let folded = shown.len().saturating_sub(2 * KEPT);
+            if whole && folded > 1 && !folds.middles.contains(&t.id) {
+                let on_fold = on_fold.clone();
+                let id = t.id.clone();
+                shown.drain(KEPT..KEPT + folded);
+                shown.insert(
+                    KEPT,
+                    div().child(
+                        div()
+                            .id(("comment-mr-middle", ix))
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .h(px(30.))
+                            .px(px(12.))
+                            .border_y_1()
+                            .border_color(theme::island_border())
+                            .cursor_pointer()
+                            .text_size(px(12.))
+                            .text_color(theme::muted())
+                            .hover(|s| s.bg(theme::hover()))
+                            .child(
+                                icons::icon("chevrons-up-down")
+                                    .flex_none()
+                                    .size(px(13.))
+                                    .text_color(theme::faint()),
+                            )
+                            .child(format!("{folded} more comments"))
+                            .on_click(move |_: &ClickEvent, _, cx| {
+                                cx.stop_propagation();
+                                on_fold(Fold::Middle(id.clone()), cx)
+                            }),
+                    ),
+                );
+            }
             // Opened, a resolved one says first who resolved it and when, and → goes to its line (A6).
             if whole && t.resolved {
                 let to_line = target.is_some().then(|| {
@@ -885,6 +931,9 @@ impl Requests {
         .into_any_element()
     }
 }
+
+/// The notes a long discussion read whole keeps at each end, its middle folded (Design round 88, A3).
+const KEPT: usize = 2;
 
 /// A card's notes: who began it, the notes counted at its line's end, and their words cut to two lines (Design round
 /// 88, A1); read `whole` (a general one opened), every note with its time.

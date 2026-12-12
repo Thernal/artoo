@@ -272,6 +272,8 @@ pub fn all() -> Vec<Scene> {
             Axis::new("tab")
                 .value("open", |_| {})
                 .value("outdated", |c| c.set("ARTOO_SNAPSHOT_CLICK", "1215,152"))
+                // The general one read whole, long: its middle folded (Design round 88, A3).
+                .value("long", |c| c.set("ARTOO_SNAPSHOT_CLICK", "1260,255"))
                 .value("resolved", |c| c.set("ARTOO_SNAPSHOT_CLICK", "1293,152"))
                 .value("resolved-open", |c| {
                     c.set("ARTOO_SNAPSHOT_CLICK", "1293,152;1250,215")
