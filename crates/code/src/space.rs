@@ -260,6 +260,8 @@ pub struct CodeSpace {
     /// Recent under the files (Design round 89, C4): a view of its own, drawn once the tab that keeps the recents is
     /// no longer being drawn (the side is drawn inside it).
     recent: Option<Entity<RecentFiles>>,
+    /// The tree folded under its head (Design round 89, C4): Recent stays.
+    files_shut: bool,
 }
 
 impl CodeSpace {
@@ -273,6 +275,7 @@ impl CodeSpace {
             frame,
             chip_at: Rc::default(),
             recent: None,
+            files_shut: false,
         }
     }
 
@@ -905,7 +908,7 @@ impl CodeSpace {
                 })
             })
             .clone();
-        let project = "FILES";
+        let shut = self.files_shut;
         // A folder on its way shut keeps its rows a moment, fading out.
         let rows = match self.moving() {
             Some((path, false, _)) => {
@@ -968,48 +971,67 @@ impl CodeSpace {
             .w(px(width))
             .flex_none()
             .child(
+                // Files and its chevron, which folds the tree (Design round 89, C4); the revision at its end.
                 div()
                     .flex_none()
                     .h(px(36.))
                     .px(px(12.))
                     .flex()
                     .items_center()
-                    .gap(px(8.))
-                    .text_size(px(11.))
+                    .gap(px(6.))
+                    .text_size(px(12.))
                     .child(
-                        artoo_ui_kit::hover::cut("code-project", project)
+                        div()
+                            .id("code-files-head")
                             .flex_1()
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .text_color(theme::muted()),
+                            .min_w_0()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .cursor_pointer()
+                            .child(
+                                icons::icon(if shut { "chevron-right" } else { "chevron" })
+                                    .size(px(12.))
+                                    .text_color(theme::faint()),
+                            )
+                            .child(div().text_color(theme::muted()).child("Files"))
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.files_shut = !this.files_shut;
+                                cx.notify();
+                            })),
                     )
                     .child(self.render_revision_chip(chip, cx)),
             )
-            .child(
-                div().flex_none().px(px(8.)).pb(px(6.)).child(
-                    div()
-                        .id("code-go-to-file")
-                        .h(px(28.))
-                        .px(px(8.))
-                        .flex()
-                        .items_center()
-                        .gap(px(8.))
-                        .rounded(px(artoo_ui_kit::ROW_RADIUS))
-                        .bg(theme::base())
-                        .text_color(theme::faint())
-                        .cursor_pointer()
-                        .child(
-                            icons::icon("search")
-                                .size(px(13.))
-                                .text_color(theme::faint()),
-                        )
-                        .child(div().flex_1().child("Go to file"))
-                        .child(keys::caps("⌘P", keys::On::Plain))
-                        .on_click(
-                            cx.listener(|this, _: &ClickEvent, _, cx| this.host.go_to_file(cx)),
-                        ),
-                ),
-            )
-            .child(list)
+            .when(!shut, |d| {
+                d.child(
+                    div().flex_none().px(px(8.)).pb(px(6.)).child(
+                        div()
+                            .id("code-go-to-file")
+                            .h(px(28.))
+                            .px(px(8.))
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .rounded(px(artoo_ui_kit::ROW_RADIUS))
+                            .bg(theme::base())
+                            .text_color(theme::faint())
+                            .cursor_pointer()
+                            .child(
+                                icons::icon("search")
+                                    .size(px(13.))
+                                    .text_color(theme::faint()),
+                            )
+                            .child(div().flex_1().child("Go to file"))
+                            .child(keys::caps("⌘P", keys::On::Plain))
+                            .on_click(
+                                cx.listener(|this, _: &ClickEvent, _, cx| this.host.go_to_file(cx)),
+                            ),
+                    ),
+                )
+                .child(list)
+            })
+            // Folded, the room stays and Recent keeps its place at the foot.
+            .when(shut, |d| d.child(div().flex_1()))
             .child(recent)
     }
 

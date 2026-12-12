@@ -63,7 +63,7 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **A commit's Overview as Design draws it.** Its subject larger, the page no wider than it reads well, and its
   files one framed row — their count and lines, Changes at its end — that opens them whole.
 - **Recent under Code's files.** The files you opened lately are listed under the tree, each folder cut in its middle and
-  its name kept; its head folds them.
+  its name kept; its head folds them. The tree's own head reads Files with a chevron that folds it.
 - **Refresh keeps a comparison and the working tree.** ⌘R on two refs compared or on the working tree reads them
   again as they are; it showed the newest commit of the checked-out branch under their header.
 - **Drafts reach the agent from any page.** Drafts written on a branch no agent works on — a compare whose head no
