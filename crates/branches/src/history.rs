@@ -11,7 +11,7 @@ use crate::waiting::Waiting;
 use crate::working::WorkingState;
 use artoo_core::git::{BranchRef, CommitInfo, Deco, Version};
 use gpui::{EventEmitter, Task, UniformListScrollHandle};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -89,6 +89,10 @@ pub struct History {
     pub pick_to: Option<git2::Oid>,
     /// A Commits page lists the oldest first (Design round 87, C1): for the session.
     pub oldest_first: bool,
+    /// The versions whose fold on a Commits page was flipped, by their tip — one with commits there folded, a
+    /// replaced one unfolded —, and the commits each was read to from its tip (Design round 87, C1).
+    pub flipped: HashSet<git2::Oid>,
+    pub replaced: HashMap<git2::Oid, Vec<CommitInfo>>,
     /// Its lists' widths: the Commits section's (`side-commits`), the Commits page's (`commits`).
     pub widths: artoo_ui_kit::room::Widths,
     /// The version you read of the request open, kept while it stays open (#187).
@@ -215,6 +219,8 @@ impl Default for History {
             pick: None,
             pick_to: None,
             oldest_first: false,
+            flipped: HashSet::new(),
+            replaced: HashMap::new(),
             widths: Default::default(),
             kept_read: None,
             main_changes: false,
@@ -1120,6 +1126,38 @@ impl artoo_branches_api::Branches for Handle {
     }
 }
 
+impl History {
+    /// A version folded or unfolded on a Commits page (Design round 87, C1); a replaced one's commits are read from
+    /// its tip, in the background, the first time it is flipped.
+    pub fn toggle_version(&mut self, tip: git2::Oid, cx: &mut gpui::Context<Self>) {
+        if !self.flipped.remove(&tip) {
+            self.flipped.insert(tip);
+            let count = (self.versions.iter().find(|v| v.tip == tip)).map(|v| v.commits);
+            if let (false, Some(root), Some(count)) =
+                (self.replaced.contains_key(&tip), self.root.clone(), count)
+            {
+                cx.spawn(async move |this, cx| {
+                    let read = cx
+                        .background_executor()
+                        .spawn(async move {
+                            artoo_core::git::Repo::open(&root)
+                                .and_then(|repo| repo.log(tip, 0, count.max(1), None))
+                                .unwrap_or_default()
+                        })
+                        .await;
+                    this.update(cx, |h, cx| {
+                        h.replaced.insert(tip, read);
+                        cx.notify()
+                    })
+                    .ok();
+                })
+                .detach();
+            }
+        }
+        cx.notify();
+    }
+}
+
 /// The history's acts as its views ask them: what is its own — a version clicked, a section folded, the version
 /// comparison's tab, a commit's message — it answers, the rest the tab (`tab`).
 pub fn acts(history: &gpui::Entity<History>, tab: artoo_branches_api::TabActs) -> Acts {
@@ -1153,6 +1191,7 @@ pub fn acts(history: &gpui::Entity<History>, tab: artoo_branches_api::TabActs) -
                 h.message_open = !h.message_open;
                 cx.notify()
             }),
+            Act::UnfoldVersion(tip) => h.update(cx, |h, cx| h.toggle_version(tip, cx)),
             act => tab(act, cx),
         }
     })

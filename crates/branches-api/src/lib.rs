@@ -191,6 +191,10 @@ pub enum Act {
     },
     /// A Commits page's order, clicked at `at`: Newest first or Oldest first (Design round 87, C1).
     CommitsOrder { at: gpui::Point<gpui::Pixels> },
+    /// A replaced version's head on a Commits page, by its tip: its commits unfolded or folded (Design round 87, C1).
+    UnfoldVersion(git2::Oid),
+    /// A commit no longer on the branch (a replaced version's), clicked: its own page.
+    ShowCommit(git2::Oid),
     /// A comparison's commit `ix` clicked, with ⇧ (`span`) or not (`Branches::pick_compare`).
     PickCompare { ix: usize, span: bool },
     /// The comparison whole again: the "only" pill's ×.

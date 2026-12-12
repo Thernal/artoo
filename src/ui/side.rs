@@ -21,7 +21,8 @@ impl Workspace {
                 | Act::FindCommits
                 | Act::Fold(_)
                 | Act::VersionTab(_)
-                | Act::Message => {}
+                | Act::Message
+                | Act::UnfoldVersion(_) => {}
                 Act::CommitChanges => this.show_section(super::nav::Section::Changes, cx),
                 Act::Commit(ix) => {
                     this.close_drawer(cx);
@@ -29,6 +30,7 @@ impl Workspace {
                 }
                 Act::CommitMenu { ix, at } => this.commit_context(ix, at, cx),
                 Act::CommitsOrder { at } => this.commits_order_menu(at, cx),
+                Act::ShowCommit(id) => this.go_to(crate::links::Target::Commit(id.to_string()), cx),
                 Act::PickCompare { ix, span } => {
                     // Picked in the drawer, it goes and the diff is on screen (#80).
                     this.close_drawer(cx);

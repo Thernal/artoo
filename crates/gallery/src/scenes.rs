@@ -145,6 +145,14 @@ pub fn all() -> Vec<Scene> {
             },
         ),
         Scene::new(
+            "requests/commits-unfolded",
+            "Request 398's Commits with v2, a replaced version, unfolded at its chevron: its commit read from its tip (Design round 87, C1).",
+            |c| {
+                c.set("ARTOO_SNAPSHOT_MR", "398");
+                c.set("ARTOO_SNAPSHOT_CLICK", "532,59;400,230");
+            },
+        ),
+        Scene::new(
             "requests/state-menu",
             "The merged list's State menu open (Design round 87, A1): each state by its glyph and count, Every state \
              with all of them.",

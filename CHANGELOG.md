@@ -62,6 +62,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
 - **A commit's Overview as Design draws it.** Its subject larger, the page no wider than it reads well, and its
   files one framed row — their count and lines, Changes at its end — that opens them whole.
+- **Versions fold on a Commits page.** Each version's head has a chevron: one with commits on the page folds them, a
+  replaced version unfolds to the commits it had, read from its tip; a click on one opens its page.
 - **Commits newest or oldest first.** A Commits page heads its list with Commits and their count, and a menu at its
   end lists them Newest first or Oldest first, versions and all; ↑ ↓ follow the order.
 - **An agent can point at a file git ignores.** The show tool no longer refuses one: Code lists what git ignores,

@@ -306,7 +306,7 @@ impl History {
                         })
                 })
                 .collect::<Vec<_>>();
-        let rows = self.by_version(rows, &came);
+        let rows = self.by_version(rows, &came, acts);
         let order = acts.clone();
         let oldest = self.oldest_first;
         island()
@@ -387,6 +387,7 @@ impl History {
         &self,
         rows: Vec<gpui::Stateful<gpui::Div>>,
         came: &[Option<usize>],
+        acts: &Acts,
     ) -> Vec<AnyElement> {
         let oldest = self.oldest_first;
         if self.versions.is_empty() {
@@ -414,6 +415,12 @@ impl History {
             }
             let next = self.versions.iter().find(|n| n.number == v.number + 1);
             let replaced = mine.is_empty().then_some(next).flatten();
+            // Each version folds at its chevron (Design round 87, C1): one with commits here open at first, a replaced
+            // one folded, unfolding to its commits read from its tip, no longer on the branch.
+            let here = !mine.is_empty();
+            let folds = here || (replaced.is_some() && v.commits > 0);
+            let open = folds && (here != self.flipped.contains(&v.tip));
+            let (unfold, tip) = (acts.clone(), v.tip);
             // How it came, in a word before when: Pushed today, Amended Thu.
             let kind = match format::reason(&v.reason) {
                 "push" => "Pushed",
@@ -436,6 +443,18 @@ impl History {
                     .pb(px(4.))
                     .text_size(px(12.))
                     .text_color(theme::muted())
+                    // A version that does not fold keeps the chevron's room, its badge in line with the others.
+                    .child(
+                        artoo_ui_kit::icons::icon(if open { "chevron" } else { "chevron-right" })
+                            .size(px(12.))
+                            .flex_none()
+                            .text_color(theme::faint())
+                            .when(!folds, |i| i.invisible()),
+                    )
+                    .when(folds, |d| {
+                        d.cursor_pointer()
+                            .on_click(move |_, _, cx| unfold(Act::UnfoldVersion(tip), cx))
+                    })
                     .child(
                         div()
                             .flex_none()
@@ -477,11 +496,14 @@ impl History {
                     }))
                     .into_any_element(),
             );
-            out.extend(
-                mine.into_iter()
-                    .filter_map(|i| rows[i].take())
-                    .map(IntoElement::into_any_element),
-            );
+            if open && !here {
+                out.extend(self.replaced_rows(v.tip, acts));
+            }
+            // Taken either way: a folded version's commits are not left to the ones no version brought.
+            let mine: Vec<_> = mine.into_iter().filter_map(|i| rows[i].take()).collect();
+            if open {
+                out.extend(mine.into_iter().map(IntoElement::into_any_element));
+            }
         }
         // A commit no version brought: after them, or before them listed oldest first.
         let rest = rows
@@ -495,6 +517,72 @@ impl History {
         }
         out.extend(rest);
         out
+    }
+
+    /// The commits of replaced version `tip`, as they were read from it: their SHA and message, who and when under
+    /// them, quiet, as they are no longer on the branch; a click opens one's page. Reading while they come.
+    fn replaced_rows(&self, tip: git2::Oid, acts: &Acts) -> Vec<AnyElement> {
+        let Some(commits) = self.replaced.get(&tip) else {
+            return vec![
+                div()
+                    .px(px(10.))
+                    .py(px(4.))
+                    .text_size(px(12.))
+                    .text_color(theme::faint())
+                    .child("Reading its commits…")
+                    .into_any_element(),
+            ];
+        };
+        (commits.iter().enumerate())
+            .map(|(n, c)| {
+                let (show, id) = (acts.clone(), c.id);
+                row(("replaced-commit", n), false)
+                    .h(px(44.))
+                    .gap(px(10.))
+                    .px(px(10.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(10.))
+                                    .child(
+                                        div()
+                                            .flex_none()
+                                            .font_family(theme::code_font())
+                                            .text_size(px(12.))
+                                            .text_color(theme::faint())
+                                            .child(format::short(c.id)),
+                                    )
+                                    .child(
+                                        hover::cut(("replaced-summary", n), c.summary.clone())
+                                            .flex_1()
+                                            .min_w_0()
+                                            .text_color(theme::muted()),
+                                    ),
+                            )
+                            .child(
+                                hover::cut(("replaced-author", n), c.author.clone())
+                                    .min_w_0()
+                                    .text_size(px(11.))
+                                    .text_color(theme::faint()),
+                            ),
+                    )
+                    .child(
+                        format::time_cell(c.time)
+                            .text_size(px(11.))
+                            .text_color(theme::faint()),
+                    )
+                    .on_click(move |_, _, cx| show(Act::ShowCommit(id), cx))
+                    .into_any_element()
+            })
+            .collect()
     }
 }
 
