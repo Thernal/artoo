@@ -2287,6 +2287,17 @@ impl Workspace {
                         {
                             // A request's page loads again as the request it is.
                             this.show(spaces::REQUESTS, Some(page), cx);
+                        } else if let Some(page) = this.page_of(spaces::BRANCHES).cloned()
+                            && this.nav.space == spaces::BRANCHES
+                            && [
+                                <artoo_branches_api::CompareRoute as artoo_core::route::Place>::KIND,
+                                <artoo_branches_api::WorkingTreeRoute as artoo_core::route::Place>::KIND,
+                            ]
+                            .contains(&page.kind.as_str())
+                        {
+                            // A comparison or the working tree loads again as what it is, not as the branch the panel
+                            // had (artoo-reports #26, #21: a commit of another branch under their header).
+                            this.show(spaces::BRANCHES, Some(page), cx);
                         } else if let Some(ix) = ix {
                             this.select_branch(ix, commit.flatten(), cx);
                         }

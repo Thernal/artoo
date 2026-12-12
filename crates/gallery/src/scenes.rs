@@ -428,6 +428,15 @@ pub fn all() -> Vec<Scene> {
                 c.set("ARTOO_SNAPSHOT_COMPARE", "main,feature/login-state");
                 c.set("ARTOO_SNAPSHOT_CLICK", "380,137");
             })
+            // ⌘R keeps a comparison and the working tree on screen as they are (artoo-reports #26, #21).
+            .value("compare-refresh", |c| {
+                c.set("ARTOO_SNAPSHOT_COMPARE", "main,feature/login-state");
+                keys(c, "cmd-r wait");
+            })
+            .value("worktree-refresh", |c| {
+                c.view("worktree");
+                keys(c, "cmd-r wait");
+            })
             .value("search", |c| c.set("ARTOO_SNAPSHOT_SEARCH", "login")),
         ),
         Scene::new(
