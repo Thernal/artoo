@@ -387,9 +387,10 @@ impl Review {
             ) {
                 return host.pin(row, active, indent, cx);
             }
-            let marked = active
-                && review.goline.is_some()
-                && (review.goline_row == Some(ix) || review.in_goline_range(&row));
+            let marking = active && review.goline.is_some();
+            let in_range = marking && review.in_goline_range(&row);
+            // The marker alone outlines its row (Design round 91, D3); a range keeps its bar.
+            let outlined = marking && !in_range && review.goline_row == Some(ix);
             let send = {
                 let host = host.clone();
                 move |event, cx: &mut App| host.line(file_ix, active, event, cx)
@@ -447,13 +448,28 @@ impl Review {
                 move |segment, cx| send(LineEvent::Expand { segment }, cx),
                 Rc::new(events),
             );
-            if marked {
+            if in_range {
                 return div()
                     .w_full()
                     .border_l_2()
                     .border_color(theme::focus())
                     .bg(theme::hover())
                     .child(element)
+                    .into_any_element();
+            }
+            if outlined {
+                // Over the row, so its height stays the line's.
+                return div()
+                    .relative()
+                    .w_full()
+                    .child(element)
+                    .child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .border_1()
+                            .border_color(theme::focus()),
+                    )
                     .into_any_element();
             }
             element

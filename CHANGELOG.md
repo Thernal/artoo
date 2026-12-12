@@ -62,6 +62,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
 - **A commit's Overview as Design draws it.** Its subject larger, the page no wider than it reads well, and its
   files one framed row — their count and lines, Changes at its end — that opens them whole.
+- **The line marker outlines its line.** After `c`, the line marked is framed in the focus colour across both sides,
+  as Design draws it; a range keeps its bar at the left.
 - **Changes since you viewed.** A request's ranges read All changes · Since you viewed · Commits; under the toolbar,
   Since says which version you viewed and when, and how many of the request's files changed since, with Every change
   to see them all. The version is marked "you viewed" in Versions.
