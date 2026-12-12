@@ -478,13 +478,14 @@ pub fn peek_card(look: &PeekLook, left: f32, this: WeakEntity<Review>) -> AnyEle
                         .child(count),
                 ),
         )
+        // The word looked for at the head's end (Design round 89, C3).
+        .child(div().flex_1())
         .child(
             div()
                 .font_family(theme::code_font())
                 .text_color(theme::faint())
                 .child(look.word.clone()),
         )
-        .child(div().flex_1())
         .tip(keys::text("Where the name is declared · ⌘-click or F12 on a name").into_owned());
     let rows = (look.found.iter().flatten().enumerate()).map(|(ix, d)| {
         let (dir, name) = match d.path.rsplit_once('/') {
@@ -506,23 +507,36 @@ pub fn peek_card(look: &PeekLook, left: f32, this: WeakEntity<Review>) -> AnyEle
             .when(ix == look.sel, |s| s.bg(theme::selected()))
             .hover(|s| s.bg(theme::hover()))
             .child(
-                // The name gives way in its middle, its line stays: `Lega…Migration.kt:31`.
+                // The file's glyph, its name giving way in its middle and its line quiet after it:
+                // `Lega…Migration.kt:31` (Design round 89, C3).
                 div()
                     .flex()
                     .flex_none()
-                    .max_w(px(220.))
-                    .font_family(theme::code_font())
+                    .items_center()
+                    .gap(px(6.))
+                    .max_w(px(240.))
                     .text_color(if d.path == look.here {
                         theme::accent()
                     } else {
                         theme::text()
                     })
+                    .child(artoo_ui_kit::icons::file_icon(&d.path, 14.))
                     .child(
-                        hover::name(("peek-name", ix), name)
-                            .flex_shrink(1.)
-                            .min_w_0(),
-                    )
-                    .child(div().flex_none().child(format!(":{}", d.line))),
+                        div()
+                            .flex()
+                            .min_w_0()
+                            .child(
+                                hover::name(("peek-name", ix), name)
+                                    .flex_shrink(1.)
+                                    .min_w_0(),
+                            )
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_color(theme::faint())
+                                    .child(format!(":{}", d.line)),
+                            ),
+                    ),
             )
             .child(
                 div()
