@@ -257,6 +257,9 @@ pub struct CodeSpace {
     frame: Rc<dyn Frame>,
     /// Where the revision chip was drawn: its list drops from there (#208).
     chip_at: Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
+    /// Recent under the files (Design round 89, C4): a view of its own, drawn once the tab that keeps the recents is
+    /// no longer being drawn (the side is drawn inside it).
+    recent: Option<Entity<RecentFiles>>,
 }
 
 impl CodeSpace {
@@ -269,6 +272,7 @@ impl CodeSpace {
             host,
             frame,
             chip_at: Rc::default(),
+            recent: None,
         }
     }
 
@@ -890,7 +894,17 @@ impl CodeSpace {
 
     /// The project's tree, `width` wide: Files and the revision chip, Go to file, the folders and files. The project
     /// is the title bar's to name.
-    fn render_tree(&self, width: f32, cx: &mut Context<Self>) -> Div {
+    fn render_tree(&mut self, width: f32, cx: &mut Context<Self>) -> Div {
+        let (host, frame) = (self.host.clone(), self.frame.clone());
+        let recent = (self.recent)
+            .get_or_insert_with(|| {
+                cx.new(|_| RecentFiles {
+                    host,
+                    frame,
+                    shut: false,
+                })
+            })
+            .clone();
         let project = "FILES";
         // A folder on its way shut keeps its rows a moment, fading out.
         let rows = match self.moving() {
@@ -996,6 +1010,7 @@ impl CodeSpace {
                 ),
             )
             .child(list)
+            .child(recent)
     }
 
     fn render_tree_row(
@@ -1789,6 +1804,87 @@ impl CodeSpace {
                             }))
                     })),
             )
+    }
+}
+
+/// Recent under Code's files (Design round 89, C4): the files opened lately, each path cut in its middle and its file
+/// kept; its head folds them. Nothing while none was opened.
+pub struct RecentFiles {
+    host: Rc<dyn Host>,
+    frame: Rc<dyn Frame>,
+    shut: bool,
+}
+
+impl Render for RecentFiles {
+    fn render(&mut self, _: &mut gpui::Window, cx: &mut Context<Self>) -> impl IntoElement {
+        const MOST: usize = 5;
+        let recent: Vec<String> = self.host.recent_files(cx).into_iter().take(MOST).collect();
+        if recent.is_empty() {
+            return div().into_any_element();
+        }
+        let shut = self.shut;
+        let head = div()
+            .id("code-recent-head")
+            .h(px(28.))
+            .px(px(12.))
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .text_size(px(12.))
+            .cursor_pointer()
+            .child(
+                icons::icon(if shut { "chevron-right" } else { "chevron" })
+                    .size(px(12.))
+                    .text_color(theme::faint()),
+            )
+            .child(div().text_color(theme::muted()).child("Recent"))
+            .child(
+                div()
+                    .text_color(theme::faint())
+                    .child(recent.len().to_string()),
+            )
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.shut = !this.shut;
+                cx.notify();
+            }));
+        let rows = recent.into_iter().enumerate().map(|(ix, path)| {
+            let open = path.clone();
+            // Its folder quiet and small, cut in its middle; its name kept (Design round 89, C4).
+            let (folder, name) = match path.rsplit_once('/') {
+                Some((folder, name)) => (Some(format!("{folder}/")), name.to_owned()),
+                None => (None, path.clone()),
+            };
+            artoo_ui_kit::row(("code-recent-side", ix), false)
+                .h(px(28.))
+                .mx(px(6.))
+                .px(px(6.))
+                .gap(px(6.))
+                .child(icons::file_icon(&path, 14.))
+                .children(folder.map(|folder| {
+                    artoo_ui_kit::hover::name(("code-recent-folder", ix), folder)
+                        .flex_shrink(1.)
+                        .min_w_0()
+                        .text_size(px(11.))
+                        .text_color(theme::faint())
+                }))
+                .child(
+                    artoo_ui_kit::hover::name(("code-recent-name", ix), name)
+                        .flex_shrink(0.)
+                        .max_w_full(),
+                )
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.frame
+                        .open(FileRoute { path: open.clone() }.route(), cx)
+                }))
+        });
+        div()
+            .flex_none()
+            .pb(px(6.))
+            .border_t_1()
+            .border_color(theme::island_border())
+            .child(head)
+            .when(!shut, |d| d.children(rows))
+            .into_any_element()
     }
 }
 

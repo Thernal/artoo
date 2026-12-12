@@ -455,6 +455,11 @@ pub fn all() -> Vec<Scene> {
                     code(c, VM);
                     c.view("tool-outline");
                 })
+                // Recent under the files, two of the tree's files clicked (Design round 89, C4).
+                .value("recent", |c| {
+                    code(c, VM);
+                    c.set("ARTOO_SNAPSHOT_CLICK", "390,304;390,486");
+                })
                 .value("fold-places", |c| c.view("fold-places"))
                 .value("held-cmd", |c| c.set("ARTOO_SNAPSHOT_HELD", "cmd"))
                 .value("held-ctrl-cmd", |c| c.set("ARTOO_SNAPSHOT_HELD", "ctrl-cmd")),
