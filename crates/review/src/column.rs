@@ -33,6 +33,7 @@ impl Review {
                     border,
                     top,
                     bar,
+                    under,
                     menu_open,
                     ..
                 } = look;
@@ -45,6 +46,7 @@ impl Review {
                     .border_color(border)
                     .children(top)
                     .child(self.render_toolbar(bar, menu_open, host))
+                    .children(under)
                     .child(div().p(px(24.)).child(motion::shimmer("diff-loading", 9)))
                     .into_any_element();
             }
@@ -61,6 +63,7 @@ impl Review {
             border,
             mut top,
             bar,
+            under,
             menu_open,
             open_in,
             cards,
@@ -72,6 +75,7 @@ impl Review {
             self.render_toolbar(bar, menu_open, host.clone())
                 .into_any_element(),
         );
+        top.extend(under);
         let this = cx.entity().downgrade();
         let frame = self.frame.as_ref().and_then(std::rc::Weak::upgrade);
         let boxed = |field: Div, id: &'static str| match &frame {

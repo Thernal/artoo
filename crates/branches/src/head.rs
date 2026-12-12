@@ -150,6 +150,94 @@ pub fn bar_piece(history: Entity<History>, services: Rc<Services>) -> Piece {
     }
 }
 
+/// Under the toolbar of a request's Changes since the version you viewed (`Slot::UnderBar`, Design round 87, D1): which version and
+/// when, how many of the request's files changed since; `Every change` shows the whole of it again.
+pub fn since_piece(history: Entity<History>, services: Rc<Services>) -> Piece {
+    Piece {
+        id: "branches.since-read",
+        slot: Slot::UnderBar,
+        draw: Rc::new(move |route, _, cx| {
+            let review = services.get::<Rc<dyn Review>>()?;
+            let diff = review.shown(cx)?;
+            let h = history.read(cx);
+            let on = h.range_on(route, &*review, cx)?;
+            let read = on.read.filter(|_| on.on == Range::Since)?;
+            let acts = services.get::<Acts>()?;
+            let iid = h.open_request.as_ref()?.2;
+            let total = (services.get::<Rc<dyn artoo_requests_api::Requests>>())
+                .and_then(|r| r.files(iid, cx));
+            let when =
+                (h.versions.iter().find(|v| v.number == read)).map(|v| format::when_word(v.time));
+            Some(since_banner(read, when, diff.files.len(), total, &acts))
+        }),
+    }
+}
+
+/// `Since you viewed v2 on Thu: 1 of 2 files changed`, and `Every change` at its end.
+fn since_banner(
+    read: usize,
+    when: Option<String>,
+    changed: usize,
+    total: Option<usize>,
+    acts: &Acts,
+) -> AnyElement {
+    let when = when.map(|w| match w.as_str() {
+        "today" | "yesterday" => format!(" {w}"),
+        w if w.ends_with(" ago") || w == "just now" => format!(" {w}"),
+        w => format!(" on {w}"),
+    });
+    let files = match total {
+        Some(total) if total >= changed => format!("{changed} of {}", plural(total, "file")),
+        _ => plural(changed, "file"),
+    };
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .mx(px(12.))
+        .mb(px(8.))
+        .px(px(10.))
+        .h(px(32.))
+        .rounded(px(ROW_RADIUS))
+        .border_1()
+        .border_color(theme::island_border())
+        .bg(theme::panel())
+        .text_size(px(12.))
+        .text_color(theme::text())
+        .child(
+            icons::icon("eye")
+                .size(px(14.))
+                .flex_none()
+                .text_color(theme::accent()),
+        )
+        .child(
+            div()
+                .flex()
+                .min_w_0()
+                .whitespace_nowrap()
+                .child("Since you viewed ")
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(format!("v{read}")),
+                )
+                .child(format!("{}: {files} changed", when.unwrap_or_default())),
+        )
+        .child(div().flex_1())
+        .child(
+            div()
+                .id("since-every-change")
+                .flex_none()
+                .cursor_pointer()
+                .text_color(theme::accent())
+                .hover(|s| s.underline())
+                .child("Every change")
+                .on_click(asks(acts, Act::Range(Range::All))),
+        )
+        .into_any_element()
+}
+
 /// What the head reads of the tab.
 pub struct HeadLook<'a> {
     /// The commit is one of a request's: its head reads `hash · version · time · author`.
@@ -182,7 +270,7 @@ fn files_count(n: usize, on: RangeOn) -> Count {
     let tip = match (on.on, on.read) {
         (Range::Since, Some(v)) => {
             format!(
-                "{} changed since v{v}, the version you read",
+                "{} changed since v{v}, the version you viewed",
                 plural(n, "file")
             )
         }
@@ -192,7 +280,7 @@ fn files_count(n: usize, on: RangeOn) -> Count {
 }
 
 /// A request's range on its Changes (#187, Design A1): `All · Since v2 · Commits`, Since only when a push came after
-/// the version you read, its tooltip saying so; then `count`, the files shown or the commit of how many.
+/// the version you viewed, its tooltip saying so; then `count`, the files shown or the commit of how many.
 fn range_switch(on: RangeOn, count: Option<Count>, acts: &Acts) -> AnyElement {
     let range = |id: &'static str, label: String, range: Range, tip: String| {
         chip(id, label, on.on == range)
@@ -208,16 +296,16 @@ fn range_switch(on: RangeOn, count: Option<Count>, acts: &Acts) -> AnyElement {
             group()
                 .child(range(
                     "range-all",
-                    "All".into(),
+                    "All changes".into(),
                     Range::All,
                     format!("All changes{key}"),
                 ))
                 .children(on.read.map(|n| {
                     range(
                         "range-since",
-                        format!("Since v{n}"),
+                        "Since you viewed".to_owned(),
                         Range::Since,
-                        format!("Since v{n}, the version you read{key}"),
+                        format!("Since v{n}, the version you viewed{key}"),
                     )
                 }))
                 .child(range(

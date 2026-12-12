@@ -632,6 +632,8 @@ pub struct ColumnLook {
     pub top: Vec<AnyElement>,
     /// The toolbar's left, saying which range is shown: a part's.
     pub bar: Option<AnyElement>,
+    /// Under the toolbar, over the files, in order: the parts' (what changed since the version you viewed).
+    pub under: Vec<AnyElement>,
     /// View ▾'s menu is open.
     pub menu_open: bool,
     /// On the file's line after its changes: the app it opens in.

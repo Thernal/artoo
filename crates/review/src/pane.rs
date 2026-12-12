@@ -35,7 +35,7 @@ pub struct PaneLook {
     pub alone: Option<AnyElement>,
 }
 
-/// What stands in the place of a diff with no file: `No changes`, and in what changed since the version you read
+/// What stands in the place of a diff with no file: `No changes`, and in what changed since the version you viewed
 /// why there is none, with how many files are as they were (the words of its list's foot, which an empty diff has
 /// not).
 fn no_changes(since: Option<SinceRead>) -> (String, Option<String>) {
@@ -43,7 +43,10 @@ fn no_changes(since: Option<SinceRead>) -> (String, Option<String>) {
         return ("No changes".to_owned(), None);
     };
     (
-        format!("No changes since v{}, the version you read", since.version),
+        format!(
+            "No changes since v{}, the version you viewed",
+            since.version
+        ),
         since
             .unchanged
             .filter(|&n| n > 0)
@@ -198,7 +201,7 @@ impl Review {
                     .child(kind_letter(f, false))
                     .map(|s| {
                         let path = hover::path_named("file-path", path);
-                        // Changed since the version you read: said beside the path (#187).
+                        // Changed since the version you viewed: said beside the path (#187).
                         match self.since_chip(self.file) {
                             Some(chip) => s
                                 .child(path.flex_shrink(1.).min_w_0())
@@ -526,7 +529,7 @@ mod tests {
                 unchanged,
             }))
         };
-        let said = "No changes since v2, the version you read".to_owned();
+        let said = "No changes since v2, the version you viewed".to_owned();
         assert_eq!(
             since(Some(8)),
             (said.clone(), Some("8 unchanged".to_owned()))

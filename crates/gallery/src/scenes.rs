@@ -153,6 +153,18 @@ pub fn all() -> Vec<Scene> {
             },
         ),
         Scene::new(
+            "requests/changes-since",
+            "Request 398's Changes since v2, the version you viewed: the line under the toolbar says when and how many of its files changed (Design round 87, D1).",
+            |c| {
+                c.set("ARTOO_SNAPSHOT_MR", "398");
+                c.data(
+                    "reviewed.txt",
+                    "{repo}/|mr:398\tapp/src/main/kotlin/com/acme/payments/login/LoginViewModel.kt\t1\t100\t{push:398:2}\n",
+                );
+                c.set("ARTOO_SNAPSHOT_CLICK", "613,59;730,155");
+            },
+        ),
+        Scene::new(
             "requests/state-menu",
             "The merged list's State menu open (Design round 87, A1): each state by its glyph and count, Every state \
              with all of them.",

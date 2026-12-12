@@ -125,7 +125,7 @@ pub fn version_rows(h: &History, new_from: Option<usize>, read: Option<usize>, a
                     s.child(tag("latest", theme::accent()))
                 })
                 .when(Some(ix) == read && role.is_none(), |s| {
-                    s.child(tag("you read", theme::muted()))
+                    s.child(tag("you viewed", theme::muted()))
                 })
                 .when(new_from.is_some_and(|from| ix >= from), |s| {
                     s.child(tag("new", theme::accent()))

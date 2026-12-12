@@ -948,6 +948,9 @@ pub enum Slot {
     DiffTop,
     /// On the left of the diff's toolbar, saying which range is shown: the first part's that has one.
     DiffBar,
+    /// Under the diff's toolbar, over the files: every part's that has one, in their order (a request's Changes since
+    /// the version you viewed, Design round 87, D1).
+    UnderBar,
     /// Over the diff's column, under the identity: every part's that has one, in their order.
     OverDiff,
     /// Over the diff's rows, painted last: every part's that has one, in their order.

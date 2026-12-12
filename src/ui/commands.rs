@@ -255,10 +255,10 @@ pub(super) fn own() -> Vec<Action> {
             .icon("check")
             .order(at(58) + 1)
             .key("a", NOT_TYPING),
-        // A request's Changes: All and Since the version you read, in turn (#187).
+        // A request's Changes: All and Since the version you viewed, in turn (#187).
         Action::new("requests.since-read", ToggleSince)
             .heading(Heading::Requests)
-            .words("Since the version you read, or all changes")
+            .words("Since the version you viewed, or all changes")
             .icon("eye")
             .order(at(59))
             .key("s", NOT_TYPING),

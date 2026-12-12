@@ -50,6 +50,7 @@ impl ItemPage {
             // The parts' (a new request's switch, an outdated discussion's stepper).
             top: frame.pieces(Slot::DiffTop, cx),
             bar: frame.piece(Slot::DiffBar, cx),
+            under: frame.pieces(Slot::UnderBar, cx),
             menu_open: chrome.menu_open,
             open_in: chrome.open_in,
             // What comes next once the last file is marked.

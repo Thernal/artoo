@@ -701,7 +701,7 @@ impl Review {
         }
     }
 
-    /// `↻ v2` beside file `ix`'s name while the diff is what changed since the version you read (#187, Design A1):
+    /// `↻ v2` beside file `ix`'s name while the diff is what changed since the version you viewed (#187, Design A1):
     /// the icon and the version, no word; it goes once the file is read again. Where marks are a Viewed box, `↻` beside
     /// a file ticked and changed since (#209).
     pub fn since_chip(&self, ix: usize) -> Option<gpui::Stateful<gpui::Div>> {
@@ -740,7 +740,7 @@ impl Review {
                 .text_size(px(11.))
                 .text_color(theme::warning())
                 .child(format!("↻ v{n}"))
-                .tip(format!("Changed since v{n}, the version you read"))
+                .tip(format!("Changed since v{n}, the version you viewed"))
         })
     }
 
