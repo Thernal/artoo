@@ -155,8 +155,11 @@ pub fn sessions(
     out
 }
 
-/// The comments not sent that go to `chat`: the ones written on its branch, and the ones written on no branch.
-pub fn drafts_of<'a>(comments: &'a [Comment], chat: &Chat) -> Vec<&'a Comment> {
+/// The comments not sent that go to `chat`: the ones written on its branch, the ones written on no branch, and the
+/// ones on a branch no chat of `chats` listens on, which a send takes past their branch (artoo-reports #25: drafts on
+/// a compare whose head no agent has checked out were in no session, and Send all had nothing to send).
+pub fn drafts_of<'a>(comments: &'a [Comment], chat: &Chat, chats: &[Chat]) -> Vec<&'a Comment> {
+    let taken = |b: &str| chats.iter().any(|c| c.listening() && c.branch == b);
     let mut out: Vec<&Comment> = comments
         .iter()
         .filter(|c| c.state == State::Draft && !c.archived)
@@ -164,7 +167,7 @@ pub fn drafts_of<'a>(comments: &'a [Comment], chat: &Chat) -> Vec<&'a Comment> {
             chat.branch.is_empty()
                 || c.branch
                     .as_deref()
-                    .is_none_or(|b| b.is_empty() || b == chat.branch)
+                    .is_none_or(|b| b.is_empty() || b == chat.branch || !taken(b))
         })
         .collect();
     out.sort_by_key(|c| c.id);
@@ -172,8 +175,8 @@ pub fn drafts_of<'a>(comments: &'a [Comment], chat: &Chat) -> Vec<&'a Comment> {
 }
 
 /// How many comments wait to be sent to `chat` (the `Drafts` count).
-pub fn drafts(comments: &[Comment], chat: &Chat) -> usize {
-    drafts_of(comments, chat).len()
+pub fn drafts(comments: &[Comment], chat: &Chat, chats: &[Chat]) -> usize {
+    drafts_of(comments, chat, chats).len()
 }
 
 /// The summary over the list (`8 sessions · 2 wait for you`), only when there are many.
@@ -290,7 +293,7 @@ mod tests {
             ..Default::default()
         };
         let chat = chat("a", 1);
-        assert_eq!(drafts(&[draft, archived, sent(1, "a", 1)], &chat), 1);
+        assert_eq!(drafts(&[draft, archived, sent(1, "a", 1)], &chat, &[]), 1);
     }
 
     #[test]
@@ -303,9 +306,16 @@ mod tests {
             ..Default::default()
         };
         let all = [on(1, Some("fix")), on(2, Some("other")), on(3, None)];
-        assert_eq!(drafts(&all, &chat), 2);
+        let mut other = chat.clone();
+        other.branch = "other".into();
+        other.watcher = 1;
+        other.beat = crate::agents::now();
+        assert!(other.listening());
+        assert_eq!(drafts(&all, &chat, &[chat.clone(), other]), 2);
+        // No chat listens on "other": its draft goes with a send to any (artoo-reports #25).
+        assert_eq!(drafts(&all, &chat, std::slice::from_ref(&chat)), 3);
         chat.branch.clear();
-        assert_eq!(drafts(&all, &chat), 3);
+        assert_eq!(drafts(&all, &chat, &[]), 3);
     }
 
     #[test]

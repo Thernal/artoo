@@ -24,7 +24,7 @@ mod tests {
     }
 
     fn drafts_of(all: &[Comment]) -> Vec<&Comment> {
-        crate::sessions::drafts_of(all, &crate::agents::Chat::default())
+        crate::sessions::drafts_of(all, &crate::agents::Chat::default(), &[])
     }
 
     #[test]

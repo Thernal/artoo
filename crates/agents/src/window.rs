@@ -945,7 +945,9 @@ impl AgentsWindow {
         let listening = chats.listening();
         let mark = chats.mark(&s.chat.session);
         let comments = self.comments.read(cx).list.clone();
-        let groups = threads::grouped(&comments, &s.chat, &|x: &str| listening.contains(x));
+        let groups = threads::grouped(&comments, &s.chat, &chats.list, &|x: &str| {
+            listening.contains(x)
+        });
         let drafts = groups
             .iter()
             .find(|(g, _)| *g == Group::Drafts)
@@ -1092,7 +1094,8 @@ impl AgentsWindow {
         let Some(chat) = self.open_session(&list).map(|s| s.chat.clone()) else {
             return;
         };
-        let ids: Vec<u64> = sessions::drafts_of(&self.comments.read(cx).list, &chat)
+        let chats = &self.chats.read(cx).list;
+        let ids: Vec<u64> = sessions::drafts_of(&self.comments.read(cx).list, &chat, chats)
             .iter()
             .map(|c| c.id)
             .collect();
@@ -1142,13 +1145,15 @@ impl Render for AgentsWindow {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let list = self.sessions(cx);
         let drafts = (self.open_session(&list)).map_or(0, |s| {
-            sessions::drafts(&self.comments.read(cx).list, &s.chat)
+            let chats = &self.chats.read(cx).list;
+            sessions::drafts(&self.comments.read(cx).list, &s.chat, chats)
         });
         self.typing.set(drafts > 0);
         if let Some(open_chat) = self.open_session(&list).map(|s| s.chat.clone())
             && let Some(act) = self.snapshot.take()
         {
-            let first = sessions::drafts_of(&self.comments.read(cx).list, &open_chat)
+            let chats = &self.chats.read(cx).list;
+            let first = sessions::drafts_of(&self.comments.read(cx).list, &open_chat, chats)
                 .first()
                 .map(|c| c.id);
             if act == "jump"

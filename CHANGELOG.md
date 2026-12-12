@@ -62,6 +62,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
 - **A commit's Overview as Design draws it.** Its subject larger, the page no wider than it reads well, and its
   files one framed row — their count and lines, Changes at its end — that opens them whole.
+- **Drafts reach the agent from any page.** Drafts written on a branch no agent works on — a compare whose head no
+  chat has checked out — are listed in the session's Drafts, and Send all sends them.
 - **Hide on an agent's note hides it.** The note leaves the diff at once, and Reply on the others keeps working.
 - **Lighter on the battery with agents in worktrees.** Artoo no longer reads every agent worktree's whole file tree
   every 10–40 s; the pencil mark that said another chat is changing a file, the only thing that read it, is gone.

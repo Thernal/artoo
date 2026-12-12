@@ -58,6 +58,7 @@ fn last_moved(c: &Comment) -> i64 {
 pub fn grouped<'a>(
     comments: &'a [Comment],
     chat: &Chat,
+    chats: &[Chat],
     alive: &dyn Fn(&str) -> bool,
 ) -> Vec<(Group, Vec<&'a Comment>)> {
     let ours = |c: &&Comment| {
@@ -80,7 +81,7 @@ pub fn grouped<'a>(
     for list in [&mut needs, &mut with, &mut done] {
         list.sort_by_key(|c| std::cmp::Reverse(last_moved(c)));
     }
-    let drafts = crate::sessions::drafts_of(comments, chat);
+    let drafts = crate::sessions::drafts_of(comments, chat, chats);
     // Design round 75: what needs you, what the agent works on, your drafts, what is done.
     [
         (Group::NeedsYou, needs),
@@ -667,7 +668,7 @@ mod tests {
                 ..Default::default()
             },
         ];
-        let groups = grouped(&comments, &chat(), &|_| true);
+        let groups = grouped(&comments, &chat(), &[], &|_| true);
         let order: Vec<(Group, Vec<u64>)> = groups
             .iter()
             .map(|(g, l)| (*g, l.iter().map(|c| c.id).collect()))
@@ -687,7 +688,7 @@ mod tests {
         let mut other = sent(1, 10);
         other.sent.as_mut().unwrap().session = "s2".to_owned();
         let all = [other];
-        let groups = grouped(&all, &chat(), &|_| true);
+        let groups = grouped(&all, &chat(), &[], &|_| true);
         assert!(groups.is_empty());
     }
 }
