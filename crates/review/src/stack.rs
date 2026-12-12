@@ -308,8 +308,7 @@ impl Review {
                     .children(crate::diff_view::file_tag(
                         self.diff.as_ref().and_then(|d| d.tags.word(ix)),
                     ))
-                    // Another chat is changing it (#77); what the decorators say of it (its owners).
-                    .children(host.badge(file.path(), cx))
+                    // What the decorators say of it (its owners).
                     .children(self.badges(file, cx))
                     .children(switch)
                     // The file the keyboard works in: its changes and Open in, from the file's line (#188), before

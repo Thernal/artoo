@@ -8,7 +8,7 @@ use crate::notes::{Notes, Shown};
 use artoo_core::rows::FileData;
 use gpui::{App, Global, Rgba};
 use std::any::Any;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -37,9 +37,6 @@ pub trait Agents {
     /// A chat's mark (#77): its agent's first letter on a hue of its own.
     fn mark(&self, session: &str, cx: &App) -> (char, Rgba);
 
-    /// What each chat working in a worktree of its own has changed there, by session (#117).
-    fn edits<'a>(&self, cx: &'a App) -> &'a HashMap<String, HashSet<String>>;
-
     /// The chat a note on `branch` goes to, with the one picked for it; `main` the project.
     fn route_of(&self, branch: Option<&str>, main: &Path, cx: &App) -> Option<Chat>;
 
@@ -53,11 +50,10 @@ pub trait Agents {
     /// Agent `agent`'s mark: its letter on the hue of its newest chat here, else the accent.
     fn agent_mark(&self, agent: &str, cx: &App) -> (char, Rgba);
 
-    /// The poll's beat: `root`'s chats read again, and what a chat in a worktree of its own changed when it is time
-    /// (`here` the tab's working tree); the chats that listen through the app handed what was sent to them (each
-    /// provider's beat, #18); its marks read again when they changed. Whether any of it changed, and what to say of
+    /// The poll's beat: `root`'s chats read again; the chats that listen through the app handed what was sent to them
+    /// (each provider's beat, #18); its marks read again when they changed. Whether any of it changed, and what to say of
     /// each chat that began listening or went.
-    fn beat(&self, root: Option<&Path>, here: Option<PathBuf>, cx: &mut App) -> (bool, Vec<Said>);
+    fn beat(&self, root: Option<&Path>, cx: &mut App) -> (bool, Vec<Said>);
 
     /// Ends chat `session`'s listening: it is forgotten, and its watcher ends on its next look (Stop listening on
     /// the toast of a chat that began).
@@ -135,16 +131,6 @@ pub trait Agents {
         main: &Path,
         cx: &mut App,
     ) -> Option<String>;
-
-    /// Another chat than the page's (`page`, a session) changing file `path` (#77): one in a worktree of its own
-    /// changed it there (#117: what it really edits); one in this working tree, where whose edit is whose cannot be
-    /// told, took a note of its on the file and has not answered yet. Its name, letter and hue.
-    fn changing(
-        &self,
-        path: &str,
-        page: Option<&str>,
-        cx: &App,
-    ) -> Option<(String, String, char, Rgba)>;
 
     /// What the tab is told when the agents changed the comments — a comment added, a pick, a send, an archive — or
     /// found their lines.

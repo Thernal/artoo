@@ -8,13 +8,13 @@ use crate::connect::Connect;
 use crate::notes::AgentNotes;
 use crate::pick::SendCard;
 use artoo_agents_api::bus::{Chat, Mark};
-use artoo_agents_api::comment::{self, Comment, Kind, Place, State};
+use artoo_agents_api::comment::{self, Comment, Place, State};
 use artoo_agents_api::notes::{Notes, Shown};
 use artoo_agents_api::tab::{Agents, OnChange, Said};
 use artoo_core::rows::FileData;
 use gpui::{App, AppContext, Entity, Rgba};
 use std::any::Any;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -64,10 +64,6 @@ impl Agents for TabAgents {
         self.chats.read(cx).mark(session)
     }
 
-    fn edits<'a>(&self, cx: &'a App) -> &'a HashMap<String, HashSet<String>> {
-        &self.chats.read(cx).edits
-    }
-
     fn route_of(&self, branch: Option<&str>, main: &Path, cx: &App) -> Option<Chat> {
         self.chats.read(cx).route_of(branch, main).cloned()
     }
@@ -78,11 +74,9 @@ impl Agents for TabAgents {
             .update(cx, |c, cx| c.refresh(root, &comments.read(cx).list))
     }
 
-    fn beat(&self, root: Option<&Path>, here: Option<PathBuf>, cx: &mut App) -> (bool, Vec<Said>) {
+    fn beat(&self, root: Option<&Path>, cx: &mut App) -> (bool, Vec<Said>) {
         let comments = self.comments.read(cx).list.clone();
-        let (mut changed, said) = self
-            .chats
-            .update(cx, |c, cx| c.beat(root, here, &comments, cx));
+        let (mut changed, said) = self.chats.update(cx, |c, _| c.beat(root, &comments));
         if let Some(root) = root {
             self.chats.update(cx, |c, cx| {
                 changed |= c.read_marks(root, cx);
@@ -264,38 +258,6 @@ impl Agents for TabAgents {
         artoo_core::platform::open_terminal(root, program, prompt)
             .err()
             .map(|e| format!("Could not open a terminal for the new chat: {e}"))
-    }
-
-    fn changing(
-        &self,
-        path: &str,
-        page: Option<&str>,
-        cx: &App,
-    ) -> Option<(String, String, char, Rgba)> {
-        let chats = self.chats.read(cx);
-        let alive = |session: &str| chats.listens(session);
-        let edited = (chats.list.iter())
-            .filter(|c| Some(c.session.as_str()) != page)
-            .find(|c| (chats.edits.get(&c.session)).is_some_and(|paths| paths.contains(path)))
-            .map(|c| c.session.clone());
-        let session = edited.or_else(|| {
-            (self.comments.read(cx).list.iter())
-                .filter(|c| c.path == path && !c.archived)
-                .filter(|c| comment::kind_of(c, &alive) == Kind::Working)
-                .filter_map(|c| c.sent.as_ref())
-                .map(|s| s.session.clone())
-                .filter(|s| !chats.edits.contains_key(s))
-                .find(|s| Some(s.as_str()) != page)
-        })?;
-        let chat = chats.list.iter().find(|c| c.session == session)?;
-        let (letter, hue) = chats.mark(&session);
-        // The tooltip's second line: the branch it works on, and what it was asked.
-        let line = [chat.branch.as_str(), chat.title.as_str()]
-            .into_iter()
-            .filter(|s| !s.is_empty())
-            .collect::<Vec<_>>()
-            .join(" \u{b7} ");
-        Some((chat.agent.clone(), line, letter, hue))
     }
 
     fn on_comments(&self, changed: OnChange, cx: &mut App) {

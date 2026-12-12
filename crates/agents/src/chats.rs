@@ -1,13 +1,12 @@
 //! A tab's chats (#77, #94, #117): this repository's, read again on every beat of the poll — the stripe shows who
 //! listens, a toast who comes and goes —, the one a branch's notes go to (`route_of`, with the one picked with
-//! Change…), a chat's mark, and what a chat working in a worktree of its own has changed there. The reviewer's
-//! comments they carry are the tab's, handed in.
+//! Change…) and a chat's mark. The reviewer's comments they carry are the tab's, handed in.
 
 use crate::agents::{self, Bus, Chat};
 use crate::review::{Comment, State};
 use artoo_agents_api::bus::Mark;
 use artoo_agents_api::tab::Said;
-use artoo_core::{git, labels};
+use artoo_core::labels;
 use artoo_ui_kit::theme;
 use gpui::{Context, Rgba, Task};
 use std::collections::{HashMap, HashSet};
@@ -22,11 +21,6 @@ pub struct Chats {
     known: bool,
     /// The chat picked with Change… for a branch's notes ("" for any branch), by session (#77).
     pub routes: HashMap<String, String>,
-    /// What each chat working in a worktree of its own has changed there, by session (#117), and the polls until
-    /// it is read again.
-    pub edits: HashMap<String, HashSet<String>>,
-    edits_in: u32,
-    edits_task: Option<Task<()>>,
     /// The providers' beat under way (`beat_providers`).
     providers_task: Option<Task<()>>,
     /// The marks agents left on the project's requests — a pending comment of theirs, a request gathered (#148,
@@ -81,13 +75,6 @@ impl Chats {
                 .await;
             this.update(cx, |this, _| this.providers_task = None).ok();
         }));
-    }
-
-    /// Chat `session` is here and listening: a note sent to it and not taken is not waiting.
-    pub fn listens(&self, session: &str) -> bool {
-        self.list
-            .iter()
-            .any(|c| c.session == session && c.listening())
     }
 
     /// The sessions listening now.
@@ -156,16 +143,9 @@ impl Chats {
         changed
     }
 
-    /// The poll's beat: `root`'s chats read again, and what a chat in a worktree of its own changed when it is time
-    /// (`here` the tab's working tree). Whether they changed, and what to say of each that began listening or went
-    /// since the last beat — none the first time.
-    pub fn beat(
-        &mut self,
-        root: Option<&Path>,
-        here: Option<PathBuf>,
-        comments: &[Comment],
-        cx: &mut Context<Self>,
-    ) -> (bool, Vec<Said>) {
+    /// The poll's beat: `root`'s chats read again. Whether they changed, and what to say of each that began
+    /// listening or went since the last beat — none the first time.
+    pub fn beat(&mut self, root: Option<&Path>, comments: &[Comment]) -> (bool, Vec<Said>) {
         let before = self.list.clone();
         let changed = self.refresh(root, comments);
         let said = if changed && self.known {
@@ -174,9 +154,6 @@ impl Chats {
             Vec::new()
         };
         self.known = true;
-        if let Some(here) = here {
-            self.read_edits(here, cx);
-        }
         (changed, said)
     }
 
@@ -222,53 +199,6 @@ impl Chats {
             bus.stop(session);
         }
         self.list.retain(|c| c.session != session);
-    }
-
-    /// Every fifth beat (10 s): what each chat in a worktree of its own has changed there, read in the background
-    /// (#117). A chat in this working tree, `here`, is left out: its edits are not its own to tell.
-    fn read_edits(&mut self, here: PathBuf, cx: &mut Context<Self>) {
-        if self.edits_in > 0 {
-            self.edits_in -= 1;
-            return;
-        }
-        self.edits_in = 4;
-        let same = |a: &Path, b: &Path| match (a.canonicalize(), b.canonicalize()) {
-            (Ok(a), Ok(b)) => a == b,
-            _ => a.components().eq(b.components()),
-        };
-        let away: Vec<(String, PathBuf)> = self
-            .list
-            .iter()
-            .filter(|c| !c.repo.as_os_str().is_empty() && !same(&c.repo, &here))
-            .map(|c| (c.session.clone(), c.repo.clone()))
-            .collect();
-        if away.is_empty() {
-            if !self.edits.is_empty() {
-                self.edits.clear();
-                cx.notify();
-            }
-            return;
-        }
-        self.edits_task = Some(cx.spawn(async move |this, cx| {
-            let read = cx
-                .background_executor()
-                .spawn(async move {
-                    away.into_iter()
-                        .filter_map(|(session, repo)| {
-                            let paths = git::Repo::open(&repo).ok()?.dirty_paths().ok()?;
-                            Some((session, paths.into_iter().collect()))
-                        })
-                        .collect::<HashMap<_, _>>()
-                })
-                .await;
-            this.update(cx, |this, cx| {
-                if this.edits != read {
-                    this.edits = read;
-                    cx.notify();
-                }
-            })
-            .ok();
-        }));
     }
 }
 

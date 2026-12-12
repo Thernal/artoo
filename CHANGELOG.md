@@ -62,6 +62,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
 - **A commit's Overview as Design draws it.** Its subject larger, the page no wider than it reads well, and its
   files one framed row — their count and lines, Changes at its end — that opens them whole.
+- **Lighter on the battery with agents in worktrees.** Artoo no longer reads every agent worktree's whole file tree
+  every 10–40 s; the pencil mark that said another chat is changing a file, the only thing that read it, is gone.
 - **Merge remembers how you merge.** The merge card starts from the options this project was last merged with —
   squash, delete the branch, GitHub's method — where the host lets them be chosen; kept only once a merge goes.
 - **A chat after /clear gets its comments.** After /clear in Claude Code, a comment or a message sent to the new chat

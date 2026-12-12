@@ -54,18 +54,6 @@ impl Workspace {
         self.send_agent(vec![id], cx);
     }
 
-    /// Another chat than the page's is changing file `path` (#77, `Agents::changing`): its name, letter and hue.
-    pub(super) fn changing(
-        &self,
-        path: &str,
-        cx: &App,
-    ) -> Option<(String, String, char, gpui::Rgba)> {
-        let page = self
-            .route_of(self.page_branch(cx).as_deref(), cx)
-            .map(|c| c.session);
-        self.agents.changing(path, page.as_deref(), cx)
-    }
-
     /// Sends each of `ids` to its route (#77, `Agents::send`): the chat working on the branch it was written on,
     /// else the project's default; with no chat listening, the card asks.
     pub(super) fn send_agent(&mut self, ids: Vec<u64>, cx: &mut Context<Self>) {
@@ -211,13 +199,10 @@ impl Workspace {
         }
         // The chats are read on every beat: the stripe shows who listens, a toast who comes and
         // goes (#77).
-        let (root, here) = (
-            self.project.clone().or(self.root.clone()),
-            self.root.clone(),
-        );
+        let root = self.project.clone().or(self.root.clone());
         // The Dock counts what waits in every tab's Inbox (#196).
         self.dock_count(cx);
-        let (changed, said) = self.agents.beat(root.as_deref(), here, cx);
+        let (changed, said) = self.agents.beat(root.as_deref(), cx);
         for said in said {
             let mark = self.agents.mark(&said.session, cx);
             let notice = super::toast::listening(&said, mark);

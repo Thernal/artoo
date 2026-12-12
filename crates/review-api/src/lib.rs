@@ -748,8 +748,6 @@ pub trait Host {
     /// Pinned row `row` (a discussion, a pending comment, an agent's note, the composer, the `c` prompt),
     /// `indent` from the left; `active` in the file the keyboard works in.
     fn pin(&self, row: Row, active: bool, indent: f32, cx: &App) -> gpui::AnyElement;
-    /// What is said beside file `path`'s name in its header: another chat changing it (#77).
-    fn badge(&self, path: &str, cx: &App) -> Option<gpui::AnyElement>;
     /// Open in, on the header of the card the keyboard works in (#188): the file in its app, ▾ the others.
     fn open_in(&self, cx: &App) -> Option<gpui::AnyElement>;
     /// File `file`, a document, drawn as a page.
