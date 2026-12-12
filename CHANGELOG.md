@@ -62,6 +62,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
 - **A commit's Overview as Design draws it.** Its subject larger, the page no wider than it reads well, and its
   files one framed row — their count and lines, Changes at its end — that opens them whole.
+- **An agent can point at a file git ignores.** The show tool no longer refuses one: Code lists what git ignores,
+  faded, and opens it.
 - **Recent under Code's files.** The files you opened lately are listed under the tree, each folder cut in its middle and
   its name kept; its head folds them. The tree's own head reads Files with a chevron that folds it.
 - **Refresh keeps a comparison and the working tree.** ⌘R on two refs compared or on the working tree reads them

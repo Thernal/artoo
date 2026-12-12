@@ -80,12 +80,7 @@ fn file(
         }
         return Err(format!("{path} is not a file of this project."));
     };
-    // Code lists the index and the new files git does not ignore: an ignored file has no place there.
-    if Repo::open(project).is_ok_and(|repo| repo.ignores(&path)) {
-        return Err(format!(
-            "{path} is ignored by git, and Code does not list it: Artoo cannot show it. Nothing was pointed at; put the text in the chat or in a file git does not ignore."
-        ));
-    }
+    // A file git ignores is pointed at too: Code lists what git ignores, faded, and opens it (artoo-reports #14).
     if let Some(line) = line {
         let lines = text.split(|&b| b == b'\n').count() - usize::from(text.ends_with(b"\n"));
         if line == 0 || line as usize > lines {
@@ -133,7 +128,7 @@ mod tests {
     }
 
     #[test]
-    fn a_file_git_ignores_is_not_pointed_at() {
+    fn a_file_git_ignores_is_pointed_at_as_code_lists_it() {
         let dir = tempfile::TempDir::new().unwrap();
         let root = dir.path();
         git2::Repository::init(root).unwrap();
@@ -141,8 +136,12 @@ mod tests {
         std::fs::create_dir_all(root.join("notes")).unwrap();
         std::fs::write(root.join("notes/mr.md"), "text\n").unwrap();
         std::fs::write(root.join("kept.md"), "text\n").unwrap();
-        let said = file(root, root, "notes/mr.md", Some(1)).unwrap_err();
-        assert!(said.contains("ignored by git"), "{said}");
-        assert!(file(root, root, "kept.md", Some(1)).is_ok());
+        let at = |path: &str| file(root, root, path, Some(1)).map(|(p, _)| p);
+        let place = |path: &str| Place::File {
+            path: path.into(),
+            line: Some(1),
+        };
+        assert_eq!(at("notes/mr.md"), Ok(place("notes/mr.md")));
+        assert_eq!(at("kept.md"), Ok(place("kept.md")));
     }
 }
