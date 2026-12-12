@@ -28,6 +28,7 @@ impl Workspace {
                     this.pick(Selection::Commit(ix), cx)
                 }
                 Act::CommitMenu { ix, at } => this.commit_context(ix, at, cx),
+                Act::CommitsOrder { at } => this.commits_order_menu(at, cx),
                 Act::PickCompare { ix, span } => {
                     // Picked in the drawer, it goes and the diff is on screen (#80).
                     this.close_drawer(cx);

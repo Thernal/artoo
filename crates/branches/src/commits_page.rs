@@ -90,6 +90,8 @@ impl History {
 
     /// ↑ ↓: another commit picked, nothing opened.
     pub fn step_pick(&mut self, down: bool) {
+        // Listed oldest first, ↓ goes to a newer one.
+        let down = down != self.oldest_first;
         let n = self.commits.len();
         let to = match (self.picked(), down) {
             (Some(at), true) => (at + 1).min(n.saturating_sub(1)),
@@ -305,6 +307,8 @@ impl History {
                 })
                 .collect::<Vec<_>>();
         let rows = self.by_version(rows, &came);
+        let order = acts.clone();
+        let oldest = self.oldest_first;
         island()
             .flex_1()
             .min_h_0()
@@ -320,25 +324,53 @@ impl History {
                     .py(px(8.))
                     .child(self.widths.measure("commits"))
                     .child(
+                        // Commits and their count, what is picked, and their order at the end (Design round 87, C1).
                         div()
-                            .id("commits-count")
                             .px(px(10.))
                             .pb(px(6.))
-                            .text_size(px(11.))
-                            .text_color(theme::faint())
                             .flex()
-                            .gap(px(6.))
-                            .child("Commits")
-                            .child(self.commits.len().to_string())
-                            .children(run.map(|(newest, oldest)| {
-                                format!(
-                                    "· {} picked · ↵ reviews them as one",
-                                    oldest - newest + 1
+                            .items_center()
+                            .gap(px(8.))
+                            .child(
+                                div()
+                                    .id("commits-count")
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(6.))
+                                    .text_size(px(13.))
+                                    .child(
+                                        div()
+                                            .font_weight(gpui::FontWeight::MEDIUM)
+                                            .text_color(theme::text())
+                                            .child("Commits"),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_color(theme::faint())
+                                            .child(self.commits.len().to_string()),
+                                    )
+                                    .children(run.map(|(newest, oldest)| {
+                                        div().text_size(px(12.)).text_color(theme::faint()).child(
+                                            format!(
+                                                "· {} picked · ↵ reviews them as one",
+                                                oldest - newest + 1
+                                            ),
+                                        )
+                                    }))
+                                    .tip(
+                                        "↵ opens one, esc comes back here · shift and a click picks a run of them",
+                                    ),
+                            )
+                            .child(
+                                artoo_ui_kit::components::select(
+                                    "commits-order",
+                                    if oldest { "Oldest first" } else { "Newest first" },
                                 )
-                            }))
-                            .tip_two(
-                                "Newest first",
-                                "↵ opens one, esc comes back here · shift and a click picks a run of them",
+                                .on_click(move |e, _, cx| {
+                                    order(Act::CommitsOrder { at: e.position() }, cx)
+                                }),
                             ),
                     )
                     .children(rows),
@@ -356,18 +388,30 @@ impl History {
         rows: Vec<gpui::Stateful<gpui::Div>>,
         came: &[Option<usize>],
     ) -> Vec<AnyElement> {
+        let oldest = self.oldest_first;
         if self.versions.is_empty() {
-            return rows
-                .into_iter()
-                .map(IntoElement::into_any_element)
-                .collect();
+            let rows = rows.into_iter().map(IntoElement::into_any_element);
+            return if oldest {
+                rows.rev().collect()
+            } else {
+                rows.collect()
+            };
         }
         let mut rows: Vec<Option<gpui::Stateful<gpui::Div>>> = rows.into_iter().map(Some).collect();
         let mut out = Vec::new();
-        for v in self.versions.iter().rev() {
-            let mine: Vec<usize> = (0..rows.len())
+        // Newest first: the latest version on top, each one's newest commit first; else the other way round.
+        let versions: Vec<_> = if oldest {
+            self.versions.iter().collect()
+        } else {
+            self.versions.iter().rev().collect()
+        };
+        for v in versions {
+            let mut mine: Vec<usize> = (0..rows.len())
                 .filter(|&i| came.get(i).copied().flatten() == Some(v.number))
                 .collect();
+            if oldest {
+                mine.reverse();
+            }
             let next = self.versions.iter().find(|n| n.number == v.number + 1);
             let replaced = mine.is_empty().then_some(next).flatten();
             // How it came, in a word before when: Pushed today, Amended Thu.
@@ -439,12 +483,17 @@ impl History {
                     .map(IntoElement::into_any_element),
             );
         }
-        // A commit no version brought, after them.
-        out.extend(
-            rows.into_iter()
-                .flatten()
-                .map(IntoElement::into_any_element),
-        );
+        // A commit no version brought: after them, or before them listed oldest first.
+        let rest = rows
+            .into_iter()
+            .flatten()
+            .map(IntoElement::into_any_element);
+        if oldest {
+            let mut first: Vec<AnyElement> = rest.rev().collect();
+            first.append(&mut out);
+            return first;
+        }
+        out.extend(rest);
         out
     }
 }

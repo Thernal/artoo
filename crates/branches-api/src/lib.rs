@@ -189,6 +189,8 @@ pub enum Act {
         ix: usize,
         at: gpui::Point<gpui::Pixels>,
     },
+    /// A Commits page's order, clicked at `at`: Newest first or Oldest first (Design round 87, C1).
+    CommitsOrder { at: gpui::Point<gpui::Pixels> },
     /// A comparison's commit `ix` clicked, with ⇧ (`span`) or not (`Branches::pick_compare`).
     PickCompare { ix: usize, span: bool },
     /// The comparison whole again: the "only" pill's ×.
@@ -559,6 +561,9 @@ pub trait Branches {
 
     /// ↑ ↓ in a Commits page: another commit picked, nothing opened; ↵ opens what is picked, a commit or a run.
     fn step_pick(&self, down: bool, cx: &mut App);
+    /// A Commits page's order: the oldest first, or the newest (Design round 87, C1).
+    fn oldest_first(&self, cx: &App) -> bool;
+    fn set_oldest_first(&self, on: bool, cx: &mut App);
     fn picked(&self, cx: &App) -> Option<Selection>;
 
     /// What the side panel holds on `route`, a request being written there or not (`creating`).

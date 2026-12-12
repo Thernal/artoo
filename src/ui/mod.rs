@@ -2860,6 +2860,28 @@ impl Workspace {
         self.open_menu(at, vec![vec![copy], second, share], cx);
     }
 
+    /// A Commits page's order (Design round 87, C1): Newest first, Oldest first.
+    pub(super) fn commits_order_menu(&mut self, at: Point<gpui::Pixels>, cx: &mut Context<Self>) {
+        let Some(branches) = self.branches() else {
+            return;
+        };
+        let oldest = branches.oldest_first(cx);
+        let entry = |name: &'static str, on: bool| {
+            Entry::new(
+                name,
+                Act::new(move |this, _, cx| {
+                    if let Some(b) = this.branches() {
+                        b.set_oldest_first(on, cx);
+                    }
+                    cx.notify();
+                }),
+            )
+            .checked(oldest == on)
+        };
+        let order = vec![entry("Newest first", false), entry("Oldest first", true)];
+        self.open_menu(at, vec![order], cx);
+    }
+
     fn commit_context(&mut self, ix: usize, at: Point<gpui::Pixels>, cx: &mut Context<Self>) {
         let Some(commit) = self.branches().and_then(|b| b.commit(ix, cx)) else {
             return;

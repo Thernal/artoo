@@ -87,6 +87,8 @@ pub struct History {
     /// (`commits_page`).
     pub pick: Option<git2::Oid>,
     pub pick_to: Option<git2::Oid>,
+    /// A Commits page lists the oldest first (Design round 87, C1): for the session.
+    pub oldest_first: bool,
     /// Its lists' widths: the Commits section's (`side-commits`), the Commits page's (`commits`).
     pub widths: artoo_ui_kit::room::Widths,
     /// The version you read of the request open, kept while it stays open (#187).
@@ -212,6 +214,7 @@ impl Default for History {
             reload: None,
             pick: None,
             pick_to: None,
+            oldest_first: false,
             widths: Default::default(),
             kept_read: None,
             main_changes: false,
@@ -841,6 +844,19 @@ impl artoo_branches_api::Branches for Handle {
         if let Some(h) = self.0.upgrade() {
             h.update(cx, |h, cx| {
                 h.step_pick(down);
+                cx.notify()
+            });
+        }
+    }
+
+    fn oldest_first(&self, cx: &gpui::App) -> bool {
+        self.0.upgrade().is_some_and(|h| h.read(cx).oldest_first)
+    }
+
+    fn set_oldest_first(&self, on: bool, cx: &mut gpui::App) {
+        if let Some(h) = self.0.upgrade() {
+            h.update(cx, |h, cx| {
+                h.oldest_first = on;
                 cx.notify()
             });
         }
