@@ -121,10 +121,11 @@ impl Workspace {
         notes: &[&crate::notes::Notes],
         cx: &App,
     ) -> FilePins {
+        // A note hidden is not pinned (artoo-reports #24): Hide took it off only where its line was looked up.
         let notes = notes
             .iter()
             .flat_map(|n| n.notes.iter())
-            .filter(|n| n.path == path)
+            .filter(|n| n.path == path && !n.hidden)
             .map(|n| Anchored {
                 id: n.id,
                 old: false,
