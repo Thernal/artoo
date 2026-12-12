@@ -30,27 +30,19 @@ pub fn record(form: &Form, answered: Option<&Answered>) -> AnyElement {
             .collect(),
     };
     let many = form.kind.many();
-    let said = answered
-        .map(|a| a.words(Some(form)))
-        .filter(|w| !w.trim().is_empty());
+    // Plain rows, no box (Design round 70, C2): the pick is said again as your own note under them.
     div()
-        .ml(px(52.))
+        .ml(px(38.))
         .mr(px(12.))
-        .mb(px(8.))
-        .px(px(10.))
-        .py(px(6.))
+        .mb(px(10.))
         .flex()
         .flex_col()
-        .gap(px(3.))
-        .rounded(px(ROW_RADIUS))
-        .border_1()
-        .border_color(theme::island_border())
-        .text_size(px(12.))
+        .gap(px(6.))
         .children(rows.into_iter().map(|(label, on, nth)| {
             div()
                 .flex()
                 .items_center()
-                .gap(px(8.))
+                .gap(px(10.))
                 .text_color(if on { theme::text() } else { theme::faint() })
                 .child(match nth {
                     Some(n) => div()
@@ -71,17 +63,12 @@ pub fn record(form: &Form, answered: Option<&Answered>) -> AnyElement {
                     label,
                 ))
         }))
-        .child(
+        .children(answered.is_none().then(|| {
             div()
-                .pt(px(2.))
                 .text_size(px(11.))
-                .text_color(if said.is_some() {
-                    theme::muted()
-                } else {
-                    theme::faint()
-                })
-                .child(said.unwrap_or_else(|| "Not answered — the agent asked again".to_owned())),
-        )
+                .text_color(theme::faint())
+                .child("Not answered — the agent asked again")
+        }))
         .into_any_element()
 }
 

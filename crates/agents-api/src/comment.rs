@@ -223,6 +223,21 @@ impl Answered {
         }
     }
 
+    /// The answer as your own note says it under the question (Design round 70, C2): what was picked, then the note
+    /// after a dash — `From the toast — keep the toast short.`; the note alone when nothing was picked.
+    pub fn said(&self, form: Option<&Form>) -> String {
+        let note = self.note.trim();
+        let picked = self.your_call || !self.value.trim().is_empty() || !self.picks.is_empty();
+        if !picked {
+            return note.to_owned();
+        }
+        let gist = self.gist(form);
+        match note.is_empty() {
+            true => gist,
+            false => format!("{gist} — {note}"),
+        }
+    }
+
     /// The answer in words, for the agent: what was picked, then the note.
     pub fn words(&self, form: Option<&Form>) -> String {
         let mut parts = Vec::new();
@@ -491,6 +506,33 @@ pub fn export(repo: &str, comments: &[(Comment, Place)]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pick_is_said_with_its_note_after_a_dash() {
+        let form = Form {
+            kind: FormKind::One,
+            options: ["From the toast", "From the form"]
+                .map(|label| FormOption {
+                    label: label.into(),
+                    ..FormOption::default()
+                })
+                .to_vec(),
+        };
+        let mut a = Answered {
+            picks: vec![0],
+            note: " keep the toast short. ".into(),
+            ..Answered::default()
+        };
+        assert_eq!(
+            a.said(Some(&form)),
+            "From the toast — keep the toast short."
+        );
+        a.note.clear();
+        assert_eq!(a.said(Some(&form)), "From the toast");
+        a.picks.clear();
+        a.note = "Neither: ask me again\nlater".into();
+        assert_eq!(a.said(Some(&form)), "Neither: ask me again\nlater");
+    }
 
     #[test]
     fn a_comment_is_drawn_in_its_own_section_alone() {

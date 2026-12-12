@@ -605,17 +605,23 @@ impl Workspace {
             .filter(|n| !n.is_empty())
             .unwrap_or_else(|| "Agent".to_owned());
         let replies = comment.replies.iter().enumerate().map(|(ix, reply)| {
-            let record = reply
-                .form
-                .as_ref()
-                .filter(|_| ix != last || !asking_now)
-                .map(|form| {
-                    let answered = if ix == last {
-                        comment.answer.as_ref().or(reply.answered.as_ref())
-                    } else {
-                        reply.answered.as_ref()
-                    };
-                    artoo_agents_api::view::record(form, answered, cx)
+            let asked = reply.form.as_ref().filter(|_| ix != last || !asking_now);
+            let answered = asked.and_then(|_| match ix == last {
+                true => comment.answer.as_ref().or(reply.answered.as_ref()),
+                false => reply.answered.as_ref(),
+            });
+            let record = asked.map(|form| artoo_agents_api::view::record(form, answered, cx));
+            // Your pick under it, your own note (Design round 70, C2).
+            let yours = answered
+                .map(|a| a.said(asked))
+                .filter(|said| !said.is_empty())
+                .map(|said| {
+                    discussion::your_note(
+                        div()
+                            .text_color(theme::text())
+                            .child(said)
+                            .into_any_element(),
+                    )
                 });
             div()
                 .flex()
@@ -634,6 +640,7 @@ impl Workspace {
                     ),
                 ))
                 .children(record)
+                .children(yours)
         });
         // The agent asked with a form: answered here, the pick going to the drafts (#10 C).
         let form = self.agent_form(comment, asking.clone(), cx);

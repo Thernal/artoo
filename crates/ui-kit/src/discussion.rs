@@ -476,6 +476,35 @@ pub fn agent_note(name: &str, time: String, body: AnyElement) -> Div {
         )
 }
 
+/// Your own note in an agent's thread, laid out as its notes are: your face and You over its words (Design round 70,
+/// C2: your pick under its question).
+pub fn your_note(body: AnyElement) -> Div {
+    div()
+        .flex()
+        .items_start()
+        .gap(px(8.))
+        .mb(px(12.))
+        .child(avatar("You", true, 22.))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .child(
+                    div()
+                        .h(px(22.))
+                        .flex()
+                        .items_center()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(theme::text())
+                        .child("You"),
+                )
+                .child(div().min_w_0().child(body)),
+        )
+}
+
 /// The agent's face: its glyph in its colour on a faint disc of it, round as a person's (the owner, 2026-11-27).
 pub fn agent_face(size: f32) -> Div {
     div()

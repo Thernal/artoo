@@ -165,6 +165,16 @@ pub fn all() -> Vec<Scene> {
             },
         ),
         Scene::new(
+            "agents/answered",
+            "An agent's thread in Code on feature/login-state: a question answered, its choices plain and your pick your \
+             own note under it, then the question open (Design round 70, C2).",
+            |c| {
+                crate::seeds::agent_session(c);
+                c.checkout = Some("feature/login-state");
+                code(c, VM);
+            },
+        ),
+        Scene::new(
             "requests/state-menu",
             "The merged list's State menu open (Design round 87, A1): each state by its glyph and count, Every state \
              with all of them.",

@@ -5,7 +5,9 @@
 use crate::scene::Case;
 use crate::world::{HOUR, MIN, NOW};
 
-use artoo_agents_api::comment::{Comment, Form, FormKind, FormOption, Reply, Sent, State};
+use artoo_agents_api::comment::{
+    Answered, Comment, Form, FormKind, FormOption, Reply, Sent, State,
+};
 
 pub const VM: &str = "app/src/main/kotlin/com/acme/payments/login/LoginViewModel.kt";
 
@@ -131,7 +133,7 @@ pub fn agent_session(c: &mut Case) {
         11,
         VM,
         12,
-        "        submit(form)",
+        "        state = when (val result = auth.signIn(email, password)) {",
         "Keep the last form so Retry can resend it.",
         30 * MIN,
         State::Sent,
@@ -139,20 +141,41 @@ pub fn agent_session(c: &mut Case) {
         "code",
     );
     asks.sent = sent(NOW - 25 * MIN);
-    asks.replies = vec![reply(
-        "r11",
-        "That touches three places. Which should I do?",
-        NOW - 5 * MIN,
+    // A question answered before it, the pick and a word with it (Design round 70, C2).
+    let mut first = reply(
+        "r10",
+        "Retry from the toast, or from the form?",
+        NOW - 20 * MIN,
         Some(Form {
-            kind: FormKind::Many,
+            kind: FormKind::One,
             options: vec![
-                option("Set `lastForm` in `submit`", true),
-                option("Clear it on success", true),
-                option("Add a test: retry after a failure", true),
-                option("Rename `Done` to `Signed`", false),
+                option("From the toast", false),
+                option("From the form", false),
             ],
         }),
-    )];
+    );
+    first.answered = Some(Answered {
+        picks: vec![0],
+        note: "keep the toast short.".into(),
+        ..Answered::default()
+    });
+    asks.replies = vec![
+        first,
+        reply(
+            "r11",
+            "That touches three places. Which should I do?",
+            NOW - 5 * MIN,
+            Some(Form {
+                kind: FormKind::Many,
+                options: vec![
+                    option("Set `lastForm` in `submit`", true),
+                    option("Clear it on success", true),
+                    option("Add a test: retry after a failure", true),
+                    option("Rename `Done` to `Signed`", false),
+                ],
+            }),
+        ),
+    ];
     let mut did = comment(
         12,
         "README.md",
