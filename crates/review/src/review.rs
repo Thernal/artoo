@@ -528,6 +528,31 @@ impl Review {
                 .rounded_full()
                 .bg(theme::scrollbar())
         });
+        // The find's hits down the diff's right edge, the one stepped to strong (Design round 89, C1).
+        let ticks = self.find_ticks();
+        let ticks = (!ticks.is_empty()).then(|| {
+            let hit = theme::warning();
+            let faint = gpui::Rgba {
+                a: hit.a * 0.6,
+                ..hit
+            };
+            div()
+                .absolute()
+                .right(px(2.))
+                .top(px(8.))
+                .bottom(px(8.))
+                .w(px(6.))
+                .children(ticks.into_iter().map(move |(at, current)| {
+                    div()
+                        .absolute()
+                        .left_0()
+                        .top(gpui::relative(at))
+                        .w(px(6.))
+                        .h(px(3.))
+                        .rounded(px(1.))
+                        .bg(if current { hit } else { faint })
+                }))
+        });
         div()
             .id("diff-body")
             .relative()
@@ -558,6 +583,30 @@ impl Review {
                 .size_full(),
             )
             .children(thumb)
+            .children(ticks)
+    }
+
+    /// Where the find's hits stand down the diff, each a share of its rows, and whether it is the one stepped to. A
+    /// folded file's hits have no place.
+    fn find_ticks(&self) -> Vec<(f32, bool)> {
+        match &self.stack {
+            Some(stack) => {
+                let total = stack.total().max(1) as f32;
+                (stack.matches.iter().enumerate())
+                    .filter_map(|(i, &(file, row))| {
+                        let b = stack.block_of(file)?;
+                        let ix = stack.starts[b] + 1 + row;
+                        (row < stack.shown(b)).then_some((ix as f32 / total, i == stack.match_at))
+                    })
+                    .collect()
+            }
+            None => {
+                let total = self.rows.len().max(1) as f32;
+                (self.matches.iter().enumerate())
+                    .map(|(i, &ix)| (ix as f32 / total, i == self.match_at))
+                    .collect()
+            }
+        }
     }
 }
 
