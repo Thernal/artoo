@@ -3,7 +3,7 @@
 //! is a setting (⌥M), and a comment without markdown looks the same either way.
 
 use crate::pictures::{Picture, Pictures};
-use crate::{px, theme};
+use crate::{icons, px, theme};
 use artoo_core::highlight;
 use artoo_core::markdown::{self, Block, Helper, Inline, Mark};
 use gpui::{
@@ -162,7 +162,24 @@ pub fn body(
     sel: Option<Selecting>,
     cx: &App,
 ) -> AnyElement {
-    drawn(text, rich, key.into(), base, sel, None, cx)
+    drawn(text, rich, key.into(), base, sel, None, None, cx)
+}
+
+/// The lines a suggested change replaces, given its fence (`suggestion:-2+0`).
+pub type Replaces<'a> = dyn Fn(&str) -> Vec<String> + 'a;
+
+/// `body` of a comment on a diff's line: a suggested change in it shows the lines it replaces (`replaces`, given the
+/// fence) over the lines it would put in (Design round 70, D1).
+pub fn body_suggesting(
+    text: &str,
+    rich: bool,
+    key: impl Into<SharedString>,
+    base: Option<&str>,
+    sel: Option<Selecting>,
+    replaces: &Replaces<'_>,
+    cx: &App,
+) -> AnyElement {
+    drawn(text, rich, key.into(), base, sel, None, Some(replaces), cx)
 }
 
 /// `text` formatted, each of its top-level blocks — its paragraphs, counted from 1 — drawn as `wrap` has it (#241:
@@ -186,6 +203,7 @@ pub fn paragraphs(
         doc: None,
         pictures: crate::pictures::get(cx),
         cites: None,
+        replaces: None,
     };
     let blocks = markdown::parse(text);
     div()
@@ -197,9 +215,10 @@ pub fn paragraphs(
 
 /// An agent's words, formatted, with its cites (links of [`CITE_SCHEME`]) drawn in the text.
 pub fn body_cited(text: &str, key: impl Into<SharedString>, cites: Cites, cx: &App) -> AnyElement {
-    drawn(text, true, key.into(), None, None, Some(cites), cx)
+    drawn(text, true, key.into(), None, None, Some(cites), None, cx)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn drawn(
     text: &str,
     rich: bool,
@@ -207,6 +226,7 @@ fn drawn(
     base: Option<&str>,
     sel: Option<Selecting>,
     cites: Option<Cites>,
+    replaces: Option<&Replaces<'_>>,
     cx: &App,
 ) -> AnyElement {
     let mut ctx = Ctx {
@@ -220,6 +240,7 @@ fn drawn(
         doc: None,
         pictures: crate::pictures::get(cx),
         cites,
+        replaces,
     };
     let blocks = rich.then(|| markdown::parse(text));
     match blocks.filter(|b| markdown::is_rich(b)) {
@@ -260,6 +281,7 @@ pub fn doc_block(
         doc: Some(pictures),
         pictures: crate::pictures::get(cx),
         cites: None,
+        replaces: None,
     };
     self::block(block, &mut ctx)
 }
@@ -302,6 +324,8 @@ struct Ctx<'a> {
     /// Images from the web (the port hosts provides).
     pictures: Option<Arc<dyn Pictures>>,
     cites: Option<Cites>,
+    /// The lines a suggested change replaces, given its fence (`suggestion:-2+0`): a comment on a diff's line.
+    replaces: Option<&'a Replaces<'a>>,
 }
 
 /// A block of text that can be selected: numbered, its selection painted under it, the mouse
@@ -698,8 +722,8 @@ fn block(block: &Block, ctx: &mut Ctx) -> AnyElement {
     }
 }
 
-/// A fenced block: highlighted by its language; GitLab's `suggestion` blocks as the lines they
-/// would put in.
+/// A fenced block: highlighted by its language; GitLab's and GitHub's `suggestion` blocks as a suggested change —
+/// the lines it replaces, when the comment knows them, over the lines it would put in (Design round 70, D1).
 fn code_block(lang: &str, text: &str, marks: &[(usize, Mark)], ctx: &mut Ctx) -> AnyElement {
     let suggestion = lang.starts_with("suggestion");
     let spans = if suggestion {
@@ -707,6 +731,28 @@ fn code_block(lang: &str, text: &str, marks: &[(usize, Mark)], ctx: &mut Ctx) ->
     } else {
         highlight::highlight_lang(lang, text)
     };
+    let replaced: Vec<String> = match ctx.replaces {
+        Some(replaces) if suggestion => replaces(lang),
+        _ => Vec::new(),
+    };
+    // A suggested change's lines carry their sign, as a diff's do.
+    let sign = |sign: &'static str, color: gpui::Rgba| {
+        div().flex_none().w(px(16.)).text_color(color).child(sign)
+    };
+    let replaced_rows: Vec<Div> = (replaced.iter())
+        .map(|line| {
+            div()
+                .px(px(8.))
+                .flex()
+                .bg(theme::removed_line())
+                .child(sign("-", theme::removed()))
+                .child(div().min_w_0().child(if line.is_empty() {
+                    " ".to_owned()
+                } else {
+                    line.clone()
+                }))
+        })
+        .collect();
     let lines: Vec<Div> = text
         .split('\n')
         .enumerate()
@@ -737,39 +783,59 @@ fn code_block(lang: &str, text: &str, marks: &[(usize, Mark)], ctx: &mut Ctx) ->
             let mark = marks.iter().find(|(at, _)| *at == n).map(|(_, m)| *m);
             div()
                 .px(px(8.))
-                .when(suggestion, |s| s.bg(theme::added_line()))
+                .when(suggestion, |s| {
+                    s.flex()
+                        .bg(theme::added_line())
+                        .text_color(theme::added())
+                        .child(sign("+", theme::added()))
+                })
                 .when(mark == Some(Mark::Added), |s| s.bg(theme::added_line()))
                 .when(mark == Some(Mark::Removed), |s| {
                     s.bg(theme::removed_line()).opacity(0.7).line_through()
                 })
-                .child(text_block(styled.into_any_element(), layout, line, ctx))
+                .child(div().min_w_0().child(text_block(
+                    styled.into_any_element(),
+                    layout,
+                    line,
+                    ctx,
+                )))
         })
         .collect();
     div()
         .flex()
         .flex_col()
-        .rounded(px(4.))
+        .rounded(px(if suggestion { 6. } else { 4. }))
         .border_1()
         .border_color(theme::island_border())
         .bg(theme::editor())
         .overflow_hidden()
         .children(suggestion.then(|| {
             div()
-                .px(px(8.))
-                .py(px(2.))
-                .bg(theme::hover())
+                .px(px(10.))
+                .py(px(4.))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .border_b_1()
+                .border_color(theme::island_border())
                 .font_family(theme::ui_font())
-                .text_size(px(11.))
+                .text_size(px(12.))
                 .text_color(theme::muted())
+                .child(
+                    icons::icon("pencil")
+                        .size(px(12.))
+                        .text_color(theme::muted()),
+                )
                 .child("Suggested change")
         }))
         .child(
             div()
-                .py(px(4.))
+                .py(px(if suggestion { 0. } else { 4. }))
                 .font_family(theme::code_font())
                 .text_size(px(11.5))
-                .line_height(px(16.))
+                .line_height(px(if suggestion { 20. } else { 16. }))
                 .text_color(theme::code_text())
+                .children(replaced_rows)
                 .children(lines),
         )
         .into_any_element()

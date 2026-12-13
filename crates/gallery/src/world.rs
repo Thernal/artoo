@@ -749,4 +749,29 @@ impl World {
         ];
         self
     }
+
+    /// Request 398 with a suggested change on its strings: Ember's note on `ERROR`, saying it as the app does
+    /// (Design round 70, D1).
+    pub fn with_suggestion(mut self) -> World {
+        self.name = format!("{}-suggestion", self.name);
+        if let Some(r) = self.requests.iter_mut().find(|r| r.iid == 398) {
+            r.discussions.insert(
+                0,
+                Discussion {
+                    notes: vec![note(
+                        EMBER,
+                        "Say it the way the rest of the app does:\n\n```suggestion:-0+0\n    const val ERROR = \"We couldn't sign you in\"\n```",
+                        3 * HOUR,
+                    )],
+                    at: Some((
+                        "app/src/main/kotlin/com/acme/payments/login/LoginStrings.kt".into(),
+                        4,
+                    )),
+                    version: None,
+                    resolved: None,
+                },
+            );
+        }
+        self
+    }
 }

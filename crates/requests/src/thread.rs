@@ -53,6 +53,18 @@ pub fn render_thread(
     // What became of its line, as notes after its own (the owner, 2026-11-27).
     let history = rq.render_history(ix, look.latest, acts.clone());
     let first = &t.notes[0];
+    // What a suggested change in one of its notes replaces: the lines of its file the fence counts from its own.
+    let replaced = |lang: &str| -> Vec<String> {
+        let (Some(path), Some(line)) = (t.path.as_deref(), t.new_line) else {
+            return Vec::new();
+        };
+        let Some((from, to)) = text::suggestion_lines(lang, line) else {
+            return Vec::new();
+        };
+        (from..=to)
+            .map_while(|n| (look.line_text)(path, n))
+            .collect()
+    };
     let author = rq
         .current
         .and_then(|iid| rq.find(iid))
@@ -159,12 +171,13 @@ pub fn render_thread(
                 div()
                     .child(match edit_box {
                         Some(edit_box) => edit_box,
-                        None => markdown::body(
+                        None => markdown::body_suggesting(
                             &note.body,
                             look.rich,
                             format!("md-note-{ix}-{n}"),
                             look.link_base,
                             Some(look.selecting.clone()),
+                            &replaced,
                             cx,
                         ),
                     })

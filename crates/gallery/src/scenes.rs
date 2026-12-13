@@ -279,6 +279,15 @@ pub fn all() -> Vec<Scene> {
                 }),
         ),
         Scene::new(
+            "requests/suggested-change",
+            "A suggested change on request 398's strings (Design round 70, D1): the line as it is, red, over the line \
+             as it would be, green, under Suggested change.",
+            |c| {
+                c.world = c.world.clone().with_suggestion();
+                changes(c);
+            },
+        ),
+        Scene::new(
             "requests/state-menu",
             "The merged list's State menu open (Design round 87, A1): each state by its glyph and count, Every state \
              with all of them.",

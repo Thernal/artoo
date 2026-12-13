@@ -574,6 +574,8 @@ pub struct ThreadLook<'a> {
     pub fold: &'a dyn Fn(String, &str, bool, AnyElement) -> Option<AnyElement>,
     /// It was folded or opened a moment ago: its notes are drawn on their way.
     pub moving: bool,
+    /// A line of the diff shown, on its new side, by its file's path: what a suggested change in it replaces.
+    pub line_text: &'a dyn Fn(&str, u32) -> Option<String>,
 }
 
 /// A click on a discussion.

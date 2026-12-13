@@ -552,6 +552,15 @@ impl Workspace {
         };
         let fold =
             |key: String, moving: &str, open, content| self.folding(key, moving, open, content);
+        // The open file's lines, on their new side: what a suggested change replaces (Design round 70, D1).
+        let (data, open_path) = (self.diff_data(cx), self.current_path(cx));
+        let line_text = |path: &str, line: u32| -> Option<String> {
+            let data = data
+                .as_ref()
+                .filter(|_| open_path.as_deref() == Some(path))?;
+            let side = data.side(false);
+            (line >= 1 && line <= side.count()).then(|| side.line(line).0.to_owned())
+        };
         let look = ThreadLook {
             indent,
             open: self.mr_open(ix, cx),
@@ -576,6 +585,7 @@ impl Workspace {
             card: &card,
             fold: &fold,
             moving: self.motion.recent(&format!("thread-{ix}")),
+            line_text: &line_text,
         };
         let on: OnThread = Rc::new(move |event, cx| {
             this.update(cx, |this, cx| this.thread_event(ix, event, cx))

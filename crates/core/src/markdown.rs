@@ -976,6 +976,19 @@ pub fn mentions(text: &str) -> Vec<Range<usize>> {
     out
 }
 
+/// The lines a suggested change replaces, first and last, for a comment on line `line`: GitLab's fence counts them
+/// from it (`suggestion:-2+0`, the line and the two above it); a bare `suggestion` (GitHub's) is the line alone.
+/// `None` for a fence that is no suggestion, or that reaches above the file.
+pub fn suggestion_lines(lang: &str, line: u32) -> Option<(u32, u32)> {
+    let rest = lang.trim().strip_prefix("suggestion")?;
+    let Some(offsets) = rest.strip_prefix(':') else {
+        return rest.is_empty().then_some((line, line));
+    };
+    let (above, below) = offsets.strip_prefix('-')?.split_once('+')?;
+    let (above, below): (u32, u32) = (above.parse().ok()?, below.parse().ok()?);
+    Some((line.checked_sub(above)?.max(1), line + below))
+}
+
 /// The words of `source` without its markers, on one line: for the one-line previews of a comment.
 pub fn plain(source: &str) -> String {
     fn walk(blocks: &[Block], out: &mut Vec<String>) {
@@ -1198,6 +1211,17 @@ pub fn newline(edit: &mut TextEdit) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_suggestion_names_the_lines_it_replaces() {
+        use super::suggestion_lines;
+        assert_eq!(suggestion_lines("suggestion:-2+0", 5), Some((3, 5)));
+        assert_eq!(suggestion_lines("suggestion:-0+1", 5), Some((5, 6)));
+        assert_eq!(suggestion_lines("suggestion", 5), Some((5, 5)));
+        assert_eq!(suggestion_lines("suggestion:-9+0", 5), None);
+        assert_eq!(suggestion_lines("rust", 5), None);
+        assert_eq!(suggestion_lines("suggestions", 5), None);
+    }
+
     use super::*;
 
     #[test]
