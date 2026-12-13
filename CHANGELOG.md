@@ -62,6 +62,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
 - **A commit's Overview as Design draws it.** Its subject larger, the page no wider than it reads well, and its
   files one framed row — their count and lines, Changes at its end — that opens them whole.
+- **⌘-click the project's name for its folders.** In the title bar, ⌘-clicking the project's name lists the project
+  and every folder it lives in, up to the disk, each with where it is; one picked opens in Finder.
 - **The working tree's views are its page's tabs.** All changes and Not staged only sit in the page bar beside its
   name; the head over its diff is gone, its counts staying in the side panel.
 - **A hover can open the folded menu.** With Settings → Appearance → The menu → A hover on the folded menu set to

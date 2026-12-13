@@ -79,8 +79,12 @@ fn title_bar(bar: TitleBar, host: Rc<dyn TitleHost>) -> impl IntoElement {
                 .child(repo)
                 .child(icons::icon("chevron").text_color(theme::muted()))
                 // Open a repository (⌘T): the projects filtered as you type, a path, Browse
-                // (the developer, 2026-10-23: its old menu took no typing).
-                .on_click(move |_, window, cx| projects.projects(window, cx))
+                // (the developer, 2026-10-23: its old menu took no typing). ⌘-clicked, the folders it lives in
+                // (Design round 67, D2).
+                .on_click(move |e, window, cx| match e.modifiers().platform {
+                    true => projects.folders(e.position(), window, cx),
+                    false => projects.projects(window, cx),
+                })
         }))
         .child(
             // The empty part of the bar: a double click zooms the window, as in other apps.

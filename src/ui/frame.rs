@@ -176,6 +176,10 @@ impl title::TitleHost for TitleGlue {
         self.tab(cx, |this, cx| this.search(artoo_shell_api::search::ALL, cx));
     }
 
+    fn folders(&self, at: Point<gpui::Pixels>, _: &mut Window, cx: &mut App) {
+        self.tab(cx, |this, cx| this.folders_menu(at, cx));
+    }
+
     fn settings(&self, _: &mut Window, cx: &mut App) {
         self.tab(cx, |this, cx| this.open_settings(cx));
     }

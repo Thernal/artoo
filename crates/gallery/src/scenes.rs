@@ -227,6 +227,15 @@ pub fn all() -> Vec<Scene> {
                 .value("as-opened", |c| c.data("layout.txt", "opens_flat=true\n")),
         ),
         Scene::new(
+            "title/folders",
+            "The project's name ⌘-clicked (Design round 67, D2): the project and each folder it lives in, with where \
+             it is; one picked opens in Finder.",
+            |c| {
+                c.set("ARTOO_SNAPSHOT_MR", "398");
+                c.set("ARTOO_SNAPSHOT_CLICK", "cmd:187,19");
+            },
+        ),
+        Scene::new(
             "requests/state-menu",
             "The merged list's State menu open (Design round 87, A1): each state by its glyph and count, Every state \
              with all of them.",

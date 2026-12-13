@@ -215,6 +215,41 @@ impl Workspace {
         bar(route.as_ref(), cx)
     }
 
+    /// The project's name ⌘-clicked (Design round 67, D2): the project and each folder it lives in, up to the disk,
+    /// each with where it is; one picked opens in Finder.
+    pub(super) fn folders_menu(&mut self, at: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
+        use super::menu::{Act, Entry};
+        let Some(root) = self.root.clone() else {
+            return;
+        };
+        let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+        let said = |path: &std::path::Path| match &home {
+            Some(home) if path == home => "~".to_owned(),
+            Some(home) => match path.strip_prefix(home) {
+                Ok(rest) => format!("~/{}", rest.display()),
+                Err(_) => path.display().to_string(),
+            },
+            None => path.display().to_string(),
+        };
+        let folders = root.ancestors().map(|path| {
+            let name = match path.file_name() {
+                Some(name) => name.to_string_lossy().into_owned(),
+                None => "Macintosh HD".to_owned(),
+            };
+            let icon = match () {
+                _ if path == root => "folder",
+                _ if Some(path) == home.as_deref() => "house",
+                _ if path.parent().is_none() => "laptop",
+                _ => "folder",
+            };
+            let open = path.to_path_buf();
+            Entry::new(name, Act::new(move |_, _, cx| cx.open_with_system(&open)))
+                .icon(icon)
+                .under(said(path))
+        });
+        self.open_menu(at, vec![folders.collect()], cx)
+    }
+
     /// A folder of the path's right click: a note for your agent on it, its path, Finder.
     fn crumb_menu(
         &mut self,

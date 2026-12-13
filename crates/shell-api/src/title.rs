@@ -29,6 +29,10 @@ pub trait TitleHost {
     fn project_menu(&self, at: Point<Pixels>, window: &mut Window, cx: &mut App);
     /// The project clicked: a repository to open.
     fn projects(&self, window: &mut Window, cx: &mut App);
+    /// The project ⌘-clicked, at `at` (Design round 67, D2): the folders it lives in, each opening in Finder.
+    fn folders(&self, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
+        let _ = (at, window, cx);
+    }
     fn search(&self, window: &mut Window, cx: &mut App);
     fn settings(&self, window: &mut Window, cx: &mut App);
 }
