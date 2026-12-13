@@ -339,11 +339,111 @@ struct Drawn {
     /// Its pages open, those in folded groups too.
     pages: usize,
     shut: bool,
+    /// Folded, each of its pages open as its glyph (`rail_opens`).
+    rail: Vec<AnyElement>,
+}
+
+/// Folded, a page open is its glyph under the places, lit while it is on screen; a hover names it, its place over
+/// its whole name; a click opens it (Design round 67, B1).
+fn rail_opens(
+    host: &Rc<dyn SpacesHost>,
+    space: Space,
+    id: &SharedString,
+    place: (&'static str, &'static str),
+    opens: Vec<Open>,
+) -> Vec<AnyElement> {
+    (opens.into_iter().enumerate())
+        .filter(|(_, open)| open.head.is_none())
+        .map(|(n, open)| {
+            let host = host.clone();
+            let tip = RailTip {
+                place,
+                hue: space_hue(space.name()),
+                name: match open.tip.is_empty() {
+                    true => open.label.clone().into(),
+                    false => open.tip.clone().into(),
+                },
+            };
+            div()
+                .id(SharedString::from(format!("{id}-rail-{n}")))
+                .relative()
+                .flex_none()
+                .h(px(32.))
+                .flex()
+                .items_center()
+                .pl(px(CENTRED + 0.5))
+                .rounded(px(ROW_RADIUS))
+                .cursor_pointer()
+                .map(|s| match open.on {
+                    true => s.bg(theme::selected()),
+                    false => s.hover(|s| s.bg(theme::hover())),
+                })
+                .child(
+                    div()
+                        .flex_none()
+                        .size(px(16.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(open.icon),
+                )
+                // Not read yet: the dot on its glyph's corner.
+                .when(open.news, |s| {
+                    s.child(
+                        div()
+                            .absolute()
+                            .top(px(7.))
+                            .left(px(CENTRED + 13.))
+                            .size(px(6.))
+                            .rounded_full()
+                            .bg(theme::accent()),
+                    )
+                })
+                .tooltip_show_delay(hover::LONG)
+                .tooltip(move |_, cx| cx.new(|_| tip.clone()).into())
+                .on_click(move |e: &ClickEvent, window, cx| {
+                    host.open(space, n, e.modifiers().shift, window, cx)
+                })
+                .into_any_element()
+        })
+        .collect()
+}
+
+/// A folded page's hover (Design round 67, B1): its place's glyph and name, then its whole name.
+#[derive(Clone)]
+struct RailTip {
+    place: (&'static str, &'static str),
+    hue: gpui::Rgba,
+    name: SharedString,
+}
+
+impl Render for RailTip {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let tip = artoo_ui_kit::components::tooltip_box()
+            .mt(px(6.))
+            .max_w(px(320.))
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .text_size(px(11.))
+                    .text_color(theme::secondary())
+                    .child(icons::icon(self.place.1).size(px(11.)).text_color(self.hue))
+                    .child(words::say(self.place.0).into_owned()),
+            )
+            .child(self.name.clone());
+        motion::appear(tip, "tip-in", motion::FAST, |tip, v| tip.opacity(v))
+    }
 }
 
 /// The menu in its sections (Design round 77): the places, each a row; Pinned after them, before Open, while it holds a
 /// page; Open, what is open in each place under a head of its own — its glyph in its hue, its name, its count — which
-/// folds it; Groups last, while it holds a group. Folded to its icons, the places alone.
+/// folds it; Groups last, while it holds a group. Folded to its icons, the places, then a rule and every page open as its
+/// glyph (Design round 67, B1).
 fn sections(drawn: Vec<Drawn>, named: bool, host: &Rc<dyn SpacesHost>) -> Vec<AnyElement> {
     let (pinned, grouped) = (
         artoo_shell_api::spaces::PINNED,
@@ -390,6 +490,7 @@ fn sections(drawn: Vec<Drawn>, named: bool, host: &Rc<dyn SpacesHost>) -> Vec<An
     let mut pinned_part = Vec::new();
     let mut open_part = Vec::new();
     let mut groups_part = Vec::new();
+    let mut rail = Vec::new();
     for d in drawn {
         // Pinned and Groups are sections of the menu, their titles folding them.
         if d.space == pinned || d.space == grouped {
@@ -404,6 +505,7 @@ fn sections(drawn: Vec<Drawn>, named: bool, host: &Rc<dyn SpacesHost>) -> Vec<An
             continue;
         }
         places.push(d.head);
+        rail.extend(d.rail);
         if !named || d.opens.is_none() && d.pages == 0 {
             continue;
         }
@@ -444,6 +546,18 @@ fn sections(drawn: Vec<Drawn>, named: bool, host: &Rc<dyn SpacesHost>) -> Vec<An
         open_part.extend(d.opens);
     }
     let mut out = places;
+    if !rail.is_empty() {
+        out.push(
+            div()
+                .flex_none()
+                .h(px(1.))
+                .mx(px(8.))
+                .my(px(6.))
+                .bg(theme::island_border())
+                .into_any_element(),
+        );
+        out.extend(rail);
+    }
     out.extend(pinned_part);
     if !open_part.is_empty() {
         out.push(section("menu-section-open", "Open", None));
@@ -712,6 +826,14 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
         });
         let shows = !folded && !shut && !opens.is_empty();
         let pages = row.pages;
+        // Folded, its pages are glyphs under the places instead (Design round 67, B1).
+        let (opens, rail) = match named {
+            true => (opens, Vec::new()),
+            false => (
+                Vec::new(),
+                rail_opens(&host, space, &id, (label, row.icon), opens),
+            ),
+        };
         let opens = opens
             .into_iter()
             .enumerate()
@@ -1010,6 +1132,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
             icon: row.icon,
             pages,
             shut,
+            rail,
         }
     };
     let drawn: Vec<Drawn> = (menu.rows.into_iter())

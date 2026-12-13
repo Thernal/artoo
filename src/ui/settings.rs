@@ -234,6 +234,9 @@ impl Workspace {
         let animations = switch("animations", s.animations).on_click(cx.listener(
             |this, _: &ClickEvent, _, cx| this.set_animations(!this.settings.animations, cx),
         ));
+        let menu_folded = switch("menu-folded", self.layout.fold_places).on_click(cx.listener(
+            |this, _: &ClickEvent, _, cx| this.set_menu_folded(!this.layout.fold_places, cx),
+        ));
         let refresh = switch("refresh", s.auto_refresh).on_click(cx.listener(
             |this, _: &ClickEvent, _, cx| {
                 this.change_settings(
@@ -367,6 +370,12 @@ impl Workspace {
             PANES,
             None,
             Some(|this, right, _, cx| this.change_settings(|this| this.settings.flat = right, cx)),
+        );
+        row_keys(
+            cx,
+            FOLDED_MENU,
+            Some(|this, _, cx| this.set_menu_folded(!this.layout.fold_places, cx)),
+            None,
         );
         row_keys(
             cx,
@@ -504,6 +513,17 @@ impl Workspace {
                 }),
                 "Off",
             ),
+            // The menu (Design round 67, B3): folded or not; ⌘B does the same.
+            Own::part(APPEARANCE, 30, subhead("The menu")),
+            Own::row_to(
+                FOLDED_MENU,
+                31,
+                menu_folded,
+                self.layout
+                    .fold_places
+                    .then(|| reset(cx, |this, _, cx| this.set_menu_folded(false, cx))),
+                "Off",
+            ),
             Own::part(APPEARANCE, 40, subhead("Fonts and size")),
             Own::named(INTERFACE_FONT, 41, ui_face),
             Own::named(CODE_FONT, 42, code_face),
@@ -597,6 +617,16 @@ impl Workspace {
             ),
         ])
         .collect()
+    }
+
+    /// The menu folded to its glyphs, or open, as Settings sets it: kept in `layout.txt` (⌘B does the same).
+    fn set_menu_folded(&mut self, on: bool, cx: &mut Context<Self>) {
+        if self.layout.fold_places != on {
+            self.mark_motion("places-fold", cx);
+            self.layout.fold_places = on;
+            self.save_layout();
+            cx.notify();
+        }
     }
 
     fn set_animations(&mut self, on: bool, cx: &mut Context<Self>) {
@@ -1209,6 +1239,9 @@ const INTERFACE_SIZE: Named = Named::new(APPEARANCE, "Interface size")
     .value(|| format!("{:.0} %", artoo_ui_kit::ui_zoom() * 100.));
 const PANES: Named = Named::new(APPEARANCE, "Panes").words("islands flat borders gaps layout");
 const ANIMATIONS: Named = Named::new(APPEARANCE, "Animations").words("motion reduce");
+const FOLDED_MENU: Named = Named::new(APPEARANCE, "Folded to its glyphs")
+    .detail("The page gets the room.")
+    .words("menu fold rail icons sidebar");
 const OPEN_FILES: Named = Named::new(PROJECTS, "Open files in").words("general editor program");
 const OPEN_REPO: Named =
     Named::new(PROJECTS, "Open a repository in").words("general window tab ask");
@@ -1269,6 +1302,7 @@ pub(super) fn install(cx: &mut App) {
         INTERFACE_FONT,
         CODE_FONT,
         INTERFACE_SIZE,
+        FOLDED_MENU,
         PANES,
         ANIMATIONS,
         OPEN_FILES,

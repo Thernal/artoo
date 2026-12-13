@@ -191,6 +191,20 @@ pub fn all() -> Vec<Scene> {
                 .value("sent", |c| c.set("ARTOO_SNAPSHOT_CLICK", "1260,260")),
         ),
         Scene::new(
+            "menu/folded",
+            "The menu folded (Design round 67, B1): the places, a rule, every page open as its glyph, the one on \
+             screen lit; a hover names a page, its place over its whole name.",
+            |c| {
+                c.set("ARTOO_SNAPSHOT_MR", "398");
+                c.set("ARTOO_SNAPSHOT_STEPS", "110,126; wait; cmd-b; wait");
+            },
+        )
+        .cross(
+            Axis::new("pointer")
+                .value("pages", |_| {})
+                .value("hover", |c| c.set("ARTOO_SNAPSHOT_HOVER", "74,243")),
+        ),
+        Scene::new(
             "requests/state-menu",
             "The merged list's State menu open (Design round 87, A1): each state by its glyph and count, Every state \
              with all of them.",
