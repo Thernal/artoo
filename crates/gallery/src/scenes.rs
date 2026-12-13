@@ -771,7 +771,13 @@ pub fn all() -> Vec<Scene> {
                     c.view("find-files=LoginState");
                 })
                 .value("held-cmd", |c| c.set("ARTOO_SNAPSHOT_HELD", "cmd"))
-                .value("held-ctrl-cmd", |c| c.set("ARTOO_SNAPSHOT_HELD", "ctrl-cmd")),
+                .value("held-ctrl-cmd", |c| c.set("ARTOO_SNAPSHOT_HELD", "ctrl-cmd"))
+                // A folder's page with a note for your agent on it, opened from its crumb (Design round 89, C6).
+                .value("folder-note", |c| {
+                    crate::seeds::folder_note(c);
+                    code(c, "app/src/main/kotlin/com/acme/payments/network/Retry.kt");
+                    c.set("ARTOO_SNAPSHOT_CLICK", "785,59;831,137");
+                }),
         ),
         Scene::new(
             "look",

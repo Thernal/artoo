@@ -1680,13 +1680,13 @@ impl CodeSpace {
                     .border_color(theme::island_border())
                     .text_size(px(12.))
                     // Its path and count are the bar's, its name the tab's (A, 2026-10-23); what it is read at
-                    // the revision chip's (#208).
+                    // the revision chip's (#208). Its key only while ⌘ is held (Design round 76), as every key.
                     .child(div().flex_1())
-                    .child(
+                    .children(artoo_ui_kit::keys::held().is_some().then(|| {
                         div()
                             .text_color(theme::faint())
-                            .child("c writes a note for your agent"),
-                    ),
+                            .child("c writes a note for your agent")
+                    })),
             )
             .child(
                 div()

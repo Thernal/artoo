@@ -93,6 +93,25 @@ pub fn agent_comments(c: &mut Case) {
     );
 }
 
+/// A note for your agent on Code's `network/` folder, not sent: the folder's page heads with it (Design round 89, C6).
+pub fn folder_note(c: &mut Case) {
+    let list = vec![comment(
+        21,
+        "app/src/main/kotlin/com/acme/payments/network/",
+        0,
+        "",
+        "Every call in `network/` retries by hand with `delay(500)`. Move them onto one backoff and delete the loops.",
+        10 * MIN,
+        State::Draft,
+        "main",
+        "code",
+    )];
+    c.data(
+        "comments/{repo_key}.json",
+        serde_json::to_string_pretty(&list).unwrap_or_default(),
+    );
+}
+
 /// A Claude Code session listening on the project's `feature/login-state`, with what is between you: a question with
 /// its form open and a comment it says it did (Needs you), one it works on, a draft for it, two done (round 75).
 pub fn agent_session(c: &mut Case) {
