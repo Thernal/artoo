@@ -741,6 +741,29 @@ impl World {
         w
     }
 
+    /// `linked`'s, with the Tasks fixture's PAY-412 in a branch's name and a commit's message, for a case that
+    /// loads the Tasks plugin: a key in a description, a branch's name (Design round 89, A1) and `Refs` in a commit's
+    /// Overview (round 89, B1), each a link with its card.
+    pub fn keyed() -> World {
+        let mut w = World::linked();
+        w.name = "keyed".into();
+        if let Some(r) = w.requests.iter_mut().find(|r| r.iid == 390) {
+            r.branch = "fix/PAY-412-refund-rounding".into();
+        }
+        w.history.push((
+            KESTREL,
+            "Round a refund once, on the total\n\nHalf-even, after the parts are summed, so a three-way split adds \
+             up.\n\nRefs PAY-412"
+                .into(),
+            vec![(
+                "docs/refunds.md".into(),
+                "# Refunds\n\nRounded once, half-even, on the total.\n".into(),
+            )],
+            2 * HOUR,
+        ));
+        w
+    }
+
     /// Main and the requests' branches fetched from origin: Branches' Remote tab lists them (Design round 89, A2).
     pub fn with_fetched(mut self) -> World {
         self.name = format!("{}-fetched", self.name);

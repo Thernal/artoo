@@ -382,6 +382,35 @@ pub fn all() -> Vec<Scene> {
                     c.set("ARTOO_SNAPSHOT_HOVER", "-100,-100");
                 }),
         ),
+        Scene::new(
+            "tracker/keys",
+            "The Tasks fixture's PAY-412 where the app writes text, the Tasks plugin loaded: in request 398's \
+             description (Design round 85, B1), in a branch's name (round 89, A1) and as Refs in a commit's Overview \
+             (round 89, B1), each a link with its card.",
+            |c| {
+                tasks(c);
+                c.world = World::keyed();
+            },
+        )
+        .cross(
+            Axis::new("where")
+                .value("description", |c| {
+                    c.set("ARTOO_SNAPSHOT_MR", "398");
+                    c.set("ARTOO_SNAPSHOT_HOVER", "700,352");
+                })
+                .value("branch", |c| {
+                    keys(c, "ctrl-cmd-3");
+                    c.set("ARTOO_SNAPSHOT_HOVER", "365,583");
+                })
+                .value("commit", |c| {
+                    c.set(
+                        "ARTOO_SNAPSHOT_COMMIT",
+                        "{sha:Round a refund once, on the total}",
+                    );
+                    c.set("ARTOO_SNAPSHOT_CLICK", "590,58");
+                    c.set("ARTOO_SNAPSHOT_HOVER", "653,251");
+                }),
+        ),
         Scene::new("code", "Code: the project's tree and a file.", |c| {
             keys(c, "ctrl-cmd-2")
         })

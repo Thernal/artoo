@@ -30,12 +30,14 @@ pub struct Built {
 }
 
 impl Built {
-    /// `text` with each `{sha:<message>}` the hash of main's commit with that message, and each `{push:<iid>:<n>}`
-    /// the head of request `iid`'s `n`th push (a version you read, say).
+    /// `text` with each `{sha:<message>}` the hash of main's commit with that message, or with that first line, and
+    /// each `{push:<iid>:<n>}` the head of request `iid`'s `n`th push (a version you read, say).
     pub fn shas(&self, text: &str) -> String {
         let mut out = text.to_owned();
         for (message, hash) in &self.commits {
             out = out.replace(&format!("{{sha:{message}}}"), hash);
+            let subject = message.lines().next().unwrap_or_default();
+            out = out.replace(&format!("{{sha:{subject}}}"), hash);
         }
         for (iid, pushes) in &self.pushes {
             for (n, p) in pushes.iter().enumerate() {
