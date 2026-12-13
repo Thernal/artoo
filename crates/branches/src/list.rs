@@ -66,6 +66,8 @@ pub enum Item {
         open: bool,
     },
     NoMatch(String),
+    /// The Remote tab of a project with no remote.
+    NoRemote,
     /// Under the one local branch: why the list is short (Design round 89, A2).
     OnlyOne(String),
     /// The room under the last row.
@@ -82,6 +84,30 @@ pub fn items(h: &History, rows: &[BranchRow], filter: &str) -> Vec<Item> {
         list.extend(rows.iter().map(|r| row(*r, true)));
         if rows.is_empty() {
             list.push(Item::NoMatch(filter.to_owned()));
+        }
+        list.push(Item::Tail);
+        return list;
+    }
+    // The Remote tab (Design round 89, A2): each remote's name over its branches, open until folded.
+    if h.roots.tab == artoo_branches_api::BranchTab::Remote {
+        let remotes = h.remote_branches();
+        if remotes.is_empty() {
+            list.push(Item::NoRemote);
+        }
+        for (remote, ixs) in remotes {
+            let open = !h.roots.shut_remotes.contains(&remote);
+            let moving = h.roots.remote_motion.recent(&remote_key(&remote));
+            list.push(Item::Remote {
+                remote: remote.clone(),
+                count: ixs.len(),
+                open,
+            });
+            // Its branches fold under it as one, in size and alpha (#110); shut and still, none is drawn.
+            if moving {
+                list.push(Item::Fold { remote, open });
+            } else if open {
+                list.extend(ixs.into_iter().map(|ix| row(BranchRow::Branch(ix), false)));
+            }
         }
         list.push(Item::Tail);
         return list;
@@ -107,21 +133,6 @@ pub fn items(h: &History, rows: &[BranchRow], filter: &str) -> Vec<Item> {
     );
     if let (Some(only), 1) = (local.clone().next(), local.count()) {
         list.push(Item::OnlyOne(only.name.clone()));
-    }
-    for (remote, ixs) in h.remote_branches() {
-        let open = h.roots.open_remotes.contains(&remote);
-        let moving = h.roots.remote_motion.recent(&remote_key(&remote));
-        list.push(Item::Remote {
-            remote: remote.clone(),
-            count: ixs.len(),
-            open,
-        });
-        // Its branches fold under it as one, in size and alpha (#110); shut and still, none is drawn.
-        if moving {
-            list.push(Item::Fold { remote, open });
-        } else if open {
-            list.extend(ixs.into_iter().map(|ix| row(BranchRow::Branch(ix), false)));
-        }
     }
     list.push(Item::Tail);
     list
@@ -154,6 +165,13 @@ pub fn draw(h: &History, item: &Item, look: &ListLook, acts: &Acts) -> AnyElemen
             .text_size(px(12.))
             .text_color(theme::muted())
             .child(format!("No branch matches “{filter}”."))
+            .into_any_element(),
+        Item::NoRemote => div()
+            .px(px(16.))
+            .py(px(10.))
+            .text_size(px(12.))
+            .text_color(theme::muted())
+            .child("No remote branches: they show up here once fetched from a remote.")
             .into_any_element(),
         Item::OnlyOne(name) => div().w_full().px(px(8.)).py(px(6.)).child(
             div()
@@ -1183,26 +1201,50 @@ mod tests {
     #[test]
     fn two_thousand_branches_are_lines_made_once_and_none_of_them_is_drawn_here() {
         let mut h = history(200, 1800);
-        h.roots.open_remotes.insert("origin".to_owned());
         let items = items(&h, &h.rows(""), "");
-        // Working tree (heading, row), Local (heading, 200), origin (header, 1800), the tail.
-        assert_eq!(items.len(), 2 + 1 + 200 + 1 + 1800 + 1);
+        // Local: Working tree (heading, row), Local (heading, 200), the tail.
+        assert_eq!(items.len(), 2 + 1 + 200 + 1);
         assert_eq!(items.last(), Some(&Item::Tail));
-        // Shut, a remote is its header alone.
-        h.roots.open_remotes.clear();
-        assert_eq!(super::items(&h, &h.rows(""), "").len(), 2 + 1 + 200 + 1 + 1);
+        // Remote: origin (header, 1800), the tail; folded, its header alone.
+        h.roots.tab = artoo_branches_api::BranchTab::Remote;
+        assert_eq!(super::items(&h, &h.rows(""), "").len(), 1 + 1800 + 1);
+        h.roots.shut_remotes.insert("origin".to_owned());
+        assert_eq!(super::items(&h, &h.rows(""), "").len(), 1 + 1);
     }
 
     #[test]
     fn a_change_splices_only_the_lines_that_differ() {
         let mut h = history(10, 10);
-        let shut = items(&h, &h.rows(""), "");
-        h.roots.open_remotes.insert("origin".to_owned());
+        h.roots.tab = artoo_branches_api::BranchTab::Remote;
         let open = items(&h, &h.rows(""), "");
+        h.roots.shut_remotes.insert("origin".to_owned());
+        let shut = items(&h, &h.rows(""), "");
         let (old, new) = changed(&shut, &open);
-        // The remote's header changes (its chevron), its ten branches come in; the rest stays.
-        assert_eq!(old, shut.len() - 2..shut.len() - 1);
+        // The remote's header changes (its chevron), its ten branches come in; the tail stays.
+        assert_eq!(old, 0..1);
         assert_eq!(new, 11);
         assert_eq!(changed(&open, &open), (open.len()..open.len(), 0));
+    }
+
+    #[test]
+    fn each_tab_lists_its_own_branches_and_finds_among_them() {
+        let mut h = history(3, 2);
+        let names = |h: &History, filter: &str| -> Vec<String> {
+            (h.rows(filter).into_iter())
+                .filter_map(|r| match r {
+                    BranchRow::Branch(ix) => Some(h.branches[ix].name.clone()),
+                    _ => None,
+                })
+                .collect()
+        };
+        assert_eq!(names(&h, ""), ["local-0", "local-1", "local-2"]);
+        assert_eq!(names(&h, "remote"), Vec::<String>::new());
+        h.roots.tab = artoo_branches_api::BranchTab::Remote;
+        assert_eq!(names(&h, ""), ["origin/remote-0", "origin/remote-1"]);
+        assert_eq!(names(&h, "local"), Vec::<String>::new());
+        assert_eq!(
+            h.tab_counts(),
+            (artoo_branches_api::BranchTab::Remote, 3, 2)
+        );
     }
 }

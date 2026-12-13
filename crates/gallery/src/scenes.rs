@@ -467,6 +467,19 @@ pub fn all() -> Vec<Scene> {
             },
         ),
         Scene::new(
+            "branches/tabs",
+            "Branches' Local and Remote tabs (Design round 89, A2): the local branches, and origin's on Remote.",
+            |c| {
+                keys(c, "ctrl-cmd-3");
+                c.world = World::typical().with_fetched();
+            },
+        )
+        .cross(
+            Axis::new("tab")
+                .value("local", |_| {})
+                .value("remote", |c| c.set("ARTOO_SNAPSHOT_CLICK", "457,59")),
+        ),
+        Scene::new(
             "settings/notifications",
             "Settings → Notifications (Design round 90, A2): each kind's channels as glyphs, a plugin's group.",
             |c| c.view("settings:notifications"),

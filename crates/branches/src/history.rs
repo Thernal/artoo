@@ -574,11 +574,22 @@ impl artoo_branches_api::Branches for Handle {
         }
     }
 
-    fn count_line(&self, cx: &gpui::App) -> String {
-        self.0
-            .upgrade()
-            .map(|h| h.read(cx).count_line())
+    fn tab(&self, cx: &gpui::App) -> (artoo_branches_api::BranchTab, usize, usize) {
+        (self.0.upgrade())
+            .map(|h| h.read(cx).tab_counts())
             .unwrap_or_default()
+    }
+
+    fn set_tab(&self, tab: artoo_branches_api::BranchTab, cx: &mut gpui::App) {
+        if let Some(h) = self.0.upgrade() {
+            h.update(cx, |h, cx| {
+                if h.roots.tab != tab {
+                    h.roots.tab = tab;
+                    h.roots.picked = None;
+                    cx.notify();
+                }
+            });
+        }
     }
 
     fn toggle_remote(&self, remote: String, cx: &mut gpui::App) {

@@ -37,8 +37,10 @@ pub struct Roots {
     /// Per refname.
     pub facts: HashMap<String, Fact>,
     facts_task: Option<Task<()>>,
-    /// The remotes whose branches the list shows; the rest are folded to their name.
-    pub open_remotes: HashSet<String>,
+    /// The remotes folded to their name on the Remote tab; the rest show their branches.
+    pub shut_remotes: HashSet<String>,
+    /// The list's tab (Design round 89, A2).
+    pub tab: artoo_branches_api::BranchTab,
     /// How a remote's branches fold, in size and alpha (#110): its toggle's mark, what each fold was last drawn as,
     /// its height then.
     pub remote_motion: Marks,
@@ -159,8 +161,8 @@ impl History {
     pub fn toggle_remote(&mut self, remote: String, cx: &mut Context<Self>) {
         self.roots.remote_motion.mark(remote_key(&remote));
         motion::redraw_after(cx);
-        if !self.roots.open_remotes.remove(&remote) {
-            self.roots.open_remotes.insert(remote);
+        if !self.roots.shut_remotes.remove(&remote) {
+            self.roots.shut_remotes.insert(remote);
         }
         cx.notify();
     }
@@ -180,10 +182,28 @@ impl History {
             .filter(|(_, b)| b.kind != RefKind::Request)
     }
 
-    /// Branches' rows in the order the list shows them: the working tree, local branches, then
-    /// the branches of each open remote; a `filter` lists the matching branches only.
+    /// Branches' rows in the order the list shows them: on the Local tab the working tree, the drafts and the local
+    /// branches; on the Remote tab the branches of each remote not folded. A `filter` lists the tab's matching
+    /// branches only.
     pub fn rows(&self, filter: &str) -> Vec<BranchRow> {
         let filter = filter.to_lowercase();
+        let remote = self.roots.tab == artoo_branches_api::BranchTab::Remote;
+        if !filter.trim().is_empty() && remote {
+            return rank::rank(
+                self.listed().filter(|(_, b)| b.kind == RefKind::Remote),
+                &filter,
+                |(_, b)| &b.name,
+            )
+            .into_iter()
+            .map(|(ix, _)| BranchRow::Branch(ix))
+            .collect();
+        }
+        if remote {
+            return (self.remote_branches().into_iter())
+                .filter(|(r, _)| !self.roots.shut_remotes.contains(r))
+                .flat_map(|(_, ixs)| ixs.into_iter().map(BranchRow::Branch))
+                .collect();
+        }
         if !filter.trim().is_empty() {
             let mut out: Vec<BranchRow> = self
                 .roots
@@ -197,9 +217,13 @@ impl History {
                 .map(|(ix, _)| BranchRow::Draft(ix))
                 .collect();
             out.extend(
-                rank::rank(self.listed(), &filter, |(_, b)| &b.name)
-                    .into_iter()
-                    .map(|(ix, _)| BranchRow::Branch(ix)),
+                rank::rank(
+                    self.listed().filter(|(_, b)| b.kind == RefKind::Local),
+                    &filter,
+                    |(_, b)| &b.name,
+                )
+                .into_iter()
+                .map(|(ix, _)| BranchRow::Branch(ix)),
             );
             return out;
         }
@@ -212,12 +236,17 @@ impl History {
                 .filter(|(_, b)| b.kind == RefKind::Local)
                 .map(|(ix, _)| BranchRow::Branch(ix)),
         );
-        for (remote, ixs) in self.remote_branches() {
-            if self.roots.open_remotes.contains(&remote) {
-                out.extend(ixs.into_iter().map(BranchRow::Branch));
-            }
-        }
         out
+    }
+
+    /// The tab shown, and how many branches each holds: the local ones, every remote's.
+    pub fn tab_counts(&self) -> (artoo_branches_api::BranchTab, usize, usize) {
+        let count = |kind: RefKind| self.branches.iter().filter(|b| b.kind == kind).count();
+        (
+            self.roots.tab,
+            count(RefKind::Local),
+            count(RefKind::Remote),
+        )
     }
 
     /// The remote branches, by remote.
@@ -230,22 +259,6 @@ impl History {
             }
         }
         out
-    }
-
-    /// "4 local · 6 on origin": the count after Branches' name in the bar.
-    pub fn count_line(&self) -> String {
-        let local = self
-            .branches
-            .iter()
-            .filter(|b| b.kind == RefKind::Local)
-            .count();
-        let mut parts = vec![format!("{local} local")];
-        parts.extend(
-            self.remote_branches()
-                .into_iter()
-                .map(|(remote, ixs)| format!("{} on {remote}", ixs.len())),
-        );
-        parts.join(" · ")
     }
 
     /// The row Branches selects when nothing is: the working tree with changes, else the branch

@@ -150,6 +150,17 @@ pub fn build(dir: &Path, world: &World) -> Result<Built> {
         }
         pushes.insert(r.iid, done);
     }
+    // Fetched from origin: main and each request's branch as remote-tracking refs.
+    if world.fetched {
+        let main = git.run(&["rev-parse", "main"])?;
+        git.run(&["update-ref", "refs/remotes/origin/main", main.trim()])?;
+        for r in &world.requests {
+            if let Some(last) = pushes.get(&r.iid).and_then(|p: &Vec<Pushed>| p.last()) {
+                let name = format!("refs/remotes/origin/{}", r.branch);
+                git.run(&["update-ref", &name, &last.head])?;
+            }
+        }
+    }
     git.run(&["checkout", "-q", "main"])?;
     write_all(dir, &world.ignored)?;
     write_all(dir, &world.dirty)?;

@@ -175,6 +175,14 @@ pub struct RangeOn {
     pub versions: usize,
 }
 
+/// Branches' tabs (Design round 89, A2): the working tree, the drafts and the local branches; or each remote's.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum BranchTab {
+    #[default]
+    Local,
+    Remote,
+}
+
 /// A section of the panel the history's.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Fold {
@@ -475,8 +483,11 @@ pub trait Branches {
     /// `row` picked in the list (none: nothing); the working tree's files read when it is its row.
     fn pick_row(&self, row: Option<BranchRow>, cx: &mut App);
 
-    /// "4 local · 6 on origin": the count after Branches' name in the bar.
-    fn count_line(&self, cx: &App) -> String;
+    /// The list's tab, Local or Remote (Design round 89, A2), and how many branches each holds.
+    fn tab(&self, cx: &App) -> (BranchTab, usize, usize);
+
+    /// Tab `tab` shown; the row picked goes, as the other tab's rows do.
+    fn set_tab(&self, tab: BranchTab, cx: &mut App);
 
     /// A remote's branches folded or open in the list.
     fn toggle_remote(&self, remote: String, cx: &mut App);

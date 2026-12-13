@@ -23,6 +23,8 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **Cherry-pick and revert a commit.** A commit's page on a branch has Cherry-pick… and Open in GitLab in its bar,
   and Copy the sha and Revert under ⋯. GitLab makes the branch, as it does for a merged request, and the New merge
   request form opens on it; a commit not pushed yet says so.
+- **Branches has Local and Remote tabs.** The local branches and the working tree on one, each remote's branches on
+  the other, open; the counts are the tabs', and the filter finds within the tab shown.
 - **Plugins are built again once.** The plugin SDK moves to 6 for the commit's events, the merged list's menus and Compare…; Tasks and Terminal come in
   new builds with the release.
 

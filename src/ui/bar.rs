@@ -78,9 +78,9 @@ impl Workspace {
             .flatten();
         // A space the project lacks git or a remote for is its name alone; its middle says what is missing (#210).
         let lacking = self.missing_page(space, cx).is_some();
-        let count = count
-            .or_else(|| self.count_of(space, cx))
-            .filter(|_| !lacking);
+        // A root's name stands alone: the Inbox's unread are its first row (Design round 73 A1), Branches' counts are
+        // its tabs' (Design round 89, A2).
+        let count = count.filter(|_| !lacking);
         let public = space == REQUESTS && page.is_some();
         // Narrow, ‹ is one level up; ⌘[ and the title bar still go back (#80).
         let from = self.nav.from.filter(|_| page.is_some() && !self.compact());
@@ -310,16 +310,6 @@ impl Workspace {
         })
     }
 
-    /// The faint count after a root's name.
-    fn count_of(&self, space: Space, cx: &App) -> Option<String> {
-        let root = self.nav_page().is_none();
-        match space {
-            // The Inbox's header is its name alone: what is unread is the list's first row (Design round 73 A1).
-            BRANCHES if root => Some(self.branches_count(cx)),
-            _ => None,
-        }
-    }
-
     /// The page's view switch: the Inbox's filters, the requests list's, a request's section
     /// tabs (#73).
     fn view_of(
@@ -330,6 +320,7 @@ impl Workspace {
     ) -> Option<AnyElement> {
         match (space, page) {
             (INBOX, _) => Some(self.inbox_filters(cx).into_any_element()),
+            (BRANCHES, None) => self.branch_tabs(cx).map(IntoElement::into_any_element),
             (REQUESTS, None) if self.requests_available(cx) => self
                 .request_filters(cx)
                 .map(|(tabs, _)| tabs.into_any_element()),

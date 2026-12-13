@@ -143,6 +143,8 @@ pub struct World {
     pub dirty: Vec<(String, String)>,
     /// Ignored folders on disk (`build/`, `.idea/`), for Code's faded rows.
     pub ignored: Vec<(String, String)>,
+    /// Main and each request's branch fetched from origin, as remote-tracking refs (Branches' Remote tab).
+    pub fetched: bool,
 }
 
 const LOGIN_VM: &str = "package com.acme.payments.login
@@ -612,6 +614,7 @@ impl World {
                 (".idea/workspace.xml".into(), "<project/>\n".into()),
                 ("build/classes/Money.class".into(), "compiled\n".into()),
             ],
+            fetched: false,
         }
     }
 
@@ -625,6 +628,7 @@ impl World {
             todos: Vec::new(),
             dirty: Vec::new(),
             ignored: Vec::new(),
+            fetched: false,
         }
     }
 
@@ -738,6 +742,13 @@ impl World {
     }
 
     /// The working tree left with changes, as Branches and Code show them.
+    /// Main and the requests' branches fetched from origin: Branches' Remote tab lists them (Design round 89, A2).
+    pub fn with_fetched(mut self) -> World {
+        self.name = format!("{}-fetched", self.name);
+        self.fetched = true;
+        self
+    }
+
     pub fn with_changes(mut self) -> World {
         self.name = format!("{}-dirty", self.name);
         self.dirty = vec![
