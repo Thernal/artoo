@@ -613,6 +613,10 @@ impl Workspace {
         let (next, previous) = self.open_steps();
         // A row as the menu draws it, with what a drop on it does.
         let to_open = |open: OpenRow, drops: Drops, pinned: bool, cx: &Context<Self>| Open {
+            // Where it stands in the order opened (Design round 67, A2): a place's own page (Code's file) first.
+            order: (open.item.as_ref())
+                .and_then(|item| self.nav.open.iter().position(|o| &o.item == item))
+                .map_or(0, |at| at + 1),
             // ⌘ held: the key that steps to it from the page on screen (#193), on its row in its space alone.
             held: (open.item.as_ref())
                 .filter(|_| !pinned && open.head.is_none())
@@ -802,6 +806,7 @@ impl Workspace {
         Some(spaces::menu(
             SpacesMenu {
                 folded: self.menu_folded(),
+                flat: self.layout.opens_flat,
                 width: self.layout.menu,
                 edge: (!self.menu_folded())
                     .then(|| self.handle(super::Split::Menu, cx).into_any_element()),
@@ -1003,6 +1008,12 @@ impl SpacesHost for Glue {
         let to = super::groups::Target::List(super::grouping::list_of(space));
         self.tab
             .update(cx, |this, cx| this.drop_unit(&from, to, cx))
+            .ok();
+    }
+
+    fn opens_menu(&self, at: Point<Pixels>, _: &mut Window, cx: &mut App) {
+        self.tab
+            .update(cx, |this, cx| this.opens_context(at, cx))
             .ok();
     }
 

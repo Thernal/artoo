@@ -216,6 +216,8 @@ pub struct Layout {
     pub side: std::collections::BTreeMap<String, bool>,
     /// The menu of spaces is folded to icons.
     pub fold_places: bool,
+    /// The menu's Open lists its pages in the order they were opened, not under their places (Design round 67, A2).
+    pub opens_flat: bool,
     /// Its width open, its edge dragged (#186).
     pub menu: f32,
     /// The tool window open on the right (`discussions`, `agents`, `notifications`), empty for none.
@@ -237,6 +239,7 @@ impl Default for Layout {
             show_sidebar: true,
             side: Default::default(),
             fold_places: false,
+            opens_flat: false,
             menu: 216.,
             tool: String::new(),
             tool_width: 320.,
@@ -277,6 +280,7 @@ impl Layout {
                         .collect();
                 }
                 "fold_places" => layout.fold_places = value == "true",
+                "opens_flat" => layout.opens_flat = value == "true",
                 "tool" => layout.tool = value.to_owned(),
                 "spaces" => layout.spaces = value.to_owned(),
                 // Before the tool windows: the comments drawer, now Discussions.
@@ -309,6 +313,7 @@ impl std::fmt::Display for Layout {
             .collect();
         writeln!(f, "side={}", side.join(","))?;
         writeln!(f, "fold_places={}", self.fold_places)?;
+        writeln!(f, "opens_flat={}", self.opens_flat)?;
         writeln!(f, "menu={}", self.menu)?;
         writeln!(f, "tool={}", self.tool)?;
         writeln!(f, "tool_width={}", self.tool_width)?;
@@ -772,6 +777,7 @@ mod tests {
             show_sidebar: false,
             side: [("code".to_owned(), true), ("inbox".to_owned(), false)].into(),
             fold_places: true,
+            opens_flat: true,
             menu: 300.,
             tool: "agents".into(),
             tool_width: 300.,

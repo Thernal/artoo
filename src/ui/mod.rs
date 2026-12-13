@@ -238,6 +238,7 @@ actions!(
         FocusDiffZone,
         NewTab,
         CloseItem,
+        CloseAllPages,
         CloseTab,
         ReopenTab,
         NextTab,

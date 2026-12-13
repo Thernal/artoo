@@ -495,6 +495,7 @@ impl Render for Workspace {
                 cx,
             ))
             .on_action(cx.listener(|this, _: &CloseItem, _, cx| this.close_shown(cx)))
+            .on_action(cx.listener(|this, _: &CloseAllPages, _, cx| this.close_pages(false, cx)))
             .on_action(Self::tab_key(
                 |this, _: &CloseTab, window, cx| {
                     this.with_shell(window, cx, |s, window, cx| {

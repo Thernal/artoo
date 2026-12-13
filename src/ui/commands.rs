@@ -521,6 +521,12 @@ pub(super) fn own() -> Vec<Action> {
             .key("cmd-w", TAB)
             .menu(Bar::File, "Close")
             .at(0, 1),
+        // Every page open in the menu closes, pinned ones apart (Design round 67, A2: Open's ⋯ → Close all).
+        Action::new("shell.close-all", CloseAllPages)
+            .key("cmd-alt-w", TAB)
+            .words("Close all pages")
+            .icon("x")
+            .order(at(56) + 1),
         Action::new("shell.close-tab", CloseTab)
             .key("cmd-shift-w", TAB)
             .menu(Bar::File, "Close Tab")

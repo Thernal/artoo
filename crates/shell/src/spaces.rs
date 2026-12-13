@@ -341,6 +341,8 @@ struct Drawn {
     shut: bool,
     /// Folded, each of its pages open as its glyph (`rail_opens`).
     rail: Vec<AnyElement>,
+    /// Open in the order opened: each of its pages with its place in that order (`SpacesMenu::flat`).
+    flat: Vec<(usize, AnyElement)>,
 }
 
 /// Folded, a page open is its glyph under the places, lit while it is on screen; a hover names it, its place over
@@ -444,7 +446,12 @@ impl Render for RailTip {
 /// page; Open, what is open in each place under a head of its own — its glyph in its hue, its name, its count — which
 /// folds it; Groups last, while it holds a group. Folded to its icons, the places, then a rule and every page open as its
 /// glyph (Design round 67, B1).
-fn sections(drawn: Vec<Drawn>, named: bool, host: &Rc<dyn SpacesHost>) -> Vec<AnyElement> {
+fn sections(
+    drawn: Vec<Drawn>,
+    named: bool,
+    flat: bool,
+    host: &Rc<dyn SpacesHost>,
+) -> Vec<AnyElement> {
     let (pinned, grouped) = (
         artoo_shell_api::spaces::PINNED,
         artoo_shell_api::spaces::GROUPS,
@@ -484,13 +491,13 @@ fn sections(drawn: Vec<Drawn>, named: bool, host: &Rc<dyn SpacesHost>) -> Vec<An
                         )
                         .on_click(move |_: &ClickEvent, window, cx| host.toggle(space, window, cx))
                 })
-                .into_any_element()
         };
     let mut places = Vec::new();
     let mut pinned_part = Vec::new();
     let mut open_part = Vec::new();
     let mut groups_part = Vec::new();
     let mut rail = Vec::new();
+    let mut flat_rows = Vec::new();
     for d in drawn {
         // Pinned and Groups are sections of the menu, their titles folding them.
         if d.space == pinned || d.space == grouped {
@@ -499,13 +506,20 @@ fn sections(drawn: Vec<Drawn>, named: bool, host: &Rc<dyn SpacesHost>) -> Vec<An
                     true => (&mut pinned_part, "menu-section-pinned", "Pinned"),
                     false => (&mut groups_part, "menu-section-groups", "Groups"),
                 };
-                part.push(section(id, title, Some((d.shut, host.clone(), d.space))));
+                part.push(
+                    section(id, title, Some((d.shut, host.clone(), d.space))).into_any_element(),
+                );
                 part.extend(d.opens);
             }
             continue;
         }
         places.push(d.head);
         rail.extend(d.rail);
+        // In the order opened: no place's head, its pages among the others (Design round 67, A2).
+        if named && flat {
+            flat_rows.extend(d.flat);
+            continue;
+        }
         if !named || d.opens.is_none() && d.pages == 0 {
             continue;
         }
@@ -559,8 +573,34 @@ fn sections(drawn: Vec<Drawn>, named: bool, host: &Rc<dyn SpacesHost>) -> Vec<An
         out.extend(rail);
     }
     out.extend(pinned_part);
+    if flat {
+        flat_rows.sort_by_key(|(order, _)| *order);
+        open_part.extend(flat_rows.into_iter().map(|(_, row)| row));
+    }
     if !open_part.is_empty() {
-        out.push(section("menu-section-open", "Open", None));
+        // Its ⋯ under the pointer: by place or in the order opened, the others closed, all closed (Design round 67,
+        // A2).
+        let more = host.clone();
+        out.push(
+            section("menu-section-open", "Open", None)
+                .group("menu-section-open")
+                .child(div().flex_1())
+                .child(
+                    artoo_ui_kit::components::icon_button(
+                        "menu-open-more",
+                        "ellipsis",
+                        artoo_ui_kit::components::Size::Inner,
+                    )
+                    .opacity(0.)
+                    .group_hover("menu-section-open", |s| s.opacity(1.))
+                    .tooltip_show_delay(hover::LONG)
+                    .tooltip(|_, cx| cx.new(|_| Tip("Open pages: grouping, closing")).into())
+                    .on_click(move |e: &ClickEvent, window, cx| {
+                        more.opens_menu(e.position(), window, cx)
+                    }),
+                )
+                .into_any_element(),
+        );
         out.extend(open_part);
     }
     out.extend(groups_part);
@@ -834,16 +874,22 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                 rail_opens(&host, space, &id, (label, row.icon), opens),
             ),
         };
+        // Open in the order opened (Design round 67, A2): its pages alone, out of their groups, to be put in that
+        // order among every place's.
+        let flat = menu.flat && named && !foot;
+        let mut flat_rows = Vec::new();
         let opens = opens
             .into_iter()
             .enumerate()
+            .filter(|(_, open)| !flat || open.head.is_none())
             .map(|(n, open)| {
                 if let Some(head) = open.head {
                     return group_head(&host, space, &id, n, nested, head, open);
                 }
+                let order = open.order;
                 let row = row_id(&id, &open);
                 let key = open.key.clone();
-                let depth = open.depth;
+                let depth = if flat { 0 } else { open.depth };
                 // Several picked go together (artoo-reports #30): the words under the pointer say how many.
                 let label: SharedString = if open.picked && picked > 1 {
                     format!("{picked} pages").into()
@@ -873,7 +919,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                         .tooltip_show_delay(hover::LONG)
                         .tooltip(move |_, cx| cx.new(|_| Tip(tip)).into())
                 };
-                div()
+                let drawn = div()
                     .id(row.clone())
                     .on_hover({
                         let row = row.clone();
@@ -1098,9 +1144,15 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                         s.on_drag(drag, |drag: &DragRow, _, _, cx| ghost(drag, cx))
                     })
                     .children(drops.into_iter().flatten())
-                    .into_any_element()
+                    .into_any_element();
+                if flat {
+                    flat_rows.push((order, drawn));
+                    return div().into_any_element();
+                }
+                drawn
             })
             .collect::<Vec<_>>();
+        let opens = if flat { Vec::new() } else { opens };
         // What is open under it folds away and back in size and alpha (#110), the space
         // above it inside, so none is left at the end.
         // The menu folding or unfolding moves them too: they grow back in as it widens (the owner, 2026-12-03: they
@@ -1133,6 +1185,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
             pages,
             shut,
             rail,
+            flat: flat_rows,
         }
     };
     let drawn: Vec<Drawn> = (menu.rows.into_iter())
@@ -1150,7 +1203,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                 .into_any_element()
         })
         .collect::<Vec<_>>();
-    let under = Some(sections(drawn, named, &host));
+    let under = Some(sections(drawn, named, menu.flat, &host));
     let mut drawn: Option<Vec<AnyElement>> = None;
     // After the last space, while a group dragged there would go to the Groups tab (Design round 48, M3).
     let end = menu.end.onto.then(|| {

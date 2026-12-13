@@ -215,6 +215,9 @@ pub struct Open {
     pub lit: bool,
     /// The key that steps to it from the page on screen (`⌥⌘→`), shown over it while ⌘ is held (#193).
     pub held: Option<&'static str>,
+    /// Where it stands in the order the pages were opened: Open lists them so while `SpacesMenu::flat` (Design round
+    /// 67, A2).
+    pub order: usize,
 }
 
 /// How long a row just pinned is lit (`Open::lit`) before its ring fades.
@@ -294,6 +297,8 @@ pub struct SpaceRow {
 pub struct SpacesMenu<'a> {
     /// Folded to icons.
     pub folded: bool,
+    /// Open lists its pages in the order they were opened, one list with no place's head (Design round 67, A2).
+    pub flat: bool,
     /// Its width open, dragged by `edge` (#186).
     pub width: f32,
     /// Its right edge, which drags it while it is open.
@@ -354,6 +359,11 @@ pub trait SpacesHost {
     /// that list.
     fn dropped_on(&self, from: SharedString, space: Space, window: &mut Window, cx: &mut App) {
         let _ = (from, space, window, cx);
+    }
+    /// Open's ⋯ at `at` (Design round 67, A2): its pages by place or in the order opened, the others closed, all
+    /// closed.
+    fn opens_menu(&self, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
+        let _ = (at, window, cx);
     }
     /// A space's row right-clicked, at `at`: its menu (New group, #253).
     fn space_menu(&self, space: Space, at: Point<Pixels>, window: &mut Window, cx: &mut App) {

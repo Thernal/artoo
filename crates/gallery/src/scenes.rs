@@ -205,6 +205,22 @@ pub fn all() -> Vec<Scene> {
                 .value("hover", |c| c.set("ARTOO_SNAPSHOT_HOVER", "74,243")),
         ),
         Scene::new(
+            "menu/open-order",
+            "Open's pages (Design round 67, A2): its ⋯ — Group by space or In the order opened, Close the others, \
+             Close all —, and the pages in the order opened, one list with no place's head.",
+            |c| {
+                c.set("ARTOO_SNAPSHOT_MR", "398");
+                c.set("ARTOO_SNAPSHOT_STEPS", "110,126; wait; 110,92; wait");
+            },
+        )
+        .cross(
+            Axis::new("open")
+                .value("menu", |c| {
+                    c.set("ARTOO_SNAPSHOT_STEPS", "110,126; wait; 110,92; wait; 238,201")
+                })
+                .value("as-opened", |c| c.data("layout.txt", "opens_flat=true\n")),
+        ),
+        Scene::new(
             "requests/state-menu",
             "The merged list's State menu open (Design round 87, A1): each state by its glyph and count, Every state \
              with all of them.",

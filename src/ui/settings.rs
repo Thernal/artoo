@@ -237,6 +237,14 @@ impl Workspace {
         let menu_folded = switch("menu-folded", self.layout.fold_places).on_click(cx.listener(
             |this, _: &ClickEvent, _, cx| this.set_menu_folded(!this.layout.fold_places, cx),
         ));
+        let flat = self.layout.opens_flat;
+        let open_pages = group()
+            .child(chip("opens-by-space", "By space", !flat).on_click(
+                cx.listener(|this, _: &ClickEvent, _, cx| this.set_opens_flat(false, cx)),
+            ))
+            .child(chip("opens-as-opened", "As opened", flat).on_click(
+                cx.listener(|this, _: &ClickEvent, _, cx| this.set_opens_flat(true, cx)),
+            ));
         let refresh = switch("refresh", s.auto_refresh).on_click(cx.listener(
             |this, _: &ClickEvent, _, cx| {
                 this.change_settings(
@@ -376,6 +384,12 @@ impl Workspace {
             FOLDED_MENU,
             Some(|this, _, cx| this.set_menu_folded(!this.layout.fold_places, cx)),
             None,
+        );
+        row_keys(
+            cx,
+            OPEN_PAGES,
+            None,
+            Some(|this, right, _, cx| this.set_opens_flat(right, cx)),
         );
         row_keys(
             cx,
@@ -523,6 +537,13 @@ impl Workspace {
                     .fold_places
                     .then(|| reset(cx, |this, _, cx| this.set_menu_folded(false, cx))),
                 "Off",
+            ),
+            Own::row_to(
+                OPEN_PAGES,
+                33,
+                open_pages,
+                flat.then(|| reset(cx, |this, _, cx| this.set_opens_flat(false, cx))),
+                "By space",
             ),
             Own::part(APPEARANCE, 40, subhead("Fonts and size")),
             Own::named(INTERFACE_FONT, 41, ui_face),
@@ -1242,6 +1263,9 @@ const ANIMATIONS: Named = Named::new(APPEARANCE, "Animations").words("motion red
 const FOLDED_MENU: Named = Named::new(APPEARANCE, "Folded to its glyphs")
     .detail("The page gets the room.")
     .words("menu fold rail icons sidebar");
+const OPEN_PAGES: Named = Named::new(APPEARANCE, "Open pages")
+    .detail("By space: each page under its space's name, in its colour.")
+    .words("menu order opened group space");
 const OPEN_FILES: Named = Named::new(PROJECTS, "Open files in").words("general editor program");
 const OPEN_REPO: Named =
     Named::new(PROJECTS, "Open a repository in").words("general window tab ask");
@@ -1303,6 +1327,7 @@ pub(super) fn install(cx: &mut App) {
         CODE_FONT,
         INTERFACE_SIZE,
         FOLDED_MENU,
+        OPEN_PAGES,
         PANES,
         ANIMATIONS,
         OPEN_FILES,

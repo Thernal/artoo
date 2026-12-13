@@ -530,6 +530,65 @@ impl Workspace {
         self.open_menu(at, vec![vec![new]], cx);
     }
 
+    /// Open's ⋯ (Design round 67, A2): its pages under their places or in the order opened; the others closed, or all.
+    pub(super) fn opens_context(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
+        let flat = self.layout.opens_flat;
+        let order = |label: &'static str, on: bool| {
+            Entry::new(
+                label,
+                Act::new(move |this, _, cx| this.set_opens_flat(on, cx)),
+            )
+            .checked(flat == on)
+        };
+        let close = vec![
+            Entry::new(
+                "Close the others",
+                Act::new(|this, _, cx| this.close_pages(true, cx)),
+            ),
+            Entry::new(
+                "Close all",
+                Act::new(|this, _, cx| this.close_pages(false, cx)),
+            )
+            .key("⌥⌘W"),
+        ];
+        self.open_menu(
+            at,
+            vec![
+                vec![
+                    order("Group by space", false),
+                    order("In the order opened", true),
+                ],
+                close,
+            ],
+            cx,
+        );
+    }
+
+    /// Open's pages under their places, or in the order they were opened: kept in `layout.txt`.
+    pub(super) fn set_opens_flat(&mut self, on: bool, cx: &mut Context<Self>) {
+        if self.layout.opens_flat != on {
+            self.layout.opens_flat = on;
+            self.save_layout();
+            cx.notify();
+        }
+    }
+
+    /// Every page open closes — but the one on screen when `others` — pinned ones apart; the groups emptied end,
+    /// said with Undo (Design round 67, A2).
+    pub(super) fn close_pages(&mut self, others: bool, cx: &mut Context<Self>) {
+        self.sync_groups();
+        let before = self.before_groups();
+        let items: Vec<_> = (self.nav.open.iter())
+            .map(|o| o.item.clone())
+            .filter(|item| !self.nav.pinned.contains(item))
+            .filter(|item| !(others && self.is_shown(item)))
+            .collect();
+        for item in items {
+            self.close_one(&item, cx);
+        }
+        self.regrouped(before, cx);
+    }
+
     /// Close pages: every page under group `id` closes, and the group ends, said with Undo.
     pub(super) fn close_group(&mut self, id: u64, cx: &mut Context<Self>) {
         self.sync_groups();
