@@ -432,7 +432,9 @@ pub fn all() -> Vec<Scene> {
                 .value("resolved", |c| c.set("ARTOO_SNAPSHOT_CLICK", "1293,152"))
                 .value("resolved-open", |c| {
                     c.set("ARTOO_SNAPSHOT_CLICK", "1293,152;1250,215")
-                }),
+                })
+                // Fold all in the head (Design round 88, A1): the groups folded, its glyph Unfold all.
+                .value("folded", |c| c.set("ARTOO_SNAPSHOT_CLICK", "1373,109")),
         ),
         Scene::new(
             "branches/commit-overview",

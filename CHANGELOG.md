@@ -25,6 +25,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   request form opens on it; a commit not pushed yet says so.
 - **Branches has Local and Remote tabs.** The local branches and the working tree on one, each remote's branches on
   the other, open; the counts are the tabs', and the filter finds within the tab shown.
+- **Fold all in Discussions.** The window's head folds Pending and Open and every discussion read whole at once, and
+  opens the groups again.
 - **Plugins are built again once.** The plugin SDK moves to 6 for the commit's events, the merged list's menus and Compare…; Tasks and Terminal come in
   new builds with the release.
 

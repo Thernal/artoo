@@ -47,6 +47,44 @@ pub(crate) fn tool(
         acts: acts.clone(),
         folds: folds.clone(),
     });
+    // Fold all in the head (Design round 88, A1): the groups and every discussion read whole fold; folded, it opens
+    // the groups again. Not while one is open one level down.
+    let fold_all = {
+        let (folds, view, requests) = (folds.clone(), view.downgrade(), requests.clone());
+        Rc::new(move |cx: &App| -> Vec<gpui::AnyElement> {
+            use artoo_ui_kit::components::{Size, icon_button};
+            let shut = {
+                let f = folds.borrow();
+                if f.level.is_some() || requests.read(cx).threads.is_empty() {
+                    return Vec::new();
+                }
+                f.general.is_empty() && ["Pending", "Open"].iter().all(|g| f.shut.contains(g))
+            };
+            let (glyph, tip) = match shut {
+                true => ("chevrons-up-down", "Unfold all"),
+                false => ("chevrons-down-up", "Fold all"),
+            };
+            let (folds, view) = (folds.clone(), view.clone());
+            vec![
+                icon_button("discussions-fold-all", glyph, Size::Inner)
+                    .tip(tip)
+                    .on_click(move |_: &ClickEvent, _, cx| {
+                        {
+                            let mut f = folds.borrow_mut();
+                            if shut {
+                                f.shut.clear();
+                            } else {
+                                f.shut.extend(["Pending", "Open"]);
+                                f.general.clear();
+                                f.middles.clear();
+                            }
+                        }
+                        view.update(cx, |_, cx| cx.notify()).ok();
+                    })
+                    .into_any_element(),
+            ]
+        })
+    };
     // A general discussion opened one level down (Design round 88, A3): its head says General, back to the list.
     let level = {
         let (requests, view) = (requests.clone(), view.downgrade());
@@ -117,7 +155,7 @@ pub(crate) fn tool(
             true
         })),
         level: Some(level),
-        actions: None,
+        actions: Some(fold_all),
     }
 }
 
