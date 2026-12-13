@@ -17,6 +17,15 @@ macro_rules! lucide {
 }
 
 const ICONS: &[(&str, &str)] = &[
+    // Clear: what is picked let go, as the terminal's Clear (Design round 78, A6: the people's Clear).
+    (
+        "eraser",
+        lucide!(
+            r#"<path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/>"#
+            r#"<path d="M22 21H7"/>"#
+            r#"<path d="m5 11 9 9"/>"#
+        ),
+    ),
     // A label (Tasks' Labels list, as the design draws it: the owner, 2026-11-26).
     (
         "tag",
