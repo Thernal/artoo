@@ -4,7 +4,7 @@ What is new in each release of Artoo. A release's notes on GitHub are its sectio
 (`.github/release-notes.sh`); a release tag whose version has no section here does not build. Write what changed
 for someone using the app, not for someone reading the code; the commits follow anyway.
 
-## Unreleased
+## 2.2.0 — 2026-12-13
 
 - **One style: Linear's, dark and light.** Artoo draws in Linear's colours, and follows the system between its dark
   and light unless you pick one. One Dark, Graphite, Darcula, Night, Paper and Colour-blind are no longer built in: a

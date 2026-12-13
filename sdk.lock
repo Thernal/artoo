@@ -1,4 +1,4 @@
 # The plugin SDK the last release shipped (#259, crates/sdk-lock): its version and its sources' fingerprint.
 # Written by a release whose SDK changed: cargo run -p artoo-sdk-lock -- write
-version 3.0.0
-fingerprint 91740ac8cf6132b95663fb84fede517dda7355c2
+version 4.0.0
+fingerprint 4527aee561ca64a8fc705043c60f11e74ef94825
