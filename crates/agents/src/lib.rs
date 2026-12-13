@@ -100,6 +100,7 @@ pub fn install(cx: &mut gpui::App) {
         artoo_shell_api::settings::Section {
             id: artoo_agents_api::view::SETTINGS,
             title: "Agents",
+            icon: "bot",
             order: 60,
         },
     );

@@ -110,8 +110,54 @@ fn frame(id: &'static str) -> gpui::Stateful<gpui::Div> {
         .font_weight(FontWeight::MEDIUM)
 }
 
+/// A group of Settings (Design's `.sgrp`, rounds 66 and 92): its head, what its rows share, then the rows in one
+/// framed card (`settings_card`). No head: the card alone.
+pub fn settings_group(
+    head: Option<SharedString>,
+    rows: impl IntoIterator<Item = gpui::AnyElement>,
+) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .children(head.map(|head| {
+            div()
+                .pb(px(10.))
+                .text_size(px(crate::tokens::FONT_SIZE_BODY))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme::text())
+                .child(head)
+        }))
+        .child(settings_card(rows))
+}
+
+/// Settings' card (Design's `.sbox`): its rows on the raised surface in a hairline frame, a hairline between them
+/// and none after the last. A row brings its own 16 px sides (`setting_row`); one drawn whole (a preview) is padded
+/// by its owner.
+pub fn settings_card(rows: impl IntoIterator<Item = gpui::AnyElement>) -> Div {
+    settings_rows(rows)
+        .rounded(px(crate::tokens::RADIUS_MD))
+        .border_1()
+        .border_color(theme::island_border())
+        .bg(theme::panel())
+}
+
+/// A card's rows without its frame, a hairline between them: what a card holds when it is itself a row of another
+/// (Settings' search finding a feature's group).
+pub fn settings_rows(rows: impl IntoIterator<Item = gpui::AnyElement>) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .children(rows.into_iter().enumerate().map(|(i, row)| {
+            div()
+                .when(i > 0, |d| {
+                    d.border_t_1().border_color(theme::island_border())
+                })
+                .child(row)
+        }))
+}
+
 /// A labelled row of Settings: the name on the left, the control (24 px) on the right, one line; what the name does
-/// not say is the row's tooltip. 44 px, rows touching (#203).
+/// not say is the row's tooltip. 44 px, 16 px sides, in a group's card (`settings_group`) with its hairlines (#203).
 pub fn setting(
     title: &'static str,
     detail: impl Into<SharedString>,
@@ -159,13 +205,14 @@ pub fn setting_row_to(
     setting_frame(&title, div().id(gpui::ElementId::Name(group.clone())))
         .group(group.clone())
         .when(!line.is_empty(), |r| r.tip(line.clone()))
+        // In its card the row is lit or ringed to the card's edges, not past them (`setting_frame`).
+        .mx(px(0.))
+        .px(px(16.))
         .flex()
         .items_center()
         .gap_3()
         .min_h(px(44.))
         .py(px(5.))
-        .border_b_1()
-        .border_color(theme::island_border())
         .children(reset.is_some().then(|| {
             div()
                 .flex_none()

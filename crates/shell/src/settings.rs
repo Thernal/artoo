@@ -3,7 +3,10 @@
 //! draws.
 
 use artoo_shell_api::settings::{Page, SettingsHost, SettingsRenderer};
-use artoo_ui_kit::{GAP, ROW_RADIUS, island, keys, motion, px, theme, words};
+use artoo_ui_kit::hover::Hover as _;
+use artoo_ui_kit::{
+    GAP, ROW_RADIUS, height, icons, island, keys, motion, px, theme, tokens, words,
+};
 use gpui::{AnyElement, ClickEvent, FontWeight, SharedString, div, prelude::*};
 use std::rc::Rc;
 
@@ -30,22 +33,24 @@ fn page(page: Page, host: Rc<dyn SettingsHost>) -> AnyElement {
         .find(|(_, s)| s.id == on)
         .map_or((0, ""), |(at, s)| (at, s.title));
     let (pick, done) = (host.clone(), host);
+    // Design's left column (round 66): Settings said quietly, the search, each section a 28 px row with its glyph.
     let nav = div()
-        .w(px(200.))
+        .w(px(220.))
         .flex_none()
         .flex()
         .flex_col()
         .gap(px(2.))
-        .p(px(12.))
+        .px(px(10.))
+        .py(px(16.))
         .border_r_1()
         .border_color(theme::island_border())
         .child(
             div()
-                .px(px(10.))
-                .pt(px(8.))
-                .pb(px(10.))
-                .text_size(px(17.))
-                .font_weight(FontWeight::SEMIBOLD)
+                .px(px(8.))
+                .pb(px(6.))
+                .text_size(px(tokens::FONT_SIZE_BODY))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme::secondary())
                 .child("Settings"),
         )
         .child(div().pb(px(8.)).child(page.search))
@@ -57,21 +62,32 @@ fn page(page: Page, host: Rc<dyn SettingsHost>) -> AnyElement {
             let here = hits.is_none() && id == on;
             div()
                 .id(id)
-                .h(px(30.))
-                .px(px(10.))
+                .h(px(height::ROW))
+                .px(px(8.))
                 .flex()
                 .items_center()
+                .gap(px(10.))
                 .rounded(px(ROW_RADIUS))
                 .cursor_pointer()
+                .font_weight(FontWeight::MEDIUM)
                 .when(here, |s| s.bg(theme::selected()).text_color(theme::text()))
                 .when(!here, |s| {
                     s.text_color(if hits == Some(0) {
                         theme::faint()
                     } else {
-                        theme::muted()
+                        theme::body()
                     })
                 })
                 .hover(|s| s.bg(theme::hover()))
+                .child(
+                    icons::icon(sec.icon)
+                        .size(px(tokens::ICON_SIZE))
+                        .text_color(if hits == Some(0) {
+                            theme::faint()
+                        } else {
+                            theme::secondary()
+                        }),
+                )
                 .child(div().flex_1().child(words::say(sec.title).into_owned()))
                 .children(hits.filter(|n| *n > 0).map(|n| {
                     div()
@@ -86,10 +102,12 @@ fn page(page: Page, host: Rc<dyn SettingsHost>) -> AnyElement {
         }))
         .child(div().flex_1())
         .child(
-            div().px(px(4.)).child(
-                button("settings-done", "Done", "esc")
-                    .on_click(move |_: &ClickEvent, window, cx| done.done(window, cx)),
-            ),
+            artoo_ui_kit::controls::outline_button("Done")
+                .id("settings-done")
+                .w_full()
+                .justify_center()
+                .tip(keys::text("Done  esc").into_owned())
+                .on_click(move |_: &ClickEvent, window, cx| done.done(window, cx)),
         );
     let searching = found.is_some();
     div()
@@ -115,13 +133,14 @@ fn page(page: Page, host: Rc<dyn SettingsHost>) -> AnyElement {
                         .child(
                             div()
                                 .w_full()
-                                .max_w(px(if editing { 1180. } else { COLUMN + 48. }))
+                                .max_w(px(if editing { 1180. } else { COLUMN + 96. }))
                                 .when(editing, |s| s.flex_1().min_h_0())
                                 .mx_auto()
                                 .flex()
                                 .flex_col()
-                                .gap_3()
-                                .p(px(24.))
+                                .gap(px(24.))
+                                .px(px(48.))
+                                .py(px(40.))
                                 .when(!searching, |s| {
                                     s.child(heading(words::say(title).into_owned()))
                                 })
@@ -145,37 +164,12 @@ fn page(page: Page, host: Rc<dyn SettingsHost>) -> AnyElement {
 /// The column the rows are drawn in (#203).
 const COLUMN: f32 = 640.;
 
+/// The section's title (Design round 92): the title size, over its groups.
 fn heading(text: impl Into<SharedString>) -> impl IntoElement {
     div()
-        .text_size(px(15.))
+        .pb(px(4.))
+        .text_size(px(tokens::FONT_SIZE_TITLE))
         .font_weight(FontWeight::SEMIBOLD)
+        .text_color(theme::text())
         .child(text.into())
-}
-
-/// A plain button with its key after it: Done, ….
-fn button(
-    id: &'static str,
-    label: &'static str,
-    shortcut: &'static str,
-) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
-        .flex()
-        .items_center()
-        .gap_2()
-        .px_3()
-        .py_1()
-        .rounded(px(8.))
-        .border_1()
-        .border_color(theme::island_border())
-        .bg(theme::panel())
-        .cursor_pointer()
-        .hover(|s| s.bg(theme::hover()))
-        .child(label)
-        .child(
-            div()
-                .text_size(px(11.))
-                .text_color(theme::faint())
-                .child(keys::text(shortcut).into_owned()),
-        )
 }

@@ -316,7 +316,6 @@ impl Workspace {
             },
         ));
         let preview = div()
-            .my(px(8.))
             .rounded(px(ISLAND_RADIUS))
             .overflow_hidden()
             .bg(theme::editor())
@@ -503,6 +502,9 @@ impl Workspace {
             None,
         );
         vec![
+            // Design round 92, A1: what a change looks like, then the files.
+            Own::head(REVIEW, 1, "Changes"),
+            Own::head(REVIEW, 30, "Files"),
             Own::row_to(
                 CHANGED_WORDS,
                 10,
@@ -517,7 +519,7 @@ impl Workspace {
                 }),
                 d.mark_style.label(),
             ),
-            Own::part(REVIEW, 11, preview),
+            Own::part(REVIEW, 5, div().px(px(16.)).py(px(12.)).child(preview)),
             Own::row_to(
                 DEFAULT_MODE,
                 20,
@@ -543,7 +545,7 @@ impl Workspace {
                 "Off",
             ),
             // The menu (Design round 67, B3): folded or not; ⌘B does the same.
-            Own::part(APPEARANCE, 30, subhead("The menu")),
+            Own::head(APPEARANCE, 30, "The menu"),
             Own::row_to(
                 FOLDED_MENU,
                 31,
@@ -567,7 +569,7 @@ impl Workspace {
                 flat.then(|| reset(cx, |this, _, cx| this.set_opens_flat(false, cx))),
                 "By space",
             ),
-            Own::part(APPEARANCE, 40, subhead("Fonts and size")),
+            Own::head(APPEARANCE, 40, "Fonts and size"),
             Own::named(INTERFACE_FONT, 41, ui_face),
             Own::named(CODE_FONT, 42, code_face),
             Own::named(INTERFACE_SIZE, 43, ui_size),
@@ -625,7 +627,7 @@ impl Workspace {
                     })
                 }),
             ),
-            Own::part(PROJECTS, 40, subhead(repo)),
+            Own::head(PROJECTS, 40, repo),
             Own::row_to(
                 REFRESH,
                 41,
@@ -752,26 +754,25 @@ impl Workspace {
             .map(|s| (s.id, hits.iter().filter(|(id, _)| *id == s.id).count()))
             .collect();
         let total = hits.len();
-        let mut column = div().flex().flex_col();
+        let mut column = div().flex().flex_col().gap(px(24.));
         if total == 0 {
-            column = column
-                .child(title_line(format!("No setting matches “{query}”")))
-                .child(
-                    div().pt(px(8.)).child(
-                        super::discussion::button(
-                            "settings-clear",
-                            "Clear the search",
-                            None,
-                            super::discussion::Kind::Plain,
-                        )
-                        .on_click(cx.listener(
-                            |this, _: &ClickEvent, _, cx| {
+            // The kit's empty state (Design round 80): its glyph on a tile, what was looked for, the way back.
+            column = column.child(
+                div().pt(px(48.)).child(artoo_ui_kit::controls::empty_state(
+                    "search",
+                    format!("No setting matches “{query}”"),
+                    String::new(),
+                    Some(
+                        artoo_ui_kit::controls::outline_button("Clear the search")
+                            .id("settings-clear")
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 this.settings_query.clear();
                                 cx.notify();
-                            },
-                        )),
+                            }))
+                            .into_any_element(),
                     ),
-                );
+                )),
+            );
         } else {
             column = column.child(
                 div()
@@ -793,7 +794,10 @@ impl Workspace {
                     .map(|(_, v)| std::mem::replace(v, div().into_any_element()))
                     .collect();
                 if !mine.is_empty() {
-                    column = column.child(subhead(s.title)).children(mine);
+                    column = column.child(artoo_ui_kit::controls::settings_group(
+                        Some(artoo_ui_kit::words::say(s.title).into_owned().into()),
+                        mine,
+                    ));
                 }
             }
         }
@@ -873,18 +877,19 @@ impl Workspace {
                         filling.view.clone().into_any_element()
                     }
                     None => {
-                        let mut placed: Vec<(u16, gpui::AnyElement)> = (self.own_rows(cx))
+                        let mut placed: Vec<(u16, Piece)> = (self.own_rows(cx))
                             .into_iter()
                             .filter(|o| o.section == other)
-                            .map(|o| (o.order, o.view))
+                            .map(|o| (o.order, o.piece()))
                             .collect();
                         placed.extend(
                             rows.into_iter()
-                                .map(|r| (r.order, r.view.into_any_element())),
+                                .map(|r| (r.order, Piece::Block(r.view.into_any_element()))),
                         );
                         placed.sort_by_key(|(order, _)| *order);
                         column()
-                            .children(placed.into_iter().map(|(_, row)| row))
+                            .gap(px(28.))
+                            .children(grouped(placed.into_iter().map(|(_, p)| p).collect()))
                             .into_any_element()
                     }
                 }
@@ -998,9 +1003,10 @@ impl Workspace {
         div()
             .flex()
             .flex_col()
+            .gap(px(28.))
             .child(mark)
-            .child(about_head("Updates"))
             .child(about_card(
+                "Updates",
                 first
                     .into_iter()
                     .map(|r| r.view.into_any_element())
@@ -1011,8 +1017,8 @@ impl Workspace {
                     )))
                     .collect(),
             ))
-            .child(about_head("Settings files"))
             .child(about_card(
+                "Settings files",
                 std::iter::once(about_row(
                     "settings.txt",
                     None,
@@ -1041,27 +1047,11 @@ impl Workspace {
     }
 }
 
-/// A head over About's cards.
-fn about_head(title: &'static str) -> impl IntoElement {
-    div()
-        .pt(px(18.))
-        .pb(px(8.))
-        .text_size(px(13.))
-        .font_weight(gpui::FontWeight::MEDIUM)
-        .child(title)
-}
-
-/// One of About's cards: its rows, a hairline between them and none after the last.
-fn about_card(rows: Vec<gpui::AnyElement>) -> impl IntoElement {
-    let last = rows.len().saturating_sub(1);
-    div()
-        .flex()
-        .flex_col()
-        .rounded(px(artoo_ui_kit::tokens::RADIUS_MD))
-        .border_1()
-        .border_color(theme::island_border())
-        .bg(theme::panel())
-        .children(rows.into_iter().enumerate().map(move |(i, row)| {
+/// One of About's groups (the kit's `settings_group`): its head, its rows of two lines in the card.
+fn about_card(head: &'static str, rows: Vec<gpui::AnyElement>) -> impl IntoElement {
+    artoo_ui_kit::controls::settings_group(
+        Some(head.into()),
+        rows.into_iter().map(|row| {
             div()
                 .min_h(px(56.))
                 .px(px(16.))
@@ -1069,11 +1059,10 @@ fn about_card(rows: Vec<gpui::AnyElement>) -> impl IntoElement {
                 .flex()
                 .flex_col()
                 .justify_center()
-                .when(i < last, |d| {
-                    d.border_b_1().border_color(theme::island_border())
-                })
                 .child(row)
-        }))
+                .into_any_element()
+        }),
+    )
 }
 
 /// A row of About's: its name with a fact under it, its control at the end.
@@ -1103,12 +1092,56 @@ fn about_row(
 }
 
 /// A row of the window root's in Settings (#203): its section, its place among the section's rows (Appearance mixes
-/// them with the themes', 10, and your themes', 80), its words when it is a setting.
+/// them with the themes', 10, and your themes', 80), its words when it is a setting, and whether it heads a group.
 struct Own {
     section: &'static str,
     order: u16,
     named: Option<Named>,
     view: gpui::AnyElement,
+    /// A group's head: the rows after it, to the next head or a feature's rows, are its card (Design round 92).
+    head: Option<gpui::SharedString>,
+}
+
+/// What a section's column is made of, in order: a group's head, a row of its card, or a feature's rows, which draw
+/// their own groups.
+enum Piece {
+    Head(gpui::SharedString),
+    Row(gpui::AnyElement),
+    Block(gpui::AnyElement),
+}
+
+/// The pieces as Design's groups (round 92): each head with the rows after it in one card; rows before any head a
+/// card of their own; a head with no rows under it left out.
+fn grouped(pieces: Vec<Piece>) -> Vec<gpui::AnyElement> {
+    let mut out = Vec::new();
+    let mut head = None;
+    let mut rows = Vec::new();
+    let flush = |out: &mut Vec<gpui::AnyElement>,
+                 head: &mut Option<gpui::SharedString>,
+                 rows: &mut Vec<gpui::AnyElement>| {
+        let head = head.take();
+        if !rows.is_empty() {
+            out.push(
+                artoo_ui_kit::controls::settings_group(head, std::mem::take(rows))
+                    .into_any_element(),
+            );
+        }
+    };
+    for piece in pieces {
+        match piece {
+            Piece::Head(text) => {
+                flush(&mut out, &mut head, &mut rows);
+                head = Some(text);
+            }
+            Piece::Row(row) => rows.push(row),
+            Piece::Block(block) => {
+                flush(&mut out, &mut head, &mut rows);
+                out.push(block);
+            }
+        }
+    }
+    flush(&mut out, &mut head, &mut rows);
+    out
 }
 
 impl Own {
@@ -1158,16 +1191,37 @@ impl Own {
             order,
             named: Some(named),
             view,
+            head: None,
         }
     }
 
-    /// What is not a setting: a heading, the changed words' preview.
+    /// What is in a card but not a setting: the changed words' preview, drawn whole.
     fn part(section: &'static str, order: u16, view: impl IntoElement) -> Self {
         Self {
             section,
             order,
             named: None,
             view: view.into_any_element(),
+            head: None,
+        }
+    }
+
+    /// A group's head: what the rows after it share.
+    fn head(section: &'static str, order: u16, text: impl Into<gpui::SharedString>) -> Self {
+        Self {
+            section,
+            order,
+            named: None,
+            view: div().into_any_element(),
+            head: Some(text.into()),
+        }
+    }
+
+    /// Its piece of the section's column.
+    fn piece(self) -> Piece {
+        match self.head {
+            Some(text) => Piece::Head(text),
+            None => Piece::Row(self.view),
         }
     }
 }
@@ -1212,20 +1266,10 @@ fn reset(
 }
 
 /// A part's heading over its rows: Fonts and size, a repository's name.
-fn subhead(title: impl Into<gpui::SharedString>) -> impl IntoElement {
-    div()
-        .pt(px(18.))
-        .pb(px(4.))
-        .text_size(px(12.))
-        .font_weight(gpui::FontWeight::SEMIBOLD)
-        .text_color(theme::muted())
-        .child(title.into())
-}
-
+/// The search's title, as a section's (Design round 92).
 fn title_line(text: impl Into<gpui::SharedString>) -> impl IntoElement {
     div()
-        .pb(px(6.))
-        .text_size(px(15.))
+        .text_size(px(artoo_ui_kit::tokens::FONT_SIZE_TITLE))
         .font_weight(gpui::FontWeight::SEMIBOLD)
         .child(text.into())
 }
@@ -1344,14 +1388,27 @@ const DRAWN: [Named; 4] = [
 
 /// Offers the window root's sections, in their places in the left column, and its settings by their words.
 pub(super) fn install(cx: &mut App) {
-    for (id, title, order) in [
-        (REVIEW, "Review", 10),
-        (KEYBOARD, "Keyboard", 30),
-        (super::notice_settings::NOTIFICATIONS, "Notifications", 35),
-        (PROJECTS, "Projects", 40),
-        (ABOUT, "About", 90),
+    for (id, title, icon, order) in [
+        (REVIEW, "Review", "eye", 10),
+        (KEYBOARD, "Keyboard", "keyboard", 30),
+        (
+            super::notice_settings::NOTIFICATIONS,
+            "Notifications",
+            "bell",
+            35,
+        ),
+        (PROJECTS, "Projects", "folders", 40),
+        (ABOUT, "About", "info", 90),
     ] {
-        artoo_shell_api::add_settings_section(cx, Section { id, title, order });
+        artoo_shell_api::add_settings_section(
+            cx,
+            Section {
+                id,
+                title,
+                icon,
+                order,
+            },
+        );
     }
     for named in [
         CHANGED_WORDS,

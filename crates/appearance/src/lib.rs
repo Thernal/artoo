@@ -27,6 +27,7 @@ pub fn install(cx: &mut App) {
         Section {
             id: SECTION,
             title: "Appearance",
+            icon: "palette",
             order: 20,
         },
     );

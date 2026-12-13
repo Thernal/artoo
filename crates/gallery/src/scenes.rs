@@ -635,14 +635,19 @@ pub fn all() -> Vec<Scene> {
         ),
         Scene::new(
             "settings/more",
-            "Settings' other sections and states: agents, about, keys by a key, the ways to the host, the accounts, \
-             a theme edited, the theme's palette, the faces.",
+            "Settings' other sections and states: Review and Appearance as their groups' cards, agents, about, keys \
+             by a key, the ways to the host, the accounts, a theme edited, the theme's palette, the faces, the search's \
+             hits and none.",
             |_| {},
         )
         .cross(
             views(
                 "section",
                 &[
+                    "settings:review",
+                    "settings:appearance",
+                    "settings-find=theme",
+                    "settings-find=zebra",
                     "agents",
                     "settings:about",
                     "keys-by",

@@ -41,6 +41,7 @@ pub fn install(cx: &mut gpui::App) {
         artoo_shell_api::settings::Section {
             id: artoo_hosts_api::connect::SETTINGS,
             title: "Accounts",
+            icon: "users",
             order: 50,
         },
     );

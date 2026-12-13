@@ -4,6 +4,14 @@ What is new in each release of Artoo. A release's notes on GitHub are its sectio
 (`.github/release-notes.sh`); a release tag whose version has no section here does not build. Write what changed
 for someone using the app, not for someone reading the code; the commits follow anyway.
 
+## Unreleased
+
+- **Settings in cards.** Each section's settings stand in groups, as Linear's: a group's name, then its rows in one
+  framed card. Review has Changes — the sample on top — and Files; Appearance Theme, The menu, Fonts and size and
+  Your own; Agents a card for each agent. Each section's name in the left column has its glyph, the section's title
+  is larger, and Done is a plain button at the column's foot. A search that finds nothing says so with its glyph and
+  Clear the search.
+
 ## 2.2.0 — 2026-12-13
 
 - **One style: Linear's, dark and light.** Artoo draws in Linear's colours, and follows the system between its dark

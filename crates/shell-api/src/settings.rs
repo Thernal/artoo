@@ -15,6 +15,8 @@ pub struct Section {
     pub id: &'static str,
     /// Its words in the left column and over its rows.
     pub title: &'static str,
+    /// Its glyph before its words in the left column (`eye`, a kit's icon name; Design round 66).
+    pub icon: &'static str,
     /// Its place in the left column, the lowest first; those of one order as they were offered.
     pub order: u16,
 }

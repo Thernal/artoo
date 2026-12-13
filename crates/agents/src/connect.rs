@@ -144,11 +144,9 @@ impl Render for AgentsSettings {
                 .flex_col()
                 .gap(px(6.))
                 .pl(px(32.))
-                .pr(px(12.))
+                .pr(px(16.))
                 .pt(px(2.))
                 .pb(px(10.))
-                .border_b_1()
-                .border_color(theme::island_border())
                 .child(
                     div()
                         .flex()
@@ -182,10 +180,8 @@ impl Render for AgentsSettings {
                 .flex_col()
                 .gap(px(6.))
                 .pl(px(32.))
-                .pr(px(2.))
-                .pb(px(if folded { 4. } else { 10. }))
-                .border_b_1()
-                .border_color(theme::island_border())
+                .pr(px(16.))
+                .py(px(if folded { 4. } else { 10. }))
                 .child(
                     div()
                         .id(SharedString::from(format!("agents-by-hand-{word}")))
@@ -229,18 +225,18 @@ impl Render for AgentsSettings {
         // One row an agent (#201), on one line: its name, then its state as a glyph with its sentence as tooltip, and
         // what can be done — Connect all while one is not (the developer, 2026-11-14: the way to connect stays in
         // sight), the rest icons. Framed as every row of Settings is (#203): lit, ringed, walked by ⇥, what was
-        // searched marked.
+        // searched marked; the head of its agent's card (Design round 92, A2).
         let row = |id: String, name: String, facts: String, end: Vec<gpui::AnyElement>| {
             let named = SharedString::from(name.clone());
             let why = controls::found_by(&name, &format!("{name} {facts}"));
             controls::setting_frame(&named, div().id(SharedString::from(id)))
+                .mx(px(0.))
+                .px(px(16.))
                 .flex()
                 .items_center()
                 .gap_3()
                 .min_h(px(44.))
                 .py(px(5.))
-                .border_b_1()
-                .border_color(theme::island_border())
                 .child(
                     div()
                         .flex_1()
@@ -264,8 +260,15 @@ impl Render for AgentsSettings {
                         .children(end),
                 )
         };
-        let mut rows = div().flex().flex_col();
+        // A card an agent (Design round 92, A2): its row, its profiles, what was said, its commands by hand. One agent
+        // alone is a hit of Settings' search, which frames it.
+        let framed = |card: Vec<gpui::AnyElement>| match self.only {
+            Some(_) => controls::settings_rows(card),
+            None => controls::settings_card(card),
+        };
+        let mut rows = div().flex().flex_col().gap(px(16.));
         for provider in artoo_agents_api::provider::all(cx) {
+            let mut card: Vec<gpui::AnyElement> = Vec::new();
             if self.only.is_some_and(|only| only != provider.name()) {
                 continue;
             }
@@ -308,19 +311,21 @@ impl Render for AgentsSettings {
                             .into_any_element(),
                     );
                 }
-                rows = rows.child(row(
-                    format!("agents-row-{word}"),
-                    name.to_owned(),
-                    facts,
-                    end,
-                ));
+                card.push(
+                    row(format!("agents-row-{word}"), name.to_owned(), facts, end)
+                        .into_any_element(),
+                );
                 let folded = self.folded.contains(&word);
-                rows = rows.child(by_hand_block(
-                    word.clone(),
-                    vec![(format!("agents-cmd-{word}-hand"), by_hand.clone())],
-                    folded,
-                    cx,
-                ));
+                card.push(
+                    by_hand_block(
+                        word.clone(),
+                        vec![(format!("agents-cmd-{word}-hand"), by_hand.clone())],
+                        folded,
+                        cx,
+                    )
+                    .into_any_element(),
+                );
+                rows = rows.child(framed(card));
                 continue;
             };
             // Claude Code: each profile, connected or not yet.
@@ -425,28 +430,24 @@ impl Render for AgentsSettings {
                     );
                 }
             }
-            rows = rows.child(row(
-                format!("agents-row-{word}"),
-                name.to_owned(),
-                facts,
-                end,
-            ));
+            card.push(
+                row(format!("agents-row-{word}"), name.to_owned(), facts, end).into_any_element(),
+            );
             // One row a profile: its folder, its glyph, Connect again on the one that failed and its reason under it.
             for (ix, p) in profiles.iter().enumerate() {
                 let (glyph, tip) = profile_state(&p.path, p.link, p.server, p.skill);
                 let failure_here = failed_in.as_ref().filter(|(at, _)| *at == ix);
-                rows = rows.child(
+                // The profile and the reason it failed are one piece of the card: no hairline between them.
+                let mut piece = div().flex().flex_col();
+                piece = piece.child(
                     div()
                         .flex()
                         .items_center()
                         .gap(px(12.))
-                        .min_h(px(28.))
+                        .min_h(px(36.))
                         .pl(px(32.))
-                        .pr(px(2.))
+                        .pr(px(16.))
                         .py(px(2.))
-                        .when(failure_here.is_none(), |d| {
-                            d.border_b_1().border_color(theme::island_border())
-                        })
                         .child(
                             hover::name(("agents-profile-path", ix), p.path.clone())
                                 .flex_1()
@@ -480,28 +481,35 @@ impl Render for AgentsSettings {
                         true => by_hand.clone(),
                         false => format!("CLAUDE_CONFIG_DIR={} {by_hand}", p.path),
                     };
-                    rows = rows.child(failure(
+                    piece = piece.child(failure(
                         format!("Not connected — {why}"),
                         format!("agents-cmd-{word}"),
                         command_here,
                     ));
                 }
+                card.push(piece.into_any_element());
             }
             // What was said of the agent as a whole: that it connected, or a failure naming no profile.
             if failed_in.is_none() {
                 if let Some(why) = failed {
-                    rows = rows.child(failure(
-                        format!("Not connected — {why}"),
-                        format!("agents-cmd-{word}"),
-                        by_hand.clone(),
-                    ));
+                    card.push(
+                        failure(
+                            format!("Not connected — {why}"),
+                            format!("agents-cmd-{word}"),
+                            by_hand.clone(),
+                        )
+                        .pt(px(10.))
+                        .into_any_element(),
+                    );
                 } else if let Some((_, text)) = said.as_ref().filter(|(by, _)| *by == name) {
-                    rows = rows.child(
+                    card.push(
                         div()
-                            .py(px(6.))
+                            .px(px(16.))
+                            .py(px(8.))
                             .text_size(px(12.))
                             .text_color(theme::muted())
-                            .child(text.clone()),
+                            .child(text.clone())
+                            .into_any_element(),
                     );
                 }
             }
@@ -522,8 +530,9 @@ impl Render for AgentsSettings {
             }
             if !commands.is_empty() {
                 let folded = self.folded.contains(&word);
-                rows = rows.child(by_hand_block(word.clone(), commands, folded, cx));
+                card.push(by_hand_block(word.clone(), commands, folded, cx).into_any_element());
             }
+            rows = rows.child(framed(card));
         }
         rows
     }

@@ -941,6 +941,12 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                             }
                             continue;
                         }
+                        // Settings' search with these words typed: its hits in their sections' cards, or none.
+                        other if other.starts_with("settings-find=") => {
+                            this.open_settings(cx);
+                            this.settings_query = other["settings-find=".len()..].replace('+', " ");
+                            continue;
+                        }
                         "settings-general" => {
                             this.open_settings(cx);
                             this.settings_section = settings::ABOUT;

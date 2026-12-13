@@ -170,21 +170,27 @@ impl Appearance {
             return self.render_editor(cx);
         }
         let (window, code) = in_force();
-        div()
-            .flex()
-            .flex_col()
-            .child(self.render_theme_row(cx))
-            .child(self.render_code_row(cx))
-            .child(
+        // Design round 66: the Theme group, its sample the card's last row.
+        artoo_ui_kit::controls::settings_group(
+            Some("Theme".into()),
+            [
+                self.render_theme_row(cx),
+                self.render_code_row(cx),
                 div()
-                    .mt(px(10.))
-                    .rounded(px(8.))
-                    .overflow_hidden()
-                    .border_1()
-                    .border_color(theme::island_border())
-                    .child(sample_diff(&window, code.as_ref().unwrap_or(&window))),
-            )
-            .into_any_element()
+                    .px(px(16.))
+                    .py(px(12.))
+                    .child(
+                        div()
+                            .rounded(px(8.))
+                            .overflow_hidden()
+                            .border_1()
+                            .border_color(theme::island_border())
+                            .child(sample_diff(&window, code.as_ref().unwrap_or(&window))),
+                    )
+                    .into_any_element(),
+            ],
+        )
+        .into_any_element()
     }
 
     /// The Theme row: the theme in force dropping the list, Edit on its rows (here, Settings' search and Set up's
@@ -266,18 +272,19 @@ impl Appearance {
         let mine = theme::all().iter().filter(|t| yours(t)).count();
         let (icons_n, _) = file_icons::counts();
         let open = self.own_open;
+        // A card of its own (Design round 66): its head a 44 px row, what it holds under it once open.
         let head = div()
             .id("your-own")
-            .mt(px(14.))
-            .h(px(28.))
+            .min_h(px(44.))
+            .px(px(16.))
             .flex()
             .items_center()
             .gap(px(8.))
             .cursor_pointer()
             .child(
                 icons::icon("chevron-right")
-                    .size(px(13.))
-                    .text_color(theme::muted())
+                    .size(px(14.))
+                    .text_color(theme::secondary())
                     .when(open, |s| {
                         s.with_transformation(gpui::Transformation::rotate(gpui::radians(
                             std::f32::consts::FRAC_PI_2,
@@ -286,8 +293,8 @@ impl Appearance {
             )
             .child(
                 div()
-                    .text_size(px(14.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::MEDIUM)
                     .child("Your own"),
             )
             // What is in the folders: a glyph and its number each, the sentence its tooltip.
@@ -310,12 +317,10 @@ impl Appearance {
                 this.own_open = !this.own_open;
                 cx.notify();
             }));
-        div()
-            .flex()
-            .flex_col()
-            .child(head)
-            .children(open.then(|| self.render_own(cx)))
-            .into_any_element()
+        artoo_ui_kit::controls::settings_card(
+            std::iter::once(head.into_any_element()).chain(open.then(|| self.render_own(cx))),
+        )
+        .into_any_element()
     }
 
     /// Your themes' row and the file icons', with what is wrong in them (the section's Your own open, and Settings'
@@ -353,48 +358,58 @@ impl Appearance {
         ));
         let trouble = |title: String, lines: Vec<String>| {
             div()
-                .px(px(12.))
-                .py(px(8.))
-                .rounded(px(ROW_RADIUS))
-                .bg(theme::danger_bg())
-                .flex()
-                .flex_col()
-                .gap(px(2.))
-                .text_size(px(12.))
-                .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
-                .children(lines.into_iter().map(|p| div().child(format!("· {p}"))))
+                .px(px(16.))
+                .py(px(10.))
+                .child(
+                    div()
+                        .px(px(12.))
+                        .py(px(8.))
+                        .rounded(px(ROW_RADIUS))
+                        .bg(theme::danger_bg())
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .text_size(px(12.))
+                        .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
+                        .children(lines.into_iter().map(|p| div().child(format!("· {p}")))),
+                )
+                .into_any_element()
         };
-        div()
-            .flex()
-            .flex_col()
-            .child(setting(
+        // Its rows touch, a hairline between them, as a card's (`settings_card`): in Your own's card and in a hit's.
+        let mut rows: Vec<AnyElement> = vec![
+            setting(
                 "Your themes",
                 format!("{} in {themes_folder}", format::plural(mine, "JSON file")),
                 open_themes,
-            ))
-            .children(troubled.into_iter().map(|t| {
-                trouble(
-                    format!("{} — {}", t.label, tag_of(t).unwrap_or_default().0),
-                    t.problems.clone(),
-                )
-            }))
-            .child(
-                div()
-                    .id("file-icons")
-                    .tooltip_show_delay(hover::LONG)
-                    .tooltip(|_, cx| cx.new(|_| hover::Tip(ICON_RULES)).into())
-                    .child(setting(
-                        "File icons",
-                        format!(
-                            "{} · {} in {icons_folder}",
-                            format::plural(svgs, "icon"),
-                            format::plural(rules, "rule")
-                        ),
-                        open_icons,
-                    )),
             )
-            .children((!problems.is_empty()).then(|| trouble("Icon rules".to_owned(), problems)))
-            .into_any_element()
+            .into_any_element(),
+        ];
+        rows.extend(troubled.into_iter().map(|t| {
+            trouble(
+                format!("{} — {}", t.label, tag_of(t).unwrap_or_default().0),
+                t.problems.clone(),
+            )
+        }));
+        rows.push(
+            div()
+                .id("file-icons")
+                .tooltip_show_delay(hover::LONG)
+                .tooltip(|_, cx| cx.new(|_| hover::Tip(ICON_RULES)).into())
+                .child(setting(
+                    "File icons",
+                    format!(
+                        "{} · {} in {icons_folder}",
+                        format::plural(svgs, "icon"),
+                        format::plural(rules, "rule")
+                    ),
+                    open_icons,
+                ))
+                .into_any_element(),
+        );
+        if !problems.is_empty() {
+            rows.push(trouble("Icon rules".to_owned(), problems));
+        }
+        artoo_ui_kit::controls::settings_rows(rows).into_any_element()
     }
 
     /// What Set up's Look draws of it: the window's themes as cards, three to a line — a click puts one on the
