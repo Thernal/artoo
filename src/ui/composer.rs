@@ -116,7 +116,7 @@ impl Workspace {
     }
 
     /// Who the comment being written goes to: everyone on request `iid`, or your agent.
-    fn set_audience(&mut self, iid: Option<u64>, cx: &mut Context<Self>) {
+    pub(super) fn set_audience(&mut self, iid: Option<u64>, cx: &mut Context<Self>) {
         let Some(compose) = self.compose.as_mut() else {
             return;
         };

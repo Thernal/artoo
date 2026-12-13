@@ -24,6 +24,10 @@ impl Workspace {
         self.ctx_menu.update(cx, |m, cx| m.shut(cx));
         self.note_sel = None;
         self.rv().press(old, line, byte, clicks, shift, cx);
+        // A new press starts another selection: the last one's toolbar goes at once.
+        if self.sel_bar.take().is_some() {
+            self.refresh_rows(cx);
+        }
         cx.notify();
     }
 

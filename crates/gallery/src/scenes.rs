@@ -259,6 +259,26 @@ pub fn all() -> Vec<Scene> {
                 }),
         ),
         Scene::new(
+            "requests/selection-toolbar",
+            "Three lines selected on request 398's Changes (Design round 70, D2): under them Ask the agent, Suggest, Copy \
+             and ⋯ in a pill, Comment filled beside it, how many lines at the right; Suggest opens the composer on them \
+             with the lines as a suggested change.",
+            |c| {
+                changes(c);
+                c.set("ARTOO_SNAPSHOT_STEPS", "wait; drag:1062,271>1300,311; wait");
+            },
+        )
+        .cross(
+            Axis::new("lines")
+                .value("toolbar", |_| {})
+                .value("suggest", |c| {
+                    c.set(
+                        "ARTOO_SNAPSHOT_STEPS",
+                        "wait; drag:1062,271>1300,311; wait; 832,349; wait",
+                    )
+                }),
+        ),
+        Scene::new(
             "requests/state-menu",
             "The merged list's State menu open (Design round 87, A1): each state by its glyph and count, Every state \
              with all of them.",

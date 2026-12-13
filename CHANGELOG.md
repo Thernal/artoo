@@ -62,6 +62,9 @@ for someone using the app, not for someone reading the code; the commits follow 
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
 - **A commit's Overview as Design draws it.** Its subject larger, the page no wider than it reads well, and its
   files one framed row — their count and lines, Changes at its end — that opens them whole.
+- **A toolbar under the lines you select.** Select lines in a diff, or one line whole, and a toolbar floats under them:
+  Ask the agent, Suggest, Copy and ⋯, with Comment filled beside it and how many lines are selected. On a merge
+  request, Suggest opens a comment on the lines that holds them as a suggested change, ready to edit.
 - **Customize a merge request's bar.** Its ⋯ has Customize bar…: a sheet under the header where you drag what you use
   into the bar and out of it, or click it in. Each state — Open, Draft, Merged, Closed — keeps its own bar and offers
   only what can happen in it; its default set drags back in one go. Show sets the bar's buttons to icon and text, icon

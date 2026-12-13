@@ -72,6 +72,7 @@ mod requests;
 mod reviewed;
 mod roots;
 mod routes;
+mod sel_bar;
 mod select;
 mod settings;
 mod setup;
@@ -1836,6 +1837,8 @@ pub struct Workspace {
     /// request it was opened on and the state whose bar it edits.
     bars: bar_custom::Bars,
     customizing: Option<(u64, bar_custom::BarState)>,
+    /// The floating toolbar under the lines selected in the diff, while they are (Design round 70, D2).
+    sel_bar: Option<sel_bar::SelBar>,
     /// The page bar's widths as last drawn: which of its actions fold into `⋯` (#186).
     bar_room: Rc<artoo_shell_api::bar::BarRoom>,
     /// Which input has the keyboard (#168).
@@ -1999,6 +2002,7 @@ impl Workspace {
             peek: Default::default(),
             bars: bar_custom::Bars::load(),
             customizing: None,
+            sel_bar: None,
             bar_room: Default::default(),
             keyboard: Default::default(),
             file_jump: None,
@@ -3568,6 +3572,7 @@ impl artoo_review_api::Host for TabHost {
             Row::Request(ix) => workspace.render_request_thread(ix, indent, this, cx),
             Row::Draft(ix) => workspace.render_draft(ix, indent, this, cx),
             Row::Note(id) => workspace.render_agent_note(id, indent, this, cx),
+            Row::Decoration(sel_bar::ROW) => workspace.render_sel_bar(indent, this, cx),
             Row::Decoration(id) => match workspace.decorated.borrow().get(&id) {
                 Some((_, under)) => (under.draw)(indent, cx),
                 None => div().into_any_element(),
