@@ -1032,6 +1032,8 @@ impl Workspace {
         let view = requests.view(cx);
         let every = requests.every_state(cx);
         let past = view != mr::MrState::Opened;
+        // The merged and the closed: Group: Day and Sort: Merged, their own choices (Design round 87, A1).
+        let past_menus = (past && !every).then(|| self.past_menus(view, cx));
         // What the filter leaves, counted (#191).
         let count = |scope: Scope| requests.scope_count(scope, &self.bfilter, cx);
         // A count is a tint during the first read, and left out until it is known: All's once the list is answered,
@@ -1197,7 +1199,8 @@ impl Workspace {
             .gap_2()
             .child(states)
             .children((!past).then_some(grouping))
-            .children((!past).then_some(sorting));
+            .children((!past).then_some(sorting))
+            .children(past_menus.into_iter().flatten());
         Some((
             artoo_ui_kit::controls::group()
                 .child(filter(Scope::All, "scope-all", "All"))
@@ -1205,6 +1208,74 @@ impl Workspace {
                 .child(filter(Scope::Mine, "scope-mine", "Mine")),
             menus,
         ))
+    }
+
+    /// The merged or closed list's Group (Day, Author, None) and Sort (Merged or Closed, Updated) menus.
+    fn past_menus(
+        &self,
+        view: mr::MrState,
+        cx: &mut Context<Self>,
+    ) -> [gpui::Stateful<gpui::Div>; 2] {
+        use artoo_requests_api::{PastGroupBy, PastSortBy};
+        const GROUPS: [(PastGroupBy, &str); 3] = [
+            (PastGroupBy::Day, "Day"),
+            (PastGroupBy::Author, "Author"),
+            (PastGroupBy::None, "None"),
+        ];
+        let done = match view {
+            mr::MrState::Closed => "Closed",
+            _ => "Merged",
+        };
+        let sorts = [(PastSortBy::Done, done), (PastSortBy::Updated, "Updated")];
+        let (by, sort) =
+            (self.requests_api()).map_or_else(Default::default, |r| r.past_display(cx));
+        let name_of = |g| GROUPS.iter().find(|(x, _)| *x == g).map_or("", |(_, n)| *n);
+        let sort_of = |o| sorts.iter().find(|(x, _)| *x == o).map_or("", |(_, n)| *n);
+        let grouping = artoo_ui_kit::components::select(
+            "request-past-group",
+            format!("Group: {}", name_of(by)),
+        )
+        .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
+            use super::menu::{Act, Entry};
+            let group = (GROUPS.into_iter())
+                .map(|(g, name)| {
+                    Entry::new(
+                        name,
+                        Act::new(move |this, _, cx| {
+                            if let Some(requests) = this.requests_api() {
+                                requests.set_past_display(Some(g), None, cx);
+                            }
+                            cx.notify();
+                        }),
+                    )
+                    .checked(g == by)
+                })
+                .collect();
+            this.open_menu(e.position(), vec![group], cx);
+        }));
+        let sorting = artoo_ui_kit::components::select(
+            "request-past-sort",
+            format!("Sort: {}", sort_of(sort)),
+        )
+        .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
+            use super::menu::{Act, Entry};
+            let order = (sorts.into_iter())
+                .map(|(o, name)| {
+                    Entry::new(
+                        name,
+                        Act::new(move |this, _, cx| {
+                            if let Some(requests) = this.requests_api() {
+                                requests.set_past_display(None, Some(o), cx);
+                            }
+                            cx.notify();
+                        }),
+                    )
+                    .checked(o == sort)
+                })
+                .collect();
+            this.open_menu(e.position(), vec![order], cx);
+        }));
+        [grouping, sorting]
     }
 
     /// Merge requests' first run, a project without a token (#72): the ways in, centred in the

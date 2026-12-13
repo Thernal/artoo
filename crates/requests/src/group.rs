@@ -1,7 +1,7 @@
 //! The requests list's groups: whose turn each request is (#189), or its author, in their order, as a band says it
 //! and the list's file keeps it.
 
-pub use artoo_requests_api::{Group, GroupBy, SortBy};
+pub use artoo_requests_api::{Group, GroupBy, PastGroupBy, PastSortBy, SortBy};
 
 /// How a group's band says it, and how the list's file keeps it.
 pub trait Band {
@@ -75,6 +75,37 @@ pub fn display_key(group: GroupBy, sort: SortBy) -> String {
         SortBy::Size => "size",
     };
     format!("{g}/{s}")
+}
+
+/// The merged and closed lists' Group and Sort as the list's file keeps them: `day`, `author`, `none`; `done`,
+/// `updated`.
+pub fn past_key(group: PastGroupBy, sort: PastSortBy) -> String {
+    let g = match group {
+        PastGroupBy::Day => "day",
+        PastGroupBy::Author => "author",
+        PastGroupBy::None => "none",
+    };
+    let s = match sort {
+        PastSortBy::Done => "done",
+        PastSortBy::Updated => "updated",
+    };
+    format!("{g}/{s}")
+}
+
+/// `past_key` read back; the defaults for what it does not say.
+pub fn parse_past(key: &str) -> (PastGroupBy, PastSortBy) {
+    let (g, s) = key.split_once('/').unwrap_or((key, ""));
+    (
+        match g {
+            "author" => PastGroupBy::Author,
+            "none" => PastGroupBy::None,
+            _ => PastGroupBy::Day,
+        },
+        match s {
+            "updated" => PastSortBy::Updated,
+            _ => PastSortBy::Done,
+        },
+    )
 }
 
 /// `display_key` read back; the defaults for what it does not say.

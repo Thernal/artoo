@@ -535,6 +535,25 @@ pub enum SortBy {
     Size,
 }
 
+/// How the merged or the closed are grouped (Design round 87, A1: Group: Day): by the day they were merged — the
+/// closed by their last update —, by author, or one list.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum PastGroupBy {
+    #[default]
+    Day,
+    Author,
+    None,
+}
+
+/// How the merged or the closed are ordered (Sort: Merged): the last merged — the closed, the last closed — first, or
+/// the last updated first.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum PastSortBy {
+    #[default]
+    Done,
+    Updated,
+}
+
 /// What a discussion is drawn with that the tab knows.
 pub struct ThreadLook<'a> {
     /// How far its frame sits from the left: under its line's code.
@@ -1095,6 +1114,9 @@ pub trait Requests {
     /// How the list groups and orders its rows (`Display ▾`); either changed, and kept.
     fn display(&self, cx: &App) -> (GroupBy, SortBy);
     fn set_display(&self, group: Option<GroupBy>, sort: Option<SortBy>, cx: &mut App);
+    /// How the merged and the closed are grouped and ordered (Group: Day, Sort: Merged); either changed, and kept.
+    fn past_display(&self, cx: &App) -> (PastGroupBy, PastSortBy);
+    fn set_past_display(&self, group: Option<PastGroupBy>, sort: Option<PastSortBy>, cx: &mut App);
     fn row_opened(&self, number: u64, cx: &App) -> bool;
     fn load_rows(&self, key: &str, cx: &mut App);
 

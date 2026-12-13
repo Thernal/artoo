@@ -1717,6 +1717,25 @@ impl artoo_requests_api::Requests for Handle {
         });
     }
 
+    fn past_display(&self, cx: &App) -> (crate::group::PastGroupBy, crate::group::PastSortBy) {
+        self.0
+            .upgrade()
+            .map(|r| r.read(cx).rows.past_display)
+            .unwrap_or_default()
+    }
+
+    fn set_past_display(
+        &self,
+        group: Option<crate::group::PastGroupBy>,
+        sort: Option<crate::group::PastSortBy>,
+        cx: &mut App,
+    ) {
+        self.update(cx, |rq, cx| {
+            rq.rows.set_past_display(group, sort);
+            cx.notify();
+        });
+    }
+
     fn row_opened(&self, number: u64, cx: &App) -> bool {
         self.0
             .upgrade()

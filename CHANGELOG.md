@@ -14,6 +14,9 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **Your agent can draft the commit.** An agent with Artoo's tools can draft a commit (`draft_commit`): the working
   tree opens with its message in the commit field, the files it picked marked, and Stage them over the field. Nothing
   is staged or committed until you press.
+- **Group and Sort for the merged and the closed.** The merged list has Group: Day and Sort: Merged beside its
+  State, as the design has them: group by the day merged, by author or not at all, and sort by when merged or by
+  the last update. The closed list has the same, by its last update. Each is kept apart from the open list's.
 - **Plugins are built again once.** The plugin SDK moves to 6 for the commit's events; Tasks and Terminal come in
   new builds with the release.
 

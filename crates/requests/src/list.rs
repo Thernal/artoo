@@ -6,7 +6,7 @@
 //! root's frame (`ListLook`, `Body`).
 
 use crate::freshness::{self, Stage};
-use crate::group::{Band, Group, GroupBy, SortBy};
+use crate::group::{Band, Group, GroupBy, PastGroupBy, PastSortBy, SortBy};
 use crate::requests::{Act, Acts, Requests, Scope};
 use crate::turn::{self, Turn};
 use artoo_core::git::{DiffSettings, Repo};
@@ -101,6 +101,8 @@ pub struct Rows {
     chosen: bool,
     /// `Display ▾`: how the rows are grouped and ordered.
     pub display: (GroupBy, SortBy),
+    /// The merged and the closed: Group: Day, Sort: Merged and their choices (Design round 87, A1).
+    pub past_display: (PastGroupBy, PastSortBy),
     /// The way GitLab rebased last in this project (#245): without a pipeline, or with one.
     pub skip_ci: bool,
     kept_of: Option<String>,
@@ -142,8 +144,13 @@ impl Rows {
             return;
         }
         let kept = kept_list(&storage::read(LIST_FILE), repo).unwrap_or_default();
-        (self.folded, self.read, self.chosen, self.display) =
-            (kept.folded, kept.read, kept.chosen, kept.display);
+        (
+            self.folded,
+            self.read,
+            self.chosen,
+            self.display,
+            self.past_display,
+        ) = (kept.folded, kept.read, kept.chosen, kept.display, kept.past);
         // Another project: its own requests' facts, as they were last read.
         self.facts = kept_facts(&storage::read(FACTS_FILE), repo);
         self.skip_ci = kept_skip_ci(&storage::read(REBASE_FILE), repo);
@@ -212,6 +219,7 @@ impl Rows {
                         read: self.read.clone(),
                         chosen: self.chosen,
                         display: self.display,
+                        past: self.past_display,
                     },
                 ),
             );
@@ -237,6 +245,15 @@ impl Rows {
         self.display = (
             group.unwrap_or(self.display.0),
             sort.unwrap_or(self.display.1),
+        );
+        self.keep();
+    }
+
+    /// The merged and closed lists' Group or Sort changed.
+    pub fn set_past_display(&mut self, group: Option<PastGroupBy>, sort: Option<PastSortBy>) {
+        self.past_display = (
+            group.unwrap_or(self.past_display.0),
+            sort.unwrap_or(self.past_display.1),
         );
         self.keep();
     }
@@ -296,10 +313,20 @@ impl Requests {
             .collect();
         if self.every {
             shown = self.every_shown(&terms);
-        } else if self.view == MrState::Merged {
-            // By the day merged, the latest first.
-            shown.sort_by_key(|m| std::cmp::Reverse(merged_time(m)));
-        } else if !past {
+        } else if past {
+            // As Group and Sort say (Design round 87, A1): by day — merged, the closed updated —, the latest first.
+            let now = artoo_core::clock::local();
+            let (group, sort) = self.rows.past_display;
+            let merged = self.view == MrState::Merged;
+            shown.sort_by_key(|m| {
+                let band = past_band(m, group, merged, &now);
+                let at = match sort {
+                    PastSortBy::Done => done_time(m, merged),
+                    PastSortBy::Updated => m.updated,
+                };
+                (band, std::cmp::Reverse(at))
+            });
+        } else {
             let size = |m: &Mr| self.size_of(m.iid).map_or(0, |(_, a, r, _)| a + r);
             let order = order(self.rows.display.1, &size);
             shown.sort_by_key(|m| (self.group_of(m), order(m)));
@@ -648,6 +675,7 @@ struct Kept {
     read: HashMap<u64, i64>,
     chosen: bool,
     display: (GroupBy, SortBy),
+    past: (PastGroupBy, PastSortBy),
 }
 
 /// Repository `repo`'s line of `requests-list.txt`: its folded groups (none unless folded by hand), the requests
@@ -678,11 +706,15 @@ fn kept_list(text: &str, repo: &str) -> Option<Kept> {
     let display = parts
         .get(3)
         .map_or_else(Default::default, |d| crate::group::parse_display(d));
+    let past = parts
+        .get(4)
+        .map_or_else(Default::default, |d| crate::group::parse_past(d));
     Some(Kept {
         folded,
         read,
         chosen,
         display,
+        past,
     })
 }
 
@@ -693,7 +725,7 @@ fn with_kept_list(text: &str, repo: &str, kept: &Kept) -> String {
     let mut read: Vec<(u64, i64)> = kept.read.iter().map(|(&i, &a)| (i, a)).collect();
     read.sort();
     let line = format!(
-        "{repo}\t{}\t{}\t{}\t{}",
+        "{repo}\t{}\t{}\t{}\t{}\t{}",
         folded.join(","),
         read.iter()
             .map(|(iid, at)| if *at == READ_BEFORE {
@@ -705,6 +737,7 @@ fn with_kept_list(text: &str, repo: &str, kept: &Kept) -> String {
             .join(","),
         if kept.chosen { "folds" } else { "" },
         crate::group::display_key(kept.display.0, kept.display.1),
+        crate::group::past_key(kept.past.0, kept.past.1),
     );
     let mut lines: Vec<String> = text
         .lines()
@@ -789,7 +822,8 @@ pub fn list(rq: &Requests, look: &ListLook, acts: &Acts) -> Body {
     // The merged or the closed (#114): newest first, read as it is scrolled; the merged under their days, the
     // closed and All states one flat list.
     let past = (rq.view != MrState::Opened).then(|| rq.past.of_scope(rq.scope));
-    let banded = rq.view == MrState::Merged && !rq.every;
+    let banded =
+        rq.view != MrState::Opened && !rq.every && rq.rows.past_display.0 != PastGroupBy::None;
     let flat = past.is_some() && !banded;
     // All states reads two lists: either may be on its way, or have more.
     let second = rq.every.then(|| rq.closed.of_scope(rq.scope));
@@ -813,7 +847,10 @@ pub fn list(rq: &Requests, look: &ListLook, acts: &Acts) -> Body {
     let groups: Vec<Group> = match past {
         Some(_) if banded => {
             let now = artoo_core::clock::local();
-            shown.iter().map(|m| day_of(merged_time(m), &now)).collect()
+            let (group, merged) = (rq.rows.past_display.0, rq.view == MrState::Merged);
+            (shown.iter())
+                .map(|m| past_band(m, group, merged, &now))
+                .collect()
         }
         Some(_) => vec![Group::All; shown.len()],
         None => shown.iter().map(|m| rq.group_of(m)).collect(),
@@ -969,6 +1006,28 @@ pub fn list(rq: &Requests, look: &ListLook, acts: &Acts) -> Body {
             .filter(|_| !look.compact)
             .map(|m| preview(m, rq, look, acts)),
         more,
+    }
+}
+
+/// When request `m` was merged (`merged`), else closed: its last change where the read does not say.
+fn done_time(m: &Mr, merged: bool) -> i64 {
+    match merged {
+        true => merged_time(m),
+        false => m.updated,
+    }
+}
+
+/// The band a merged (`merged`) or closed request stands under as Group says: its day, its author, or none.
+fn past_band(
+    m: &Mr,
+    group: PastGroupBy,
+    merged: bool,
+    now: &chrono::DateTime<chrono::Local>,
+) -> Group {
+    match group {
+        PastGroupBy::Day => day_of(done_time(m, merged), now),
+        PastGroupBy::Author => Group::Author(m.author.clone()),
+        PastGroupBy::None => Group::All,
     }
 }
 
@@ -2040,6 +2099,39 @@ mod tests {
     }
 
     #[test]
+    fn the_merged_and_the_closed_stand_under_their_day_their_author_or_none() {
+        use chrono::TimeZone;
+        let now = chrono::Local
+            .with_ymd_and_hms(2026, 11, 25, 15, 0, 0)
+            .unwrap();
+        let day = 86_400;
+        // Merged three days ago, its last note today.
+        let mut m = crate::held::tests::mr(7, 0, now.timestamp());
+        m.merged_at = now.timestamp() - 3 * day;
+        assert_eq!(done_time(&m, true), m.merged_at);
+        assert_eq!(done_time(&m, false), m.updated);
+        assert_eq!(past_band(&m, PastGroupBy::Day, true, &now), Group::ThisWeek);
+        // Closed: its last update says the day.
+        assert_eq!(past_band(&m, PastGroupBy::Day, false, &now), Group::Today);
+        assert_eq!(
+            past_band(&m, PastGroupBy::Author, true, &now),
+            Group::Author("Ana".into())
+        );
+        assert_eq!(past_band(&m, PastGroupBy::None, true, &now), Group::All);
+        assert_eq!(
+            crate::group::parse_past(&crate::group::past_key(
+                PastGroupBy::Author,
+                PastSortBy::Updated
+            )),
+            (PastGroupBy::Author, PastSortBy::Updated)
+        );
+        assert_eq!(
+            crate::group::parse_past(""),
+            (PastGroupBy::Day, PastSortBy::Done)
+        );
+    }
+
+    #[test]
     fn the_way_a_project_rebased_last_is_kept_on_its_own_line() {
         // None kept: the plain Rebase, as GitLab's own button.
         assert!(!kept_skip_ci("", "/a"));
@@ -2059,11 +2151,12 @@ mod tests {
             read: HashMap::from([(415, 1_700), (398, READ_BEFORE)]),
             chosen: true,
             display: (GroupBy::Author, SortBy::Oldest),
+            past: (PastGroupBy::None, PastSortBy::Updated),
         };
         let text = with_kept_list("b\tyou\t7\tfolds\n", "a", &kept);
         assert_eq!(
             text,
-            "a\tdone,others\t398,415@1700\tfolds\tauthor/oldest\nb\tyou\t7\tfolds\n"
+            "a\tdone,others\t398,415@1700\tfolds\tauthor/oldest\tnone/updated\nb\tyou\t7\tfolds\n"
         );
         assert_eq!(kept_list(&text, "a"), Some(kept));
         // A line from before the display: the defaults; a request read before its update was kept is not new.
@@ -2071,6 +2164,7 @@ mod tests {
         assert_eq!(b.folded, HashSet::from([Group::You]));
         assert_eq!(b.read, HashMap::from([(7, READ_BEFORE)]));
         assert_eq!(b.display, (GroupBy::Turn, SortBy::Updated));
+        assert_eq!(b.past, (PastGroupBy::Day, PastSortBy::Done));
         assert_eq!(kept_list(&text, "c"), None);
         // A line from before the folds were yours: its fold was the old default, so none.
         assert_eq!(

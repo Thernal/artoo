@@ -297,6 +297,16 @@ pub fn all() -> Vec<Scene> {
             },
         ),
         Scene::new(
+            "requests/past-menus",
+            "The merged list's Group and Sort menus open (Design round 87, A1): Day, Author, None; Merged, Updated.",
+            |c| c.view("merged-requests"),
+        )
+        .cross(
+            Axis::new("menu")
+                .value("group", |c| c.set("ARTOO_SNAPSHOT_CLICK", "445,103"))
+                .value("sort", |c| c.set("ARTOO_SNAPSHOT_CLICK", "563,103")),
+        ),
+        Scene::new(
             "requests/page",
             "A merge request open on its Overview.",
             |_| {},
