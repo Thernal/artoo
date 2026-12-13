@@ -398,6 +398,13 @@ pub fn reports(c: &mut Case) {
         "I scroll to a file in Changes, open Overview, come back: the list is at the top again."
             .into();
     scrolled["with"] = serde_json::json!(["Device info", "The logs", "The screenshot"]);
+    // The team's answer, as its thread (Design round 68, A3).
+    scrolled["answers"] = serde_json::json!([{
+        "from": "team",
+        "body": "Thanks: it is the Changes tab losing its list on a tab switch. Fixed for 2.1.2; it keeps the file \
+                 and the scroll.",
+        "at": NOW - 24 * HOUR,
+    }]);
     let list = serde_json::json!([
         report(
             "R-231",

@@ -23,8 +23,15 @@ Check the text first; the picture stays in the private intake.
 ```
 POST /v1/report              {install, version, commit, title, body, fingerprint, agent, picture?}
                              → 200 {id} · 400 not a report · 413 too large · 429 too many · 503 closed
-GET  /v1/report/<id>?install → 200 {state, url} · 404
+GET  /v1/report/<id>?install → 200 {state, url, answers: [{from: team|you, body, at}]} · 404
+POST /v1/report/<id>/answer  {install, body}
+                             → 200 {ok} · 400 empty · 413 too long · 404 · 429 too many · 503 closed
 ```
+
+The thread a report's page shows in the app: the intake is private, so a team member's comment reaches the reporter
+only when it starts with `Answer:` (the word dropped); every other comment stays a note among the team. What the
+reporter answers from the app is a comment from the relay, `From the reporter — installation abcdef:`, scrubbed as a
+report is; another installation's answers are not shown.
 
 ## Setting it up (once)
 

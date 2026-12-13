@@ -278,6 +278,18 @@ pub(crate) struct Sent {
     pub(crate) description: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) with: Vec<String>,
+    /// Its thread, as the relay last said it (Design round 68, A3): the team's answers and your own, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) answers: Vec<Answer>,
+}
+
+/// One answer on a report: the team's (`from` is `team`) or yours (`you`), when, in seconds.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Answer {
+    pub(crate) from: String,
+    pub(crate) body: String,
+    #[serde(default)]
+    pub(crate) at: i64,
 }
 
 fn sent_file() -> Option<PathBuf> {
@@ -376,13 +388,38 @@ pub(crate) fn send(
         .ok_or_else(|| anyhow!("The reports did not say what they kept it as"))
 }
 
-/// What became of report `id`: its state, and its public address once it has one.
-pub(crate) fn status(relay: &str, id: &str) -> Result<(String, String)> {
+/// What became of report `id`: its state, its public address once it has one, and its thread (none from a relay
+/// that does not say it).
+pub(crate) fn status(relay: &str, id: &str) -> Result<(String, String, Vec<Answer>)> {
     let value = get(&format!("{relay}/v1/report/{id}?install={}", install_id()))?;
     Ok((
         value["state"].as_str().unwrap_or_default().to_owned(),
         value["url"].as_str().unwrap_or_default().to_owned(),
+        serde_json::from_value(value["answers"].clone()).unwrap_or_default(),
     ))
+}
+
+/// Your answer to the team on report `id`, a comment on its issue through the relay (Design round 68, A3).
+pub(crate) fn answer_team(relay: &str, id: &str, body: &str) -> Result<()> {
+    let request = http::Request::get(format!("{relay}/v1/report/{id}/answer"))
+        .method("POST")
+        .header("Content-Type", "application/json")
+        .body(json!({ "install": install_id(), "body": body }).to_string())
+        .timeout(30);
+    let sent = http::send(&request);
+    match sent.as_ref().map(|r| r.status) {
+        Ok(429) => bail!("Too many answers from here today — try again tomorrow"),
+        // A relay from before answers.
+        Ok(404)
+            if !serde_json::from_slice::<Value>(
+                &sent.as_ref().map(|r| r.body.clone()).unwrap_or_default(),
+            )
+            .is_ok_and(|v| v["error"] == "No such report") =>
+        {
+            bail!("The reports can't take an answer yet")
+        }
+        _ => answer(sent).map(|_| ()),
+    }
 }
 
 #[cfg(test)]

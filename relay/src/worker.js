@@ -4,9 +4,10 @@
 // comment on it. Artoo holds no key; this is the only place one is.
 //
 // POST /v1/report              → { id }           (400 not a report, 413 too large, 429 too many, 503 closed)
-// GET  /v1/report/<id>?install → { state, url }   (only for the installation that sent it)
+// GET  /v1/report/<id>?install → { state, url, answers }   (only for the installation that sent it)
+// POST /v1/report/<id>/answer  → { ok }           ({ install, body }: an answer to the team, a comment on its issue)
 
-import { LIMITS, again, check, issue, reportId, state } from './report.js';
+import { LIMITS, again, answers, check, fromReporter, issue, reportId, state } from './report.js';
 import { GitHub } from './github.js';
 
 export default {
@@ -18,6 +19,8 @@ export default {
       if (request.method === 'GET' && found) {
         return await status(found[1], url.searchParams.get('install') || '', env);
       }
+      const answering = url.pathname.match(/^\/v1\/report\/(R-[0-9A-F]{6})\/answer$/);
+      if (request.method === 'POST' && answering) return await answer(answering[1], request, env);
       if (request.method === 'GET' && url.pathname === '/') return json({ open: env.OPEN !== '0' });
       return json({ error: 'Nothing here' }, 404);
     } catch (e) {
@@ -96,6 +99,34 @@ async function receive(request, env) {
 async function status(id, install, env) {
   const kept = await env.REPORTS.get(`id:${id}`, 'json');
   if (!kept || kept.install !== install) return json({ error: 'No such report' }, 404);
-  const found = await new GitHub(env, env.REPORTS).getIssue(kept.issue);
-  return json(state(found, env.REPO));
+  const gh = new GitHub(env, env.REPORTS);
+  const found = await gh.getIssue(kept.issue);
+  // The thread: a failed read of it still says the state.
+  const comments = await gh.comments(kept.issue).catch(() => []);
+  return json({ ...state(found, env.REPO), answers: answers(comments, install) });
+}
+
+/** The reporter's answer to the team: a comment on its issue, from the installation that sent it only. */
+async function answer(id, request, env) {
+  if (env.OPEN === '0') return json({ error: 'The reports are closed for now' }, 503);
+  let payload;
+  try {
+    payload = await request.json();
+  } catch {
+    return json({ error: 'Not an answer' }, 400);
+  }
+  const install = typeof payload.install === 'string' ? payload.install : '';
+  const body = typeof payload.body === 'string' ? payload.body.trim() : '';
+  if (!body) return json({ error: 'The answer is empty' }, 400);
+  if (body.length > LIMITS.answer) return json({ error: 'The answer is too long' }, 413);
+  const kv = env.REPORTS;
+  const kept = await kv.get(`id:${id}`, 'json');
+  if (!kept || !install || kept.install !== install) return json({ error: 'No such report' }, 404);
+  const day = new Date().toISOString().slice(0, 10);
+  const key = `rate:ans:${install}:${day}`;
+  const n = Number((await kv.get(key)) || 0);
+  if (n >= LIMITS.answersPerInstall) return json({ error: 'Too many answers today' }, 429);
+  await kv.put(key, String(n + 1), { expirationTtl: 2 * 86_400 });
+  await new GitHub(env, kv).comment(kept.issue, fromReporter(install, body));
+  return json({ ok: true });
 }

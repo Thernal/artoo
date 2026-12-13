@@ -56,6 +56,10 @@ function github() {
       issues.get(+m[1]).comments.push(body.body);
       return reply({}, 201);
     }
+    if (m && method === 'GET') {
+      const at = (n) => new Date(Date.UTC(2026, 11, 13, 9, n)).toISOString();
+      return reply(issues.get(+m[1]).comments.map((c, n) => ({ body: c, created_at: at(n) })));
+    }
     if (method === 'PUT' && path.startsWith('/repos/Thernal/artoo-reports/contents/attachments/')) return reply({}, 201);
     return reply({ message: 'not stubbed' }, 500);
   };
@@ -98,7 +102,7 @@ test('a report becomes an issue, scrubbed; the same again a comment on it', asyn
   assert.match(gh.issues.get(1).comments[0], /Reported again — R-/);
   // Its state, for the installation that sent it only.
   const mine = await worker.fetch(new Request(`https://relay.test/v1/report/${id}?install=${report.install}`), env);
-  assert.deepEqual(await mine.json(), { state: 'received', url: '' });
+  assert.deepEqual(await mine.json(), { state: 'received', url: '', answers: [] });
   const theirs = await worker.fetch(new Request(`https://relay.test/v1/report/${id}?install=someoneelse12`), env);
   assert.equal(theirs.status, 404);
 });
@@ -120,4 +124,25 @@ test('limits: too many from one installation, closed, not a report', async () =>
   const closed = await setup({ OPEN: '0' });
   assert.equal((await send(closed.env, report)).status, 503);
   assert.equal((await send(env, { title: 'x' })).status, 400);
+});
+
+test('the thread: the team\'s answers and the reporter\'s own reach the app, nothing else', async () => {
+  const { env } = await setup();
+  const gh = github();
+  const { id } = await (await send(env, { ...report, fingerprint: '' })).json();
+  const answerIt = (body, install = report.install) =>
+    worker.fetch(new Request(`https://relay.test/v1/report/${id}/answer`, { method: 'POST', body: JSON.stringify({ install, body }) }), env);
+  // A note among the team, then an answer to the reporter, then the reporter's answer from the app.
+  gh.issues.get(1).comments.push('Looks like the tab switch.', 'Answer: Thanks — fixed for 2.1.2.');
+  assert.equal((await answerIt('Thank you! It was at /Users/kestrel/x.')).status, 200);
+  assert.match(gh.issues.get(1).comments[2], /^From the reporter — installation abcdef:\n\nThank you! It was at ~\/x\.$/);
+  const read = await (await worker.fetch(new Request(`https://relay.test/v1/report/${id}?install=${report.install}`), env)).json();
+  assert.deepEqual(
+    read.answers.map((a) => [a.from, a.body]),
+    [['team', 'Thanks — fixed for 2.1.2.'], ['you', 'Thank you! It was at ~/x.']],
+  );
+  assert.ok(read.answers.every((a) => a.at > 1_700_000_000));
+  // Another installation can neither answer nor read; an empty answer is refused.
+  assert.equal((await answerIt('Me too', 'someoneelse12')).status, 404);
+  assert.equal((await answerIt('   ')).status, 400);
 });

@@ -89,6 +89,11 @@ export class GitHub {
     return this.call('POST', `/repos/${this.repo}/issues/${number}/comments`, { body });
   }
 
+  /** An issue's comments, oldest first (its first hundred). */
+  comments(number) {
+    return this.call('GET', `/repos/${this.repo}/issues/${number}/comments?per_page=100`);
+  }
+
   /** An issue by its number in the intake; one moved to the project is followed there. */
   getIssue(number) {
     return this.call('GET', `/repos/${this.repo}/issues/${number}`);

@@ -28,6 +28,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   opens the New merge request form for it, filled in; nothing is created until you create it. On GitHub, Revert
   opens GitHub's reverting pull request as a draft (GitHub has no cherry-pick). Artoo itself changes nothing in your
   repository.
+- **A report's answer as a thread.** A report you sent shows the team's answer under it, as a thread, and you can
+  answer back from there. Its page opens where it is public from ↗ in its head.
 - **⌘K's field on top.** ⌘K opens with its field first, as Linear's: Search or run an action, then the tabs under it.
 
 ## 2.2.0 — 2026-12-13

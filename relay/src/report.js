@@ -9,6 +9,9 @@ export const LIMITS = {
   // Reports per installation, per address, and in all, in a day.
   perInstall: 10,
   perAddress: 30,
+  // An answer to the team, and answers per installation in a day.
+  answer: 10_000,
+  answersPerInstall: 30,
 };
 
 /** The report as sent, checked: `{ ok, report }` or `{ ok: false, error }`. */
@@ -73,6 +76,31 @@ export function issue(report, id, pictureUrl) {
 export function again(report, id) {
   return `Reported again — ${id}, Artoo ${report.version || '?'} (${report.commit || '?'}), ` +
     `installation ${report.install.slice(0, 6)}:\n\n${scrub(report.body)}`;
+}
+
+/** What the relay writes before an answer the reporter sends from the app. */
+const FROM_REPORTER = 'From the reporter — installation ';
+
+/** An answer the reporter sent from the app, as a comment on its issue: scrubbed, by installation. */
+export function fromReporter(install, body) {
+  return `${FROM_REPORTER}${install.slice(0, 6)}:\n\n${scrub(body)}`;
+}
+
+/** The words a team member starts a comment with for it to reach the reporter: the intake is private, and a comment
+ *  without them stays a note among the team. */
+export const TO_REPORTER = 'Answer:';
+
+/** A report's thread as the app shows it, oldest first: the team's answers (`Answer:` dropped) and the reporter's own
+ *  from this installation; the relay's notes and the team's other comments stay out. `at` in seconds. */
+export function answers(comments, install) {
+  const mine = `${FROM_REPORTER}${install.slice(0, 6)}:\n\n`;
+  const at = (c) => Math.floor(Date.parse(c.created_at || 0) / 1000) || 0;
+  return (comments || []).flatMap((c) => {
+    const body = (c.body || '').trimStart();
+    if (body.startsWith(mine)) return [{ from: 'you', body: body.slice(mine.length), at: at(c) }];
+    if (body.startsWith(TO_REPORTER)) return [{ from: 'team', body: body.slice(TO_REPORTER.length).trim(), at: at(c) }];
+    return [];
+  });
 }
 
 /** What became of an issue, as the app says it. */

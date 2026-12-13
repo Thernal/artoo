@@ -78,6 +78,24 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
             })),
             // New report in the list's head (A1).
             actions: Some(Rc::new(move |cx| {
+                // A report sent that is public: ↗ where it is, in the head (A3).
+                if let Page::Sent(id) = acting.read(cx).shown() {
+                    let url = (acting.read(cx).sent.iter())
+                        .find(|s| s.id == id)
+                        .map(|s| s.url.clone())
+                        .filter(|u| !u.is_empty());
+                    return url
+                        .map(|url| {
+                            use artoo_ui_kit::components::{Size, icon_button};
+                            use artoo_ui_kit::hover::Hover as _;
+                            icon_button("report-open", "external", Size::Inner)
+                                .tip("Open where it is public")
+                                .on_click(move |_: &ClickEvent, _, cx| cx.open_url(&url))
+                                .into_any_element()
+                        })
+                        .into_iter()
+                        .collect();
+                }
                 if acting.read(cx).shown() != Page::List {
                     return Vec::new();
                 }
@@ -111,6 +129,8 @@ enum Focus {
     #[default]
     Title,
     Description,
+    /// The answer to the team under a sent report's thread (Design round 68, A3).
+    Answer,
 }
 
 /// The report being written in a tab, and the reports sent from here.
@@ -142,6 +162,11 @@ pub(crate) struct Report {
     page: Page,
     /// The list shows the archived ones.
     archived: bool,
+    /// Your answer to the team, being written under a sent report's thread; whether it is going, and why the last did
+    /// not go.
+    answer: String,
+    answering: bool,
+    answer_failed: Option<String>,
 }
 
 /// An extra of a report: its words, whether it goes, and why not when it can't.
@@ -185,6 +210,9 @@ impl Report {
             preview_open: false,
             page: Page::List,
             archived: false,
+            answer: String::new(),
+            answering: false,
+            answer_failed: None,
         }
     }
 
@@ -196,7 +224,14 @@ impl Report {
     /// `page` shown; typed keys go to the window only on the form.
     fn go(&mut self, page: Page, cx: &mut Context<Self>) {
         self.page = page;
+        if self.focus == Focus::Answer {
+            self.focus = Focus::Title;
+        }
         self.typing.set(self.shown() == Page::New);
+        // A report sent, opened: its thread read again.
+        if matches!(self.shown(), Page::Sent(_)) {
+            self.refresh_states(cx);
+        }
         cx.notify();
     }
 
@@ -393,6 +428,7 @@ impl Report {
                                 state: "received".to_owned(),
                                 url: String::new(),
                                 archived: false,
+                                answers: Vec::new(),
                                 description,
                                 with,
                             },
@@ -460,10 +496,14 @@ impl Report {
                 })
                 .await;
             this.update(cx, |r, cx| {
-                for (id, (state, url)) in read {
+                for (id, (state, url, answers)) in read {
                     if let Some(s) = r.sent.iter_mut().find(|s| s.id == id) {
                         s.state = state;
                         s.url = url;
+                        // A relay that does not say the thread keeps what was read before.
+                        if !answers.is_empty() {
+                            s.answers = answers;
+                        }
                     }
                 }
                 crate::keep_sent(&r.sent);
@@ -479,6 +519,9 @@ impl Report {
     /// calls this from its own update: what asks the tab waits until it is over.
     fn key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
         let key = &event.keystroke;
+        if let Page::Sent(id) = self.shown() {
+            return self.answer_key(id, event, cx);
+        }
         if key.key == "enter" && key.modifiers.secondary() {
             let this = cx.entity().downgrade();
             return cx.defer(move |cx| {
@@ -491,7 +534,7 @@ impl Report {
         if key.key == "tab" {
             self.focus = match self.focus {
                 Focus::Title => Focus::Description,
-                Focus::Description => Focus::Title,
+                Focus::Description | Focus::Answer => Focus::Title,
             };
             self.reset_edit();
             return cx.notify();
@@ -503,7 +546,9 @@ impl Report {
             return cx.notify();
         }
         let done = match self.focus {
-            Focus::Title => input::edit(&mut self.draft.title, &mut self.edit, key, cx),
+            Focus::Title | Focus::Answer => {
+                input::edit(&mut self.draft.title, &mut self.edit, key, cx)
+            }
             Focus::Description => {
                 input::edit_area(&mut self.draft.description, &mut self.edit, key, cx)
             }
@@ -523,6 +568,9 @@ impl Report {
             self.focus = focus;
             self.reset_edit();
         }
+        // The answer takes typed keys as the form does.
+        self.typing
+            .set(self.shown() == Page::New || focus == Focus::Answer);
         self.frame.show_tool(Some(ID), cx);
         cx.notify();
     }
@@ -877,7 +925,7 @@ impl Report {
                     .when(url.is_empty(), |d| {
                         d.child(icons::icon("lock").flex_none().size(px(12.)))
                     })
-                    .child(state_chip(&s.state))
+                    .child(state_chip(&said_state(s)))
                     .child(format!("Sent {}", format::ago(s.at))),
             )
             .child(
@@ -922,23 +970,194 @@ impl Report {
                         })),
                 )
             })
-            .when(!url.is_empty(), |d| {
-                d.child(
-                    div()
-                        .id("report-open")
-                        .flex()
-                        .items_center()
-                        .gap(px(4.))
-                        .cursor_pointer()
-                        .text_size(px(12.))
-                        .text_color(theme::accent())
-                        .hover(|s| s.underline())
-                        .child("Open where it is public")
-                        .child(icons::icon("external").size(px(12.)))
-                        .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| cx.open_url(&url))),
-                )
+            // Its thread, the team's answers and yours, and yours to write under them (Design round 68, A3).
+            .when(!s.answers.is_empty(), |d| {
+                d.child(self.render_thread(s, cx))
             })
             .into_any_element()
+    }
+
+    /// A report's thread as a card: each answer with its face, who and when; then Answer… with your face.
+    fn render_thread(&self, s: &Sent, cx: &mut Context<Self>) -> AnyElement {
+        let face = |letter: &str, team: bool| {
+            div()
+                .flex_none()
+                .size(px(18.))
+                .rounded_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(if team {
+                    theme::info_bg()
+                } else {
+                    theme::hover()
+                })
+                .text_size(px(10.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(if team {
+                    theme::accent_text()
+                } else {
+                    theme::muted()
+                })
+                .child(letter.to_owned())
+        };
+        let rows = s.answers.iter().map(|a| {
+            let team = a.from == "team";
+            div()
+                .flex()
+                .gap(px(8.))
+                .px(px(12.))
+                .py(px(10.))
+                .child(face(if team { "A" } else { "Y" }, team))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(6.))
+                                .text_size(px(13.))
+                                .child(
+                                    div()
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(theme::text())
+                                        .child(if team { "Artoo team" } else { "You" }),
+                                )
+                                .children((a.at > 0).then(|| {
+                                    div()
+                                        .text_size(px(12.))
+                                        .text_color(theme::faint())
+                                        .child(format::ago(a.at))
+                                })),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(13.))
+                                .text_color(theme::text())
+                                .child(a.body.clone()),
+                        ),
+                )
+        });
+        let active = self.focus == Focus::Answer;
+        let answer = div()
+            .id("report-answer")
+            .flex()
+            .items_start()
+            .gap(px(8.))
+            .px(px(12.))
+            .py(px(8.))
+            .border_t_1()
+            .border_color(theme::island_border())
+            .cursor_text()
+            .child(face("Y", false))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_size(px(13.))
+                    .child(self.field_look(&self.answer, active, "Answer…", cx)),
+            )
+            .when(self.answering, |d| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .text_size(px(12.))
+                        .text_color(theme::faint())
+                        .child("Sending…"),
+                )
+            })
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.set_focus(Focus::Answer, cx)));
+        div()
+            .flex()
+            .flex_col()
+            .rounded(px(8.))
+            .border_1()
+            .border_color(theme::island_border())
+            .bg(theme::panel())
+            .children(rows)
+            .child(answer)
+            .children(self.answer_failed.clone().map(|why| {
+                div()
+                    .px(px(12.))
+                    .pb(px(8.))
+                    .child(note("warning", theme::removed(), why))
+            }))
+            .into_any_element()
+    }
+
+    /// Typing the answer under a sent report's thread: ↵ or ⌘↵ sends it, ⇧↵ a new line, esc lets it go.
+    fn answer_key(&mut self, id: String, event: &KeyDownEvent, cx: &mut Context<Self>) {
+        let key = &event.keystroke;
+        if key.key == "escape" {
+            self.focus = Focus::Title;
+            self.typing.set(false);
+            return cx.notify();
+        }
+        if self.focus != Focus::Answer {
+            return;
+        }
+        if key.key == "enter" && !key.modifiers.shift {
+            let this = cx.entity().downgrade();
+            return cx.defer(move |cx| {
+                this.update(cx, |r, cx| r.send_answer(id, cx)).ok();
+            });
+        }
+        if key.key == "enter" {
+            input::sync(&self.answer, &mut self.edit);
+            self.edit.insert("\n");
+            self.answer = self.edit.text().to_owned();
+            return cx.notify();
+        }
+        input::edit_area(&mut self.answer, &mut self.edit, key, cx);
+        self.answer_failed = None;
+        cx.notify();
+    }
+
+    /// The answer written, to the team through the relay; it joins the thread once it went.
+    fn send_answer(&mut self, id: String, cx: &mut Context<Self>) {
+        let body = self.answer.trim().to_owned();
+        let Some(relay) = crate::relay() else {
+            return;
+        };
+        if body.is_empty() || self.answering {
+            return;
+        }
+        self.answering = true;
+        self.answer_failed = None;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let words = body.clone();
+            let went = cx
+                .background_executor()
+                .spawn(async move { crate::answer_team(&relay, &id, &words).map(|_| id) })
+                .await;
+            this.update(cx, |r, cx| {
+                r.answering = false;
+                match went {
+                    Ok(id) => {
+                        if let Some(s) = r.sent.iter_mut().find(|s| s.id == id) {
+                            s.answers.push(crate::Answer {
+                                from: "you".to_owned(),
+                                body,
+                                at: now(),
+                            });
+                        }
+                        crate::keep_sent(&r.sent);
+                        r.answer.clear();
+                        r.reset_edit();
+                    }
+                    Err(e) => r.answer_failed = Some(e.to_string()),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Report `id` put under Archived, or back under Sent.
@@ -1186,6 +1405,16 @@ fn state_chip(state: &str) -> gpui::Div {
         .child(format!("{}{}", first.unwrap_or_default(), words.as_str()))
 }
 
+/// What a report's page says of it: `Answered` while the team's answer is the last word on one still received.
+fn said_state(s: &Sent) -> String {
+    match s.answers.last() {
+        Some(a) if a.from == "team" && matches!(s.state.as_str(), "" | "received") => {
+            "answered".to_owned()
+        }
+        _ => s.state.clone(),
+    }
+}
+
 /// Whether a report is in hand: its sent word still shown, or any words in its fields. A draft an agent
 /// made never replaces one.
 fn in_hand(sent: bool, title: &str, description: &str) -> bool {
@@ -1266,6 +1495,7 @@ mod tests {
             archived: false,
             description: String::new(),
             with: Vec::new(),
+            answers: Vec::new(),
         };
         assert_eq!(page_shown(&Page::List, &[]), Page::New);
         assert_eq!(page_shown(&Page::List, &[sent("R-1")]), Page::List);
