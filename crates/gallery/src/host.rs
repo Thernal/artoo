@@ -90,7 +90,8 @@ pub fn write_fixture(dir: &Path, world: &World, built: &Built) -> Result<()> {
         }
         if r.state == State::Merged {
             row["merged_at"] = json!(when(r.updated()));
-            row["merge_user"] = person(YOU);
+            // Who approved it merged it: you, where nobody did.
+            row["merge_user"] = person(r.approved_by.first().copied().unwrap_or(YOU));
             row["merge_commit_sha"] = json!(head);
         }
         write(dir, &format!("mr-{}.json", r.iid), &row)?;

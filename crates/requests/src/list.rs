@@ -1054,8 +1054,9 @@ fn day_of(at: i64, now: &chrono::DateTime<chrono::Local>) -> Group {
 }
 
 /// `Into main by (E) Ember Lind 2h ago · ⊸ 3f2a1c9` for a merged request (Design round 87, B1): into what, by whom with
-/// their face, when, and its commit, as far as the host says.
-pub(crate) fn merged_line(m: &Mr) -> gpui::Stateful<Div> {
+/// their face, when, and its commit, as far as the host says. Your own request merged by its author says `by you`, as
+/// its row says You: the host names the merger, it gives no login to compare.
+pub(crate) fn merged_line(m: &Mr, mine: bool) -> gpui::Stateful<Div> {
     let commit = m
         .merged_with
         .as_ref()
@@ -1092,9 +1093,16 @@ pub(crate) fn merged_line(m: &Mr) -> gpui::Stateful<Div> {
                 .child(div().flex_none().child("by"))
                 .child(artoo_ui_kit::discussion::avatar(by, false, 16.))
                 .child(
-                    hover::cut(("merged-by", m.iid), by.clone())
-                        .min_w_0()
-                        .text_color(theme::text()),
+                    hover::cut(
+                        ("merged-by", m.iid),
+                        if mine && *by == m.author {
+                            "you".to_owned()
+                        } else {
+                            by.clone()
+                        },
+                    )
+                    .min_w_0()
+                    .text_color(theme::text()),
                 )
         }))
         .children((m.merged_at != 0).then(|| {
@@ -1875,7 +1883,7 @@ fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
         .max_w(px(820.))
         .child(head.child(more).child(open_button))
         .child(title)
-        .children((m.state == MrState::Merged).then(|| merged_line(m)))
+        .children((m.state == MrState::Merged).then(|| merged_line(m, mine)))
         .child(branches)
         .children((waiting.is_empty() && !description.is_empty()).then(|| {
             hover::cut_to(

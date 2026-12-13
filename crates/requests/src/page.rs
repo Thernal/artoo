@@ -366,7 +366,7 @@ impl Requests {
                     ),
             )
             // Merged: into what, by whom, when and its commit.
-            .children((m.state == MrState::Merged).then(|| crate::list::merged_line(m)))
+            .children((m.state == MrState::Merged).then(|| crate::list::merged_line(m, mine)))
             .child(div().pt(px(4.)).child(row))
             // The labels and the milestone under the facts, items of the head (the owner, 2026-12-03: the Details
             // column beside the cards left its lower right empty).

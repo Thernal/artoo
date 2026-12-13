@@ -326,6 +326,16 @@ pub fn all() -> Vec<Scene> {
                 .value("sort", |c| c.set("ARTOO_SNAPSHOT_CLICK", "563,103")),
         ),
         Scene::new(
+            "requests/merged-mine",
+            "The merged list under Mine (Design round 87, A2): your own merged request alone, its preview into what and \
+             by whom.",
+            |c| {
+                c.world = World::typical().with_merged_mine();
+                c.view("merged-requests");
+                c.set("ARTOO_SNAPSHOT_CLICK", "548,59");
+            },
+        ),
+        Scene::new(
             "requests/page",
             "A merge request open on its Overview.",
             |_| {},

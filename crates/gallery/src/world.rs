@@ -741,7 +741,6 @@ impl World {
         w
     }
 
-    /// The working tree left with changes, as Branches and Code show them.
     /// Main and the requests' branches fetched from origin: Branches' Remote tab lists them (Design round 89, A2).
     pub fn with_fetched(mut self) -> World {
         self.name = format!("{}-fetched", self.name);
@@ -749,6 +748,27 @@ impl World {
         self
     }
 
+    /// One more merged request, yours, its last push yesterday: the merged list under Mine (Design round 87, A2).
+    pub fn with_merged_mine(mut self) -> World {
+        self.name = format!("{}-merged-mine", self.name);
+        let mut r = merged_request();
+        r.iid = 393;
+        r.title = "Show the refund's currency on the receipt".into();
+        r.author = YOU;
+        r.reviewers = vec![KESTREL];
+        r.approved_by = vec![KESTREL];
+        r.branch = "feature/receipt-currency".into();
+        r.created = 3 * DAY;
+        r.versions[0].ago = DAY;
+        r.versions[0].files = vec![(
+            "docs/receipt.md".into(),
+            "The currency beside the amount.\n".into(),
+        )];
+        self.requests.push(r);
+        self
+    }
+
+    /// The working tree left with changes, as Branches and Code show them.
     pub fn with_changes(mut self) -> World {
         self.name = format!("{}-dirty", self.name);
         self.dirty = vec![
