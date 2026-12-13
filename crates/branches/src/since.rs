@@ -62,15 +62,26 @@ impl History {
                 }
                 _ => false,
             };
-            (r.number == iid && since && read == Some(r.from)).then_some(Range::Since)?
+            let versions = matches!(diff.header, Header::Versions { .. });
+            match (r.number == iid && versions, since && read == Some(r.from)) {
+                (true, true) => Range::Since,
+                (true, false) => Range::Compare,
+                (false, _) => return None,
+            }
         } else {
             let r = RequestCommitRoute::from_route(route)?;
             (r.number == iid && matches!(diff.header, Header::Commit(_)))
                 .then_some(Range::Commits)?
         };
+        let pair = match (&diff.header, on) {
+            (Header::Versions { from, to, .. }, Range::Compare) => Some((from.number, to.number)),
+            _ => None,
+        };
         Some(RangeOn {
             on,
             read: read.map(|ix| self.versions[ix].number),
+            pair,
+            versions: self.versions.len(),
         })
     }
 
@@ -80,7 +91,8 @@ impl History {
         self.open_request.as_ref()?;
         let read = self.read_version(review, cx);
         match range {
-            Range::All => None,
+            // Compare… picks its pair from a menu.
+            Range::All | Range::Compare => None,
             Range::Since => Some(Selection::Versions {
                 from: read?,
                 to: self.versions.len() - 1,

@@ -165,6 +165,25 @@ pub fn all() -> Vec<Scene> {
             },
         ),
         Scene::new(
+            "requests/compare",
+            "Request 398's Changes with Compare… beside Commits (Design round 87, D1; the owner, 2026-12-13): its menu of \
+             the versions' pairs, and v1 → v2 picked.",
+            |c| {
+                c.set("ARTOO_SNAPSHOT_MR", "398");
+                c.data(
+                    "reviewed.txt",
+                    "{repo}/|mr:398\tapp/src/main/kotlin/com/acme/payments/login/LoginViewModel.kt\t1\t100\t{push:398:2}\n",
+                );
+            },
+        )
+        .cross(
+            Axis::new("compare")
+                .value("menu", |c| c.set("ARTOO_SNAPSHOT_CLICK", "613,59;905,155"))
+                .value("picked", |c| {
+                    c.set("ARTOO_SNAPSHOT_CLICK", "613,59;905,155;965,238")
+                }),
+        ),
+        Scene::new(
             "agents/answered",
             "An agent's thread in Code on feature/login-state: a question answered, its choices plain and your pick your \
              own note under it, then the question open (Design round 70, C2).",

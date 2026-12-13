@@ -43,6 +43,7 @@ impl Workspace {
         }
         match range {
             Range::All => self.show_section(Section::Changes, cx),
+            Range::Compare => {}
             Range::Since | Range::Commits => {
                 let Some(pick) = self.branches().and_then(|b| b.range_pick(range, cx)) else {
                     return;
@@ -54,6 +55,46 @@ impl Workspace {
             }
         }
         cx.notify();
+    }
+
+    /// Compare… on a request's Changes (Design round 87, D1): each pair of its versions, the latest compared first,
+    /// a section for each newer side; the pair shown ticked, the version you viewed said. Picked, that pair's files.
+    pub(super) fn compare_menu(&mut self, at: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
+        use super::menu::{Act, Entry};
+        let Some(versions) = self.branches().map(|b| b.versions(cx)) else {
+            return;
+        };
+        let on = self.range_on(cx);
+        let (shown, read) = (on.and_then(|r| r.pair), on.and_then(|r| r.read));
+        let sections: Vec<Vec<Entry>> = (1..versions.len())
+            .rev()
+            .map(|to| {
+                (0..to)
+                    .rev()
+                    .map(|from| {
+                        let (a, b) = (versions[from].0, versions[to].0);
+                        let entry = Entry::new(
+                            format!("v{a} → v{b}"),
+                            Act::new(move |this, _, cx| {
+                                this.pick(Selection::Versions { from, to }, cx);
+                                if let Some(branches) = this.branches() {
+                                    branches.show_version_files(cx);
+                                }
+                                cx.notify();
+                            }),
+                        )
+                        .checked(shown == Some((a, b)));
+                        match read == Some(a) {
+                            true => entry.quiet("you viewed".to_owned()),
+                            false => entry,
+                        }
+                    })
+                    .collect()
+            })
+            .collect();
+        if !sections.is_empty() {
+            self.open_menu(at, sections, cx);
+        }
     }
 
     /// `s`: All and Since the version you read, in turn, on a request's Changes.

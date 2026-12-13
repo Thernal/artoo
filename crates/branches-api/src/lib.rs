@@ -159,6 +159,8 @@ pub enum Range {
     All,
     Since,
     Commits,
+    /// Two of its versions compared, as Compare… picked them (Design round 87, D1; GitLab's "Compare v1 and v3").
+    Compare,
 }
 
 /// The range a request's page shows (`Branches::range`), and the version of it you read — its number — when a push
@@ -167,6 +169,10 @@ pub enum Range {
 pub struct RangeOn {
     pub on: Range,
     pub read: Option<usize>,
+    /// The versions compared, by their numbers, while `Compare`.
+    pub pair: Option<(usize, usize)>,
+    /// How many versions the request has: Compare… is offered from two.
+    pub versions: usize,
 }
 
 /// A section of the panel the history's.
@@ -244,6 +250,8 @@ pub enum Act {
     },
     /// A request's range on its Changes: All, Since the version you read, Commits.
     Range(Range),
+    /// Compare… on a request's Changes: the menu of its versions' pairs, at `at`.
+    CompareMenu { at: gpui::Point<gpui::Pixels> },
     /// Versions `from` and `to` compared: an interdiff's way back to their commits.
     Versions { from: usize, to: usize },
     /// The version comparison's tab: its files, or its commits paired.

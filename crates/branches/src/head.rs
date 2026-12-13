@@ -66,7 +66,7 @@ pub fn piece(history: Entity<History>, services: Rc<Services>) -> Piece {
             // A request's own Changes, whole or since you read: the page bar says what it is, the toolbar is the
             // first row (#188). A commit of it keeps its head.
             if h.range_on(route, &*review, cx)
-                .is_some_and(|r| r.on != Range::Commits)
+                .is_some_and(|r| matches!(r.on, Range::All | Range::Since))
             {
                 return None;
             }
@@ -141,7 +141,20 @@ pub fn bar_piece(history: Entity<History>, services: Rc<Services>) -> Piece {
                     },
                     _ => files(),
                 });
-                return Some(range_switch(on, count, &acts));
+                let switch = range_switch(on, count, &acts);
+                // Two versions compared: their own Files · Commits after the range.
+                if on.on == Range::Compare {
+                    return Some(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(switch)
+                            .child(what(&diff, h, narrowed, &acts))
+                            .into_any_element(),
+                    );
+                }
+                return Some(switch);
             }
             // A branch's own page shows it since it left the main line: no sides to choose (#209).
             if <artoo_branches_api::BranchRoute as artoo_core::route::Place>::from_route(route)
@@ -284,8 +297,10 @@ fn files_count(n: usize, on: RangeOn) -> Count {
     Count::Files(n, tip)
 }
 
-/// A request's range on its Changes (#187, Design A1): `All · Since v2 · Commits`, Since only when a push came after
-/// the version you viewed, its tooltip saying so; then `count`, the files shown or the commit of how many.
+/// A request's range on its Changes (#187, Design A1): `All · Since v2 · Commits · Compare…`, Since only when a push
+/// came after the version you viewed, its tooltip saying so, Compare… from two versions — its menu the pairs, the pair
+/// shown its words (Design round 87, D1; the owner, 2026-12-13: Commits and Compare… both); then `count`, the files
+/// shown or the commit of how many.
 fn range_switch(on: RangeOn, count: Option<Count>, acts: &Acts) -> AnyElement {
     let range = |id: &'static str, label: String, range: Range, tip: String| {
         chip(id, label, on.on == range)
@@ -318,7 +333,21 @@ fn range_switch(on: RangeOn, count: Option<Count>, acts: &Acts) -> AnyElement {
                     "Commits".into(),
                     Range::Commits,
                     "One commit at a time".into(),
-                )),
+                ))
+                .when(on.versions > 1, |g| {
+                    let label = match on.pair {
+                        Some((a, b)) => format!("Compare v{a} → v{b}"),
+                        None => "Compare…".to_owned(),
+                    };
+                    let acts = acts.clone();
+                    g.child(
+                        chip("range-compare", label, on.on == Range::Compare)
+                            .tip("Two versions compared".to_owned())
+                            .on_click(move |e: &ClickEvent, _, cx| {
+                                acts(Act::CompareMenu { at: e.position() }, cx)
+                            }),
+                    )
+                }),
         )
         .children(count.map(|count| {
             let words = div()

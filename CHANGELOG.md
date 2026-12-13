@@ -17,6 +17,9 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **Group and Sort for the merged and the closed.** The merged list has Group: Day and Sort: Merged beside its
   State, as the design has them: group by the day merged, by author or not at all, and sort by when merged or by
   the last update. The closed list has the same, by its last update. Each is kept apart from the open list's.
+- **Compare two versions of a merge request.** A request's Changes has Compare… beside All changes, Since you
+  viewed and Commits, as GitLab compares its versions: its menu lists the pairs, the latest first, and the one you
+  pick shows with its own Files and Commits. Commits still steps one commit at a time.
 - **Plugins are built again once.** The plugin SDK moves to 6 for the commit's events; Tasks and Terminal come in
   new builds with the release.
 
