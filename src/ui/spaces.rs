@@ -803,9 +803,12 @@ impl Workspace {
             tab: cx.weak_entity(),
             items,
         });
-        Some(spaces::menu(
+        // Folded, a hover may open it whole over the page (Design round 67, B2); its column keeps the glyphs' width.
+        let peeks = self.menu_folded() && self.layout.peek_menu;
+        let peeking = peeks && self.peek.open;
+        let menu = spaces::menu(
             SpacesMenu {
-                folded: self.menu_folded(),
+                folded: self.menu_folded() && !peeking,
                 flat: self.layout.opens_flat,
                 width: self.layout.menu,
                 edge: (!self.menu_folded())
@@ -831,7 +834,46 @@ impl Workspace {
             },
             host,
             cx,
-        ))
+        );
+        if !peeks {
+            return Some(menu);
+        }
+        // Over the page while open, and while it folds back.
+        let over = peeking || self.motion.recent("places-fold");
+        Some(
+            div()
+                .id("menu-peek")
+                .relative()
+                .flex_none()
+                .flex()
+                .w(px(super::narrow::MENU_ICONS))
+                .on_hover(cx.listener(|this, over: &bool, _, cx| this.peek_hover(true, *over, cx)))
+                .child(match over {
+                    true => gpui::deferred(
+                        div()
+                            .id("menu-peek-panel")
+                            .absolute()
+                            .top_0()
+                            .bottom_0()
+                            .left_0()
+                            .flex()
+                            .bg(theme::base())
+                            .rounded(px(10.))
+                            .border_1()
+                            .border_color(theme::island_border())
+                            .shadow_lg()
+                            .overflow_hidden()
+                            .on_hover(cx.listener(|this, over: &bool, _, cx| {
+                                this.peek_hover(false, *over, cx)
+                            }))
+                            .child(menu),
+                    )
+                    .with_priority(1)
+                    .into_any_element(),
+                    false => menu,
+                })
+                .into_any_element(),
+        )
     }
 }
 

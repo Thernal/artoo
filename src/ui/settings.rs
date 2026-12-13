@@ -237,6 +237,15 @@ impl Workspace {
         let menu_folded = switch("menu-folded", self.layout.fold_places).on_click(cx.listener(
             |this, _: &ClickEvent, _, cx| this.set_menu_folded(!this.layout.fold_places, cx),
         ));
+        let peek = self.layout.peek_menu;
+        let menu_hover =
+            group()
+                .child(chip("menu-hover-names", "Names the glyph", !peek).on_click(
+                    cx.listener(|this, _: &ClickEvent, _, cx| this.set_peek_menu(false, cx)),
+                ))
+                .child(chip("menu-hover-opens", "Opens the menu", peek).on_click(
+                    cx.listener(|this, _: &ClickEvent, _, cx| this.set_peek_menu(true, cx)),
+                ));
         let flat = self.layout.opens_flat;
         let open_pages = group()
             .child(chip("opens-by-space", "By space", !flat).on_click(
@@ -384,6 +393,12 @@ impl Workspace {
             FOLDED_MENU,
             Some(|this, _, cx| this.set_menu_folded(!this.layout.fold_places, cx)),
             None,
+        );
+        row_keys(
+            cx,
+            MENU_HOVER,
+            None,
+            Some(|this, right, _, cx| this.set_peek_menu(right, cx)),
         );
         row_keys(
             cx,
@@ -539,6 +554,13 @@ impl Workspace {
                 "Off",
             ),
             Own::row_to(
+                MENU_HOVER,
+                32,
+                menu_hover,
+                peek.then(|| reset(cx, |this, _, cx| this.set_peek_menu(false, cx))),
+                "Names the glyph",
+            ),
+            Own::row_to(
                 OPEN_PAGES,
                 33,
                 open_pages,
@@ -638,6 +660,15 @@ impl Workspace {
             ),
         ])
         .collect()
+    }
+
+    /// A hover on the folded menu opens it whole over the page, or names the glyph: kept in `layout.txt`.
+    fn set_peek_menu(&mut self, on: bool, cx: &mut Context<Self>) {
+        if self.layout.peek_menu != on {
+            self.layout.peek_menu = on;
+            self.save_layout();
+            cx.notify();
+        }
     }
 
     /// The menu folded to its glyphs, or open, as Settings sets it: kept in `layout.txt` (⌘B does the same).
@@ -1263,6 +1294,9 @@ const ANIMATIONS: Named = Named::new(APPEARANCE, "Animations").words("motion red
 const FOLDED_MENU: Named = Named::new(APPEARANCE, "Folded to its glyphs")
     .detail("The page gets the room.")
     .words("menu fold rail icons sidebar");
+const MENU_HOVER: Named = Named::new(APPEARANCE, "A hover on the folded menu")
+    .detail("Opens the menu: the whole menu over the page while the pointer stays; it folds again when it leaves.")
+    .words("menu fold peek panel glyph name");
 const OPEN_PAGES: Named = Named::new(APPEARANCE, "Open pages")
     .detail("By space: each page under its space's name, in its colour.")
     .words("menu order opened group space");
@@ -1327,6 +1361,7 @@ pub(super) fn install(cx: &mut App) {
         CODE_FONT,
         INTERFACE_SIZE,
         FOLDED_MENU,
+        MENU_HOVER,
         OPEN_PAGES,
         PANES,
         ANIMATIONS,

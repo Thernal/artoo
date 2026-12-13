@@ -1829,6 +1829,8 @@ pub struct Workspace {
     tree_opened: Option<(String, usize)>,
     /// What a narrow window folded, for the session (#80).
     narrowed: narrow::Narrowed,
+    /// The folded menu opened over the page under the pointer (Design round 67, B2).
+    peek: narrow::Peek,
     /// The page bar's widths as last drawn: which of its actions fold into `⋯` (#186).
     bar_room: Rc<artoo_shell_api::bar::BarRoom>,
     /// Which input has the keyboard (#168).
@@ -1989,6 +1991,7 @@ impl Workspace {
             editor_name: Default::default(),
             tree_opened: None,
             narrowed: Default::default(),
+            peek: Default::default(),
             bar_room: Default::default(),
             keyboard: Default::default(),
             file_jump: None,

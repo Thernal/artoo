@@ -62,6 +62,9 @@ for someone using the app, not for someone reading the code; the commits follow 
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
 - **A commit's Overview as Design draws it.** Its subject larger, the page no wider than it reads well, and its
   files one framed row — their count and lines, Changes at its end — that opens them whole.
+- **A hover can open the folded menu.** With Settings → Appearance → The menu → A hover on the folded menu set to
+  Opens the menu, resting the pointer on the folded menu opens it whole over the page; it folds again once the pointer
+  leaves it. The page under it does not move.
 - **Open's pages in the order opened, and closed at once.** The ⋯ on Open lists its pages by space or in the order
   they were opened, one list with no place's head, and closes the others or all of them (⌥⌘W), pinned pages apart.
   Settings → Appearance → The menu has the order too.

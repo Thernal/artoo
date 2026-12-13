@@ -193,7 +193,8 @@ pub fn all() -> Vec<Scene> {
         Scene::new(
             "menu/folded",
             "The menu folded (Design round 67, B1): the places, a rule, every page open as its glyph, the one on \
-             screen lit; a hover names a page, its place over its whole name.",
+             screen lit; a hover names a page, its place over its whole name, or opens the whole menu over the page \
+             (B2).",
             |c| {
                 c.set("ARTOO_SNAPSHOT_MR", "398");
                 c.set("ARTOO_SNAPSHOT_STEPS", "110,126; wait; cmd-b; wait");
@@ -202,7 +203,12 @@ pub fn all() -> Vec<Scene> {
         .cross(
             Axis::new("pointer")
                 .value("pages", |_| {})
-                .value("hover", |c| c.set("ARTOO_SNAPSHOT_HOVER", "74,243")),
+                .value("hover", |c| c.set("ARTOO_SNAPSHOT_HOVER", "74,243"))
+                // A hover opens the whole menu over the page (Design round 67, B2).
+                .value("peek", |c| {
+                    c.data("layout.txt", "peek_menu=true\n");
+                    c.set("ARTOO_SNAPSHOT_HOVER", "74,160");
+                }),
         ),
         Scene::new(
             "menu/open-order",

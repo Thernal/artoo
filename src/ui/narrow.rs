@@ -44,6 +44,40 @@ impl Workspace {
             .menu_folded(self.design_width(), self.layout.fold_places)
     }
 
+    /// The pointer on the folded menu's glyphs (`rail`) or on the menu it opened over the page: it opens after a
+    /// short rest (`PEEK_WAIT`) and folds once the pointer has left both (Design round 67, B2).
+    pub(super) fn peek_hover(&mut self, rail: bool, over: bool, cx: &mut Context<Self>) {
+        match rail {
+            true => self.peek.rail = over,
+            false => self.peek.panel = over,
+        }
+        let on = self.peek.rail || self.peek.panel;
+        if !on {
+            self.peek.wait = None;
+            if self.peek.open {
+                self.peek.open = false;
+                self.mark_motion("places-fold", cx);
+                cx.notify();
+            }
+            return;
+        }
+        if self.peek.open || self.peek.wait.is_some() {
+            return;
+        }
+        self.peek.wait = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(PEEK_WAIT).await;
+            this.update(cx, |this, cx| {
+                this.peek.wait = None;
+                if this.peek.rail || this.peek.panel {
+                    this.peek.open = true;
+                    this.mark_motion("places-fold", cx);
+                    cx.notify();
+                }
+            })
+            .ok();
+        }));
+    }
+
     /// ◧ and ⌘B: the menu to icons and back — kept in `layout.txt`, or for while the window is
     /// narrow.
     pub(super) fn toggle_menu(&mut self, cx: &mut Context<Self>) {
@@ -277,7 +311,7 @@ pub const SIDE: f32 = 1100.;
 /// The least the diff keeps: under it the side panel folds, then the tool window floats (#195).
 pub const ROOM: f32 = 480.;
 /// The menu folded to icons.
-const MENU_ICONS: f32 = 52.;
+pub(super) const MENU_ICONS: f32 = 52.;
 /// What the frame takes besides the menu, the side panel and the tool window — the rail, the stripe, the gaps and the
 /// two handles: at 1 100 px a 300 px side panel and a 320 px tool window left the diff 305 px, the menu folded. Only
 /// until the pages' area is first drawn and measured.
@@ -292,6 +326,19 @@ fn menu_fold(width: f32, set: bool, chosen: Option<bool>) -> bool {
         set
     }
 }
+
+/// The folded menu opened whole over the page while the pointer is on it (Design round 67, B2), when a hover on it
+/// does that (`Layout::peek_menu`): on its glyphs (`rail`) or on the menu it opened (`panel`).
+#[derive(Default)]
+pub struct Peek {
+    rail: bool,
+    panel: bool,
+    pub open: bool,
+    wait: Option<gpui::Task<()>>,
+}
+
+/// How long the pointer rests on the folded menu before it opens: crossing it opens nothing.
+const PEEK_WAIT: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// What a narrow window keeps for the session: the menu's fold chosen while it is narrow, and
 /// whether the side panel is open as a drawer.
