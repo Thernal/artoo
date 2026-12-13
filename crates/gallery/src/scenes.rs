@@ -722,6 +722,7 @@ pub fn all() -> Vec<Scene> {
                     "tasks:",
                     "tasks:boards",
                     "tasks:board",
+                    "tasks:group=epic",
                     "tasks:columns",
                     "tasks:issue=PAY-412",
                     "tasks:workflow=PAY-412",
