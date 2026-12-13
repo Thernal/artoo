@@ -56,6 +56,11 @@ pub fn piece(history: Entity<History>, services: Rc<Services>) -> Piece {
             {
                 return None;
             }
+            // The working tree has no head of its own (Design round 67, C2): its views are the page's tabs, its
+            // counts in the side panel.
+            if let Header::WorkingTree { since: None, .. } = &diff.header {
+                return None;
+            }
             let acts = services.get::<Acts>()?;
             let h = history.read(cx);
             // A request's own Changes, whole or since you read: the page bar says what it is, the toolbar is the
@@ -348,20 +353,8 @@ pub fn what(diff: &Diff, history: &History, narrowed: bool, acts: &Acts) -> AnyE
         // The commit's head says what it is (#209).
         Header::Commit(_) => div().into_any_element(),
         // The branch checked out's whole work: one list, no halves (#209).
-        Header::WorkingTree { since: Some(_), .. } => div().into_any_element(),
-        Header::WorkingTree { only_unstaged, .. } => {
-            let only = *only_unstaged;
-            group()
-                .child(
-                    chip("wt-all", "All changes", !only)
-                        .on_click(asks(acts, Act::OnlyUnstaged(false))),
-                )
-                .child(
-                    chip("wt-unstaged", "Not staged only", only)
-                        .on_click(asks(acts, Act::OnlyUnstaged(true))),
-                )
-                .into_any_element()
-        }
+        // Its views, All changes and Not staged only, are the page's tabs (Design round 67, C2).
+        Header::WorkingTree { .. } => div().into_any_element(),
         Header::Compare { .. } if narrowed => history
             .compare
             .as_ref()

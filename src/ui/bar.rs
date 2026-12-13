@@ -286,7 +286,9 @@ impl Workspace {
             (REQUESTS, None) if self.requests_available(cx) => self
                 .request_filters(cx)
                 .map(|(tabs, _)| tabs.into_any_element()),
-            _ if self.screen() == artoo_shell_api::Screen::Item => {
+            _ if self.screen() == artoo_shell_api::Screen::Item
+                || matches!(page, Some(Page::WorkingTree)) =>
+            {
                 self.section_tabs(cx).map(IntoElement::into_any_element)
             }
             _ => None,

@@ -6,13 +6,16 @@
 //! a level under Commits.
 
 use super::nav::{Page, Section};
-use super::{Selection, Workspace};
+use super::{Header, Selection, Workspace};
 use gpui::{ClickEvent, Context, SharedString, prelude::*};
 
 impl Workspace {
     /// The section tabs in an item's bar with their counts — a request's Overview, Commits and
     /// Changes, a branch's Commits and Changes (#74); ⌃⇥ walks them.
     pub(super) fn section_tabs(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        if let Some(tabs) = self.worktree_tabs(cx) {
+            return Some(tabs);
+        }
         if let Some(Page::Branch(refname)) = self.shown_page()
             && let Some(b) = self.branches()
             && b.main_line(&refname, cx)
@@ -86,6 +89,40 @@ impl Workspace {
                 )
             },
         ))
+    }
+
+    /// The working tree's views as its page's tabs (Design round 67, C2): All changes, Not staged only.
+    fn worktree_tabs(&self, cx: &mut Context<Self>) -> Option<gpui::Div> {
+        if !matches!(self.shown_page(), Some(Page::WorkingTree)) {
+            return None;
+        }
+        let only_unstaged = match self.shown_diff(cx).as_deref().map(|d| &d.header) {
+            Some(Header::WorkingTree {
+                only_unstaged,
+                since: None,
+            }) => *only_unstaged,
+            _ => return None,
+        };
+        Some(
+            [(false, "All changes"), (true, "Not staged only")]
+                .into_iter()
+                .fold(artoo_ui_kit::components::tabs(), |group, (on, name)| {
+                    group.child(
+                        artoo_ui_kit::components::tab(
+                            SharedString::from(format!("worktree-{on}")),
+                            on == only_unstaged,
+                        )
+                        .child(name)
+                        .on_click(cx.listener(
+                            move |this, _: &ClickEvent, _, cx| {
+                                if let Some(b) = this.branches() {
+                                    b.set_only_unstaged(on, cx);
+                                }
+                            },
+                        )),
+                    )
+                }),
+        )
     }
 
     /// The main line's tabs, `Commits 10 · Changes 3` (#208): which of the two fills the side panel's column, the
