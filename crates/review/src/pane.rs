@@ -201,8 +201,8 @@ impl Review {
                     .child(kind_letter(f, false))
                     .map(|s| {
                         let path = hover::path_named("file-path", path);
-                        // Changed since the version you viewed: said beside the path (#187).
-                        match self.since_chip(self.file) {
+                        // Changed since it was ticked: said beside the path (#209).
+                        match self.ticked_chip(self.file) {
                             Some(chip) => s
                                 .child(path.flex_shrink(1.).min_w_0())
                                 .child(chip)
@@ -243,6 +243,8 @@ impl Review {
                             .then(|| self.switch_of(self.file, cx.entity().downgrade()))
                             .flatten(),
                     )
+                    // Changed since the version you viewed: its steps (Design round 87, D1).
+                    .children(self.since_step(self.file))
                     .children(
                         self.review_chip(self.file, &host, cx)
                             .map(|chip| chip.on_click(event(|| PaneEvent::Review))),

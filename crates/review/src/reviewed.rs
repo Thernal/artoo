@@ -701,6 +701,54 @@ impl Review {
         }
     }
 
+    /// The steps file `ix` changed through while the diff is what changed since the version you viewed (Design round
+    /// 87, D1): `v2 → v3` on its card, before the counts, each version a code chip; gone once it is reviewed again.
+    /// The list's rows keep `since_chip`.
+    pub fn since_step(&self, ix: usize) -> Option<gpui::Stateful<gpui::Div>> {
+        use artoo_ui_kit::hover::Hover;
+        use artoo_ui_kit::{icons, px, theme, tokens};
+        use gpui::{FontWeight, ParentElement, Styled, div, prelude::*};
+        let from = self.since?.version;
+        let to = match &self.diff.as_ref()?.header {
+            Header::Versions { to, .. } => to.number,
+            _ => return None,
+        };
+        let version = |n: usize| {
+            div()
+                .px(px(5.))
+                .py(px(1.))
+                .rounded(px(tokens::RADIUS_XS))
+                .bg(theme::overlay(6))
+                .font_family(theme::code_font())
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_size(px(11.))
+                .text_color(theme::body())
+                .child(format!("v{n}"))
+        };
+        (self.review_state(ix) != Some(State::Done)).then(|| {
+            div()
+                .id(("since-step", ix))
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .child(version(from))
+                .child(
+                    icons::icon("arrow-right")
+                        .size(px(11.))
+                        .text_color(theme::faint()),
+                )
+                .child(version(to))
+                .tip(format!("Changed in v{to}, since you viewed v{from}"))
+        })
+    }
+
+    /// `↻` beside file `ix`'s name where marks are a Viewed box and it changed since it was ticked (#209); on a
+    /// request's card the since step says it instead (`since_step`).
+    pub fn ticked_chip(&self, ix: usize) -> Option<gpui::Stateful<gpui::Div>> {
+        self.since.is_none().then(|| self.since_chip(ix)).flatten()
+    }
+
     /// `↻ v2` beside file `ix`'s name while the diff is what changed since the version you viewed (#187, Design A1):
     /// the icon and the version, no word; it goes once the file is read again. Where marks are a Viewed box, `↻` beside
     /// a file ticked and changed since (#209).

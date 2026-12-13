@@ -295,8 +295,8 @@ impl Review {
                             } else {
                                 theme::text()
                             });
-                        // Changed since the version you read: said beside the path (#187).
-                        match self.since_chip(ix) {
+                        // Changed since it was ticked: said beside the path (#209).
+                        match self.ticked_chip(ix) {
                             Some(chip) => s
                                 .child(path.flex_shrink(1.).min_w_0())
                                 .child(chip)
@@ -318,6 +318,8 @@ impl Review {
                     .when(active, |s| {
                         s.children(self.change_nav(host)).children(open_in)
                     })
+                    // Changed since the version you viewed: its steps before the counts (Design round 87, D1).
+                    .children(self.since_step(ix))
                     .child(
                         div()
                             .flex_none()
