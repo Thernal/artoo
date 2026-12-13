@@ -38,8 +38,11 @@ formed from the app; when the owner asks for a change the design does not draw, 
   run of characters in its colour, painted on a canvas for the lines in view only, scrolling with the page when the
   file is taller —, the find's hits at their columns, lines changed since HEAD — `changed_since_head` —, a slider on
   hover, click and drag scroll). ⌥⌘F searches every file git knows in the
-  working tree in the review's tool window (`find_files.rs`, `artoo_review_api::SEARCH`, first on the stripe; its
-  title names the repository, `Tool::heading`): lines grouped by file, a head folds its group, each line coloured
+  working tree in Code's side panel, in its tree's place (Design round 89, C2): ⌥⌘F opens Code and its side panel
+  (`findfiles.rs`); the search is a tool window of Code's with no stripe icon (`find_files.rs`,
+  `artoo_review_api::SEARCH`) whose view `artoo_code_api::Host::side_search` hands the side panel, its × and esc
+  close it, and it takes no room on the right (`Workspace::right_tool`):
+  lines grouped by file, a head folds its group, each line coloured
   alone with every hit marked; ↑ ↓ ↵ or a click open a line (`ReviewEvent::InFiles`) in the diff or in Code and the
   keyboard stays; closed (`Tool::closed`), it keeps its words and lines and drops its reads. It reads nothing until a
   query (`repo_search.rs`): the paths from git's index, then 120 ms after the last key a background scan in chunks,

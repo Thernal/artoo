@@ -8,12 +8,27 @@ use artoo_review_api::SEARCH;
 use gpui::Context;
 
 impl Workspace {
-    /// ⌥⌘F: the repository's search opened with the keyboard, its words the find's when it has some.
+    /// ⌥⌘F: the repository's search opened with the keyboard, its words the find's when it has some — in Code's side
+    /// panel, Code and its side opened for it (Design round 89, C2; the owner, 2026-12-13).
     pub(super) fn search_repository(&mut self, cx: &mut Context<Self>) {
         if self.root.is_none() || self.settings_open {
             return;
         }
         self.close_palette(cx);
+        if self.nav.space != super::spaces::CODE {
+            self.go_space(super::spaces::CODE, cx);
+        }
+        if self.nav.space != super::spaces::CODE {
+            return;
+        }
+        if !self.side_open() {
+            if self.side_folded() {
+                self.toggle_drawer(None, cx);
+            } else {
+                self.set_side(true);
+                self.save_layout();
+            }
+        }
         self.set_tool(Some(SEARCH), cx);
     }
 

@@ -20,6 +20,9 @@ for someone using the app, not for someone reading the code; the commits follow 
   Settings); one with two has them under its words, the main one first and filled (Show, then Stop listening). The bar
   counting down is gone: a toast still leaves on its own, and stays while the pointer is on it. A chat's toast wears
   its agent's glyph. Toasts stay at the top right, a little narrower.
+- **The project's search in Code's side panel.** ⌥⌘F opens Code with its side panel searching in place of the files:
+  Search at its head, its × back to the tree, where it looked and `5 files · 14 matches` over the lines, a file a
+  group. It no longer has an icon on the right edge, and takes no room there.
 
 ## 2.2.0 — 2026-12-13
 

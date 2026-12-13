@@ -899,6 +899,10 @@ impl CodeSpace {
     /// The project's tree, `width` wide: Files and the revision chip, Go to file, the folders and files. The project
     /// is the title bar's to name.
     fn render_tree(&mut self, width: f32, cx: &mut Context<Self>) -> Div {
+        // The repository's search open (⌥⌘F) takes the tree's place (Design round 89, C2).
+        if let Some(search) = self.host.side_search(cx) {
+            return self.render_search_side(width, search, cx);
+        }
         let (host, frame) = (self.host.clone(), self.frame.clone());
         let recent = (self.recent)
             .get_or_insert_with(|| {
@@ -1034,6 +1038,49 @@ impl CodeSpace {
             // Folded, the room stays and Recent keeps its place at the foot.
             .when(shut, |d| d.child(div().flex_1()))
             .child(recent)
+    }
+
+    /// The side panel searching the repository (Design round 89, C2): Search at its head, × back to the files, the
+    /// search under it — its field, where it looked and what it found, a file a group.
+    fn render_search_side(
+        &mut self,
+        width: f32,
+        search: gpui::AnyView,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        use artoo_ui_kit::hover::Hover as _;
+        island()
+            .w(px(width))
+            .flex_none()
+            .child(
+                div()
+                    .flex_none()
+                    .h(px(36.))
+                    .pl(px(12.))
+                    .pr(px(6.))
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .text_size(px(12.))
+                    .child(
+                        icons::icon("search")
+                            .size(px(12.))
+                            .text_color(theme::faint()),
+                    )
+                    .child(div().flex_1().text_color(theme::muted()).child("Search"))
+                    .child(
+                        artoo_ui_kit::components::icon_button(
+                            "code-search-close",
+                            "x",
+                            artoo_ui_kit::components::Size::Inner,
+                        )
+                        .tip("Back to the files  esc")
+                        .on_click(cx.listener(
+                            |this, _: &ClickEvent, _, cx| this.host.close_side_search(cx),
+                        )),
+                    ),
+            )
+            .child(div().flex_1().min_h_0().flex().flex_col().child(search))
     }
 
     fn render_tree_row(

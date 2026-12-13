@@ -603,7 +603,8 @@ pub fn all() -> Vec<Scene> {
         ),
         Scene::new(
             "code/more",
-            "Code with one more thing: its tabs, what is beside a folder, the outline, the keys a held ⌘ shows.",
+            "Code with one more thing: its tabs, what is beside a folder, the outline, the repository's search in its side \
+             panel, the keys a held ⌘ shows.",
             |c| keys(c, "ctrl-cmd-2"),
         )
         .cross(
@@ -623,6 +624,11 @@ pub fn all() -> Vec<Scene> {
                     c.set("ARTOO_SNAPSHOT_CLICK", "390,304;390,486");
                 })
                 .value("fold-places", |c| c.view("fold-places"))
+                // The repository's search in the side panel, the tree's place (Design round 89, C2).
+                .value("search-files", |c| {
+                    code(c, VM);
+                    c.view("find-files=LoginState");
+                })
                 .value("held-cmd", |c| c.set("ARTOO_SNAPSHOT_HELD", "cmd"))
                 .value("held-ctrl-cmd", |c| c.set("ARTOO_SNAPSHOT_HELD", "ctrl-cmd")),
         ),

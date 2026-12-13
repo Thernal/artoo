@@ -9,7 +9,7 @@
 
 use artoo_core::route::Place;
 use git2::Oid;
-use gpui::{AnyElement, App};
+use gpui::{AnyElement, AnyView, App};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -118,4 +118,9 @@ pub trait Host {
     fn tree_opening(&self, folder: String, cx: &mut App);
     /// Line `line` of the file read brought into view, among the notes the tab pins on its lines (Outline's click).
     fn reveal_line(&self, line: u32, cx: &mut App);
+    /// The repository's search while it is open (⌥⌘F): its view, which Code's side panel draws in the tree's place
+    /// (Design round 89, C2); none while it is closed.
+    fn side_search(&self, cx: &App) -> Option<AnyView>;
+    /// The repository's search closed: its × in the side panel.
+    fn close_side_search(&self, cx: &mut App);
 }

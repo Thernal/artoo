@@ -1083,6 +1083,12 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                             this.rv().set_changes_open(false, cx);
                             continue;
                         }
+                        // The repository's search for these words, in Code's side panel (Design round 89, C2).
+                        other if other.starts_with("find-files=") => {
+                            this.set_dfind(other["find-files=".len()..].to_owned(), cx);
+                            this.search_repository(cx);
+                            continue;
+                        }
                         // A tool window on the right, without saving it as the open one.
                         tool if tool.starts_with("tool-") => {
                             if let Some(t) = this.tool_named(&tool[5..]) {
@@ -1724,6 +1730,9 @@ pub struct Workspace {
     /// Whether the side panel is on screen, docked or as the drawer, as the tab began to draw: what a part asks
     /// (`Frame::side_shown`) from wherever it is, the tab being drawn or changed included.
     side_shown: Rc<std::cell::Cell<bool>>,
+    /// The repository's search while it is open, as the tab began to draw: what Code's side panel draws in its tree's
+    /// place (`artoo_code_api::Host::side_search`), asked while the tab draws.
+    side_search: Rc<std::cell::RefCell<Option<gpui::AnyView>>>,
     /// The search over all files of the diff, while it is open.
     /// The window's width in logical pixels, as of the last frame.
     win_width: f32,
@@ -1947,6 +1956,7 @@ impl Workspace {
             open_cache: Default::default(),
             discussions_showing: Default::default(),
             side_shown,
+            side_search: Default::default(),
             motion: Default::default(),
             decorated: Default::default(),
             last_tool: None,
@@ -2069,7 +2079,10 @@ impl Workspace {
         services.set::<Rc<dyn artoo_requests_api::RunsHost>>(Rc::new(requests::RunsHost(
             cx.weak_entity(),
         )));
-        services.set::<Rc<dyn artoo_code_api::Host>>(Rc::new(code::CodeHost(cx.weak_entity())));
+        services.set::<Rc<dyn artoo_code_api::Host>>(Rc::new(code::CodeHost(
+            cx.weak_entity(),
+            this.side_search.clone(),
+        )));
         // The review's host, which its item page draws the column with.
         services.set::<Rc<dyn artoo_review_api::Host>>(Rc::new(TabHost(cx.weak_entity())));
         this.parts = artoo_shell_api::make_parts(frame, window, cx);

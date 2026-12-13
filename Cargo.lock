@@ -567,6 +567,7 @@ name = "artoo-review"
 version = "2.2.0"
 dependencies = [
  "anyhow",
+ "artoo-code-api",
  "artoo-core",
  "artoo-images-api",
  "artoo-review-api",

@@ -7,6 +7,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# Its search is drawn by Code's side panel, in Code alone.
+artoo-code-api = { path = "../code-api" }
 artoo-core = { path = "../core" }
 # What it offers a page: the file Code reads.
 artoo-review-api = { path = "../review-api" }

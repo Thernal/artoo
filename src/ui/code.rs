@@ -83,7 +83,11 @@ impl Workspace {
 }
 
 /// The tab as its Code space's host.
-pub(super) struct CodeHost(pub(super) WeakEntity<Workspace>);
+pub(super) struct CodeHost(
+    pub(super) WeakEntity<Workspace>,
+    /// The repository's search open, as the tab began to draw (`Workspace::side_search`).
+    pub(super) Rc<std::cell::RefCell<Option<gpui::AnyView>>>,
+);
 
 impl CodeHost {
     /// `change` made to the tab once the update under way is over.
@@ -182,5 +186,13 @@ impl Host for CodeHost {
 
     fn reveal_line(&self, line: u32, cx: &mut App) {
         self.later(cx, move |tab, cx| tab.reveal_file_line(line, cx));
+    }
+
+    fn side_search(&self, _: &App) -> Option<gpui::AnyView> {
+        self.1.borrow().clone()
+    }
+
+    fn close_side_search(&self, cx: &mut App) {
+        self.later(cx, |tab, cx| tab.set_tool(None, cx));
     }
 }

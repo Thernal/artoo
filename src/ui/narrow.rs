@@ -104,7 +104,7 @@ impl Workspace {
         } else {
             0.
         };
-        let tool = if tool && self.tool().is_some() {
+        let tool = if tool && self.right_tool().is_some() {
             self.layout.tool_width + handle
         } else {
             0.
@@ -145,7 +145,7 @@ impl Workspace {
         let open = !self.narrowed.drawer;
         self.narrowed.drawer = open;
         if open {
-            if self.tool_floats() && self.tool().is_some() {
+            if self.tool_floats() && self.right_tool().is_some() {
                 self.set_tool(None, cx);
             }
             if let Some(zone) = zone {

@@ -94,8 +94,9 @@ pub(crate) enum Keyed {
     Close,
 }
 
-/// The search as a tool window in a tab: on the stripe, first, in every space; it takes typed keys while it has the
-/// keyboard, and its title names the repository.
+/// The search as a tool window in a tab, drawn by Code's side panel in the tree's place (Design round 89, C2): in
+/// Code, opened by ⌥⌘F alone — no stripe icon; it takes typed keys while it has the keyboard, and its title names the
+/// repository.
 pub(crate) fn tool(review: Entity<Review>, frame: Rc<dyn Frame>, cx: &mut App) -> Tool {
     let view = cx.new(|_| SearchView {
         review: review.clone(),
@@ -117,11 +118,10 @@ pub(crate) fn tool(review: Entity<Review>, frame: Rc<dyn Frame>, cx: &mut App) -
             let name = rv.read(cx).root.as_ref()?.file_name()?.to_owned();
             Some(format!("Search in {}", name.to_string_lossy()))
         })),
-        spaces: &[],
+        spaces: &[artoo_code_api::SPACE],
         not_in: &[],
         on_pages: false,
-        stripe: true,
-        // The stripe's first, as the design draws it.
+        stripe: false,
         order: 5,
         badge: None,
         count: None,
@@ -709,29 +709,26 @@ pub(crate) fn option(
         .child(label)
 }
 
-/// What it found, over the lines: where it looked, the working tree, and the files and the matches as glyphs with
-/// their counts (Design round 15, S1; the sentences are the tips). While it looks it says `Searching…`.
+/// What it found, over the lines: where it looked, the working tree with its branch glyph, and the files and the
+/// matches in words, `5 files · 14 matches` (Design round 89, C2; the whole sentence the tip). While it looks it says
+/// `Searching…`.
 fn summary(f: &FindFiles) -> impl IntoElement + use<> {
     let matches: usize = f.hits.iter().map(|h| h.marks.len()).sum();
     let looked = || {
         div()
             .id("ffind-looked")
             .flex_none()
-            .text_color(theme::faint())
-            .child("working tree")
-            .tip("Searched in the working tree")
-    };
-    let count = |id: &'static str, glyph: &'static str, n: usize, tip: String| {
-        div()
-            .id(id)
-            .flex_none()
             .flex()
             .items_center()
-            .gap(px(3.))
-            .text_size(px(11.))
-            .child(icons::icon(glyph).size(px(12.)).text_color(theme::faint()))
-            .child(n.to_string())
-            .tip(tip)
+            .gap(px(4.))
+            .text_color(theme::secondary())
+            .child(
+                icons::icon("branch")
+                    .size(px(12.))
+                    .text_color(theme::faint()),
+            )
+            .child("Working tree")
+            .tip("Searched in the working tree")
     };
     let (left, right) = if let Some(error) = &f.error {
         (
@@ -766,25 +763,16 @@ fn summary(f: &FindFiles) -> impl IntoElement + use<> {
             if f.capped { "first " } else { "" },
             if f.searching.is_some() { " so far" } else { "" },
         );
+        let one = if matches == 1 { "match" } else { "matches" };
         (
             looked().into_any_element(),
             div()
+                .id("ffind-total")
                 .flex_none()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .text_color(theme::muted())
-                .child(count(
-                    "ffind-files",
-                    "files",
-                    files,
-                    format!("{files} file{plural}{so_far}"),
-                ))
-                .child(count(
-                    "ffind-total",
-                    "search",
-                    matches,
-                    format!("{first}{matches} matches in {files} file{plural}{so_far}"),
+                .text_color(theme::secondary())
+                .child(format!("{files} file{plural} · {matches} {one}"))
+                .tip(format!(
+                    "{first}{matches} {one} in {files} file{plural}{so_far}"
                 ))
                 .into_any_element(),
         )

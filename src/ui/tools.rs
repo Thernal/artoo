@@ -42,16 +42,22 @@ impl Workspace {
         self.space_tools().contains(&tool).then_some(tool)
     }
 
+    /// The tool window open on the right: the repository's search, open, is Code's side panel's to draw (Design round
+    /// 89, C2), and takes no room there.
+    pub(super) fn right_tool(&self) -> Option<&'static str> {
+        self.tool().filter(|&t| t != artoo_review_api::SEARCH)
+    }
+
     /// The window on the right is drawn: a tool, or Submit review.
     pub(super) fn tool_shown(&self, cx: &gpui::App) -> bool {
-        self.zen.is_none() && (self.submitting(cx) || self.tool().is_some())
+        self.zen.is_none() && (self.submitting(cx) || self.right_tool().is_some())
     }
 
     /// Opens `tool` (and gives it the keyboard), or closes the one open.
     pub(super) fn set_tool(&mut self, tool: Option<&'static str>, cx: &mut Context<Self>) {
         let name = tool.unwrap_or("");
-        // Floating, it and the drawer are never open together (#80).
-        if tool.is_some() && self.tool_floats() {
+        // Floating, it and the drawer are never open together (#80); the search is drawn in the side panel.
+        if tool.is_some_and(|t| t != artoo_review_api::SEARCH) && self.tool_floats() {
             self.close_drawer(cx);
         }
         // Opened or closed, it slides (#56, 3); one tool for another is no motion.
@@ -198,6 +204,9 @@ impl Workspace {
             Some(view) => view,
             None => {
                 let id = self.tool().or(self.last_tool.filter(|_| leaving))?;
+                if id == artoo_review_api::SEARCH {
+                    return None;
+                }
                 self.part_tool_view(id, cx)?
             }
         };
