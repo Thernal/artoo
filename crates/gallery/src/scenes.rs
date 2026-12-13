@@ -449,7 +449,12 @@ pub fn all() -> Vec<Scene> {
             "branches/commit-actions",
             "A commit's bar (Design round 89, B1): Cherry-pick… and Open in GitLab; ⋯ with Copy the sha and Revert; \
              Cherry-pick…'s branches.",
-            commit,
+            |c| {
+                c.set(
+                    "ARTOO_SNAPSHOT_COMMIT",
+                    "{sha:Retry transient network failures}",
+                )
+            },
         )
         .cross(
             Axis::new("open")
