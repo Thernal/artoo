@@ -748,7 +748,7 @@ pub fn all() -> Vec<Scene> {
             "plugin/terminal",
             "The Terminal plugin in the project's folder, zsh as \"you\" in the case's own home: a shell at its prompt, a \
              command's output, find in it, the list of terminals, saving a command, a comment on its output, closing \
-             one that runs.",
+             one that runs, a page of three terminals as its tabs, closing a page of two.",
             terminal,
         )
         .cross({
@@ -763,6 +763,12 @@ pub fn all() -> Vec<Scene> {
                 .value("comment", |c| c.view(format!("{LOG}&comment")))
                 .value("close-running", |c| {
                     c.view("terminal:new=sleep+600&close")
+                })
+                .value("tabs", |c| {
+                    c.view(format!("{LOG}&tab=git+status&tab=false"))
+                })
+                .value("close-page", |c| {
+                    c.view("terminal:new=sleep+600&tab=git+status&close")
                 })
         }),
         Scene::new(
