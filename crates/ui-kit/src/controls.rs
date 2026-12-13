@@ -661,7 +661,20 @@ pub fn empty_state(
         .justify_center()
         .gap(px(8.))
         .px(px(24.))
-        .child(icons::icon(icon).size(px(24.)).text_color(theme::muted()))
+        // The glyph on a tile of its own, as Linear's empty states have it (Design rounds 80 C1 and 82 A2).
+        .child(
+            div()
+                .size(px(44.))
+                .mb(px(4.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(crate::tokens::RADIUS_XL))
+                .bg(theme::overlay(4))
+                .border_1()
+                .border_color(theme::border())
+                .child(icons::icon(icon).size(px(20.)).text_color(theme::muted())),
+        )
         .child(
             div()
                 .text_size(px(15.))
