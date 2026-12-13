@@ -864,6 +864,15 @@ pub fn all() -> Vec<Scene> {
             .value("search-jira", |c| {
                 c.set("ARTOO_SNAPSHOT_PALETTE", "refund");
                 c.set("ARTOO_SNAPSHOT_MOTION", "3000");
+            })
+            // ⌥S on an issue (Design round 79, A1): Change state…, the states in the workflow's order, its own ticked.
+            .value("tasks:move", |c| {
+                c.view("tasks:issue=PAY-412");
+                keys(c, "alt-s");
+            })
+            .value("tasks:move-filter", |c| {
+                c.view("tasks:issue=PAY-412");
+                keys(c, "alt-s wait r e");
             }),
         ),
         Scene::new(
