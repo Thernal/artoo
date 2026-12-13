@@ -224,6 +224,19 @@ impl Requests {
             .detach();
     }
 
+    /// Request `iid`'s page's Retry, after the host did not answer: the list read again when it failed too, else the
+    /// request alone.
+    pub fn retry_one(&mut self, iid: u64, host: Arc<dyn Host>, cx: &mut Context<Self>) {
+        self.unread.remove(&iid);
+        self.tried.remove(&iid);
+        if self.error.is_some() {
+            self.read_list(host, cx);
+        } else {
+            self.read_left(vec![iid], host, cx);
+        }
+        cx.notify();
+    }
+
     /// What became of requests `iids`, open in the menu but gone from the open list, or a link's
     /// that is not open: each read once, kept in `left`. `Event::Left` tells the tab.
     pub fn read_left(&mut self, iids: Vec<u64>, host: Arc<dyn Host>, cx: &mut Context<Self>) {
@@ -239,14 +252,23 @@ impl Requests {
                 .background_executor()
                 .spawn(async move {
                     iids.into_iter()
-                        .filter_map(|iid| host.one(iid).ok())
+                        .map(|iid| (iid, host.one(iid)))
                         .collect::<Vec<_>>()
                 })
                 .await;
             this.update(cx, |rq, cx| {
-                for m in read {
-                    if rq.find(m.iid).is_none() {
-                        rq.left.push(m);
+                for (iid, m) in read {
+                    match m {
+                        Ok(m) => {
+                            rq.unread.remove(&iid);
+                            if rq.find(m.iid).is_none() {
+                                rq.left.push(m);
+                            }
+                        }
+                        // Not answered: its page says why, and Retry tries again (report #32).
+                        Err(e) => {
+                            rq.unread.insert(iid, e.to_string());
+                        }
                     }
                 }
                 cx.emit(Event::Left);

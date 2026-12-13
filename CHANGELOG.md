@@ -6,6 +6,9 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **A merge request that can't be read says why.** Opened while its host can't be reached (or after the host
+  turned it away), a request's page showed rows of tints with no end. It now says "Couldn't read !21107", why, and
+  Retry, which reads the list again when that failed too.
 - **Settings in cards.** Each section's settings stand in groups, as Linear's: a group's name, then its rows in one
   framed card. Review has Changes — the sample on top — and Files; Appearance Theme, The menu, Fonts and size and
   Your own; Agents a card for each agent. Each section's name in the left column has its glyph, the section's title

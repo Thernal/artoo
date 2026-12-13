@@ -26,6 +26,21 @@ pub struct Tabs {
     pub overview: bool,
 }
 
+/// Why request `number` cannot be shown, once the reads are over: the host did not answer for it, or the list it would
+/// be in was not read. `None` while it may still come (report #32: its page stayed rows of tints).
+fn unread(rq: &Requests, number: u64) -> Option<String> {
+    if rq.find(number).is_some() {
+        return None;
+    }
+    if let Some(why) = rq.unread.get(&number) {
+        return Some(why.clone());
+    }
+    (rq.error.is_some() && !rq.loading).then(|| match rq.refused {
+        true => "The host refused the token".to_owned(),
+        false => rq.error.clone().unwrap_or_default(),
+    })
+}
+
 /// The tab's view of them, made with its parts, among its services.
 pub fn view(requests: Entity<Requests>, frame: &Rc<dyn Frame>, cx: &mut App) -> Entity<Tabs> {
     let frame = Rc::downgrade(frame);
@@ -49,6 +64,11 @@ impl Render for Tabs {
                 .cloned()
         });
         let Some(m) = m else {
+            if let Some(number) = self.number
+                && let Some(why) = unread(self.requests.read(cx), number)
+            {
+                return self.not_read(number, why, cx);
+            }
             return island()
                 .flex_1()
                 .bg(theme::editor())
@@ -66,6 +86,36 @@ impl Render for Tabs {
 }
 
 impl Tabs {
+    /// Request `number` not read: why, and Retry.
+    fn not_read(&self, number: u64, why: String, cx: &mut Context<Self>) -> AnyElement {
+        let github = (self.requests.read(cx).web.as_ref()).is_some_and(|w| w.github);
+        let name = match github {
+            true => format!("#{number}"),
+            false => format!("!{number}"),
+        };
+        let requests = self.requests.clone();
+        let retry = div()
+            .id("request-retry")
+            .child(artoo_ui_kit::controls::outline_button("Retry"))
+            .on_click(move |_: &gpui::ClickEvent, _, cx| {
+                requests.update(cx, |rq, cx| {
+                    if let Some(host) = rq.host(cx) {
+                        rq.retry_one(number, host, cx);
+                    }
+                })
+            });
+        island()
+            .flex_1()
+            .bg(theme::editor())
+            .child(artoo_ui_kit::controls::empty_state(
+                "cloud-off",
+                format!("Couldn't read {name}"),
+                why.trim_end_matches('.').replace(" — ", " · "),
+                Some(retry.into_any_element()),
+            ))
+            .into_any_element()
+    }
+
     /// Overview (`Requests::render_overview`): how far your review is, the versions since the one you marked at.
     fn overview(&self, m: &Mr, frame: &Rc<dyn Frame>, cx: &mut Context<Self>) -> AnyElement {
         let services = frame.services();
@@ -148,5 +198,29 @@ impl Tabs {
             .gap(px(gap()))
             .children(commits)
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unread;
+    use crate::requests::Requests;
+
+    #[test]
+    fn a_request_not_read_says_why_once_the_reads_are_over() {
+        let mut rq = Requests::default();
+        assert_eq!(unread(&rq, 21107), None, "still to come");
+        rq.loading = true;
+        rq.error = Some("Can't reach gitlab.example.com — is the VPN on?".into());
+        assert_eq!(unread(&rq, 21107), None, "the list is being read again");
+        rq.loading = false;
+        assert_eq!(
+            unread(&rq, 21107).as_deref(),
+            Some("Can't reach gitlab.example.com — is the VPN on?")
+        );
+        rq.error = None;
+        rq.unread.insert(21107, "404 Not Found".into());
+        assert_eq!(unread(&rq, 21107).as_deref(), Some("404 Not Found"));
+        assert_eq!(unread(&rq, 21091), None);
     }
 }

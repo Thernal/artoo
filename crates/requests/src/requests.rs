@@ -102,6 +102,8 @@ pub struct Requests {
     pub sides_fetched: std::collections::HashSet<u64>,
     /// Requests read one by one (gone from the open list, or a link's): one try each.
     pub tried: std::collections::HashSet<u64>,
+    /// Those of them the host did not answer, with why: their page says it, with Retry (report #32).
+    pub unread: std::collections::HashMap<u64, String>,
     pub loading: bool,
     pub error: Option<String>,
     /// When the list last came in: an error or being offline says how old the list is (#72).
