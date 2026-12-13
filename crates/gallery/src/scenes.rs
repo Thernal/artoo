@@ -710,8 +710,9 @@ pub fn all() -> Vec<Scene> {
         .cross(views("page", &["welcome-clone", "welcome-connect"])),
         Scene::new(
             "plugin/tasks",
-            "The Tasks plugin on its fixture (an invented Jira and Trello, `../Tasks/fixtures`): the space, a board, \
-             its columns, an issue, its workflow, the drafts, the connect card, the tracker's own search.",
+            "The Tasks plugin on its fixture (an invented Jira and Trello, `../Tasks/fixtures`): the space (the open work \
+             on every board), the boards, a board, its columns, an issue, its workflow, the drafts, the connect card, \
+             the tracker's own search.",
             tasks,
         )
         .cross(
@@ -719,6 +720,7 @@ pub fn all() -> Vec<Scene> {
                 "page",
                 &[
                     "tasks:",
+                    "tasks:boards",
                     "tasks:board",
                     "tasks:columns",
                     "tasks:issue=PAY-412",
