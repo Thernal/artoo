@@ -719,6 +719,32 @@ fn mark_slot(words: &Words, tone: Tone) -> gpui::Div {
     }))
 }
 
+/// A branch the toast is about, a chip (round 68, C2): its glyph and its name in the code face, a long one cut in its
+/// middle.
+fn branch_chip(id: (&'static str, usize), name: SharedString) -> gpui::Div {
+    div().flex().child(
+        div()
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .min_w_0()
+            .px(px(6.))
+            .h(px(20.))
+            .rounded(px(4.))
+            .bg(theme::chip())
+            .border_1()
+            .border_color(theme::island_border())
+            .text_size(px(crate::tokens::FONT_SIZE_SMALL))
+            .text_color(theme::secondary())
+            .child(icons::icon("branch").flex_none().size(px(12.)))
+            .child(
+                hover::name(id, name)
+                    .min_w_0()
+                    .font_family(theme::code_font()),
+            ),
+    )
+}
+
 /// A toast's actions in the order they are drawn: the secondary first, the primary last.
 fn in_order<T>(secondary: Option<T>, primary: Option<T>) -> Vec<T> {
     secondary.into_iter().chain(primary).collect()
@@ -788,7 +814,11 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
             let words = &t.words;
             let more = words.more.clone();
             let left = t.left_now().as_secs_f32() / SHOWN.as_secs_f32();
-            // A flat chat toast is the one layout too: its words, the branch as its body.
+            // A flat chat toast is the one layout too: its words, the branch as its body, a chip (round 68, C2).
+            let branch = words
+                .flat
+                .as_ref()
+                .is_some_and(|flat| !flat.branch.is_empty());
             let (title, body) = match &words.flat {
                 Some(flat) => (
                     keys::text(&words.text).into_owned(),
@@ -893,6 +923,10 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
                         .child(head)
                         .children((!words.facts.is_empty()).then(|| facts_row(&words.facts)))
                         .children(body.filter(|_| words.facts.is_empty()).map(|body| {
+                            if branch {
+                                return branch_chip(("toast-body", id as usize), body)
+                                    .into_any_element();
+                            }
                             // A path or a key alone is cut in its middle, so its end stays; prose at its end.
                             match body.split_whitespace().count() {
                                 1 => hover::name(("toast-body", id as usize), body),
@@ -901,6 +935,7 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
                             .text_size(px(crate::tokens::FONT_SIZE_SMALL))
                             .line_height(px(17.))
                             .text_color(theme::secondary())
+                            .into_any_element()
                         }))
                         .when(secondary.is_some() || on_foot.is_some(), |d| {
                             d.child(div().flex().justify_end().gap(px(8.)).mt(px(4.)).children(

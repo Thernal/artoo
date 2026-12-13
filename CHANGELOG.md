@@ -62,6 +62,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
 - **A commit's Overview as Design draws it.** Its subject larger, the page no wider than it reads well, and its
   files one framed row — their count and lines, Changes at its end — that opens them whole.
+- **A chat's toast names its branch in a chip.** When an agent starts listening, the branch under its words is a chip
+  with the branch glyph, in the code face.
 - **Report a problem lists your reports.** Its window opens on the reports sent from here, Sent and Archived, each
   with what became of it; New report in its head opens the form one level down, and a report opens one level down
   too: what became of it, what you wrote, what went with it. A row's menu archives, deletes or copies its id. The form
