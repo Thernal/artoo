@@ -10,6 +10,9 @@ pub const TITLEBAR_INSET: f32 = 12.;
 /// No badge on the taskbar's icon here yet (#196).
 pub fn dock_badge(_count: usize) {}
 
+/// No sound Artoo plays here yet.
+pub fn alert_sound() {}
+
 /// Not known here: the system has no answer Artoo reads (#196).
 pub fn notifications_allowed() -> Option<bool> {
     None

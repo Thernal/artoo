@@ -10,6 +10,18 @@ pub const TITLEBAR_INSET: f32 = 12.;
 /// No badge on the taskbar's icon here yet (#196).
 pub fn dock_badge(_count: usize) {}
 
+/// The system's default sound (`MessageBeep(MB_OK)`).
+pub fn alert_sound() {
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn MessageBeep(kind: u32) -> i32;
+    }
+    // SAFETY: MessageBeep takes a plain flag and only plays a sound.
+    unsafe {
+        MessageBeep(0);
+    }
+}
+
 /// Not known here: the system has no answer Artoo reads (#196).
 pub fn notifications_allowed() -> Option<bool> {
     None

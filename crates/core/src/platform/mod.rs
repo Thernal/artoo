@@ -239,6 +239,15 @@ pub fn dock_badge(count: usize) {
     os::dock_badge(count);
 }
 
+/// The system's alert sound, once: a notice whose kind has Sound on (Settings → Notifications, Design round 90 A2).
+/// Silent where the system has none Artoo plays.
+pub fn alert_sound() {
+    if sandboxed() {
+        return;
+    }
+    os::alert_sound();
+}
+
 /// Whether the system lets Artoo post notifications: `Some(false)` refused, `None` not known (#196). It may wait for
 /// the system: off the window's thread.
 pub fn notifications_allowed() -> Option<bool> {

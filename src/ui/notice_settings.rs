@@ -1,25 +1,57 @@
-//! Settings → Notifications (#196, Design round 6 M4, round 7 K2): System notifications with where they come — or
-//! macOS's refusal and the way to its settings —, every kind of notice by its source with its three switches (the
-//! app's sources first, then a group per plugin under its name and a plug), and the Dock's
-//! count. The kinds are the registry's (`artoo_shell_api::notices`); what the person turns is kept there.
+//! Settings → Notifications (#196, Design round 6 M4, round 7 K2, round 90 A2): macOS's refusal said apart with the
+//! way to its settings, System notifications, every kind of notice by its source in a card with its three ticks —
+//! Inbox, Banner, Sound, their columns glyphs over the cards (the app's sources first, then a group per plugin under
+//! its name and a plug) —, and the Dock's count. The kinds are the registry's (`artoo_shell_api::notices`); what the
+//! person turns is kept there.
 
 use super::{Workspace, px, theme};
 use artoo_shell_api::notices::{self, Channel, Kind, Source};
 use artoo_ui_kit::controls::switch;
 use artoo_ui_kit::hover::Hover;
 use artoo_ui_kit::icons;
-use gpui::{AnyElement, ClickEvent, Context, FontWeight, SharedString, div, prelude::*};
+use gpui::{AnyElement, ClickEvent, Context, SharedString, div, prelude::*};
 
 /// The section's id and place: after General.
 pub(super) const NOTIFICATIONS: &str = "notifications";
 
-/// A column's width, and its head's words and long hover.
-const COLUMN: f32 = 72.;
-const COLUMNS: [(Channel, &str, &str); 3] = [
-    (Channel::Inbox, "Inbox", "Waits until you are done with it"),
-    (Channel::Toast, "Toast", "While Artoo is in front"),
-    (Channel::System, "System", "While no window is in front"),
+/// A column's width, and its head's glyph and long hover.
+const COLUMN: f32 = 48.;
+const COLUMNS: [(Column, &str, &str); 3] = [
+    (
+        Column::Inbox,
+        "inbox",
+        "Inbox: it waits there until you are done with it",
+    ),
+    (
+        Column::Banner,
+        "bell",
+        "A banner: a toast while Artoo is in front, the system's notification while no window is",
+    ),
+    (
+        Column::Sound,
+        "volume",
+        "A sound: the system's alert sound as it comes",
+    ),
 ];
+
+/// A column of the table and the channels its tick turns (Design round 90, A2): the banner is the toast and the
+/// system's notification at once, what pops up wherever you are.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Column {
+    Inbox,
+    Banner,
+    Sound,
+}
+
+impl Column {
+    fn channels(self) -> &'static [Channel] {
+        match self {
+            Column::Inbox => &[Channel::Inbox],
+            Column::Banner => &[Channel::Toast, Channel::System],
+            Column::Sound => &[Channel::Sound],
+        }
+    }
+}
 
 /// The names of Notifications' own rows, as Settings' search finds them (#203).
 pub(super) const SYSTEM_NOTIFICATIONS: &str = "System notifications";
@@ -30,9 +62,10 @@ impl Workspace {
     /// System notifications is turned on.
     pub(super) fn read_notices_allowed(&mut self, cx: &mut Context<Self>) {
         if cfg!(feature = "snapshot") && std::env::var_os("ARTOO_SNAPSHOT").is_some() {
-            // A snapshot draws the refusal when asked to; it asks the system nothing.
+            // A snapshot draws the refusal when asked to, System notifications on; it asks the system nothing.
             if std::env::var_os("ARTOO_SNAPSHOT_NOTICES_REFUSED").is_some() {
                 self.notices_allowed = Some(false);
+                self.change_settings(|this| this.settings.system_notifications = true, cx);
             }
             return;
         }
@@ -53,114 +86,69 @@ impl Workspace {
     }
 
     pub(super) fn render_notice_settings(&self, cx: &mut Context<Self>) -> AnyElement {
+        let refused = self.notices_allowed == Some(false) && self.settings.system_notifications;
         div()
             .flex()
             .flex_col()
-            .gap_2()
-            .child(self.notice_system_row(cx))
+            .gap(px(28.))
+            .children(refused.then(macos_refuses))
+            .child(artoo_ui_kit::controls::settings_card([
+                self.notice_system_row(cx)
+            ]))
             .child(self.notice_table(cx))
-            .children(self.dock_row(cx).map(|row| div().pt(px(8.)).child(row)))
-            .into_any_element()
-    }
-
-    /// System notifications' row: its switch, and what macOS says of it (here, and Settings' search, #203).
-    pub(super) fn notice_system_row(&self, cx: &mut Context<Self>) -> AnyElement {
-        let s = &self.settings;
-        let refused = self.notices_allowed == Some(false);
-        let system = switch("system-notifications", s.system_notifications).on_click(cx.listener(
-            |this, _: &ClickEvent, _, cx| {
-                this.set_system_notifications(!this.settings.system_notifications, cx)
-            },
-        ));
-        let line: AnyElement = if refused && s.system_notifications {
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .text_size(px(12.))
-                .child(
-                    div()
-                        .id("macos-refuses")
-                        .flex()
-                        .items_center()
-                        .gap(px(4.))
-                        .text_color(theme::warning())
-                        .child(
-                            icons::icon("triangle-alert")
-                                .size(px(13.))
-                                .text_color(theme::warning()),
-                        )
-                        .child("Off in macOS")
-                        .tip("macOS has notifications off for Artoo: System stays silent until it is on there"),
-                )
-                .child(
-                    div()
-                        .id("open-notification-settings")
-                        .cursor_pointer()
-                        .text_color(theme::accent_text())
-                        .hover(|s| s.underline())
-                        .child("Open System Settings")
-                        .on_click(|_: &ClickEvent, _, cx| {
-                            cx.open_url(crate::platform::NOTIFICATION_SETTINGS)
-                        }),
-                )
-                .into_any_element()
-        } else {
-            div()
-                .text_size(px(12.))
-                .text_color(theme::muted())
-                .child("While no Artoo window is in front.")
-                .into_any_element()
-        };
-        // Framed as every row of Settings is (#203).
-        let name = gpui::SharedString::from(SYSTEM_NOTIFICATIONS);
-        let why = artoo_ui_kit::controls::found_by(SYSTEM_NOTIFICATIONS, SYSTEM_NOTIFICATIONS);
-        artoo_ui_kit::controls::setting_frame(&name, div())
-            .flex()
-            .items_center()
-            .gap_4()
-            .py(px(10.))
-            .border_b_1()
-            .border_color(theme::island_border())
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .child(artoo_ui_kit::controls::found_marked(SYSTEM_NOTIFICATIONS))
-                    .child(line)
-                    .children(why.map(|word| {
-                        div()
-                            .text_size(px(11.))
-                            .text_color(theme::faint())
-                            .child(artoo_ui_kit::controls::found_marked(word))
-                    })),
+            .children(
+                self.dock_row(cx)
+                    .map(|row| artoo_ui_kit::controls::settings_card([row])),
             )
-            .child(div().flex_none().child(system))
             .into_any_element()
     }
 
-    /// Every kind of notice by its source, on each channel (Settings → Notifications).
+    /// System notifications' row: its switch, and when it reaches the system (here, and Settings' search, #203);
+    /// macOS's refusal is said apart, over it (`macos_refuses`).
+    pub(super) fn notice_system_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        let system = switch("system-notifications", self.settings.system_notifications).on_click(
+            cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.set_system_notifications(!this.settings.system_notifications, cx)
+            }),
+        );
+        artoo_ui_kit::controls::setting_row(
+            SYSTEM_NOTIFICATIONS,
+            SYSTEM_NOTIFICATIONS,
+            "A banner reaches the system's notifications while no Artoo window is in front.",
+            system,
+            None,
+        )
+        .into_any_element()
+    }
+
+    /// Every kind of notice by its source, on each column (Settings → Notifications): the columns' glyphs, then a
+    /// card a source.
     fn notice_table(&self, cx: &mut Context<Self>) -> AnyElement {
-        let s = &self.settings;
-        let refused = self.notices_allowed == Some(false);
-        // System's column is dim while nothing can reach the system.
-        let system_off = !s.system_notifications || refused;
         let sources = notices::sources(cx);
-        let mut table = div().flex().flex_col().pt(px(8.)).child(head(system_off));
+        let mut table = div().flex().flex_col().gap(px(28.));
         let mut rows = 0;
+        let mut groups = Vec::new();
         // The plugins' groups come after the app's own, each marked with a plug.
         for source in &sources {
-            table = table.child(group_row(source));
+            let mut kinds = Vec::new();
             for kind in &source.kinds {
-                table = table.child(kind_row(kind, rows, system_off, cx));
+                kinds.push(kind_row(kind, rows, cx));
                 rows += 1;
             }
+            groups.push(
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(group_head(source))
+                    .child(artoo_ui_kit::controls::settings_card(kinds)),
+            );
         }
-
-        table.into_any_element()
+        // The glyphs stand over the first card, under nothing else.
+        let mut groups = groups.into_iter();
+        if let Some(first) = groups.next() {
+            table = table.child(div().flex().flex_col().child(head()).child(first));
+        }
+        table.children(groups).into_any_element()
     }
 
     /// The count on the Dock icon's row, on macOS (here, and Settings' search, #203).
@@ -195,86 +183,122 @@ impl Workspace {
         }
     }
 
-    /// Kind `id` on `channel` turned the other way, kept for every tab.
-    fn turn_notice(&mut self, id: &'static str, channel: Channel, cx: &mut Context<Self>) {
-        let on = notices::on(cx, id, channel);
-        notices::set(cx, id, channel, !on);
+    /// Kind `id`'s `column` turned `on` — each of its channels —, kept for every tab.
+    fn turn_notice(&mut self, id: &'static str, column: Column, on: bool, cx: &mut Context<Self>) {
+        for channel in column.channels() {
+            notices::set(cx, id, *channel, on);
+        }
         // The Inbox and its count follow at once.
         self.dock_count(cx);
         cx.notify();
     }
 }
 
-/// The columns' heads, each with its long hover.
-fn head(system_off: bool) -> AnyElement {
-    let mut row = div()
-        .flex()
-        .items_center()
-        .h(px(28.))
-        .text_size(px(11.))
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(theme::faint())
-        .child(div().flex_1());
-    for (channel, words, tip) in COLUMNS {
-        row = row.child(
-            div()
-                .id(SharedString::from(format!("notices-head-{words}")))
-                .w(px(COLUMN))
-                .flex()
-                .justify_center()
-                .when(channel == Channel::System && system_off, |s| {
-                    s.opacity(0.55)
-                })
-                .child(words)
-                .tip(tip),
-        );
-    }
-    row.into_any_element()
-}
-
-/// A source's group: its name, a plugin's with its letter mark.
-fn group_row(source: &Source) -> AnyElement {
+/// macOS's refusal (Design round 90, A2): said apart, in the warning's colours, its sentence the tooltip, Open System
+/// Settings beside it.
+fn macos_refuses() -> AnyElement {
     div()
         .flex()
         .items_center()
         .gap(px(8.))
-        .h(px(32.))
-        .pt(px(12.))
-        .text_size(px(12.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(theme::text())
-        .child(source.name)
+        .min_h(px(36.))
+        .pl(px(12.))
+        .pr(px(6.))
+        .rounded(px(artoo_ui_kit::tokens::RADIUS_MD))
+        .border_1()
+        .border_color(theme::warning())
+        .bg(theme::warning_bg())
+        .child(
+            div()
+                .id("macos-refuses")
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .text_color(theme::warning())
+                .child(
+                    icons::icon("triangle-alert")
+                        .size(px(14.))
+                        .text_color(theme::warning()),
+                )
+                .child("Off in macOS")
+                .tip("macOS has notifications off for Artoo: the Inbox still fills, a banner shows only while Artoo is in front"),
+        )
+        .child(div().flex_1())
+        .child(
+            artoo_ui_kit::controls::outline_button("Open System Settings")
+                .id("open-notification-settings")
+                .on_click(|_: &ClickEvent, _, cx| cx.open_url(crate::platform::NOTIFICATION_SETTINGS)),
+        )
+        .into_any_element()
+}
+
+/// The columns' glyphs over the first card, each with its long hover.
+fn head() -> AnyElement {
+    let mut row = div()
+        .flex()
+        .items_center()
+        .h(px(28.))
+        .pb(px(4.))
+        .child(div().flex_1());
+    for (column, glyph, tip) in COLUMNS {
+        row = row.child(
+            div()
+                .id(SharedString::from(format!("notices-head-{column:?}")))
+                .w(px(COLUMN))
+                .flex()
+                .justify_center()
+                .child(
+                    icons::icon(glyph)
+                        .size(px(artoo_ui_kit::tokens::ICON_SIZE))
+                        .text_color(theme::secondary()),
+                )
+                .tip(tip),
+        );
+    }
+    // As far from the card's edge as the ticks under it.
+    row.pr(px(9.)).into_any_element()
+}
+
+/// A source's head over its card: its name, a plugin's with a plug.
+fn group_head(source: &Source) -> AnyElement {
+    artoo_ui_kit::controls::settings_head(source.name)
         // A plugin's group wears a plug, its sentence the tooltip.
         .when(source.guest, |s| {
             s.child(
                 div()
                     .id(SharedString::from(format!("notices-plug-{}", source.name)))
                     .flex_none()
-                    .child(icons::icon("plug").size(px(13.)).text_color(theme::faint()))
+                    .child(
+                        icons::icon("plug")
+                            .size(px(13.))
+                            .text_color(theme::secondary()),
+                    )
                     .tip(format!("A plugin’s: {} declares these kinds", source.name)),
             )
         })
         .into_any_element()
 }
 
-/// A kind's row: its name, then a box per channel — a dash for the Inbox of a kind with a home of its own.
-fn kind_row(kind: &Kind, ix: usize, system_off: bool, cx: &mut Context<Workspace>) -> AnyElement {
+/// A kind's row in its source's card: its name, then a tick per column — a dash for the Inbox of a kind with a home
+/// of its own. A column is on when any of its channels is; a click turns them all the other way.
+fn kind_row(kind: &Kind, ix: usize, cx: &mut Context<Workspace>) -> AnyElement {
     let mut row = div()
         .flex()
         .items_center()
-        .h(px(32.))
+        .h(px(36.))
+        .pl(px(16.))
+        .pr(px(8.))
         .text_size(px(13.))
         .child(
             div()
                 .flex_1()
                 .min_w_0()
-                .pl(px(16.))
-                .text_color(theme::text())
+                .text_color(theme::body())
                 .child(kind.name),
         );
-    for (channel, _, _) in COLUMNS {
+    for (column, _, _) in COLUMNS {
         let cell = div().w(px(COLUMN)).flex().justify_center();
-        if channel == Channel::Inbox && kind.inbox.is_none() {
+        if column == Column::Inbox && kind.inbox.is_none() {
             row = row.child(
                 cell.text_color(theme::faint()).child(
                     div()
@@ -285,19 +309,14 @@ fn kind_row(kind: &Kind, ix: usize, system_off: bool, cx: &mut Context<Workspace
             );
             continue;
         }
-        let on = notices::is_on(cx, kind.id, channel);
-        let dim = channel == Channel::System && system_off;
+        let on = (column.channels().iter()).any(|c| notices::is_on(cx, kind.id, *c));
         let id = kind.id;
         let tick = artoo_ui_kit::components::checkbox(on)
-            .id(SharedString::from(format!("notice-{ix}-{channel:?}")))
-            .when(dim, artoo_ui_kit::components::off)
-            .when(!dim, |s| {
-                s.cursor_pointer().on_click(
-                    cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.turn_notice(id, channel, cx)
-                    }),
-                )
-            });
+            .id(SharedString::from(format!("notice-{ix}-{column:?}")))
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.turn_notice(id, column, !on, cx)
+            }));
         row = row.child(cell.child(tick));
     }
     row.into_any_element()

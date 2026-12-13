@@ -119,15 +119,22 @@ pub fn settings_group(
     div()
         .flex()
         .flex_col()
-        .children(head.map(|head| {
-            div()
-                .pb(px(10.))
-                .text_size(px(crate::tokens::FONT_SIZE_BODY))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(theme::text())
-                .child(head)
-        }))
+        .children(head.map(settings_head))
         .child(settings_card(rows))
+}
+
+/// A Settings group's head over its card (`settings_group`): body type at medium weight, 10 px above the card; what
+/// else it says (a plugin's plug) is the caller's children.
+pub fn settings_head(text: impl Into<SharedString>) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .pb(px(10.))
+        .text_size(px(crate::tokens::FONT_SIZE_BODY))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(theme::text())
+        .child(text.into())
 }
 
 /// Settings' card (Design's `.sbox`): its rows on the raised surface in a hairline frame, a hairline between them

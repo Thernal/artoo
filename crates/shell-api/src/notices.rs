@@ -1,14 +1,15 @@
 //! Notices (#196, Design `docs/specs/notifications.md`): what nobody at the screen just asked for — someone else did
 //! it, or work running on its own reached a point. Each source offers its kinds as it installs (merge requests,
-//! agents, each plugin), a kind with what it does by default on three channels: it waits in the Inbox, it shows a
-//! toast while Artoo is in front, it goes to the system's notifications while no window is. Settings → Notifications
-//! switches each, and what differs from the default is kept (`notices.txt`).
+//! agents, each plugin), a kind with what it does by default on its channels: it waits in the Inbox, it shows a
+//! toast while Artoo is in front, it goes to the system's notifications while no window is, it plays the system's
+//! alert sound. Settings → Notifications switches the Inbox, the banner — the toast and the system's notification
+//! together, Design round 90 A2 — and the sound; what differs from the default is kept (`notices.txt`).
 //!
 //! What you just did (feedback), what stays true until it changes (a state) and a card are not notices and have no
 //! kind. A notice is raised as a toast with its kind (`Toast::kind`).
 //!
 //! A plugin's source is known by the loader, never by what it says (`guest`): its id is the plugin's, three kinds at
-//! most, and its System is off until the person turns it on.
+//! most, and its System and Sound are off until the person turns them on.
 
 pub use artoo_core::notice::Why;
 use artoo_core::{applog, storage};
@@ -30,16 +31,24 @@ pub enum Channel {
     Toast,
     /// The system's notifications while no window of Artoo's is in front, System notifications on.
     System,
+    /// The system's alert sound as it comes, in front or not.
+    Sound,
 }
 
 impl Channel {
-    pub const ALL: [Channel; 3] = [Channel::Inbox, Channel::Toast, Channel::System];
+    pub const ALL: [Channel; 4] = [
+        Channel::Inbox,
+        Channel::Toast,
+        Channel::System,
+        Channel::Sound,
+    ];
 
     fn word(self) -> &'static str {
         match self {
             Channel::Inbox => "inbox",
             Channel::Toast => "toast",
             Channel::System => "system",
+            Channel::Sound => "sound",
         }
     }
 
@@ -60,6 +69,8 @@ pub struct Kind {
     pub inbox: Option<bool>,
     pub toast: bool,
     pub system: bool,
+    /// Whether it plays the system's alert sound.
+    pub sound: bool,
     /// What happened, the Inbox's filter it is listed under (#197); none: under All only.
     pub why: Option<Why>,
     /// A small glyph at the corner of its rows' face in the Inbox: an icon's name from the kit (`at-sign`, `user`,
@@ -76,6 +87,7 @@ impl Kind {
             inbox: Some(true),
             toast: false,
             system: false,
+            sound: false,
             why: None,
             badge: None,
         }
@@ -89,6 +101,7 @@ impl Kind {
             inbox: None,
             toast: false,
             system: false,
+            sound: false,
             why: None,
             badge: None,
         }
@@ -106,6 +119,14 @@ impl Kind {
     pub const fn system(self) -> Self {
         Self {
             system: true,
+            ..self
+        }
+    }
+
+    /// With the system's alert sound by default.
+    pub const fn sound(self) -> Self {
+        Self {
+            sound: true,
             ..self
         }
     }
@@ -132,6 +153,7 @@ impl Kind {
             Channel::Inbox => self.inbox.unwrap_or(false),
             Channel::Toast => self.toast,
             Channel::System => self.system,
+            Channel::Sound => self.sound,
         }
     }
 }
@@ -406,9 +428,11 @@ pub fn add_source(cx: &mut App, mut source: Source) {
         return;
     }
     if source.guest {
-        // The system's notifications reach outside Artoo on Artoo's permission: a plugin's wait for the person.
+        // The system's notifications and its sound reach outside Artoo on Artoo's permission: a plugin's wait for
+        // the person.
         for kind in &mut source.kinds {
             kind.system = false;
+            kind.sound = false;
         }
     }
     cx.default_global::<Registry>().sources.push(source);
@@ -609,11 +633,12 @@ mod tests {
             add_source(cx, requests());
             let registry = cx.default_global::<Registry>();
             registry.kept = Some(read(
-                "requests.review system off\nrequests.resolved inbox on\njira.assigned toast off\nbroken line\n",
+                "requests.review system off\nrequests.resolved inbox on\njira.assigned toast off\n\
+                 requests.review sound on\nrequests.resolved sound off\nbroken line\n",
             ));
             assert_eq!(
                 written(cx.global::<Registry>()),
-                "jira.assigned toast off\nrequests.review system off\n"
+                "jira.assigned toast off\nrequests.review sound on\nrequests.review system off\n"
             );
         });
     }
@@ -638,7 +663,8 @@ mod tests {
                     vec![
                         Kind::listed("jira.assigned", "Assigned to you")
                             .toast()
-                            .system(),
+                            .system()
+                            .sound(),
                     ],
                 ),
             );
@@ -651,7 +677,10 @@ mod tests {
             let ids: Vec<_> = sources.iter().map(|s| (s.id, s.guest)).collect();
             assert_eq!(ids, [("requests", false), ("jira", true)]);
             let (kind, _) = kind(cx, "jira.assigned").unwrap();
-            assert!(kind.toast && !kind.system, "a plugin's System starts off");
+            assert!(
+                kind.toast && !kind.system && !kind.sound,
+                "a plugin's System and Sound start off"
+            );
             assert_eq!(crate::refused(cx).len(), 3);
         });
     }

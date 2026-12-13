@@ -178,8 +178,9 @@ formed from the app; when the owner asks for a change the design does not draw, 
   (`ui/composer.rs`). Notices (#196, `artoo_shell_api::notices`): what nobody at the screen just asked for, by kind — each source offers its
   kinds as it installs (`add_source`: the requests' six, `requests::notices::source`; the agents' four,
   `artoo_agents_api::notices`; a plugin's, known by the loader, never by its word — `notices::guest` around its install,
-  three kinds at most, its System off —, none after `close`), each with defaults for Inbox, Toast and System that
-  Settings → Notifications (`ui/notice_settings.rs`, after Keyboard; macOS's refusal read off the window's thread,
+  three kinds at most, its System and Sound off —, none after `close`), each with defaults for Inbox, Toast, System
+  and Sound (`platform::alert_sound`, played as it comes) that Settings → Notifications (`ui/notice_settings.rs`, after
+  Keyboard; its columns Inbox, Banner — Toast and System at once — and Sound; macOS's refusal read off the window's thread,
   `platform::notifications_allowed`; Count on the Dock icon, `platform::dock_badge`) switches and `notices.txt` keeps
   where they differ; the Inbox's layers switch (All projects, `InboxView::all`) adds the other tabs' rows of the window — each tab offers
   `ListedHere`, joins `notices::join`, the tab reads them as `Elsewhere`; a row names its project and opens that tab —; a notice is a `Toast` with a kind (`Toast::kind`): the tab shows it and sends it as its switches
@@ -487,7 +488,7 @@ formed from the app; when the owner asks for a change the design does not draw, 
 - **A toast reads top to bottom** (#198, `artoo_ui_kit::toast`): who raised it and what happened (`Jira · Assigned to
   you`, `Words::source` — a notice's source by its kind, the requests' named by their host), the item under it
   (`Toast::about`), then its actions — its button, `⌥↵` on the newest (`OpenToast`, a field with a caret keeps the
-  key), `⌘Z` on the newest Undo instead (`UndoToast`, #191), `⋯` on a notice: `Turn off toasts for <kind>`, answered `… are off` with Undo, and Notification settings… —;
+  key), `⌘Z` on the newest Undo instead (`UndoToast`, #191), `⋯` on a notice: `Turn off banners for <kind>`, answered `… are off` with Undo, and Notification settings… —;
   ✕ in the corner, a bar for the time left, held while the pointer is on it. Under the page bar, clear of the right
   stripe; the tab's menu draws over it.
 - **Links** (#162; what a page is on the host, or why none, its owner's — `Pages::link`, `Pages::called`: a request's

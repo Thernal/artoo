@@ -11,6 +11,11 @@ for someone using the app, not for someone reading the code; the commits follow 
   Your own; Agents a card for each agent. Each section's name in the left column has its glyph, the section's title
   is larger, and Done is a plain button at the column's foot. A search that finds nothing says so with its glyph and
   Clear the search.
+- **Notifications: Inbox, Banner, Sound.** Settings → Notifications lists each kind's switches as three glyphs: the
+  Inbox; a banner — the toast while Artoo is in front and the system's notification while it is not, one switch for
+  both —; and a sound, the system's alert sound as the notice comes. Mentions and an agent's question sound by
+  default. Each source's kinds are a card; macOS refusing Artoo's notifications is said apart over them, with Open
+  System Settings. ⋯ on a notice's toast turns off its kind's banners.
 
 ## 2.2.0 — 2026-12-13
 

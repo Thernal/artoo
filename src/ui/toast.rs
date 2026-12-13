@@ -165,12 +165,18 @@ impl Workspace {
                 };
                 let sends = send && notices::on(cx, kind, Channel::System);
                 let shows = notices::on(cx, kind, Channel::Toast);
+                // Its sound, once as it comes, in front or not (Design round 90, A2); a snapshot plays none.
+                let snapshot =
+                    cfg!(feature = "snapshot") && std::env::var_os("ARTOO_SNAPSHOT").is_some();
+                if !snapshot && notices::on(cx, kind, Channel::Sound) {
+                    crate::platform::alert_sound();
+                }
                 // A plugin's kind is named with its source: `Jira · Assigned to you`.
                 let name = match source.guest {
                     true => format!("{} · {}", source.name, declared.name),
                     false => declared.name.to_owned(),
                 };
-                let tip = format!("Turn off toasts for {name}");
+                let tip = format!("Turn off banners for {name}");
                 let words = Words::default()
                     .source(self.source_name(&source))
                     .more_tip(tip)
@@ -250,7 +256,7 @@ impl Workspace {
         }
     }
 
-    /// `⋯` on a notice's toast: its kind's toasts turned off, and Settings → Notifications; the
+    /// `⋯` on a notice's toast: its kind's banners turned off, and Settings → Notifications; the
     /// menu as wide as the kind's whole name.
     fn toast_more(&self, kind: &'static str, name: String, cx: &mut Context<Self>) -> More {
         use super::menu::{Act, Entry};
@@ -258,12 +264,12 @@ impl Workspace {
         Rc::new(move |at, _, cx| {
             let name = name.clone();
             tab.update(cx, |this, cx| {
-                let off = format!("Turn off toasts for {name}");
+                let off = format!("Turn off banners for {name}");
                 let width = (off.chars().count() as f32 * 7.5 + 56.).clamp(WIDTH, 420.);
                 let entries = vec![
                     Entry::new(
                         off,
-                        Act::new(move |this, _, cx| this.toasts_off(kind, name.clone(), cx)),
+                        Act::new(move |this, _, cx| this.banners_off(kind, name.clone(), cx)),
                     ),
                     Entry::new(
                         "Notification settings…",
@@ -281,12 +287,21 @@ impl Workspace {
         })
     }
 
-    /// Kind `kind`'s toasts off, said with Undo.
-    fn toasts_off(&mut self, kind: &'static str, name: String, cx: &mut Context<Self>) {
+    /// Kind `kind`'s banners off — its toasts and the system's notifications, Settings' Banner (Design round 90,
+    /// A2) —, said with Undo, which puts back what each was.
+    fn banners_off(&mut self, kind: &'static str, name: String, cx: &mut Context<Self>) {
         use artoo_shell_api::notices::{self, Channel};
+        let was = (
+            notices::on(cx, kind, Channel::Toast),
+            notices::on(cx, kind, Channel::System),
+        );
         notices::set(cx, kind, Channel::Toast, false);
-        let undo = Rc::new(move |cx: &mut App| notices::set(cx, kind, Channel::Toast, true));
-        let text = format!("Toasts for {name} are off");
+        notices::set(cx, kind, Channel::System, false);
+        let undo = Rc::new(move |cx: &mut App| {
+            notices::set(cx, kind, Channel::Toast, was.0);
+            notices::set(cx, kind, Channel::System, was.1);
+        });
+        let text = format!("Banners for {name} are off");
         self.toasts
             .update(cx, |t, cx| t.show_with(text, "Undo", undo, cx));
         cx.notify();

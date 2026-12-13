@@ -127,7 +127,11 @@ pub fn source() -> artoo_shell_api::notices::Source {
             K::listed(REVIEW, "Review requests")
                 .system()
                 .why(Why::Reviews),
-            K::listed(MENTION, "Mentions").system().why(Why::Mentions),
+            // Someone naming you sounds by default (Design round 90, A2).
+            K::listed(MENTION, "Mentions")
+                .system()
+                .sound()
+                .why(Why::Mentions),
             K::listed(COMMENT, "Comments").system(),
             K::listed(RESOLVED, "Discussions resolved"),
             K::listed(FAILED, "Pipeline failed, can't merge")

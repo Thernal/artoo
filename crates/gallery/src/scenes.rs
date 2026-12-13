@@ -417,6 +417,15 @@ pub fn all() -> Vec<Scene> {
             |c| c.view("settings:notifications"),
         ),
         Scene::new(
+            "settings/notifications-off",
+            "Settings → Notifications with macOS refusing them (Design round 90, A2): said apart, Open System \
+             Settings beside it.",
+            |c| {
+                c.set("ARTOO_SNAPSHOT_NOTICES_REFUSED", "1");
+                c.view("settings:notifications");
+            },
+        ),
+        Scene::new(
             "palette/recent",
             "Recent places (⌘E) over the login request (Design round 91, D2): what is open, then the files, commits and \
              requests opened lately.",

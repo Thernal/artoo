@@ -40,6 +40,11 @@ pub fn dock_badge(count: usize) {
         .setBadgeLabel(label.as_deref());
 }
 
+/// The alert sound the person chose in System Settings → Sound.
+pub fn alert_sound() {
+    objc2_app_kit::NSBeep();
+}
+
 /// Whether macOS lets Artoo post notifications (#196): `Some(false)` when the person turned them off for it in System
 /// Settings, `Some(true)` when allowed, `None` when not asked yet or not known — a binary outside a bundle has no
 /// notification center (asking aborts, as GPUI's own guard says). It waits for macOS's answer: off the window's

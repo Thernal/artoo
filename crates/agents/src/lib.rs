@@ -60,9 +60,11 @@ pub fn install(cx: &mut gpui::App) {
                 "agents",
                 "Agents",
                 vec![
+                    // What waits on you sounds by default (Design round 90, A2).
                     Kind::listed(ASKS, "An agent asks you")
                         .toast()
                         .system()
+                        .sound()
                         .why(Why::Asks),
                     Kind::listed(DONE, "An agent finished").system(),
                     Kind::homed(SHOWS, "An agent shows you something")

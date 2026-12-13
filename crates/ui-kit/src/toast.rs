@@ -90,7 +90,7 @@ pub struct Words {
     pub facts: Vec<Fact>,
     /// What a screen reader says as the toast shows (`Link copied`): a live region, the toast its picture.
     pub announce: Option<SharedString>,
-    /// What the ⋯'s tooltip says: the kind's sentence (`Turn off toasts for Jira · Assigned to you`).
+    /// What the ⋯'s tooltip says: the kind's sentence (`Turn off banners for Jira · Assigned to you`).
     pub more_tip: Option<SharedString>,
 }
 
