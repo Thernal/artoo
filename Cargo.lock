@@ -286,7 +286,7 @@ dependencies = [
 
 [[package]]
 name = "artoo-agents-api"
-version = "5.0.0"
+version = "6.0.0"
 dependencies = [
  "artoo-core",
  "artoo-ui-kit",
@@ -323,7 +323,7 @@ dependencies = [
 
 [[package]]
 name = "artoo-branches-api"
-version = "5.0.0"
+version = "6.0.0"
 dependencies = [
  "artoo-core",
  "git2",
@@ -348,7 +348,7 @@ dependencies = [
 
 [[package]]
 name = "artoo-code-api"
-version = "5.0.0"
+version = "6.0.0"
 dependencies = [
  "artoo-core",
  "git2",
@@ -358,7 +358,7 @@ dependencies = [
 
 [[package]]
 name = "artoo-core"
-version = "5.0.0"
+version = "6.0.0"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
@@ -433,7 +433,7 @@ dependencies = [
 
 [[package]]
 name = "artoo-hosts-api"
-version = "5.0.0"
+version = "6.0.0"
 dependencies = [
  "anyhow",
  "artoo-core",
@@ -456,21 +456,21 @@ dependencies = [
 
 [[package]]
 name = "artoo-images-api"
-version = "5.0.0"
+version = "6.0.0"
 dependencies = [
  "gpui-pre",
 ]
 
 [[package]]
 name = "artoo-plugin-api"
-version = "5.0.0"
+version = "6.0.0"
 dependencies = [
  "gpui-pre",
 ]
 
 [[package]]
 name = "artoo-plugin-sdk"
-version = "5.0.0"
+version = "6.0.0"
 dependencies = [
  "artoo-agents-api",
  "artoo-branches-api",
@@ -553,7 +553,7 @@ dependencies = [
 
 [[package]]
 name = "artoo-requests-api"
-version = "5.0.0"
+version = "6.0.0"
 dependencies = [
  "artoo-core",
  "artoo-ui-kit",
@@ -581,7 +581,7 @@ dependencies = [
 
 [[package]]
 name = "artoo-review-api"
-version = "5.0.0"
+version = "6.0.0"
 dependencies = [
  "artoo-core",
  "artoo-ui-kit",
@@ -608,7 +608,7 @@ dependencies = [
 
 [[package]]
 name = "artoo-shell-api"
-version = "5.0.0"
+version = "6.0.0"
 dependencies = [
  "artoo-core",
  "artoo-ui-kit",
@@ -617,7 +617,7 @@ dependencies = [
 
 [[package]]
 name = "artoo-ui-kit"
-version = "5.0.0"
+version = "6.0.0"
 dependencies = [
  "artoo-core",
  "chrono",

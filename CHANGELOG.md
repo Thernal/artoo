@@ -20,7 +20,7 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **Compare two versions of a merge request.** A request's Changes has Compare… beside All changes, Since you
   viewed and Commits, as GitLab compares its versions: its menu lists the pairs, the latest first, and the one you
   pick shows with its own Files and Commits. Commits still steps one commit at a time.
-- **Plugins are built again once.** The plugin SDK moves to 6 for the commit's events; Tasks and Terminal come in
+- **Plugins are built again once.** The plugin SDK moves to 6 for the commit's events, the merged list's menus and Compare…; Tasks and Terminal come in
   new builds with the release.
 
 ## 2.3.0 — 2026-12-13
