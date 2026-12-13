@@ -117,6 +117,32 @@ impl Workspace {
         });
         // Pin to every project, or Unpin, in ⋯ (Design round 49).
         let pin_row = self.pin_bar_row(cx);
+        let written = writing.is_some();
+        let actions = if let Some(writing) = writing {
+            self.create_actions(writing, cx)
+        } else if lacking {
+            Vec::new()
+        } else {
+            let mut actions = self.actions_of(space, page.as_ref(), cx);
+            if let Some(placeholder) = parts.filter
+                && (!parts.filter_on_keys
+                    || self.field == Some(super::Field::Branches)
+                    || !self.bfilter.is_empty())
+            {
+                actions.push(BarAction::new("filter", self.bar_filter(placeholder, cx)));
+            }
+            actions.append(&mut parts.actions);
+            actions
+        };
+        let more_shown = !parts.more.is_empty() || pin_row.is_some();
+        let mut more = self.more_of(page.as_ref(), cx);
+        more.append(&mut parts.more);
+        more.extend(pin_row);
+        // A merge request's bar as it is set (Design round 67, D1, D3).
+        let (actions, more) = match &page {
+            Some(Page::Request(_)) if !written && !lacking => self.customize_bar(actions, more, cx),
+            _ => (actions, more),
+        };
         Some(bar::page_bar(
             bar::PageBar {
                 // A pinned page shown for another tab: no way back, its project's mark first (Design round 49).
@@ -158,7 +184,7 @@ impl Workspace {
                 lead: Vec::new(),
                 view: (self.view_of(space, page.as_ref(), cx))
                     .or(parts.view.take())
-                    .filter(|_| !lacking && writing.is_none())
+                    .filter(|_| !lacking && !written)
                     // A hairline before the tabs, as the design's `hd-view` has it.
                     .map(|v| {
                         div()
@@ -168,29 +194,9 @@ impl Workspace {
                             .child(v)
                             .into_any_element()
                     }),
-                actions: if let Some(writing) = writing {
-                    self.create_actions(writing, cx)
-                } else if lacking {
-                    Vec::new()
-                } else {
-                    let mut actions = self.actions_of(space, page.as_ref(), cx);
-                    if let Some(placeholder) = parts.filter
-                        && (!parts.filter_on_keys
-                            || self.field == Some(super::Field::Branches)
-                            || !self.bfilter.is_empty())
-                    {
-                        actions.push(BarAction::new("filter", self.bar_filter(placeholder, cx)));
-                    }
-                    actions.append(&mut parts.actions);
-                    actions
-                },
-                more_shown: !parts.more.is_empty() || pin_row.is_some(),
-                more: {
-                    let mut more = self.more_of(page.as_ref(), cx);
-                    more.append(&mut parts.more);
-                    more.extend(pin_row);
-                    more
-                },
+                actions,
+                more_shown,
+                more,
                 room: self.bar_room.clone(),
                 public,
                 hairline: match &page {
@@ -848,6 +854,11 @@ impl Workspace {
             )
             .key("⌥⇧⌘C"),
         );
+        // What the bar holds, for each of the request's states (Design round 67, D1, D3).
+        rows.push(MenuItem::new(
+            "Customize bar…",
+            on_tab(&tab, |this, cx| this.open_bar_sheet(cx)),
+        ));
         rows
     }
 }

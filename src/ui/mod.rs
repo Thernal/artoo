@@ -16,6 +16,7 @@ mod agent_tools;
 mod annotate;
 mod attachments;
 mod bar;
+mod bar_custom;
 mod beside;
 mod bookmarks;
 mod code;
@@ -1831,6 +1832,10 @@ pub struct Workspace {
     narrowed: narrow::Narrowed,
     /// The folded menu opened over the page under the pointer (Design round 67, B2).
     peek: narrow::Peek,
+    /// A merge request's bars per state as they are set (Design round 67, D1, D3), and while the sheet is open, the
+    /// request it was opened on and the state whose bar it edits.
+    bars: bar_custom::Bars,
+    customizing: Option<(u64, bar_custom::BarState)>,
     /// The page bar's widths as last drawn: which of its actions fold into `⋯` (#186).
     bar_room: Rc<artoo_shell_api::bar::BarRoom>,
     /// Which input has the keyboard (#168).
@@ -1992,6 +1997,8 @@ impl Workspace {
             tree_opened: None,
             narrowed: Default::default(),
             peek: Default::default(),
+            bars: bar_custom::Bars::load(),
+            customizing: None,
             bar_room: Default::default(),
             keyboard: Default::default(),
             file_jump: None,

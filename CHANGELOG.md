@@ -62,6 +62,10 @@ for someone using the app, not for someone reading the code; the commits follow 
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
 - **A commit's Overview as Design draws it.** Its subject larger, the page no wider than it reads well, and its
   files one framed row — their count and lines, Changes at its end — that opens them whole.
+- **Customize a merge request's bar.** Its ⋯ has Customize bar…: a sheet under the header where you drag what you use
+  into the bar and out of it, or click it in. Each state — Open, Draft, Merged, Closed — keeps its own bar and offers
+  only what can happen in it; its default set drags back in one go. Show sets the bar's buttons to icon and text, icon
+  only or text only. What leaves the bar is still in ⋯.
 - **⌘-click the project's name for its folders.** In the title bar, ⌘-clicking the project's name lists the project
   and every folder it lives in, up to the disk, each with where it is; one picked opens in Finder.
 - **The working tree's views are its page's tabs.** All changes and Not staged only sit in the page bar beside its

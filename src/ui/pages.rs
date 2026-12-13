@@ -66,6 +66,8 @@ impl Workspace {
             )
             .children(self.list_menus(cx))
             .child(self.swipe_frame(body.into_any_element(), cx))
+            // Customize bar's sheet, under the bar (Design round 67, D1).
+            .children(self.render_bar_sheet(cx))
             .children(foot)
             .into_any_element()
     }

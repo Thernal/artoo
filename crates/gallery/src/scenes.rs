@@ -236,6 +236,29 @@ pub fn all() -> Vec<Scene> {
             },
         ),
         Scene::new(
+            "requests/customize-bar",
+            "Customize bar, from a merge request's ⋯ (Design round 67, D1 and D3): a sheet under the header with the \
+             state's palette, its default set, the state whose bar it is, Show and Done; the bar as it is set after.",
+            |c| {
+                c.set("ARTOO_SNAPSHOT_MR", "398");
+                c.set("ARTOO_SNAPSHOT_CLICK", "1404,60;1300,134");
+            },
+        )
+        .cross(
+            Axis::new("bar")
+                .value("open", |_| {})
+                .value("merged", |c| {
+                    c.set("ARTOO_SNAPSHOT_CLICK", "1404,60;1300,134;1318,112")
+                })
+                .value("set", |c| {
+                    c.set("ARTOO_SNAPSHOT_CLICK", "");
+                    c.data(
+                        "bar.txt",
+                        "request.open=merge,separator,copy-link,ask-agent,host\nshow=icon\n",
+                    );
+                }),
+        ),
+        Scene::new(
             "requests/state-menu",
             "The merged list's State menu open (Design round 87, A1): each state by its glyph and count, Every state \
              with all of them.",
