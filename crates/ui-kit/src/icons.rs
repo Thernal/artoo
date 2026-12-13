@@ -26,6 +26,16 @@ const ICONS: &[(&str, &str)] = &[
             r#"<path d="m5 11 9 9"/>"#
         ),
     ),
+    // A day: a sprint's end in Tasks' sprint picker and its head (Design round 80, A1 and A4).
+    (
+        "calendar",
+        lucide!(
+            r#"<rect width="18" height="18" x="3" y="4" rx="2"/>"#
+            r#"<path d="M16 2v4"/>"#
+            r#"<path d="M8 2v4"/>"#
+            r#"<path d="M3 10h18"/>"#
+        ),
+    ),
     // A label (Tasks' Labels list, as the design draws it: the owner, 2026-11-26).
     (
         "tag",
