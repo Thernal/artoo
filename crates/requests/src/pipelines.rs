@@ -74,6 +74,7 @@ pub(crate) fn tool(requests: Entity<Requests>, host: Rc<dyn RunsHost>, cx: &mut 
         key: Rc::new(|_, _, _| {}),
         list_key: None,
         level: None,
+        actions: None,
     }
 }
 

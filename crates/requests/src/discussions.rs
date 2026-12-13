@@ -117,6 +117,7 @@ pub(crate) fn tool(
             true
         })),
         level: Some(level),
+        actions: None,
     }
 }
 

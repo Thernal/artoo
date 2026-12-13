@@ -62,6 +62,10 @@ for someone using the app, not for someone reading the code; the commits follow 
   thread's last line; the request's facts follow as labelled rows: state, author, pipeline, approvals, changes.
 - **A commit's Overview as Design draws it.** Its subject larger, the page no wider than it reads well, and its
   files one framed row — their count and lines, Changes at its end — that opens them whole.
+- **Report a problem lists your reports.** Its window opens on the reports sent from here, Sent and Archived, each
+  with what became of it; New report in its head opens the form one level down, and a report opens one level down
+  too: what became of it, what you wrote, what went with it. A row's menu archives, deletes or copies its id. The form
+  says what goes as Device info, The logs, The screenshot. With nothing sent yet the form is the window.
 - **A tool window goes one level down.** Its head can hold a level: a back chevron and the level's name in place of
   the title, ⌘[ back while the window has the keyboard. A general discussion in the Discussions window opens there,
   alone under how many comments and whose turn it is.

@@ -3,13 +3,14 @@
 //! window's picture ticked to begin with), the issue exactly as it goes, and Send: to the relay,
 //! which files it in the project's private reports, or GitHub's new-issue page, filled in. An
 //! agent's chat that hit an error drafts one (`report_problem`); it opens here, purple, and goes
-//! only when sent. Below, the reports sent from here and what became of them.
+//! only when sent. Its top level lists the reports sent from here and what became of them, Sent and Archived, New
+//! report in its head; the form and a report sent each open one level down (Design round 68, A1 to A4).
 
 use crate::{Draft, ReportProblem, Scrub, Sent};
 use artoo_core::textedit::TextEdit;
 use artoo_core::{applog, platform};
-use artoo_shell_api::{Frame, Parts, Toast, Tool};
-use artoo_ui_kit::controls::{bar_button, tool_foot};
+use artoo_shell_api::{Frame, Level, MenuItem, Parts, Toast, Tool};
+use artoo_ui_kit::controls::{bar_button, chip, group, tool_foot};
 use artoo_ui_kit::hover::Hover;
 use artoo_ui_kit::input::{self, Edit, Lines, Look};
 use artoo_ui_kit::{ROW_RADIUS, format, hover, icons, px, theme};
@@ -33,6 +34,7 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
     let typing = Rc::new(Cell::new(true));
     let report = cx.new(|cx| Report::new(frame, typing.clone(), cx));
     let (opened, key, run) = (report.clone(), report.clone(), report.clone());
+    let (leveled, acting) = (report.clone(), report.clone());
     Parts {
         tool: Some(Tool {
             id: ID,
@@ -60,7 +62,32 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
             typing,
             key: Rc::new(move |event, _, cx| key.update(cx, |r, cx| r.key(event, cx))),
             list_key: None,
-            level: None,
+            // The form and a report sent are one level down, under the list (Design round 68, A2 to A4).
+            level: Some(Rc::new(move |cx| {
+                let name = match leveled.read(cx).shown() {
+                    Page::New if !leveled.read(cx).sent.is_empty() => "New report".to_owned(),
+                    Page::Sent(id) => id,
+                    _ => return None,
+                };
+                let back = leveled.clone();
+                Some(Level {
+                    name,
+                    icon: None,
+                    back: Rc::new(move |cx| back.update(cx, |r, cx| r.go(Page::List, cx))),
+                })
+            })),
+            // New report in the list's head (A1).
+            actions: Some(Rc::new(move |cx| {
+                if acting.read(cx).shown() != Page::List {
+                    return Vec::new();
+                }
+                let new = acting.clone();
+                vec![
+                    bar_button("report-new", "New report", "", false)
+                        .on_click(move |_: &ClickEvent, _, cx| new.update(cx, |r, cx| r.write(cx)))
+                        .into_any_element(),
+                ]
+            })),
         }),
         actions: vec![(
             Box::new(ReportProblem),
@@ -68,6 +95,15 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
         )],
         ..Default::default()
     }
+}
+
+/// What the window shows (Design round 68): the reports sent, the form one level down, or one report sent.
+#[derive(Clone, PartialEq, Eq, Default, Debug)]
+enum Page {
+    #[default]
+    List,
+    New,
+    Sent(String),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
@@ -103,13 +139,18 @@ pub(crate) struct Report {
     waiting: VecDeque<artoo_agents_api::ReportDraft>,
     /// The issue as it goes, the log's lines in it, unfolded: it starts folded (the owner, 2026-12-03).
     preview_open: bool,
+    page: Page,
+    /// The list shows the archived ones.
+    archived: bool,
 }
 
 /// An extra of a report: its words, whether it goes, and why not when it can't.
 struct Extra {
     id: &'static str,
+    /// Its name as the report's page says it went (`Device info`).
+    name: &'static str,
     what: String,
-    why: &'static str,
+    why: String,
     on: bool,
     fixed: bool,
 }
@@ -142,7 +183,29 @@ impl Report {
             ready: false,
             waiting: VecDeque::new(),
             preview_open: false,
+            page: Page::List,
+            archived: false,
         }
+    }
+
+    /// The page shown (`page_shown`).
+    fn shown(&self) -> Page {
+        page_shown(&self.page, &self.sent)
+    }
+
+    /// `page` shown; typed keys go to the window only on the form.
+    fn go(&mut self, page: Page, cx: &mut Context<Self>) {
+        self.page = page;
+        self.typing.set(self.shown() == Page::New);
+        cx.notify();
+    }
+
+    /// New report: the form, its title with the keyboard.
+    fn write(&mut self, cx: &mut Context<Self>) {
+        self.say(None);
+        self.prepare(cx);
+        self.go(Page::New, cx);
+        self.set_focus(Focus::Title, cx);
     }
 
     /// What the last send said; one that went ends the writing.
@@ -183,6 +246,7 @@ impl Report {
             self.prepare(cx);
             return self.in_browser(cx);
         }
+        self.go(Page::New, cx);
         self.frame.show_tool(Some(ID), cx);
     }
 
@@ -219,6 +283,7 @@ impl Report {
         self.draft.description = d.description;
         self.draft.by = Some(d.by.clone());
         self.reset_edit();
+        self.go(Page::New, cx);
         self.frame.toast(
             Toast::new(format!("{} drafted a report", d.by)).about("check it, then send it"),
             cx,
@@ -301,6 +366,11 @@ impl Report {
         let body = self.body(cx);
         let picture = self.picture.clone().filter(|_| self.draft.picture);
         let agent = self.draft.by.is_some();
+        let description = self.draft.description.trim().to_owned();
+        let with: Vec<String> = (self.extras().into_iter())
+            .filter(|e| e.on)
+            .map(|e| e.name.to_owned())
+            .collect();
         self.sending = true;
         self.say(None);
         cx.notify();
@@ -322,14 +392,19 @@ impl Report {
                                 title,
                                 state: "received".to_owned(),
                                 url: String::new(),
+                                archived: false,
+                                description,
+                                with,
                             },
                         );
                         crate::keep_sent(&r.sent);
-                        r.say(Some(Ok(id)));
+                        r.say(None);
                         r.draft.title.clear();
                         r.draft.description.clear();
                         r.draft.by = None;
                         r.picture = None;
+                        // Sent, its own page: Received (A3, A4).
+                        r.go(Page::Sent(id), cx);
                     }
                     Err(e) => {
                         applog::line(&format!("report: {e:#}"));
@@ -458,34 +533,41 @@ impl Report {
         vec![
             Extra {
                 id: "system",
-                what: if self.system.is_empty() {
-                    "The system and the machine".to_owned()
+                name: "Device info",
+                what: "Device info".to_owned(),
+                why: if self.system.is_empty() {
+                    "the system and the machine".to_owned()
                 } else {
                     self.system.clone()
                 },
-                why: "the system and the machine",
                 on: self.draft.system,
                 fixed: false,
             },
             Extra {
                 id: "log",
+                name: "The logs",
                 what: match lines {
-                    0 => "The log (nothing in it yet)".to_owned(),
-                    n if n < crate::LOG_LINES => format!("The log, its {n} lines"),
-                    n => format!("The last {n} lines of the log"),
+                    0 => "The logs (nothing in them yet)".to_owned(),
+                    _ => "The logs".to_owned(),
                 },
-                why: "what the app met just before; paths and hosts taken out",
+                why: match lines {
+                    n if n < crate::LOG_LINES => {
+                        format!("Its {n} lines; paths and hosts taken out")
+                    }
+                    n => format!("The last {n} lines; paths and hosts taken out"),
+                },
                 on: self.draft.log && lines > 0,
                 fixed: lines == 0,
             },
             Extra {
                 id: "picture",
+                name: "The screenshot",
                 what: if self.picture.is_some() {
-                    "This window as a picture".to_owned()
+                    "The screenshot".to_owned()
                 } else {
-                    "This window as a picture (can't be taken here)".to_owned()
+                    "The screenshot (can't be taken here)".to_owned()
                 },
-                why: "the window only, as it was when this opened",
+                why: "the window only, as it was when this opened".to_owned(),
                 on: self.draft.picture && self.picture.is_some(),
                 fixed: self.picture.is_none(),
             },
@@ -565,7 +647,7 @@ impl Report {
                     .size(px(12.))
                     .text_color(theme::muted()),
             )
-            .child("Preview")
+            .child("Preview what is sent")
             .tip("Paths, hosts and projects are taken out")
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 this.preview_open = !this.preview_open;
@@ -610,89 +692,284 @@ impl Report {
     }
 
     /// The reports sent from here, newest first, with what became of each.
-    fn render_sent(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    /// The top level (Design round 68, A1): Sent · Archived, each report a row — its title and when, then private or
+    /// public, its id and what became of it; a click opens it one level down, its menu archives, deletes or copies.
+    fn render_list(&self, cx: &mut Context<Self>) -> AnyElement {
+        let archived = self.archived;
+        let count = |a: bool| self.sent.iter().filter(|s| s.archived == a).count();
+        let tabs = group()
+            .child(
+                chip("reports-sent", format!("Sent {}", count(false)), !archived).on_click(
+                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.archived = false;
+                        cx.notify()
+                    }),
+                ),
+            )
+            .child(
+                chip(
+                    "reports-archived",
+                    format!("Archived {}", count(true)),
+                    archived,
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.archived = true;
+                    cx.notify()
+                })),
+            );
+        let rows = (self.sent.iter().enumerate())
+            .filter(|(_, s)| s.archived == archived)
+            .map(|(n, s)| {
+                let (id, open_id, menu_id) = (s.id.clone(), s.id.clone(), s.id.clone());
+                let public = !s.url.is_empty();
+                let (frame, entity) = (self.frame.clone(), cx.entity().downgrade());
+                let menu = move |at: gpui::Point<gpui::Pixels>, cx: &mut App| {
+                    let (archive, delete, copy) = (entity.clone(), entity.clone(), menu_id.clone());
+                    let (a_id, d_id) = (menu_id.clone(), menu_id.clone());
+                    frame.menu(
+                        at,
+                        vec![
+                            vec![
+                                MenuItem::new(
+                                    if archived {
+                                        "Move back to Sent"
+                                    } else {
+                                        "Archive"
+                                    },
+                                    move |_, cx| {
+                                        archive
+                                            .update(cx, |r, cx| r.archive(&a_id, !archived, cx))
+                                            .ok();
+                                    },
+                                ),
+                                // Deleted from this list at once: the team keeps theirs (A1's note).
+                                MenuItem::new("Delete", move |_, cx| {
+                                    delete.update(cx, |r, cx| r.delete(&d_id, cx)).ok();
+                                }),
+                            ],
+                            vec![MenuItem::new(format!("Copy {copy}"), {
+                                let copy = copy.clone();
+                                move |_, cx| {
+                                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+                                        copy.clone(),
+                                    ))
+                                }
+                            })],
+                        ],
+                        cx,
+                    );
+                };
+                let right = menu.clone();
+                div()
+                    .id(("report-row", n))
+                    .group("report-row")
+                    .px(px(10.))
+                    .py(px(7.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .rounded(px(ROW_RADIUS))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(theme::hover()))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(
+                                hover::cut(
+                                    SharedString::from(format!("report-title-{id}")),
+                                    s.title.clone(),
+                                )
+                                .flex_1()
+                                .min_w_0()
+                                .text_color(theme::text()),
+                            )
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_size(px(11.))
+                                    .text_color(theme::faint())
+                                    .child(format::short_ago(s.at)),
+                            )
+                            .child(
+                                artoo_ui_kit::components::icon_button(
+                                    ("report-more", n),
+                                    "ellipsis",
+                                    artoo_ui_kit::components::Size::Inner,
+                                )
+                                .opacity(0.)
+                                .group_hover("report-row", |s| s.opacity(1.))
+                                .tip("More")
+                                .on_click(
+                                    move |e: &ClickEvent, _, cx| {
+                                        cx.stop_propagation();
+                                        menu(e.position(), cx)
+                                    },
+                                ),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .text_size(px(11.))
+                            .text_color(theme::faint())
+                            .child(
+                                icons::icon(if public { "globe" } else { "lock" })
+                                    .flex_none()
+                                    .size(px(12.)),
+                            )
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .font_family(theme::code_font())
+                                    .child(id.clone()),
+                            )
+                            .child(state_chip(&s.state)),
+                    )
+                    .on_mouse_down(MouseButton::Right, move |e, _, cx| {
+                        cx.stop_propagation();
+                        right(e.position, cx)
+                    })
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.go(Page::Sent(open_id.clone()), cx)
+                    }))
+            });
         div()
+            .id("report-list")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
             .flex()
             .flex_col()
             .gap(px(2.))
+            .p(px(12.))
+            .child(div().pb(px(8.)).flex().child(tabs))
+            .children(rows)
+            .into_any_element()
+    }
+
+    /// A report sent, one level down (Design round 68, A3, A4): what became of it and when, what you wrote, what went
+    /// with it; where it is public, the way there. A private one's lock says so.
+    fn render_one(&self, id: &str, cx: &mut Context<Self>) -> AnyElement {
+        let Some(s) = self.sent.iter().find(|s| s.id == id) else {
+            return div().into_any_element();
+        };
+        let url = s.url.clone();
+        div()
+            .id("report-one")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .p(px(14.))
             .child(
                 div()
-                    .text_size(px(12.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(theme::muted())
-                    .child("Your reports"),
-            )
-            .children(self.sent.iter().take(20).enumerate().map(|(n, s)| {
-                let url = s.url.clone();
-                let state = match s.state.as_str() {
-                    "" => "sent".to_owned(),
-                    other => other.to_owned(),
-                };
-                let public = !url.is_empty();
-                div()
-                    .id(("report-sent", n))
-                    .py(px(5.))
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .border_b_1()
-                    .border_color(theme::island_border())
                     .text_size(px(12.))
-                    .child(
-                        div()
-                            .flex_none()
-                            .font_family(theme::code_font())
-                            .text_color(theme::faint())
-                            .child(s.id.clone()),
-                    )
-                    .child(
-                        hover::cut(
-                            SharedString::from(format!("report-title-{}", s.id)),
-                            s.title.clone(),
-                        )
-                        .flex_1(),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_size(px(11.))
-                            .text_color(theme::faint())
-                            .child(format::ago(s.at)),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .px(px(6.))
-                            .rounded_full()
-                            .text_size(px(11.))
-                            .bg(if public {
-                                theme::info_bg()
-                            } else {
-                                theme::hover()
-                            })
-                            .text_color(if public {
-                                theme::added()
-                            } else {
-                                theme::muted()
-                            })
-                            .child(if public {
-                                format!("{state} ↗")
-                            } else {
-                                state
-                            }),
-                    )
-                    .when(public, |s| {
-                        s.cursor_pointer().hover(|s| s.bg(theme::hover())).on_click(
-                            cx.listener(move |_, _: &ClickEvent, _, cx| cx.open_url(&url)),
-                        )
+                    .text_color(theme::faint())
+                    .when(url.is_empty(), |d| {
+                        d.child(icons::icon("lock").flex_none().size(px(12.)))
                     })
-            }))
+                    .child(state_chip(&s.state))
+                    .child(format!("Sent {}", format::ago(s.at))),
+            )
+            .child(
+                div()
+                    .text_size(px(14.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme::text())
+                    .child(s.title.clone()),
+            )
+            .when(!s.description.is_empty(), |d| {
+                d.child(
+                    div()
+                        .text_size(px(13.))
+                        .text_color(theme::text())
+                        .child(s.description.clone()),
+                )
+            })
+            .when(!s.with.is_empty(), |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(6.))
+                        .children(s.with.iter().map(|w| {
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(4.))
+                                .px(px(8.))
+                                .h(px(22.))
+                                .rounded_full()
+                                .border_1()
+                                .border_color(theme::island_border())
+                                .text_size(px(12.))
+                                .text_color(theme::muted())
+                                .child(
+                                    icons::icon("check")
+                                        .size(px(12.))
+                                        .text_color(theme::added()),
+                                )
+                                .child(w.clone())
+                        })),
+                )
+            })
+            .when(!url.is_empty(), |d| {
+                d.child(
+                    div()
+                        .id("report-open")
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .cursor_pointer()
+                        .text_size(px(12.))
+                        .text_color(theme::accent())
+                        .hover(|s| s.underline())
+                        .child("Open where it is public")
+                        .child(icons::icon("external").size(px(12.)))
+                        .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| cx.open_url(&url))),
+                )
+            })
+            .into_any_element()
+    }
+
+    /// Report `id` put under Archived, or back under Sent.
+    fn archive(&mut self, id: &str, on: bool, cx: &mut Context<Self>) {
+        if let Some(s) = self.sent.iter_mut().find(|s| s.id == id) {
+            s.archived = on;
+        }
+        crate::keep_sent(&self.sent);
+        cx.notify();
+    }
+
+    /// Report `id` gone from this list.
+    fn delete(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.sent.retain(|s| s.id != id);
+        crate::keep_sent(&self.sent);
+        self.go(Page::List, cx);
     }
 }
 
 impl Render for Report {
     /// The tool window under its title: the body, which scrolls, and the foot while it is written.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // The list and a report sent are pages of their own; the form is the rest (Design round 68).
+        let page = match self.shown() {
+            Page::List => Some(self.render_list(cx)),
+            Page::Sent(id) => Some(self.render_one(&id, cx)),
+            Page::New => None,
+        };
+        if let Some(page) = page {
+            return div().flex_1().min_h_0().flex().flex_col().child(page);
+        }
         let typing = self.frame.tool_typing(ID, cx);
         let label = |text: &'static str| {
             div()
@@ -785,7 +1062,7 @@ impl Render for Report {
                     .flex()
                     .flex_col()
                     .gap(px(4.))
-                    .child(label("Description"))
+                    .child(label("What happened"))
                     .child(field(
                         "report-description",
                         Focus::Description,
@@ -800,15 +1077,8 @@ impl Render for Report {
                     .flex()
                     .flex_col()
                     .gap(px(2.))
+                    // The build always goes, not shown (Design round 68, A2).
                     .child(label("Sent with it"))
-                    // The build always goes: said, not a box to tick (the developer, 2026-10-23).
-                    .child(
-                        div()
-                            .py(px(4.))
-                            .text_size(px(12.))
-                            .text_color(theme::muted())
-                            .child(crate::version()),
-                    )
                     .children(self.extras().into_iter().map(|e| extra_row(e, cx)))
                     .into_any_element(),
             );
@@ -822,9 +1092,6 @@ impl Render for Report {
                         .into_any_element(),
                 );
             }
-        }
-        if !self.sent.is_empty() {
-            body.push(self.render_sent(cx).into_any_element());
         }
         let writing = !matches!(self.said, Some(Ok(_)));
         let relay = crate::relay().is_some();
@@ -884,6 +1151,39 @@ impl Render for Report {
             )
             .children(foot.map(|foot| tool_foot().child(foot)))
     }
+}
+
+/// The page shown of `page`: with nothing sent yet the form is the top level; a report deleted, the list again.
+fn page_shown(page: &Page, sent: &[Sent]) -> Page {
+    match page {
+        Page::List if sent.is_empty() => Page::New,
+        Page::Sent(id) if !sent.iter().any(|s| &s.id == id) => match sent.is_empty() {
+            true => Page::New,
+            false => Page::List,
+        },
+        page => page.clone(),
+    }
+}
+
+/// What became of a report, as its row and its page say it (Design round 68, A1): `Received`, `Fixed in 2.1.1`.
+fn state_chip(state: &str) -> gpui::Div {
+    let mut words = match state {
+        "" => "sent".chars(),
+        state => state.chars(),
+    };
+    let first = words.next().map(|c| c.to_uppercase().collect::<String>());
+    div()
+        .flex_none()
+        .px(px(6.))
+        .h(px(18.))
+        .flex()
+        .items_center()
+        .rounded(px(4.))
+        .border_1()
+        .border_color(theme::island_border())
+        .text_size(px(11.))
+        .text_color(theme::muted())
+        .child(format!("{}{}", first.unwrap_or_default(), words.as_str()))
 }
 
 /// Whether a report is in hand: its sent word still shown, or any words in its fields. A draft an agent
@@ -953,7 +1253,27 @@ fn extra_row(e: Extra, cx: &mut Context<Report>) -> impl IntoElement + use<> {
 
 #[cfg(test)]
 mod tests {
-    use super::in_hand;
+    use super::{Page, Sent, in_hand, page_shown};
+
+    #[test]
+    fn the_form_is_the_top_level_until_a_report_is_sent() {
+        let sent = |id: &str| Sent {
+            id: id.into(),
+            at: 0,
+            title: "t".into(),
+            state: String::new(),
+            url: String::new(),
+            archived: false,
+            description: String::new(),
+            with: Vec::new(),
+        };
+        assert_eq!(page_shown(&Page::List, &[]), Page::New);
+        assert_eq!(page_shown(&Page::List, &[sent("R-1")]), Page::List);
+        let one = Page::Sent("R-1".into());
+        assert_eq!(page_shown(&one, &[sent("R-1")]), one);
+        assert_eq!(page_shown(&one, &[sent("R-2")]), Page::List);
+        assert_eq!(page_shown(&one, &[]), Page::New);
+    }
 
     #[test]
     fn a_report_in_hand_is_never_replaced() {

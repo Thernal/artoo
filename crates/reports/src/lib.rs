@@ -269,6 +269,15 @@ pub(crate) struct Sent {
     /// Where it is public, once it is.
     #[serde(default)]
     pub(crate) url: String,
+    /// Put away under Archived (Design round 68, A1).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) archived: bool,
+    /// What you wrote, and what went with it (`Device info`, `The logs`, `The screenshot`), as its page says them
+    /// (A3).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(crate) description: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) with: Vec<String>,
 }
 
 fn sent_file() -> Option<PathBuf> {

@@ -172,6 +172,7 @@ pub fn tool(
             keys.update(cx, |w, cx| w.list_key(key, cx))
         })),
         level: None,
+        actions: None,
     }
 }
 

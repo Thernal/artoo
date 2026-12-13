@@ -369,3 +369,61 @@ pub fn releases(c: &mut Case) {
     ));
     c.set("ARTOO_RELEASES_FIXTURE", "{home}/releases.json");
 }
+
+/// Reports sent from here (Design round 68, A1 to A4): one received and private, one answered and one fixed, both
+/// public, one archived.
+pub fn reports(c: &mut Case) {
+    let report = |id: &str, ago: i64, title: &str, state: &str, public: bool, archived: bool| {
+        let mut r = serde_json::json!({
+            "id": id,
+            "at": NOW - ago,
+            "title": title,
+            "state": state,
+            "url": if public { format!("https://reports.example.com/{id}") } else { String::new() },
+        });
+        if archived {
+            r["archived"] = true.into();
+        }
+        r
+    };
+    let mut scrolled = report(
+        "R-214",
+        2 * 24 * HOUR,
+        "Changes forgets where I scrolled",
+        "answered",
+        true,
+        false,
+    );
+    scrolled["description"] =
+        "I scroll to a file in Changes, open Overview, come back: the list is at the top again."
+            .into();
+    scrolled["with"] = serde_json::json!(["Device info", "The logs", "The screenshot"]);
+    let list = serde_json::json!([
+        report(
+            "R-231",
+            3 * HOUR,
+            "Search misses the comments' text",
+            "received",
+            false,
+            false
+        ),
+        scrolled,
+        report(
+            "R-187",
+            14 * 24 * HOUR,
+            "A crash when a branch is deleted remotely",
+            "fixed in 2.1.1",
+            true,
+            false,
+        ),
+        report(
+            "R-160",
+            30 * 24 * HOUR,
+            "The palette opens behind the window",
+            "closed",
+            true,
+            true
+        ),
+    ]);
+    c.data("reports.json", list.to_string());
+}

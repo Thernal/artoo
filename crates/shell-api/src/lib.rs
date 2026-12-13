@@ -855,7 +855,12 @@ pub struct Tool {
     pub list_key: Option<OnListKey>,
     /// The level open under its list, asked as the window is drawn (Design round 68, A1): its head holds it.
     pub level: Option<OnLevel>,
+    /// What its head holds before the close button, asked as the window is drawn (Design round 68, A1: New report).
+    pub actions: Option<OnActions>,
 }
+
+/// A tool window's head's actions (`Tool::actions`), asked as it is drawn: it reads its own state, never the tab.
+pub type OnActions = Rc<dyn Fn(&App) -> Vec<AnyElement>>;
 
 /// A level of a tool window open under its list (Design round 68, A1): the head reads a back chevron and its name in
 /// place of the title; the chevron, or ⌘[ while the window has the keyboard, goes back.

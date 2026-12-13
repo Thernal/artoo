@@ -175,6 +175,22 @@ pub fn all() -> Vec<Scene> {
             },
         ),
         Scene::new(
+            "tools/report",
+            "Report a problem with reports sent (Design round 68, A1 to A3): the list, Sent and Archived, New report in \
+             its head; the form one level down; a report sent one level down.",
+            |c| {
+                c.set("ARTOO_SNAPSHOT_MR", "398");
+                c.view("tool-report");
+                crate::seeds::reports(c);
+            },
+        )
+        .cross(
+            Axis::new("page")
+                .value("list", |_| {})
+                .value("new", |c| c.set("ARTOO_SNAPSHOT_CLICK", "1340,109"))
+                .value("sent", |c| c.set("ARTOO_SNAPSHOT_CLICK", "1260,260")),
+        ),
+        Scene::new(
             "requests/state-menu",
             "The merged list's State menu open (Design round 87, A1): each state by its glyph and count, Every state \
              with all of them.",
