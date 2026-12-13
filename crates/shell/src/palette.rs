@@ -332,13 +332,10 @@ fn palette(view: PaletteView, host: Rc<dyn PaletteHost>) -> AnyElement {
                 .shadow_lg()
                 .overflow_hidden()
                 .children(view.title.map(island_label))
-                .children(
-                    view.tabs
-                        .map(|tabs| scopes(tabs, view.tabs_scroll, host.clone())),
-                )
+                // The field on top, as Design's ⌘K (round 91, D1), its scope tabs under it (the owner, 2026-12-13).
                 .child(
                     div()
-                        .h(px(44.))
+                        .h(px(48.))
                         .px(px(14.))
                         .flex()
                         .items_center()
@@ -366,7 +363,13 @@ fn palette(view: PaletteView, host: Rc<dyn PaletteHost>) -> AnyElement {
                         }))
                         .child(view.field),
                 )
-                .child(div().h(px(1.)).bg(theme::island_border()))
+                .child(match view.tabs {
+                    Some(tabs) => scopes(tabs, view.tabs_scroll, host.clone()),
+                    None => div()
+                        .h(px(1.))
+                        .bg(theme::island_border())
+                        .into_any_element(),
+                })
                 .child(
                     div()
                         .id("palette-list")
@@ -440,7 +443,7 @@ fn scopes(
                 .whitespace_nowrap()
                 .gap(px(6.))
                 .px(px(10.))
-                .pt(px(10.))
+                .pt(px(6.))
                 .pb(px(8.))
                 .border_b_2()
                 .text_size(px(13.))

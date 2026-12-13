@@ -339,7 +339,9 @@ impl Machine {
     /// says how it finds.
     fn scope_placeholder(&self, scope: Scope) -> &'static str {
         match scope {
-            Scope::All | Scope::Actions => "Search",
+            // As the title bar's field and Design's ⌘K say it (round 91, D1).
+            Scope::All => "Search or run an action",
+            Scope::Actions => "Run an action",
             Scope::Offered(id) => self.offered_search(id).map_or("", |s| s.placeholder),
         }
     }

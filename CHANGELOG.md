@@ -23,6 +23,7 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **The project's search in Code's side panel.** ⌥⌘F opens Code with its side panel searching in place of the files:
   Search at its head, its × back to the tree, where it looked and `5 files · 14 matches` over the lines, a file a
   group. It no longer has an icon on the right edge, and takes no room there.
+- **⌘K's field on top.** ⌘K opens with its field first, as Linear's: Search or run an action, then the tabs under it.
 
 ## 2.2.0 — 2026-12-13
 
