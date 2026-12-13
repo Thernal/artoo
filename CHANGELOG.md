@@ -4,7 +4,7 @@ What is new in each release of Artoo. A release's notes on GitHub are its sectio
 (`.github/release-notes.sh`); a release tag whose version has no section here does not build. Write what changed
 for someone using the app, not for someone reading the code; the commits follow anyway.
 
-## Unreleased
+## 2.3.0 — 2026-12-13
 
 - **A merge request that can't be read says why.** Opened while its host can't be reached (or after the host
   turned it away), a request's page showed rows of tints with no end. It now says "Couldn't read !21107", why, and
