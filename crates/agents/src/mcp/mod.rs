@@ -44,7 +44,8 @@ and the pending comments already there — and leave each remark with add_pendin
 gather them with gather_requests, each with a line on what you did there, so the reviewer finds them together. \
 Notes can also be left alone, on changes already opened, with annotate_changes; answers to them come back as review \
 comments. When a branch is ready for a merge request, you may draft its title and description with \
-draft_request; the reviewer checks it and creates it in Artoo. To change the title or description of one that is \
+draft_request; the reviewer checks it and creates it in Artoo. When the reviewer wants to make the commits, draft \
+one with draft_commit instead of committing: its message and files open in the working tree's commit field. To change the title or description of one that is \
 already open, propose it with edit_request; the reviewer saves it or not. When you tell the reviewer where something is — a \
 file and a line, a commit, a comment on a merge request — point at it with show, so they can go there. \
 When the reviewer asks you to arrange Artoo itself — open or close pages, make or change groups of them, run one of \
@@ -234,6 +235,18 @@ fn tools() -> Value {
             }
         },
         {
+            "name": "draft_commit",
+            "description": "Draft a commit of the working tree for the reviewer: its message, written from what you did and why, and the files it is of. Artoo opens the working tree with the message in its commit field and your files named over it; the reviewer checks it, stages the files (one press) and commits. Use it instead of committing yourself when the reviewer wants to make the commits. Nothing is staged or committed by this tool.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "message": {"type": "string", "description": "The commit message: a subject line, then a blank line and a body if it needs one"},
+                    "files": {"type": "array", "items": {"type": "string"}, "description": "Optional: the changed files this commit is of, from the repository's root; left out, it commits what the reviewer stages"}
+                },
+                "required": ["message"]
+            }
+        },
+        {
             "name": "edit_request",
             "description": "Propose a new title, a new description or both for a merge request (a pull request on GitHub) that is already open. Artoo shows the proposal over the request's description, marked against what is there, for the reviewer to compare, discard or save. Nothing is saved or sent by this tool.",
             "inputSchema": {
@@ -382,6 +395,7 @@ fn call(
         "open_changes" => return changes::open_changes(bus, &here, &root, args),
         "annotate_changes" => return changes::annotate_changes(bus, &here, &root, args),
         "draft_request" => return requests::draft_request(hosts, bus, &here, &root, args),
+        "draft_commit" => return changes::draft_commit(bus, &here, &root, args),
         "edit_request" => return requests::edit_request(hosts, bus, &here, &root, args),
         "show" => return show::show(hosts, bus, &here, &root, args),
         "say" => return say(bus, &root, args),
@@ -780,7 +794,7 @@ mod tests {
         };
         bus.present(1, &presence).unwrap();
         let names = list(&bus);
-        assert_eq!(names.len(), 15);
+        assert_eq!(names.len(), 16);
         assert_eq!(names.last().map(String::as_str), Some("jira_issue"));
         // The window takes the call and answers it, as the app's beat does.
         let window = Bus::at(dir.clone());
@@ -832,7 +846,7 @@ mod tests {
         let (first, _) = said.split_once("\n\n").unwrap();
         assert!(first.contains("open_changes") && first.contains("after you commit"));
         let list = handle(&*hosts, &bus, "", &json!({"id": 2, "method": "tools/list"})).unwrap();
-        assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 14);
+        assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 15);
         assert!(
             handle(
                 &*hosts,

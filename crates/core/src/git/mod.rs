@@ -1,11 +1,14 @@
 //! Read-only access to a repository: branches, history, commit diffs and the versions of a
-//! rewritten branch. Nothing here changes the index, the working tree, refs, reflogs or objects.
+//! rewritten branch. Nothing here changes the index, the working tree, refs, reflogs or objects; what Artoo writes is
+//! `fetch`'s (refs and objects from the remote, a branch pushed) and `write`'s (staging, a commit, a stash, each on the
+//! user's own act).
 
 mod diff;
 pub mod fetch;
 #[cfg(any(test, feature = "sandbox"))]
 pub mod fixture;
 mod versions;
+pub mod write;
 
 #[cfg(test)]
 mod tests;
@@ -238,9 +241,9 @@ pub struct WorkingTree {
     pub files: Vec<FileDiff>,
     /// Per file: `staged`, `partly staged`, `not staged` or `untracked`.
     pub tags: Vec<&'static str>,
-    /// Grouped (`working_groups`): how many of the files, first, are what is staged — the rest
-    /// are what is not; None otherwise.
-    pub staged: Option<usize>,
+    /// Grouped (`working_groups`): how many of the files, first, are what is not staged — the
+    /// rest are what is; None otherwise.
+    pub unstaged: Option<usize>,
 }
 
 /// What the working tree is read from: its staged and not staged changes, apart.
@@ -824,7 +827,7 @@ impl Repo {
         Ok(WorkingTree {
             files,
             tags,
-            staged: None,
+            unstaged: None,
         })
     }
 
@@ -859,33 +862,35 @@ impl Repo {
         Ok(WorkingTree {
             files,
             tags,
-            staged: None,
+            unstaged: None,
         })
     }
 
-    /// The working tree as `git status` tells it (#22): what is staged — `HEAD` against the
-    /// index —, then what is not — the index against the disk, new files too. A file partly
-    /// staged is in both, each with its part. Read-only.
+    /// The working tree as `git status` tells it (#22): what is not staged — the index against
+    /// the disk, new files too —, then what is — `HEAD` against the index (Design's order: what
+    /// you have yet to stage on top). A file partly staged is in both, each with its part.
+    /// Read-only.
     pub fn working_groups(&self, settings: DiffSettings) -> Result<WorkingTree> {
         let Some(parts) = self.working_parts(settings)? else {
             return Ok(WorkingTree::default());
         };
-        let staged = parts.staged.len();
-        let tags = std::iter::repeat_n("staged", staged)
-            .chain(parts.unstaged.iter().map(|f| {
+        let unstaged = parts.unstaged.len();
+        let tags = (parts.unstaged.iter())
+            .map(|f| {
                 if parts.untracked.contains(f.path()) {
                     "untracked"
                 } else {
                     "not staged"
                 }
-            }))
+            })
+            .chain(std::iter::repeat_n("staged", parts.staged.len()))
             .collect();
-        let mut files = parts.staged;
-        files.extend(parts.unstaged);
+        let mut files = parts.unstaged;
+        files.extend(parts.staged);
         Ok(WorkingTree {
             files,
             tags,
-            staged: Some(staged),
+            unstaged: Some(unstaged),
         })
     }
 

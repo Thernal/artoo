@@ -1,7 +1,8 @@
 //! `git fetch`, run with the `git` CLI so the user's SSH agent, credential helpers and VPN routes
-//! work unchanged. The one place Artoo writes to a repository: remote-tracking refs and objects,
+//! work unchanged. What Artoo writes to a repository on its own: remote-tracking refs and objects,
 //! and a merge request's head fetched to `refs/artoo/requests/<n>` when its branch is not here
-//! (#114) or its head the host compares is not (#145); nothing else. The app's background fetch
+//! (#114) or its head the host compares is not (#145); the working tree's writes on the user's
+//! press are `write`'s. The app's background fetch
 //! (`ui::fetch`) and the MCP server's request reading (#150) both go through it.
 
 use std::path::Path;

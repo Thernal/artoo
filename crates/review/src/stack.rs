@@ -954,7 +954,7 @@ impl Review {
             self.options.list_files,
             "",
             &HashSet::new(),
-            diff.tags.staged,
+            diff.tags.unstaged,
         )
         .into_iter()
         .filter_map(|item| match item {

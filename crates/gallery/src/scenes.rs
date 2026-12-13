@@ -608,6 +608,33 @@ pub fn all() -> Vec<Scene> {
                 c.set("ARTOO_SNAPSHOT_COMPARE", "main,feature/login-state");
                 keys(c, "cmd-r wait");
             })
+            .value("worktree-staged", |c| {
+                c.view("worktree");
+                c.set(
+                    "ARTOO_SNAPSHOT_STEPS",
+                    "700,40; wait; 301,244; wait; 400,830; shift-r o u n d space h a l f space e v e n",
+                );
+            })
+            .value("worktree-committed", |c| {
+                c.view("worktree");
+                c.set(
+                    "ARTOO_SNAPSHOT_STEPS",
+                    "700,40; wait; 301,244; wait; 400,830; shift-r o u n d; cmd-enter; wait; wait",
+                );
+            })
+            // An agent's commit, drafted for you to check, stage and make (`draft_commit`).
+            .value("worktree-drafted", |c| {
+                c.view("worktree");
+                c.view("commit-drafted");
+            })
+            .value("worktree-stashed", |c| {
+                c.view("worktree");
+                c.set("ARTOO_SNAPSHOT_STEPS", "700,40; wait; 1355,59; wait; wait");
+            })
+            .value("worktree-unstashed", |c| {
+                c.view("worktree");
+                c.set("ARTOO_SNAPSHOT_STEPS", "700,40; wait; 1355,59; wait; wait; cmd-z; wait; wait");
+            })
             .value("worktree-refresh", |c| {
                 c.view("worktree");
                 keys(c, "cmd-r wait");

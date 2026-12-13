@@ -198,6 +198,66 @@ pub fn open_changes(
     ))
 }
 
+/// `draft_commit` (the owner, 2026-12-13): a commit message for the working tree, and the files it is of, opened
+/// in the working tree's commit field for the reviewer to check, stage and commit. The files are checked here
+/// against what changed; nothing is staged or committed.
+pub fn draft_commit(
+    bus: &Bus,
+    here: &Path,
+    project: &Path,
+    args: &Value,
+) -> Result<String, String> {
+    let repo =
+        Repo::open(here).map_err(|_| format!("{} is not in a git repository", here.display()))?;
+    if here != project {
+        return Err(format!(
+            "This folder is a worktree of {}; Artoo commits in that project's own working tree, not this one.",
+            project.display()
+        ));
+    }
+    let message = args["message"]
+        .as_str()
+        .unwrap_or_default()
+        .trim()
+        .to_owned();
+    if message.is_empty() {
+        return Err("message is missing: the commit's message".to_owned());
+    }
+    let tree = repo
+        .working_tree(DiffSettings::default(), false)
+        .map_err(|e| format!("{e:#}"))?;
+    if tree.files.is_empty() {
+        return Err("The working tree has no changes: nothing to commit.".to_owned());
+    }
+    let mut paths: Vec<String> = Vec::new();
+    for path in (args["files"].as_array().into_iter().flatten()).filter_map(Value::as_str) {
+        let path = path.trim().trim_start_matches("./").to_owned();
+        if path.is_empty() || paths.contains(&path) {
+            continue;
+        }
+        if !tree.files.iter().any(|f| f.path() == path) {
+            return Err(format!(
+                "{path} has no change in the working tree: name files that changed, from the repository's root."
+            ));
+        }
+        paths.push(path);
+    }
+    let picked = match paths.len() {
+        0 => "no file picked: it commits what the reviewer stages".to_owned(),
+        n => format!("{n} file(s) picked"),
+    };
+    let subject = message.lines().next().unwrap_or_default().to_owned();
+    bus.event(&event(
+        project.to_path_buf(),
+        What::Commit { message, paths },
+    ))
+    .map_err(|e| e.to_string())?;
+    Ok(format!(
+        "Your commit is drafted in Artoo: \"{subject}\", {picked}. The working tree opens under Branches with the message in its commit field and the files named over it, with Stage them. Nothing was staged or committed: the reviewer checks it, stages and commits. A new draft replaces this one.{}",
+        super::unseen(bus)
+    ))
+}
+
 /// `annotate_changes` (#151): notes on lines of the working tree or of a branch, and a summary,
 /// kept in Artoo beside the diff; nothing opens and nothing goes to GitLab or GitHub.
 pub fn annotate_changes(
@@ -314,6 +374,48 @@ mod tests {
             events
                 .iter()
                 .any(|e| e.what == What::WorkingTree { unstaged: true })
+        );
+    }
+
+    #[test]
+    fn a_commit_is_drafted_with_files_that_changed_and_nothing_is_written() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let here = dir.path().join("clone");
+        let git = git2::Repository::init(&here).unwrap();
+        let sig = git2::Signature::now("Test", "test@example.com").unwrap();
+        std::fs::write(here.join("a.rs"), "one\n").unwrap();
+        let mut index = git.index().unwrap();
+        index.add_path(Path::new("a.rs")).unwrap();
+        index.write().unwrap();
+        let tree = git.find_tree(index.write_tree().unwrap()).unwrap();
+        git.commit(Some("HEAD"), &sig, &sig, "one", &tree, &[])
+            .unwrap();
+        let bus = Bus::at(dir.path().join("agents"));
+        let draft = |args: Value| draft_commit(&bus, &here, &here, &args);
+
+        let clean = draft(json!({"message": "Two"})).unwrap_err();
+        assert!(clean.contains("no changes"), "{clean}");
+        std::fs::write(here.join("a.rs"), "one\ntwo\n").unwrap();
+        std::fs::write(here.join("b.rs"), "new\n").unwrap();
+        assert!(draft(json!({})).unwrap_err().contains("message is missing"));
+        let elsewhere = draft(json!({"message": "Two", "files": ["c.rs"]})).unwrap_err();
+        assert!(elsewhere.contains("c.rs has no change"), "{elsewhere}");
+
+        let said = draft(json!({"message": "Two\n\nWhy.", "files": ["./a.rs", "a.rs"]})).unwrap();
+        assert!(said.contains("\"Two\", 1 file(s) picked"), "{said}");
+        assert_eq!(
+            bus.events()[0].what,
+            What::Commit {
+                message: "Two\n\nWhy.".into(),
+                paths: vec!["a.rs".into()],
+            }
+        );
+        // Nothing staged, nothing committed.
+        let index = git.index().unwrap();
+        assert_eq!(index.len(), 1);
+        assert_eq!(
+            git.head().unwrap().peel_to_commit().unwrap().message().ok(),
+            Some("one")
         );
     }
 

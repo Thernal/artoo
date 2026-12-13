@@ -4,6 +4,19 @@ What is new in each release of Artoo. A release's notes on GitHub are its sectio
 (`.github/release-notes.sh`); a release tag whose version has no section here does not build. Write what changed
 for someone using the app, not for someone reading the code; the commits follow anyway.
 
+## Unreleased
+
+- **Stage, commit and stash in the working tree.** A file's box in the working tree's Changes stages it, or takes it
+  back out; what is not staged is listed first, what is staged under it, and the files on the right follow the same
+  order. At the panel's foot: Say what changed…, Commit (⌘↵ in the field) and how many of the files are staged —
+  your hooks run, and what git refuses is said. Stash in the bar puts every change away, new files too, and its
+  toast's Undo brings them back as they were. Artoo writes only when you press; Viewed stays on each file's card.
+- **Your agent can draft the commit.** An agent with Artoo's tools can draft a commit (`draft_commit`): the working
+  tree opens with its message in the commit field, the files it picked marked, and Stage them over the field. Nothing
+  is staged or committed until you press.
+- **Plugins are built again once.** The plugin SDK moves to 6 for the commit's events; Tasks and Terminal come in
+  new builds with the release.
+
 ## 2.3.0 — 2026-12-13
 
 - **A merge request that can't be read says why.** Opened while its host can't be reached (or after the host

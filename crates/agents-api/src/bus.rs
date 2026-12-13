@@ -147,6 +147,13 @@ pub enum What {
     },
     /// One place the agent points the reviewer at (`show`, #154).
     Point { place: Place },
+    /// A commit drafted for the reviewer to check and make (`draft_commit`, the owner, 2026-12-13): its message
+    /// in the working tree's commit field, the files it means named; nothing staged or committed.
+    Commit {
+        message: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        paths: Vec<String>,
+    },
 }
 
 /// A place an agent points at (#154): the toast says it, and its Show goes there.

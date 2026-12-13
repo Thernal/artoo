@@ -86,7 +86,7 @@ pub fn inside(path: &str, dir: &str) -> bool {
         .is_some_and(|rest| rest.starts_with('/'))
 }
 
-/// The working tree's two groups (#22, A): what is staged, then what is not.
+/// The working tree's two groups (#22, A): what is not staged, then what is (Design's order).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Group {
     Staged,
@@ -94,13 +94,13 @@ pub enum Group {
 }
 
 impl Group {
-    /// The group file `ix` is in, when the files are grouped with the first `staged` staged.
-    pub fn of(staged: Option<usize>, ix: usize) -> Option<Group> {
-        staged.map(|n| {
+    /// The group file `ix` is in, when the files are grouped with the first `unstaged` not staged.
+    pub fn of(unstaged: Option<usize>, ix: usize) -> Option<Group> {
+        unstaged.map(|n| {
             if ix < n {
-                Group::Staged
-            } else {
                 Group::NotStaged
+            } else {
+                Group::Staged
             }
         })
     }
@@ -124,8 +124,8 @@ impl Group {
 
 /// A row's key in the tree: a file's path, in a group under the group's key (`/staged/src/a.kt`),
 /// so a folder's key is a start of the keys of the files under it.
-pub fn row_key(staged: Option<usize>, ix: usize, path: &str) -> String {
-    match Group::of(staged, ix) {
+pub fn row_key(unstaged: Option<usize>, ix: usize, path: &str) -> String {
+    match Group::of(unstaged, ix) {
         Some(group) => format!("{}/{path}", group.key()),
         None => path.to_owned(),
     }
@@ -140,23 +140,23 @@ pub fn folder_of(key: &str) -> &str {
 }
 
 /// The rows for `files`: a tree, a flat list, or — whatever `list` says — a flat list of the files
-/// whose path holds every word of `filter`. With `staged` they are in two groups, each under its
+/// whose path holds every word of `filter`. With `unstaged` they are in two groups, each under its
 /// header and folding on its own, a filter typed opening both; a group with no file is left out.
 pub fn file_items(
     files: &[FileDiff],
     list: bool,
     filter: &str,
     collapsed: &HashSet<String>,
-    staged: Option<usize>,
+    unstaged: Option<usize>,
 ) -> Vec<FileItem> {
     let words: Vec<String> = filter.split_whitespace().map(str::to_lowercase).collect();
-    let Some(staged) = staged else {
+    let Some(unstaged) = unstaged else {
         return file_rows(files, 0..files.len(), list, &words, collapsed, "");
     };
     let mut out = Vec::new();
     for (group, ixs) in [
-        (Group::Staged, 0..staged.min(files.len())),
-        (Group::NotStaged, staged.min(files.len())..files.len()),
+        (Group::NotStaged, 0..unstaged.min(files.len())),
+        (Group::Staged, unstaged.min(files.len())..files.len()),
     ] {
         let rows = file_rows(files, ixs.clone(), list, &words, collapsed, group.key());
         let count = ixs.filter(|&ix| matches(&files[ix], &words)).count();
@@ -272,8 +272,8 @@ mod tests {
 
     #[test]
     fn the_working_trees_groups_fold_apart_and_a_filter_opens_both() {
-        // Staged: a/x.kt, b.kt; not staged: a/x.kt again (partly staged), a/y.kt.
-        let files: Vec<FileDiff> = ["a/x.kt", "b.kt", "a/x.kt", "a/y.kt"]
+        // Not staged: a/x.kt (partly staged), a/y.kt; staged: a/x.kt again, b.kt.
+        let files: Vec<FileDiff> = ["a/x.kt", "a/y.kt", "a/x.kt", "b.kt"]
             .into_iter()
             .map(file)
             .collect();
@@ -281,12 +281,12 @@ mod tests {
         assert_eq!(
             shown(&file_items(&files, false, "", &none, Some(2))),
             [
-                "#Staged 2",
-                "/staged/a/",
-                "0",
-                "1",
                 "#Not staged 2",
                 "/not-staged/a/",
+                "0",
+                "1",
+                "#Staged 2",
+                "/staged/a/",
                 "2",
                 "3"
             ]
@@ -295,28 +295,28 @@ mod tests {
         let folded = HashSet::from(["/staged/a".to_owned(), "/not-staged".to_owned()]);
         assert_eq!(
             shown(&file_items(&files, false, "", &folded, Some(2))),
-            ["#Staged 2", "/staged/a/", "1", "#Not staged 2"]
+            ["#Not staged 2", "#Staged 2", "/staged/a/", "3"]
         );
         // Typed, both are open and count what matches; a group with nothing left goes.
         assert_eq!(
             shown(&file_items(&files, false, "x", &folded, Some(2))),
-            ["#Staged 1", "0", "#Not staged 1", "2"]
+            ["#Not staged 1", "0", "#Staged 1", "2"]
         );
         assert_eq!(
             shown(&file_items(&files, false, "b", &none, Some(2))),
-            ["#Staged 1", "1"]
+            ["#Staged 1", "3"]
         );
         // Nothing staged: the one group still says what it is.
         assert_eq!(
-            shown(&file_items(&files[2..], true, "", &none, Some(0))),
+            shown(&file_items(&files[..2], true, "", &none, Some(2))),
             ["#Not staged 2", "0", "1"]
         );
         // A folder's key starts its files' keys, in their group only.
-        assert_eq!(row_key(Some(2), 0, "a/x.kt"), "/staged/a/x.kt");
-        assert_eq!(row_key(Some(2), 2, "a/x.kt"), "/not-staged/a/x.kt");
+        assert_eq!(row_key(Some(2), 2, "a/x.kt"), "/staged/a/x.kt");
+        assert_eq!(row_key(Some(2), 0, "a/x.kt"), "/not-staged/a/x.kt");
         assert_eq!(row_key(None, 2, "a/x.kt"), "a/x.kt");
-        assert!(inside(&row_key(Some(2), 0, "a/x.kt"), "/staged/a"));
-        assert!(!inside(&row_key(Some(2), 2, "a/x.kt"), "/staged/a"));
+        assert!(inside(&row_key(Some(2), 2, "a/x.kt"), "/staged/a"));
+        assert!(!inside(&row_key(Some(2), 0, "a/x.kt"), "/staged/a"));
         assert_eq!(folder_of("/staged/a/b"), "a/b");
         assert_eq!(folder_of("/not-staged"), "");
         assert_eq!(folder_of("a/b"), "a/b");

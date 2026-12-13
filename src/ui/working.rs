@@ -1,6 +1,7 @@
-//! The working tree against `HEAD`: a pinned entry above the commits, kept current while an agent
-//! works. Read-only — Artoo never stages or commits. The history polls it (`History::start_working_poll`); its chip
-//! on the Commits label is the branches' (`artoo_branches::side::working_chip`).
+//! The working tree against `HEAD`: a pinned entry above the commits, kept current while an agent works. Its writes —
+//! a file staged, a commit, a stash — are the user's own presses (`worktree.rs`). The history polls it
+//! (`History::start_working_poll`); its chip on the Commits label is the branches'
+//! (`artoo_branches::side::working_chip`).
 
 use super::{Selection, Workspace};
 use gpui::Context;

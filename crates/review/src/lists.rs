@@ -43,7 +43,7 @@ impl Review {
     /// File `ix`'s key in the tree (`row_key`).
     pub fn file_key(&self, ix: usize) -> Option<String> {
         let diff = self.diff.as_ref()?;
-        Some(row_key(diff.tags.staged, ix, diff.files.get(ix)?.path()))
+        Some(row_key(diff.tags.unstaged, ix, diff.files.get(ix)?.path()))
     }
 
     /// Opens every collapsed folder file `ix` is under, at any depth, and its group.
@@ -75,7 +75,7 @@ impl Review {
             self.options.list_files,
             &self.pfilter,
             &self.collapsed,
-            diff.tags.staged,
+            diff.tags.unstaged,
         ));
         *self.items_built.borrow_mut() = Some((of, items.clone()));
         items
@@ -95,7 +95,7 @@ impl Review {
                 self.options.list_files,
                 &self.pfilter,
                 &HashSet::new(),
-                diff.tags.staged,
+                diff.tags.unstaged,
             )),
             None => Vec::new(),
         }

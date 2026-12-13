@@ -648,7 +648,7 @@ fn the_working_tree_reads_staged_unstaged_and_untracked_changes() {
     assert_eq!(tag_of(&all, "a.txt"), "not staged");
     assert_eq!(tag_of(&all, "b.txt"), "staged");
     assert_eq!(tag_of(&all, "c.txt"), "untracked");
-    assert_eq!(all.staged, None);
+    assert_eq!(all.unstaged, None);
     let c = all.files.iter().find(|f| f.path() == "c.txt").unwrap();
     assert_eq!(c.new_text.as_deref(), Some("new\n"));
 
@@ -735,12 +735,12 @@ fn the_working_trees_groups_put_a_file_partly_staged_in_both() {
     fs::write(dir.join("c.txt"), "new\n").unwrap();
 
     let groups = fx.open().working_groups(DiffSettings::default()).unwrap();
-    assert_eq!(groups.staged, Some(1));
+    assert_eq!(groups.unstaged, Some(3));
     let listed: Vec<_> = groups.files.iter().map(FileDiff::path).collect();
-    assert_eq!(listed, ["a.txt", "a.txt", "b.txt", "c.txt"]);
+    assert_eq!(listed, ["a.txt", "b.txt", "c.txt", "a.txt"]);
     assert_eq!(
         groups.tags,
-        ["staged", "not staged", "not staged", "untracked"]
+        ["not staged", "not staged", "untracked", "staged"]
     );
     // Each part with its own lines: the staged one the first line, the other the last.
     let lines = |f: &FileDiff| {
@@ -751,8 +751,8 @@ fn the_working_trees_groups_put_a_file_partly_staged_in_both() {
             .filter_map(|l| l.old_line.or(l.new_line))
             .collect::<Vec<_>>()
     };
-    assert_eq!(lines(&groups.files[0]), [1, 1]);
-    assert_eq!(lines(&groups.files[1]), [8, 8]);
+    assert_eq!(lines(&groups.files[3]), [1, 1]);
+    assert_eq!(lines(&groups.files[0]), [8, 8]);
 }
 
 #[test]

@@ -54,9 +54,11 @@ impl artoo_review_api::Review for Handle {
         let rv = self.0.upgrade()?;
         // Asked before the review is updated: the tab's inputs read it.
         let frame = rv.read(cx).frame.as_ref().and_then(std::rc::Weak::upgrade);
-        let filtering = frame.is_some_and(|f| f.typing(cx) == Some(crate::path_filter::INPUT));
+        let typing = frame.and_then(|f| f.typing(cx));
+        let filtering = typing == Some(crate::path_filter::INPUT);
         let list = crate::changes_view::ChangesLook {
             filtering,
+            writing: typing == Some(crate::commit_box::INPUT),
             draft: host.draft(cx),
         };
         let look = crate::changes_view::SectionLook { tag, list };
@@ -263,6 +265,18 @@ impl artoo_review_api::Review for Handle {
 
     fn working_changed(&self, cx: &mut App) {
         self.with(cx, |rv, _| rv.blames.working_changed())
+    }
+
+    fn draft_commit(&self, message: String, paths: Vec<String>, by: String, cx: &mut App) {
+        self.with(cx, |rv, cx| rv.draft_commit(message, paths, by, cx))
+    }
+
+    fn committed(&self, done: Result<(), ()>, cx: &mut App) {
+        self.with(cx, |rv, cx| rv.committed(done.is_ok(), cx))
+    }
+
+    fn staged_count(&self, cx: &App) -> Option<(usize, usize)> {
+        self.read(cx, |rv, _| rv.staged_count())
     }
 
     fn file_read(&self, cx: &App) -> Option<FileRead> {

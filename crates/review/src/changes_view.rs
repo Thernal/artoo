@@ -24,6 +24,8 @@ use std::rc::Rc;
 pub struct ChangesLook {
     /// The path filter has the keyboard (`path_filter`).
     pub filtering: bool,
+    /// The working tree's commit message has the keyboard (`commit_box`).
+    pub writing: bool,
     /// The file whose comment being written waits without the keyboard: a pencil on its row (#168).
     pub draft: Option<String>,
 }
@@ -188,6 +190,7 @@ impl Review {
         let width = self.widths.width("changes");
         let counts = width <= 0. || width >= 240.;
         let draft = look.draft;
+        let foot = self.render_commit_box(look.writing, &host, cx);
         div()
             .relative()
             .flex_1()
@@ -250,6 +253,7 @@ impl Review {
                 .into_any_element()
             })
             .children(self.render_unchanged())
+            .children(foot)
             .into_any_element()
     }
 
@@ -351,7 +355,7 @@ impl Review {
                             .gap_2()
                             .pl(px(8. + *depth as f32 * 14.))
                             .when(done, |s| s.text_color(theme::muted()))
-                            .children(self.review_box(ix, host, cx))
+                            .children(self.row_box(ix, host, cx))
                             .child(kind_letter(file, done))
                             .map(|s| {
                                 let name = div().min_w_0().name_in_tip().child(name);
@@ -365,6 +369,7 @@ impl Review {
                                 }
                             })
                             .children(draft_mark(file.path(), draft))
+                            .children(self.pick_mark(file.path()))
                             .children(generated_tag(self.root.as_deref(), file))
                             .children(file_tag(diff.tags.row_word(ix)))
                             .when(counts, |s| s.child(stats(file)))
@@ -523,7 +528,7 @@ impl Review {
             .h(px(40.))
             .gap_2()
             .when(done, |s| s.text_color(theme::muted()))
-            .children(self.review_box(ix, host, cx))
+            .children(self.row_box(ix, host, cx))
             .child(kind_letter(file, done))
             .child(
                 div()
@@ -542,6 +547,7 @@ impl Review {
             )
             .children(self.since_chip(ix))
             .children(draft_mark(path, draft))
+            .children(self.pick_mark(path))
             .children(generated_tag(self.root.as_deref(), file))
             .children(file_tag(tag))
             .when(counts, |s| s.child(stats(file)))
@@ -567,7 +573,7 @@ impl Review {
 
     /// The box of a folder: empty, part-marked or all marked; a click marks or unmarks the folder.
     fn folder_box(&self, path: &str, host: &Rc<dyn Host>) -> Option<impl IntoElement + use<>> {
-        self.review_scope.as_ref()?;
+        self.review_scope.as_ref().filter(|_| !self.staging())?;
         // Folders carry no box where files are viewed (#209).
         if self.viewing() {
             return None;
@@ -651,6 +657,14 @@ impl Review {
     }
 
     /// The box at the left of a file row; a click marks or unmarks without opening the file.
+    /// A file's box: in the working tree its staging (`commit_box`), elsewhere its review mark.
+    fn row_box(&self, ix: usize, host: &Rc<dyn Host>, cx: &App) -> Option<AnyElement> {
+        match self.staging() {
+            true => self.stage_box(ix, host),
+            false => (self.review_box(ix, host, cx)).map(IntoElement::into_any_element),
+        }
+    }
+
     fn review_box(
         &self,
         ix: usize,

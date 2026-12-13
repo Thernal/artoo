@@ -35,7 +35,8 @@ No IDE to open, no worktrees to create.
 | 🗂️ | **Code** | the project's tree at the working tree, a branch or a commit; files open as tabs, Markdown rendered |
 | 🎨 | **Made yours** | five themes and your own, any installed face for the interface and the code, every key rebindable (Artoo, Android Studio or VS Code keys), zoom |
 
-Artoo only reads your repository: it never stages, commits or checks out ([what it writes](#in-detail)).
+Artoo reads your repository and writes to it only when you press: a file staged, a commit, a stash in the working
+tree; it never checks out ([what it writes](#in-detail)).
 
 ## Works with
 
@@ -237,8 +238,10 @@ be filed. Home paths, hosts, project names, tokens and e-mail addresses are take
 <details>
 <summary><b>🔒 What Artoo writes</b></summary>
 
-Artoo reads git state; it never stages, commits, checks out or creates worktrees. The exceptions:
+Artoo reads git state; it never checks out or creates worktrees. The exceptions:
 
+- in the working tree, a file's box stages or unstages it, Commit commits what is staged (your hooks run) and Stash
+  stashes every change, its Undo popping that stash — each only when you press it; an agent can only draft a commit;
 - the background fetch (Settings → Repository turns it off for one) writes remote-tracking refs and objects;
 - a request whose branch is not here (merged and deleted, closed, a fork's) has its head fetched once to
   `refs/artoo/requests/<n>`;

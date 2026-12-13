@@ -75,7 +75,7 @@ pub struct Diff {
 impl Diff {
     /// How many files: a file partly staged, in both of the working tree's groups (#22), is one.
     pub fn file_count(&self) -> usize {
-        match self.tags.staged {
+        match self.tags.unstaged {
             Some(_) => self
                 .files
                 .iter()
@@ -92,8 +92,8 @@ impl Diff {
 #[derive(Default)]
 pub struct FileTags {
     pub words: Vec<&'static str>,
-    /// In two groups (#22): how many of the files, first, are what is staged.
-    pub staged: Option<usize>,
+    /// In two groups (#22): how many of the files, first, are what is not staged; the rest are what is.
+    pub unstaged: Option<usize>,
 }
 
 impl FileTags {
@@ -105,6 +105,6 @@ impl FileTags {
     /// The word a row of the list shows: in a group only `untracked`, as its header says the rest.
     pub fn row_word(&self, ix: usize) -> Option<&'static str> {
         self.word(ix)
-            .filter(|w| self.staged.is_none() || *w == "untracked")
+            .filter(|w| self.unstaged.is_none() || *w == "untracked")
     }
 }

@@ -95,6 +95,7 @@ mod waiting;
 mod watch;
 mod welcome;
 mod working;
+mod worktree;
 mod zones;
 
 use crate::git::Repo;
@@ -1084,6 +1085,18 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                         }
                         "fold-changes" => {
                             this.rv().set_changes_open(false, cx);
+                            continue;
+                        }
+                        // An agent's commit drafted (`draft_commit`): its message in the working tree's field.
+                        "commit-drafted" => {
+                            let message = "Round money half to even\n\nHALF_UP drifted a cent on split payments.";
+                            let money = "app/src/main/kotlin/com/acme/payments/core/Money.kt";
+                            this.agent_committing(
+                                "Claude Code".into(),
+                                message.into(),
+                                vec![money.into()],
+                                cx,
+                            );
                             continue;
                         }
                         // The repository's search for these words, in Code's side panel (Design round 89, C2).
@@ -3795,6 +3808,8 @@ impl artoo_review_api::Host for TabHost {
                         this.set_zone(Zone::Files, cx)
                     }
                 }
+                ChangesEvent::Stage { paths, on } => this.stage_files(paths, on, cx),
+                ChangesEvent::Commit { message } => this.commit_staged(message, cx),
             })
             .ok();
     }

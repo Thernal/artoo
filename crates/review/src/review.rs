@@ -129,6 +129,8 @@ pub struct Review {
     /// The path filter's field (`path_filter`), and whether it is open to take the keyboard: pressed, or ⌥⌘P.
     pub filter_area: artoo_ui_kit::input::Area,
     pub filter_open: bool,
+    /// The working tree's commit at the foot of its Changes (`commit_box`).
+    pub commit: crate::commit_box::CommitBox,
     /// Its lists' widths: the Changes list's (`changes`).
     pub widths: artoo_ui_kit::room::Widths,
     /// The field of the line typed after `c`.
@@ -268,6 +270,7 @@ impl Review {
             goline_area: Default::default(),
             filter_area: Default::default(),
             filter_open: false,
+            commit: Default::default(),
             widths: Default::default(),
             ffind: None,
             changes: Vec::new(),

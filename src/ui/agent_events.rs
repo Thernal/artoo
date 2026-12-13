@@ -92,6 +92,9 @@ impl Workspace {
                     description,
                 } => self.agent_proposed(event.agent, number, title, description, cx),
                 What::Point { place } => self.agent_pointed(event.agent, place, cx),
+                What::Commit { message, paths } => {
+                    self.agent_committing(event.agent, message, paths, cx)
+                }
                 What::Open => {}
             }
         }
@@ -210,6 +213,35 @@ impl Workspace {
             }
         };
         self.agent_toast(act, "Show", 1, say, Some(what), cx);
+    }
+
+    /// `agent` drafted a commit (`draft_commit`): its message in the working tree's commit field over what was
+    /// there, its files named over it; the working tree a row under Branches, quietly, and a toast whose Show goes
+    /// there. Nothing is staged or committed.
+    pub(super) fn agent_committing(
+        &mut self,
+        agent: String,
+        message: String,
+        paths: Vec<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let subject = message.lines().next().unwrap_or_default().to_owned();
+        self.rv().draft_commit(message, paths, agent.clone(), cx);
+        let page = Page::WorkingTree;
+        let route = page.route();
+        let Some(item) = self.item_of(&route) else {
+            return;
+        };
+        self.open_quietly(route, cx);
+        self.save_nav();
+        self.call_reviewer(item.clone(), format!("{agent} drafted a commit"));
+        let act = ShowChanges {
+            item,
+            unstaged: Some(false),
+            agent: agent.clone(),
+        };
+        let say = move |_| format!("{agent} drafted a commit");
+        self.agent_toast(act, "Show", 1, say, Some(subject), cx);
     }
 
     /// `agent` drafted a merge request (#152): kept for its branch, over an earlier draft for it;

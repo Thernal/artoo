@@ -105,7 +105,7 @@ pub fn read(root: &Path, source: Source, settings: DiffSettings) -> anyhow::Resu
                 pairs: Vec::new(),
                 tags: FileTags {
                     words: tree.tags,
-                    staged: tree.staged,
+                    unstaged: tree.unstaged,
                 },
             }
         }

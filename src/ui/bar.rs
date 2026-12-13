@@ -352,6 +352,27 @@ impl Workspace {
     ) -> Vec<BarAction> {
         let tab = cx.weak_entity();
         let mut out = Vec::new();
+        // The working tree's own: Stash, every change put away with Undo in its toast (the owner, 2026-12-13).
+        // Only while there is something to put away.
+        let changed = (self.shown_diff(cx)).is_some_and(|d| {
+            let own = matches!(d.header, super::Header::WorkingTree { since: None, .. });
+            own && !d.files.is_empty()
+        });
+        if matches!(page, Some(Page::WorkingTree)) && changed {
+            out.push(
+                BarAction::new(
+                    "stash",
+                    self.bar_action("bar-stash", "archive", "Stash", "")
+                        .on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| this.stash_changes(cx)),
+                        ),
+                )
+                .folds(MenuItem::new(
+                    "Stash",
+                    on_tab(&tab, |this, cx| this.stash_changes(cx)),
+                )),
+            );
+        }
         // The Working tree of the branch checked out is its page (#209): its request's way there too.
         let checked_out = matches!(page, Some(Page::WorkingTree))
             .then(|| self.branches().and_then(|b| b.checked_out(cx)))

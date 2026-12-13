@@ -604,11 +604,11 @@ impl Review {
     fn mark_key(&self, ix: usize) -> Option<String> {
         let diff = self.diff.as_ref()?;
         let path = diff.files.get(ix)?.path();
-        let staged = diff.tags.staged;
-        let twice =
-            staged.is_some_and(|n| ix < n && diff.files.iter().skip(n).any(|f| f.path() == path));
+        let unstaged = diff.tags.unstaged;
+        let twice = unstaged
+            .is_some_and(|n| ix >= n && diff.files.iter().take(n).any(|f| f.path() == path));
         Some(match twice {
-            true => crate::changes::row_key(staged, ix, path),
+            true => crate::changes::row_key(unstaged, ix, path),
             false => path.to_owned(),
         })
     }
@@ -1201,7 +1201,7 @@ mod tests {
         root: &str,
         header: Header,
         files: Vec<FileDiff>,
-        staged: Option<usize>,
+        unstaged: Option<usize>,
     ) -> Review {
         let mut rv = Review::new(artoo_core::storage::Settings::default());
         rv.root = Some(root.into());
@@ -1212,7 +1212,7 @@ mod tests {
                 pairs: Vec::new(),
                 tags: artoo_review_api::diff::FileTags {
                     words: Vec::new(),
-                    staged,
+                    unstaged,
                 },
             },
             None,
@@ -1255,7 +1255,7 @@ mod tests {
             only_unstaged: false,
             since: None,
         };
-        let mut rv = reviewing("/partly/staged", header, vec![staged, not], Some(1));
+        let mut rv = reviewing("/partly/staged", header, vec![not, staged], Some(1));
         assert!(rv.set_reviewed(0, true));
         assert!(rv.set_reviewed(1, true));
         assert_eq!(rv.review_state(0), Some(State::Done));

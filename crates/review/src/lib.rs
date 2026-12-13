@@ -9,6 +9,7 @@ mod annotate;
 mod changes;
 mod changes_view;
 mod column;
+mod commit_box;
 mod diff;
 mod diff_view;
 mod file_view;
@@ -73,7 +74,8 @@ fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts {
             goline::input(review.clone()),
             names::peek_input(review.clone()),
             names::line_input(review.clone()),
-            path_filter::input(review),
+            path_filter::input(review.clone()),
+            commit_box::input(review),
         ],
         ..Default::default()
     }

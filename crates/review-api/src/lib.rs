@@ -178,6 +178,18 @@ pub trait Review {
     /// The working tree changed: what blame read of it goes.
     fn working_changed(&self, cx: &mut App);
 
+    /// An agent's commit drafted (`draft_commit`, the owner, 2026-12-13): `message` in the working tree's commit
+    /// field and `paths` the files it picked, said over the field by `by`; nothing is staged or committed until the
+    /// user does it.
+    fn draft_commit(&self, message: String, paths: Vec<String>, by: String, cx: &mut App);
+
+    /// A commit went (`ChangesEvent::Commit`): its field empties; `Err` keeps what was written for another try.
+    fn committed(&self, done: Result<(), ()>, cx: &mut App);
+
+    /// The working tree's files staged and all of them, a file partly staged counted once; None where it is not
+    /// shown in its two groups.
+    fn staged_count(&self, cx: &App) -> Option<(usize, usize)>;
+
     /// The file Code reads: its path, the revision it is at in words, its lines.
     fn file_read(&self, cx: &App) -> Option<FileRead>;
 
@@ -740,6 +752,11 @@ pub enum ChangesEvent {
     Pressed,
     /// Tree | List in the section's head: the files as a list (`true`) or as their folders' tree.
     ListFiles(bool),
+    /// A working tree file's box (the owner, 2026-12-13): the files at `paths` staged (`on`), or taken out of the
+    /// index.
+    Stage { paths: Vec<String>, on: bool },
+    /// Commit at the foot of the working tree's Changes: what is staged committed with `message`.
+    Commit { message: String },
 }
 
 /// What the review's host gives it to draw its rows with (the tab, for now): the rows other features pin on
@@ -833,6 +850,9 @@ pub const FIND_INPUT: &str = "review.find";
 
 /// The path filter's field among the tab's inputs.
 pub const FILTER_INPUT: &str = "review.filter";
+
+/// The working tree's commit message, at the foot of its Changes, among the tab's inputs.
+pub const COMMIT_INPUT: &str = "review.commit";
 
 /// The declarations of a name, open under its line in Code's file, among the tab's inputs (#207).
 pub const PEEK_INPUT: &str = "review.peek";
