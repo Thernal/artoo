@@ -852,6 +852,17 @@ pub(super) fn own() -> Vec<Action> {
             .icon("commit")
             .here("Cherry-pick…")
             .order(at(55) + 2),
+        // A commit's page (Design round 89, B1): the same, made by GitLab, for the commit alone.
+        Action::new("branches.revert-commit", RevertCommit)
+            .words("Revert this commit")
+            .icon("rotate-ccw")
+            .here("Revert")
+            .order(at(55) + 3),
+        Action::new("branches.cherry-pick-commit", CherryPickCommit)
+            .words("Cherry-pick this commit onto a branch…")
+            .icon("commit")
+            .here("Cherry-pick…")
+            .order(at(55) + 4),
         // GitLab's two rebases (#245), in Here while the request is behind.
         Action::new("requests.rebase", RebaseRequest)
             .heading(Heading::Requests)

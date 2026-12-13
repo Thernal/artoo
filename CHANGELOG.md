@@ -20,6 +20,9 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **Compare two versions of a merge request.** A request's Changes has Compare… beside All changes, Since you
   viewed and Commits, as GitLab compares its versions: its menu lists the pairs, the latest first, and the one you
   pick shows with its own Files and Commits. Commits still steps one commit at a time.
+- **Cherry-pick and revert a commit.** A commit's page on a branch has Cherry-pick… and Open in GitLab in its bar,
+  and Copy the sha and Revert under ⋯. GitLab makes the branch, as it does for a merged request, and the New merge
+  request form opens on it; a commit not pushed yet says so.
 - **Plugins are built again once.** The plugin SDK moves to 6 for the commit's events, the merged list's menus and Compare…; Tasks and Terminal come in
   new builds with the release.
 

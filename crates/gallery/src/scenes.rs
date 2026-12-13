@@ -446,6 +446,19 @@ pub fn all() -> Vec<Scene> {
             },
         ),
         Scene::new(
+            "branches/commit-actions",
+            "A commit's bar (Design round 89, B1): Cherry-pick… and Open in GitLab; ⋯ with Copy the sha and Revert; \
+             Cherry-pick…'s branches.",
+            commit,
+        )
+        .cross(
+            Axis::new("open")
+                .value("more", |c| c.set("ARTOO_SNAPSHOT_CLICK", "590,58;1405,59"))
+                .value("cherry-pick", |c| {
+                    c.set("ARTOO_SNAPSHOT_CLICK", "590,58;1223,59")
+                }),
+        ),
+        Scene::new(
             "branches/only-main",
             "Branches in a new project, main alone (Design round 89, A2).",
             |c| {

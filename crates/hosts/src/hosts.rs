@@ -382,6 +382,10 @@ impl Merging for GitLab {
     fn cherry_pick(&self, landed: &str, onto: &str) -> Result<String> {
         gitlab::undo_on_branch(&self.remote, gitlab::Undo::CherryPick, landed, onto)
     }
+
+    fn revert_commit(&self, commit: &str, onto: &str) -> Result<String> {
+        gitlab::undo_on_branch(&self.remote, gitlab::Undo::Revert, commit, onto)
+    }
 }
 
 impl Account for GitHub {

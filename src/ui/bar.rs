@@ -563,8 +563,42 @@ impl Workspace {
                     None => {}
                 }
             }
-            (REQUESTS, Some(Page::RequestCommit(..)))
-            | (BRANCHES, Some(Page::BranchCommit(..))) => {
+            (REQUESTS, Some(Page::RequestCommit(_, commit)))
+            | (BRANCHES, Some(Page::BranchCommit(_, commit))) => {
+                // A commit on a branch: made again on another by GitLab (Design round 89, B1).
+                if self.commit_undoable(cx).is_some() {
+                    use super::hover::Hover;
+                    let pick = |this: &mut Self, cx: &mut Context<Self>| {
+                        this.search(super::palette_lists::CHERRY_PICK, cx)
+                    };
+                    out.push(
+                        BarAction::new(
+                            "cherry-pick-commit",
+                            bar_button("bar-cherry-pick-commit", "Cherry-pick…", "", false)
+                                .tip("Cherry-pick this commit onto a branch…")
+                                .on_click(
+                                    cx.listener(move |this, _: &ClickEvent, _, cx| pick(this, cx)),
+                                ),
+                        )
+                        .folds(MenuItem::new("Cherry-pick…", on_tab(&tab, pick))),
+                    );
+                }
+                // Its page on the host, an icon (Design round 89, B1).
+                if let Some(web) = &self.web {
+                    let (url, name) = (web.commit(&commit.to_string()), web.name().to_owned());
+                    let folded = url.clone();
+                    out.push(
+                        BarAction::new(
+                            "open-commit",
+                            bar_icon("bar-open-commit", "external", format!("Open in {name}"))
+                                .on_click(move |_: &ClickEvent, _, cx| cx.open_url(&url)),
+                        )
+                        .folds(MenuItem::new(
+                            format!("Open in {name} ↗"),
+                            move |_, cx| cx.open_url(&folded),
+                        )),
+                    );
+                }
                 for (id, icon, label, key, next) in [
                     ("bar-previous-commit", "back", "Previous", "[", false),
                     ("bar-next-commit", "forward", "Next", "]", true),
@@ -842,8 +876,12 @@ impl Workspace {
     }
 
     fn more_of(&self, page: Option<&Page>, cx: &mut Context<Self>) -> Vec<MenuItem> {
-        let Some(Page::Request(iid)) = page else {
-            return Vec::new();
+        let iid = match page {
+            Some(Page::Request(iid)) => iid,
+            Some(Page::BranchCommit(_, commit) | Page::RequestCommit(_, commit)) => {
+                return self.commit_more(*commit, cx);
+            }
+            _ => return Vec::new(),
         };
         let tab = cx.weak_entity();
         let mut rows = Vec::new();
@@ -885,6 +923,24 @@ impl Workspace {
             "Customize bar…",
             on_tab(&tab, |this, cx| this.open_bar_sheet(cx)),
         ));
+        rows
+    }
+}
+
+impl Workspace {
+    /// A commit page's `⋯` (Design round 89, B1): Copy the sha; Revert where GitLab makes it.
+    fn commit_more(&self, commit: git2::Oid, cx: &mut Context<Self>) -> Vec<MenuItem> {
+        let tab = cx.weak_entity();
+        let sha = commit.to_string();
+        let mut rows = vec![MenuItem::new("Copy the sha", move |_, cx| {
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(sha.clone()))
+        })];
+        if self.commit_undoable(cx).is_some() {
+            rows.push(MenuItem::new(
+                "Revert",
+                on_tab(&tab, |this, cx| this.revert_commit(cx)),
+            ));
+        }
         rows
     }
 }

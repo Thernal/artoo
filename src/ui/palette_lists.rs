@@ -426,15 +426,20 @@ fn switch_finds(
     requests.take(10).chain(branches.take(10)).collect()
 }
 
-/// The host's branches but the request's target, the default one first: a pick makes the request's change again on a
-/// branch off it, and opens the form for its request (`undo_request`).
+/// The host's branches but the request's target — or the commit page's branch —, the default one first: a pick makes
+/// the request's change, or the commit, again on a branch off it, and opens the form for its request (`undo_request`).
 fn cherry_pick(tab: WeakEntity<Workspace>) -> Finds {
     let picks = tab.clone();
     reading(tab, move |this, ask, cx| {
-        let target = (this.current_request(cx))
-            .and_then(|iid| this.find_request(iid, cx))
-            .map(|m| m.target)
-            .unwrap_or_default();
+        // A commit's page picks its commit, off its branch (Design round 89, B1); a merged request its change.
+        let commit = this.commit_undoable(cx).is_some();
+        let target = match this.commit_undoable(cx) {
+            Some((_, branch)) => branch,
+            None => (this.current_request(cx))
+                .and_then(|iid| this.find_request(iid, cx))
+                .map(|m| m.target)
+                .unwrap_or_default(),
+        };
         let list = this.branch_list(cx);
         let remote = (list.iter())
             .filter(|b| b.kind == crate::git::RefKind::Remote)
@@ -445,8 +450,9 @@ fn cherry_pick(tab: WeakEntity<Workspace>) -> Finds {
             .take(30)
             .map(|(name, tip)| {
                 let onto = name.to_owned();
-                let pick = doing(&picks, move |this, cx| {
-                    this.cherry_pick_request(onto.clone(), cx)
+                let pick = doing(&picks, move |this, cx| match commit {
+                    true => this.cherry_pick_commit(onto.clone(), cx),
+                    false => this.cherry_pick_request(onto.clone(), cx),
                 });
                 Find::new("Branches", name.to_owned(), format::short(tip), pick)
             })

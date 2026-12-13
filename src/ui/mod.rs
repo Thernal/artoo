@@ -161,6 +161,8 @@ actions!(
         MergeRequest,
         RevertRequest,
         CherryPickRequest,
+        RevertCommit,
+        CherryPickCommit,
         RebaseRequest,
         RebaseRequestWithoutPipeline,
         CopySelection,
@@ -3327,6 +3329,23 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.search(palette_lists::CHERRY_PICK, cx);
+    }
+
+    /// ⌘K's Revert this commit, on a commit's page (Design round 89, B1).
+    fn revert_this_commit(&mut self, _: &RevertCommit, _: &mut Window, cx: &mut Context<Self>) {
+        self.revert_commit(cx);
+    }
+
+    /// ⌘K's Cherry-pick this commit…: the host's branches to pick from.
+    fn cherry_pick_this_commit(
+        &mut self,
+        _: &CherryPickCommit,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.commit_undoable(cx).is_some() {
+            self.search(palette_lists::CHERRY_PICK, cx);
+        }
     }
 
     /// ⌘K's Rebase and Rebase without pipeline (#245): while the request is behind on GitLab.

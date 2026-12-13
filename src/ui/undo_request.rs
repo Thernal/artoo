@@ -3,7 +3,8 @@
 //! AGENTS.md): GitLab makes a branch off the target — or off the branch picked — holding the revert or the pick, which
 //! is fetched and opened with the New merge request form filled in, nothing created until the person creates it;
 //! GitHub opens the reverting pull request as a draft, which opens here. GitHub has no call for a cherry-pick: no
-//! Cherry-pick… there.
+//! Cherry-pick… there. A commit's page has them too (Design round 89, B1), where GitLab makes them: a branch off the
+//! page's branch holding the commit undone, or off the branch picked holding it again.
 
 use super::Workspace;
 use artoo_agents_api::bus::RequestDraft;
@@ -72,13 +73,105 @@ impl Workspace {
             None => format!("Reverting {number}…"),
             Some(onto) => format!("Cherry-picking {number} onto {onto}…"),
         };
-        self.toast_info(said.into(), cx);
-        let work = cx.background_executor().spawn(async move {
-            let made = match onto {
+        self.undo_on_host(
+            root,
+            said,
+            draft,
+            move || match onto {
                 None => host.revert(iid, &landed, &target),
                 Some(onto) => host.cherry_pick(&landed, &onto).map(Undone::Branch),
-            };
-            let made = made.map_err(|e| e.to_string())?;
+            },
+            cx,
+        );
+    }
+
+    /// The commit on a branch's page Revert and Cherry-pick… work on (Design round 89, B1), and the branch as the host
+    /// names it; offered where the host makes them (GitLab).
+    pub(super) fn commit_undoable(&self, cx: &gpui::App) -> Option<(git2::Oid, String)> {
+        let Some(super::nav::Page::BranchCommit(_, oid)) = self.shown_page() else {
+            return None;
+        };
+        self.cherry_picks().then_some(())?;
+        Some((oid, self.runs_branch(cx)?))
+    }
+
+    /// Revert on a commit's page: a branch off the page's branch holding the commit undone.
+    pub(super) fn revert_commit(&mut self, cx: &mut Context<Self>) {
+        self.undo_commit(None, cx);
+    }
+
+    /// Cherry-pick…'s branch `onto` picked on a commit's page: the commit again on a branch off it.
+    pub(super) fn cherry_pick_commit(&mut self, onto: String, cx: &mut Context<Self>) {
+        self.undo_commit(Some(onto), cx);
+    }
+
+    fn undo_commit(&mut self, onto: Option<String>, cx: &mut Context<Self>) {
+        let (Some(root), Some(host), Some((oid, branch))) = (
+            self.root.clone(),
+            self.host.clone(),
+            self.commit_undoable(cx),
+        ) else {
+            return;
+        };
+        let landed = oid.to_string();
+        let short = landed[..7].to_owned();
+        let subject = (artoo_core::git::Repo::open(&root).ok())
+            .and_then(|r| r.commit(oid).ok())
+            .map(|c| c.summary)
+            .unwrap_or_else(|| short.clone());
+        let (draft, said) = match &onto {
+            None => (
+                RequestDraft {
+                    target: branch.clone(),
+                    title: format!("Revert \"{subject}\""),
+                    description: format!("Reverts {short}."),
+                    ..Default::default()
+                },
+                format!("Reverting {short}…"),
+            ),
+            Some(onto) => (
+                RequestDraft {
+                    target: onto.clone(),
+                    title: subject,
+                    description: format!("{short} again, into {onto}."),
+                    ..Default::default()
+                },
+                format!("Cherry-picking {short} onto {onto}…"),
+            ),
+        };
+        let here = root.clone();
+        self.undo_on_host(
+            root,
+            said,
+            draft,
+            move || {
+                // The host makes it from its own copy: a commit only on this Mac is pushed first.
+                if !pushed(&here, oid) {
+                    anyhow::bail!("{short} is only on this Mac: push it first");
+                }
+                match onto {
+                    None => host.revert_commit(&landed, &branch),
+                    Some(onto) => host.cherry_pick(&landed, &onto),
+                }
+                .map(Undone::Branch)
+            },
+            cx,
+        );
+    }
+
+    /// What `make` makes on the host, said in a toast as it starts: a branch is fetched and opens with `draft`, GitHub's
+    /// request opens; a refusal is the page's error.
+    fn undo_on_host(
+        &mut self,
+        root: std::path::PathBuf,
+        said: String,
+        draft: RequestDraft,
+        make: impl FnOnce() -> anyhow::Result<Undone> + Send + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        self.toast_info(said.into(), cx);
+        let work = cx.background_executor().spawn(async move {
+            let made = make().map_err(|e| e.to_string())?;
             // The branch the host made, here as its remote-tracking ref, for the form to read.
             if let Undone::Branch(name) = &made {
                 artoo_core::git::fetch::fetch_branch(&root, name)?;
@@ -122,4 +215,15 @@ impl Workspace {
             None => self.undo_waiting = Some(name),
         }
     }
+}
+
+/// Whether a remote-tracking branch holds commit `oid`: the host has it. Through artoo-core: git2's own calls are
+/// the plugin SDK's, and the app links only those it makes.
+fn pushed(root: &std::path::Path, oid: git2::Oid) -> bool {
+    let Ok(repo) = artoo_core::git::Repo::open(root) else {
+        return false;
+    };
+    (repo.branches().unwrap_or_default().iter())
+        .filter(|b| b.kind == artoo_core::git::RefKind::Remote)
+        .any(|b| repo.contains(b.tip, oid))
 }

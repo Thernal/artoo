@@ -357,6 +357,8 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::merge_request))
             .on_action(cx.listener(Self::revert_merged))
             .on_action(cx.listener(Self::cherry_pick_merged))
+            .on_action(cx.listener(Self::revert_this_commit))
+            .on_action(cx.listener(Self::cherry_pick_this_commit))
             .on_action(cx.listener(Self::rebase_with_pipeline))
             .on_action(cx.listener(Self::rebase_without_pipeline))
             .on_action(cx.listener(Self::copy_selection))

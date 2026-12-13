@@ -431,6 +431,12 @@ formed from the app; when the owner asks for a change the design does not draw, 
   by the person. GitHub opens the reverting pull request as a draft, which opens here; it has no call for a
   cherry-pick, so no Cherry-pick… (`Merging::cherry_picks`). A merged request's state is its page's chip, not a pill
   in the bar; Open in GitLab is in `⋯`.
+- **A commit's bar on a branch is Cherry-pick…, Open in GitLab and `⋯`** (Design round 89, B1): Copy the sha and
+  Revert in `⋯`; ‹ › stay after Open. Cherry-pick… and Revert are made by GitLab as a request's are, a branch off the
+  branch picked, or off the page's branch, opening the New merge request form (`Merging::revert_commit`); offered
+  where `cherry_picks` is. A commit only on this Mac is not sent: "push it first". The Overview has no Open of its
+  own. Calls into git2 from the app go through artoo-core: the app links only the libgit2 symbols the plugin SDK's
+  dylib uses.
 - **A request's page loads as it will stand** (the owner, 2026-12-01): while its diff is read the bar is the number
   alone (`Workspace::on_request_page`) with its actions — Approve's and Merge's boxes still tints until the host says
   (`standing_tint`) —, a count not known yet is a tint, the diff's column has its border, the title's line and the

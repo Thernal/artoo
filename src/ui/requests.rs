@@ -1439,7 +1439,7 @@ impl artoo_requests_api::RunsHost for RunsHost {
 impl Workspace {
     /// The branch whose pipelines the Pipelines window lists: a request's source branch on its pages, a branch's
     /// own on its.
-    fn runs_branch(&self, cx: &App) -> Option<String> {
+    pub(super) fn runs_branch(&self, cx: &App) -> Option<String> {
         use super::nav::Page;
         let refname = match self.shown_page()? {
             Page::Request(iid)

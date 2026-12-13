@@ -353,6 +353,13 @@ pub trait Merging: Send + Sync {
         let _ = (landed, onto);
         anyhow::bail!("This host cannot cherry-pick from here")
     }
+
+    /// Revert on a commit's page (Design round 89, B1): a branch off `onto` holding commit `commit` undone, made by the
+    /// host; its name. Offered where `cherry_picks` is: GitLab makes both, GitHub reverts only a pull request.
+    fn revert_commit(&self, commit: &str, onto: &str) -> Result<String> {
+        let _ = (commit, onto);
+        anyhow::bail!("This host cannot revert a commit from here")
+    }
 }
 
 /// What Revert or Cherry-pick… made on the host.

@@ -142,6 +142,12 @@ impl Workspace {
                 here.extend(["shell.copy-link", "requests.next"]);
                 here
             }
+            // A commit on a branch: made again elsewhere or undone, by GitLab (Design round 89, B1).
+            (_, Some(Page::BranchCommit(..))) if self.commit_undoable(cx).is_some() => vec![
+                "branches.cherry-pick-commit",
+                "branches.revert-commit",
+                "shell.copy-link",
+            ],
             (_, Some(Page::Branch(_))) => vec![
                 "agents.send",
                 "requests.create",
