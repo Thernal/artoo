@@ -487,9 +487,10 @@ formed from the app; when the owner asks for a change the design does not draw, 
   before its time (`GitLab · 6 min ago`); new rows first, then `Read`; Filter ⌘F in the bar, as a list's.
 - **A toast reads top to bottom** (#198, `artoo_ui_kit::toast`): who raised it and what happened (`Jira · Assigned to
   you`, `Words::source` — a notice's source by its kind, the requests' named by their host), the item under it
-  (`Toast::about`), then its actions — its button, `⌥↵` on the newest (`OpenToast`, a field with a caret keeps the
+  (`Toast::about`), then its actions — one on the words' row, two under the words with the main one first and filled
+  (Design round 68, C1 and C2), its keys in their tooltips: its button, `⌥↵` on the newest (`OpenToast`, a field with a caret keeps the
   key), `⌘Z` on the newest Undo instead (`UndoToast`, #191), `⋯` on a notice: `Turn off banners for <kind>`, answered `… are off` with Undo, and Notification settings… —;
-  ✕ in the corner, a bar for the time left, held while the pointer is on it. Under the page bar, clear of the right
+  ✕ in the corner; its time runs unseen, held while the pointer is on it. Under the page bar, clear of the right
   stripe; the tab's menu draws over it.
 - **Links** (#162; what a page is on the host, or why none, its owner's — `Pages::link`, `Pages::called`: a request's
   the requests', a branch's, a commit's and a comparison's the branches', a file's and a folder's Code's, the Inbox's

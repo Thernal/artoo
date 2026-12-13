@@ -16,6 +16,10 @@ for someone using the app, not for someone reading the code; the commits follow 
   both —; and a sound, the system's alert sound as the notice comes. Mentions and an agent's question sound by
   default. Each source's kinds are a card; macOS refusing Artoo's notifications is said apart over them, with Open
   System Settings. ⋯ on a notice's toast turns off its kind's banners.
+- **Toasts as Linear's.** A toast with one action has it on its words' row, plain words before ✕ (Undo, Open,
+  Settings); one with two has them under its words, the main one first and filled (Show, then Stop listening). The bar
+  counting down is gone: a toast still leaves on its own, and stays while the pointer is on it. A chat's toast wears
+  its agent's glyph. Toasts stay at the top right, a little narrower.
 
 ## 2.2.0 — 2026-12-13
 

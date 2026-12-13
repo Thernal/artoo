@@ -1,7 +1,8 @@
 //! Toasts stacked at the top right, newest at the bottom, read top to bottom (#198): who raised it and what happened
-//! (`Jira · Assigned to you`), the item it is about under it, then its actions — its button, `⌥↵` on the newest one
-//! with a button, and `⋯` for what its kind offers —; ✕ in the corner, and a bar for the time left, held while the
-//! pointer is on the toast. Errors, news, and news with a button. What a button does is the tab's: an act of its own
+//! (`Jira · Assigned to you`), the item it is about under it, then its actions — one on the words' row, two under the
+//! words with the main one first and filled (Design round 68, C1 and C2), `⌥↵` on the newest one with a button, and
+//! `⋯` for what its kind offers —; ✕ in the corner. Its time runs unseen, as Linear's, held while the pointer is on
+//! the toast. Errors, news, and news with a button. What a button does is the tab's: an act of its own
 //! kind `A` (what an agent left offers to go and see it, #150), handed back to the runner the tab gave, or a closure
 //! (Undo of a deleted draft, #76).
 
@@ -9,7 +10,7 @@ use crate::hover::{LONG, TipOwned};
 use crate::{hover, icons, keys, motion, px, theme};
 use gpui::{
     AnyElement, App, ClickEvent, Context, Pixels, Point, Render, Rgba, SharedString, Task, Window,
-    div, prelude::*, relative,
+    div, prelude::*,
 };
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -19,7 +20,7 @@ const SHOWN: Duration = Duration::from_secs(6);
 /// The most toasts on screen; an older one goes when another comes.
 const MOST: usize = 4;
 /// Every toast's width, and its mark's slot.
-const WIDTH: f32 = 400.;
+const WIDTH: f32 = 360.;
 const MARK: f32 = 24.;
 
 /// What a toast's mark says: the tone is the glyph, never a stripe (round 40).
@@ -675,8 +676,16 @@ fn mark_slot(words: &Words, tone: Tone) -> gpui::Div {
         .text_color(ink)
         .text_size(px(12.))
         .font_weight(gpui::FontWeight::SEMIBOLD);
-    // A source's letter sits on a faint disc of its colour (the mark); a tone is its glyph alone, 16 (`.tg`).
+    // A source's letter sits on a faint disc of its colour (the mark); a chat its agent's glyph (Design round 68, C2);
+    // a tone is its glyph alone, 16 (`.tg`).
     let slot = match inside {
+        Some(_) if words.flat.is_some() => {
+            slot.rounded(px(6.)).bg(crate::monogram::tint(ink)).child(
+                icons::icon("bot")
+                    .size(px(crate::tokens::ICON_SIZE))
+                    .text_color(ink),
+            )
+        }
         Some(letter) => slot
             .rounded(px(6.))
             .bg(crate::monogram::tint(ink))
@@ -745,38 +754,34 @@ fn branch_chip(id: (&'static str, usize), name: SharedString) -> gpui::Div {
     )
 }
 
-/// A toast's actions in the order they are drawn: the secondary first, the primary last.
-fn in_order<T>(secondary: Option<T>, primary: Option<T>) -> Vec<T> {
-    secondary.into_iter().chain(primary).collect()
+/// Where a toast's actions stand (Design round 68): one alone on the words' row; two under the words, the main one
+/// first.
+fn placed<T>(primary: Option<T>, secondary: Option<T>) -> (Option<T>, Vec<T>) {
+    match (primary, secondary) {
+        (Some(main), Some(other)) => (None, vec![main, other]),
+        (main, other) => (main.or(other), Vec::new()),
+    }
 }
 
-/// A toast's button: the primary one filled, the secondary one outlined, at a row's 24; its key at its right.
+/// A toast's button (Design round 68): filled for the main one of two, quiet words otherwise, at a row's 24; its key
+/// in its tooltip.
 fn action_button(
     id: gpui::ElementId,
     label: &'static str,
     key: Option<&'static str>,
-    primary: bool,
+    filled: bool,
 ) -> gpui::Stateful<gpui::Div> {
     use crate::components::{Kind, Size, button};
-    let kind = if primary {
-        Kind::Primary
-    } else {
-        Kind::Outlined
+    let kind = if filled { Kind::Primary } else { Kind::Quiet };
+    let tip: SharedString = match key {
+        Some(key) => format!("{label}  {}", keys::text(key)).into(),
+        None => label.into(),
     };
     button(id, kind, Size::Row)
         .flex_none()
-        .gap(px(6.))
         .child(label)
-        .children(key.map(|key| {
-            keys::caps(
-                key,
-                if primary {
-                    keys::On::Filled
-                } else {
-                    keys::On::Plain
-                },
-            )
-        }))
+        .tooltip_show_delay(LONG)
+        .tooltip(move |_, cx| cx.new(|_| TipOwned(tip.clone())).into())
 }
 
 /// A 22 px square control (⋯, ✕), the quiet icon button inside a card, with its tooltip.
@@ -794,15 +799,9 @@ fn control(
 
 impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
     /// The stack, over everything else, under the page bar's right end, clear of the right stripe (#198).
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let label = self.label;
         let (newest, undo) = (self.newest_button(), self.newest_undo());
-        // The bars move while any toast's time runs.
-        if !artoo_core::storage::snapshot_run()
-            && self.list.iter().any(|t| t.since.is_some() && !t.leaving)
-        {
-            window.request_animation_frame();
-        }
         let toasts = self.list.iter().map(|t| {
             let (id, leaving) = (t.id, t.leaving);
             let button = match &t.button {
@@ -813,7 +812,6 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
             let second = t.second.as_ref().map(label);
             let words = &t.words;
             let more = words.more.clone();
-            let left = t.left_now().as_secs_f32() / SHOWN.as_secs_f32();
             // A flat chat toast is the one layout too: its words, the branch as its body, a chip (round 68, C2).
             let branch = words
                 .flat
@@ -853,10 +851,11 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
             } else {
                 (newest == Some(id)).then_some("⌥↵")
             };
-            // Every toast's actions on its last line, at its right, the secondary first: never beside the title (the
-            // owner, 2026-11-26: one standard).
+            // One action stands on the words' row, quiet words before ⋯ and ✕ (Design round 68, C1); two go under the
+            // words, the main one first and filled (C2).
+            let two = button.is_some() && second.is_some();
             let primary = button.map(|label| {
-                action_button(("toast-button", id as usize).into(), label, key, true)
+                action_button(("toast-button", id as usize).into(), label, key, two)
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.press(id, cx)))
             });
             let secondary = second.map(|label| {
@@ -864,7 +863,7 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
                     cx.listener(move |this, _: &ClickEvent, _, cx| this.press_second(id, cx)),
                 )
             });
-            let on_foot = primary;
+            let (on_row, under) = placed(primary, secondary);
             let more_tip = words.more_tip.clone().unwrap_or_else(|| "More".into());
             let head =
                 div()
@@ -879,6 +878,7 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
                             .flex()
                             .items_center()
                             .gap(px(2.))
+                            .children(on_row.map(|b| b.mr(px(2.))))
                             .children(more.map(|more| {
                                 control(("toast-more", id as usize).into(), "ellipsis", more_tip)
                                     .on_click(move |event: &ClickEvent, window, cx| {
@@ -937,27 +937,9 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
                             .text_color(theme::secondary())
                             .into_any_element()
                         }))
-                        .when(secondary.is_some() || on_foot.is_some(), |d| {
-                            d.child(div().flex().justify_end().gap(px(8.)).mt(px(4.)).children(
-                                in_order(
-                                    secondary.map(IntoElement::into_any_element),
-                                    on_foot.map(IntoElement::into_any_element),
-                                ),
-                            ))
+                        .when(!under.is_empty(), |d| {
+                            d.child(div().flex().gap(px(4.)).mt(px(4.)).children(under))
                         }),
-                )
-                // The time left: 2 px along the foot, held while the pointer is on the toast.
-                .child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .right_0()
-                        .bottom_0()
-                        .h(px(2.))
-                        .child(div().h_full().w(relative(left.clamp(0., 1.))).bg(Rgba {
-                            a: 0.6,
-                            ..theme::faint()
-                        })),
                 );
             (leaving, arriving(toast, id, t.leaving))
         });
@@ -1039,13 +1021,13 @@ mod tests {
     }
 
     #[test]
-    fn every_toast_is_one_width_and_the_secondary_action_comes_first() {
-        assert_eq!(WIDTH, 400.);
+    fn every_toast_is_one_width_and_one_action_stands_on_its_words_row() {
+        assert_eq!(WIDTH, 360.);
+        assert_eq!(placed(Some("Undo"), None), (Some("Undo"), vec![]));
         assert_eq!(
-            in_order(Some("Stop listening"), Some("Show")),
-            ["Stop listening", "Show"]
+            placed(Some("Show"), Some("Stop listening")),
+            (None, vec!["Show", "Stop listening"])
         );
-        assert_eq!(in_order(None, Some("Open")), ["Open"]);
     }
 
     #[test]
