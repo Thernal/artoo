@@ -82,6 +82,8 @@ pub(super) struct OpenRow {
     call_line: Option<String>,
     /// A glyph a part put at the row's end (`RowMark::end`).
     end: Option<(&'static str, gpui::Rgba, String, String)>,
+    /// How many things the page holds (`RowMark::count`).
+    count: Option<usize>,
     /// A group's head rather than a page (#246).
     head: Option<(u64, Head)>,
     /// How deep in groups it stands (Design round 48).
@@ -156,6 +158,7 @@ impl Workspace {
                 call: None,
                 call_line: None,
                 end: None,
+                count: None,
                 head: None,
                 depth: 0,
                 mark: None,
@@ -193,6 +196,7 @@ impl Workspace {
                     call: None,
                     call_line: None,
                     end: None,
+                    count: None,
                     head: Some((
                         group.id,
                         Head {
@@ -264,6 +268,7 @@ impl Workspace {
                         call: None,
                         call_line: None,
                         end: None,
+                        count: None,
                         head: None,
                         depth: 0,
                         mark: None,
@@ -298,6 +303,7 @@ impl Workspace {
                     call: None,
                     call_line: None,
                     end: None,
+                    count: None,
                     head: Some((
                         group.id,
                         Head {
@@ -403,6 +409,7 @@ impl Workspace {
                 .filter(|_| !on),
             call_line: (mark.call.map(|(_, line)| line)).filter(|_| !on),
             end: mark.end,
+            count: mark.count,
             head: None,
             depth: 0,
             mark: None,
@@ -671,6 +678,7 @@ impl Workspace {
             call: open.call,
             call_line: open.call_line,
             end: open.end,
+            count: open.count,
             mark: open.mark,
         };
         // Pinned, the app's, first while it holds a page (Design round 49). While nothing is pinned, a page or a

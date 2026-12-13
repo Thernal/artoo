@@ -197,6 +197,8 @@ pub struct Open {
     pub call_line: Option<String>,
     /// A glyph a part put at the row's end, in its colour, with its tooltip's title and line (`RowMark::end`).
     pub end: Option<(&'static str, gpui::Rgba, String, String)>,
+    /// How many things the page holds, faint at the row's end (`RowMark::count`).
+    pub count: Option<usize>,
     /// While the page is renamed in its row (`SpacesHost::rename`): the row's words, replaced by the field.
     pub editing: Option<AnyElement>,
     /// A group's head rather than a page (#246): `label` its name, folded or not, how many pages it holds.

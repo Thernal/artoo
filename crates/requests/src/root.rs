@@ -379,6 +379,7 @@ fn path(
     };
     // The request's own page: its number, then its title.
     let own = |number: u64| PagePath {
+        lead: None,
         up: Vec::new(),
         name: words::number(number),
         mono: false,
@@ -436,6 +437,7 @@ fn path(
         _ => return None,
     };
     Some(PagePath {
+        lead: None,
         up,
         name,
         mono,

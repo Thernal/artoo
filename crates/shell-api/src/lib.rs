@@ -1149,6 +1149,8 @@ pub struct RowMark {
     /// A glyph at the row's end (Lucide, by name), in its colour, its tooltip's title and line: a command that ended
     /// while its page was not on screen (`circle-x`, `./gradlew test failed`, `exit 1 after 2 min 14 s · 10:47`).
     pub end: Option<(&'static str, Rgba, String, String)>,
+    /// How many things the page holds, faint at the row's end: a page of four terminals (Design round 82, A4b).
+    pub count: Option<usize>,
 }
 
 /// What the tab frames a page as (`Pages::screen`): which of its islands take the keyboard (Tab and ⇧Tab between
@@ -1176,6 +1178,8 @@ pub type PathOf = Rc<dyn Fn(&Route, &Drawing, &App) -> Option<PagePath>>;
 /// what a long hover on the name shows; the faint count after it; its title, after its id.
 pub struct PagePath {
     pub up: Vec<PathUp>,
+    /// A glyph before its name: an issue's kind on Tasks' issue page (Design round 75, A3).
+    pub lead: Option<AnyElement>,
     pub name: String,
     pub mono: bool,
     pub hover: Option<NameHover>,

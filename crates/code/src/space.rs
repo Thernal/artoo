@@ -434,6 +434,7 @@ impl CodeSpace {
             }
         };
         Some(PagePath {
+            lead: None,
             up,
             name,
             mono: false,

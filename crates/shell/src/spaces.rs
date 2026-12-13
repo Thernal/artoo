@@ -1073,6 +1073,13 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                                     .tip_two(title, line)
                             }),
                     )
+                    .children(open.count.filter(|_| !editing).map(|n| {
+                        div()
+                            .flex_none()
+                            .text_size(px(11.))
+                            .text_color(theme::faint())
+                            .child(n.to_string())
+                    }))
                     .children(
                         (open.drafts && !editing).then(|| dot(theme::agent(), "Unsent drafts")),
                     )

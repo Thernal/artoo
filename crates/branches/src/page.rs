@@ -445,6 +445,7 @@ fn path(route: &Route, drawing: &Drawing, services: &Services, cx: &App) -> Opti
         _ => return None,
     };
     Some(PagePath {
+        lead: None,
         up,
         name,
         mono,

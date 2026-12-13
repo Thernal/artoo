@@ -38,6 +38,7 @@ impl Workspace {
         // A plugin's space says what its bar holds (`Pages::bar`).
         let mut parts = self.pages_bar(space, cx).unwrap_or_default();
         let PagePath {
+            lead,
             up: path,
             name,
             mono,
@@ -50,7 +51,7 @@ impl Workspace {
         };
         // A new merge request is a page of its own under Branches: its crumb, its totals, Cancel as an ×, Create.
         let writing = self.requests_api().and_then(|r| r.create_bar(cx));
-        let (path, name, mono, hover, called, count) = if writing.is_some() {
+        let (path, name, mono, hover, called, count, lead) = if writing.is_some() {
             (
                 vec![PathUp::new("Branches", None)],
                 "New merge request".to_owned(),
@@ -58,9 +59,10 @@ impl Workspace {
                 None,
                 None,
                 None,
+                None,
             )
         } else {
-            (path, name, mono, hover, called, count)
+            (path, name, mono, hover, called, count, lead)
         };
         // A request's page: the title is its Overview's head and its own line over its Changes, the bar keeps the
         // number (#212) — from the first frame, so the bar stands as it will while the page is read.
@@ -166,19 +168,22 @@ impl Workspace {
                 up: false,
                 crumbs,
                 title_text: words::say(&name).into_owned(),
-                title: title(
-                    words::say(&name).into_owned(),
-                    called,
-                    mono,
-                    hover,
-                    artoo_shell_api::issues::in_name(cx, &name)
-                        .into_iter()
-                        .next(),
-                    // The request's own page: its number opens in the browser with ⌘, its menu on a right click.
-                    match page {
-                        Some(Page::Request(iid)) => Some((cx.weak_entity(), iid)),
-                        _ => None,
-                    },
+                title: lead_title(
+                    lead,
+                    title(
+                        words::say(&name).into_owned(),
+                        called,
+                        mono,
+                        hover,
+                        artoo_shell_api::issues::in_name(cx, &name)
+                            .into_iter()
+                            .next(),
+                        // The request's own page: its number opens in the browser with ⌘, its menu on a right click.
+                        match page {
+                            Some(Page::Request(iid)) => Some((cx.weak_entity(), iid)),
+                            _ => None,
+                        },
+                    ),
                 ),
                 count,
                 lead: Vec::new(),
@@ -295,6 +300,7 @@ impl Workspace {
             (pages.path)(route, &self.drawing(cx), cx)
         });
         said.unwrap_or_else(|| PagePath {
+            lead: None,
             up: Vec::new(),
             name: space_root(space, cx),
             mono: false,
@@ -989,6 +995,21 @@ impl bar::BarHost for BarGlue {
 /// owner's (`NameHover`): a request's identity, a commit's or a branch's card, a file's or a folder's whole path.
 /// Without one, its own long hover gives the whole title when it is cut. `called`, after it: a request's title after
 /// its number (#188), cut first.
+/// The page's name after its glyph, when its part gave one (`PagePath::lead`).
+fn lead_title(lead: Option<AnyElement>, title: AnyElement) -> AnyElement {
+    match lead {
+        Some(lead) => div()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .min_w_0()
+            .child(div().flex_none().child(lead))
+            .child(title)
+            .into_any_element(),
+        None => title,
+    }
+}
+
 fn title(
     text: String,
     called: Option<String>,
