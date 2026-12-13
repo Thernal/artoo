@@ -423,7 +423,7 @@ impl Workspace {
     }
 
     /// The branch a drafted request is for: here, else as origin has it.
-    fn draft_branch(&self, source: &str, cx: &App) -> Option<usize> {
+    pub(super) fn draft_branch(&self, source: &str, cx: &App) -> Option<usize> {
         let at = |kind: RefKind, name: &str| {
             self.branch_list(cx)
                 .iter()

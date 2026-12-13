@@ -90,6 +90,7 @@ mod tabs;
 mod toast;
 mod tools;
 mod typing;
+mod undo_request;
 mod waiting;
 mod watch;
 mod welcome;
@@ -157,6 +158,8 @@ actions!(
         ZenOneFile,
         SetUp,
         MergeRequest,
+        RevertRequest,
+        CherryPickRequest,
         RebaseRequest,
         RebaseRequestWithoutPipeline,
         CopySelection,
@@ -1733,6 +1736,8 @@ pub struct Workspace {
     /// The repository's search while it is open, as the tab began to draw: what Code's side panel draws in its tree's
     /// place (`artoo_code_api::Host::side_search`), asked while the tab draws.
     side_search: Rc<std::cell::RefCell<Option<gpui::AnyView>>>,
+    /// The branch Revert or Cherry-pick… made, until the branches are read again with it (`undo_request`).
+    undo_waiting: Option<String>,
     /// The search over all files of the diff, while it is open.
     /// The window's width in logical pixels, as of the last frame.
     win_width: f32,
@@ -1957,6 +1962,7 @@ impl Workspace {
             discussions_showing: Default::default(),
             side_shown,
             side_search: Default::default(),
+            undo_waiting: None,
             motion: Default::default(),
             decorated: Default::default(),
             last_tool: None,
@@ -3293,6 +3299,21 @@ impl Workspace {
     /// ⌘K's Merge this merge request (#164): the card, or what is in the way.
     fn merge_request(&mut self, _: &MergeRequest, _: &mut Window, cx: &mut Context<Self>) {
         self.open_merge(cx);
+    }
+
+    /// ⌘K's Revert, on a merged request (Design round 46, M4).
+    fn revert_merged(&mut self, _: &RevertRequest, _: &mut Window, cx: &mut Context<Self>) {
+        self.revert_request(cx);
+    }
+
+    /// ⌘K's Cherry-pick…: the host's branches to pick from.
+    fn cherry_pick_merged(
+        &mut self,
+        _: &CherryPickRequest,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.search(palette_lists::CHERRY_PICK, cx);
     }
 
     /// ⌘K's Rebase and Rebase without pipeline (#245): while the request is behind on GitLab.

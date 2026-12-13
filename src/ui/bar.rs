@@ -656,12 +656,8 @@ impl Workspace {
                             },
                         ),
                     );
-                } else {
-                    let color = if state == crate::mr::MrState::Merged {
-                        theme::accent()
-                    } else {
-                        theme::removed()
-                    };
+                } else if state == crate::mr::MrState::Closed {
+                    let color = theme::removed();
                     out.push(BarAction::new(
                         "state",
                         div()
@@ -677,6 +673,9 @@ impl Workspace {
                             .text_color(color)
                             .child(state.word()),
                     ));
+                }
+                // A merged one's state is its page's chip; its bar is Revert and Cherry-pick… (Design round 46, M4).
+                if state != crate::mr::MrState::Opened && !merged {
                     // Its page on the host, where Merge would stand.
                     let url = (self.current_request(cx)).and_then(|iid| self.request_url(iid, cx));
                     if let Some(url) = url {

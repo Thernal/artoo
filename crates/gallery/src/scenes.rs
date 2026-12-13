@@ -309,6 +309,19 @@ pub fn all() -> Vec<Scene> {
                 .value("399-conflicts", |c| c.set("ARTOO_SNAPSHOT_MR", "399")),
         ),
         Scene::new(
+            "requests/merged",
+            "A merged request's bar (Design round 46, M4): Revert and Cherry-pick…, and Cherry-pick…'s branches.",
+            |c| {
+                c.view("merged-requests");
+                c.set("ARTOO_SNAPSHOT_MR", "390");
+            },
+        )
+        .cross(
+            Axis::new("with")
+                .value("bar", |_| {})
+                .value("cherry-pick", |c| c.set("ARTOO_SNAPSHOT_CLICK", "1321,60")),
+        ),
+        Scene::new(
             "requests/links",
             "Request 398's description with a link of each kind (Design round 85): none pointed at, ⌘ held over !412 \
              with where it goes under it, and the cards a long hover opens.",

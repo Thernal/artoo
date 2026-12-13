@@ -424,6 +424,13 @@ formed from the app; when the owner asks for a change the design does not draw, 
   new comment goes to the end of the Discussions card with the first thread on screen held; a merge changes the
   state's chip and stands `Merged` in the button's box without a list read. On a request's page
   `ARTOO_SNAPSHOT_FRESH` takes a state of `overview.html`.
+- **A merged request's bar is Revert and Cherry-pick…** (Design round 46, M4; `src/ui/undo_request.rs`), made as
+  the host's own buttons make them, so the repository stays untouched: GitLab makes a branch off the target, or off
+  the branch Cherry-pick… picks (⌘K's list of the host's branches), holding the revert or the pick
+  (`Merging::revert`, `cherry_pick`); it is fetched and opens with the New merge request form filled in, created only
+  by the person. GitHub opens the reverting pull request as a draft, which opens here; it has no call for a
+  cherry-pick, so no Cherry-pick… (`Merging::cherry_picks`). A merged request's state is its page's chip, not a pill
+  in the bar; Open in GitLab is in `⋯`.
 - **A request's page loads as it will stand** (the owner, 2026-12-01): while its diff is read the bar is the number
   alone (`Workspace::on_request_page`) with its actions — Approve's and Merge's boxes still tints until the host says
   (`standing_tint`) —, a count not known yet is a tint, the diff's column has its border, the title's line and the

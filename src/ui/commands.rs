@@ -839,6 +839,19 @@ pub(super) fn own() -> Vec<Action> {
             .icon("merge")
             .here("Merge…")
             .order(at(55)),
+        // A merged request's bar (Design round 46, M4): a branch that undoes it, or makes it again on another.
+        Action::new("requests.revert", RevertRequest)
+            .heading(Heading::Requests)
+            .words("Revert this merge request")
+            .icon("rotate-ccw")
+            .here("Revert")
+            .order(at(55) + 1),
+        Action::new("requests.cherry-pick", CherryPickRequest)
+            .heading(Heading::Requests)
+            .words("Cherry-pick this merge request onto a branch…")
+            .icon("commit")
+            .here("Cherry-pick…")
+            .order(at(55) + 2),
         // GitLab's two rebases (#245), in Here while the request is behind.
         Action::new("requests.rebase", RebaseRequest)
             .heading(Heading::Requests)

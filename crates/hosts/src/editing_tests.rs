@@ -1,5 +1,5 @@
-//! Saving an edit of a request, seen at the HTTP seam: what goes to each host, and nothing more. No host is
-//! called: the transport is the test's.
+//! Saving an edit of a request, and Revert or Cherry-pick… on a merged one, seen at the HTTP seam: what goes to each
+//! host, and nothing more. No host is called: the transport is the test's.
 
 use crate::{github, gitlab};
 use artoo_core::git::WebRemote;
@@ -105,4 +105,65 @@ fn a_draft_is_said_in_a_gitlab_title_once() {
     assert_eq!(gitlab::draft_title("Louder", true), "Draft: Louder");
     assert_eq!(gitlab::draft_title("Draft: Louder", true), "Draft: Louder");
     assert_eq!(gitlab::draft_title("[Draft] WIP: Louder", false), "Louder");
+}
+
+#[test]
+fn gitlab_reverts_and_picks_on_a_branch_it_makes_first() {
+    let remote = WebRemote {
+        base: "https://gitlab.edit.test/group/app".into(),
+        github: false,
+    };
+    let landed = "abcdef1234567890";
+    let log = sent(
+        &remote,
+        |_| "{}",
+        || {
+            let made = gitlab::undo_on_branch(&remote, gitlab::Undo::Revert, landed, "main");
+            assert_eq!(made.unwrap(), "revert-abcdef12");
+            let made = gitlab::undo_on_branch(&remote, gitlab::Undo::CherryPick, landed, "release");
+            assert_eq!(made.unwrap(), "cherry-pick-abcdef12");
+        },
+    );
+    let api = "https://gitlab.edit.test/api/v4/projects/group%2Fapp/repository";
+    let said: Vec<(&str, &str, &str)> = (log.iter())
+        .map(|(m, u, b)| (m.as_str(), u.as_str(), b.as_str()))
+        .collect();
+    let (branches, revert, pick) = (
+        format!("{api}/branches"),
+        format!("{api}/commits/{landed}/revert"),
+        format!("{api}/commits/{landed}/cherry_pick"),
+    );
+    assert_eq!(
+        said,
+        [
+            ("POST", branches.as_str(), "branch=revert-abcdef12 ref=main"),
+            ("POST", revert.as_str(), "branch=revert-abcdef12"),
+            (
+                "POST",
+                branches.as_str(),
+                "branch=cherry-pick-abcdef12 ref=release"
+            ),
+            ("POST", pick.as_str(), "branch=cherry-pick-abcdef12"),
+        ]
+    );
+}
+
+#[test]
+fn github_reverts_by_its_mutation_as_a_draft() {
+    let remote = WebRemote {
+        base: "https://github.com/group/app".into(),
+        github: true,
+    };
+    let log = sent(
+        &remote,
+        |r| match r.url.ends_with("graphql") {
+            true => r#"{"data":{"revertPullRequest":{"revertPullRequest":{"number":12}}}}"#,
+            false => r#"{"node_id":"PR_1"}"#,
+        },
+        || assert_eq!(github::revert(&remote, 7).unwrap(), 12),
+    );
+    assert_eq!(log[0].1, "https://api.github.com/repos/group/app/pulls/7");
+    assert!(log[1].2.contains("revertPullRequest") && log[1].2.contains("draft: true"));
+    assert!(log[1].2.contains("PR_1"));
+    assert_eq!(log.len(), 2);
 }

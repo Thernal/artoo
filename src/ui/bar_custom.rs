@@ -58,6 +58,9 @@ pub enum Tool {
     Submit,
     Approve,
     Merge,
+    /// A merged request's (Design round 46, M4): a branch that undoes it, or makes it again on another.
+    Revert,
+    CherryPick,
     AskAgent,
     CopyLink,
     OpenHost,
@@ -68,10 +71,12 @@ pub enum Tool {
 }
 
 impl Tool {
-    const ALL: [Tool; 10] = [
+    const ALL: [Tool; 12] = [
         Tool::Submit,
         Tool::Approve,
         Tool::Merge,
+        Tool::Revert,
+        Tool::CherryPick,
         Tool::AskAgent,
         Tool::CopyLink,
         Tool::OpenHost,
@@ -87,6 +92,8 @@ impl Tool {
             Tool::Submit => "submit",
             Tool::Approve => "approval",
             Tool::Merge => "merge",
+            Tool::Revert => "revert",
+            Tool::CherryPick => "cherry-pick",
             Tool::AskAgent => "ask-agent",
             Tool::CopyLink => "copy-link",
             Tool::OpenHost => "host",
@@ -106,6 +113,8 @@ impl Tool {
             Tool::Submit => "Submit review",
             Tool::Approve => "Approve",
             Tool::Merge => "Merge",
+            Tool::Revert => "Revert",
+            Tool::CherryPick => "Cherry-pick…",
             Tool::AskAgent => "Ask the agent",
             Tool::CopyLink => "Copy link",
             Tool::OpenHost => "Open on the host",
@@ -121,6 +130,8 @@ impl Tool {
             Tool::Submit => "send",
             Tool::Approve => "check",
             Tool::Merge => "merge",
+            Tool::Revert => "rotate-ccw",
+            Tool::CherryPick => "commit",
             Tool::AskAgent => "bot",
             Tool::CopyLink => "link",
             Tool::OpenHost => "external",
@@ -138,6 +149,8 @@ impl Tool {
             Tool::Submit => "bar-tool-submit",
             Tool::Approve => "bar-tool-approve",
             Tool::Merge => "bar-tool-merge",
+            Tool::Revert => "bar-tool-revert",
+            Tool::CherryPick => "bar-tool-cherry-pick",
             Tool::AskAgent => "bar-tool-ask-agent",
             Tool::CopyLink => "bar-tool-copy-link",
             Tool::OpenHost => "bar-tool-host",
@@ -162,7 +175,7 @@ pub fn palette(state: BarState) -> Vec<Tool> {
             Space,
         ],
         BarState::Merged => vec![
-            AskAgent, CopyLink, OpenHost, Refresh, MarkViewed, Separator, Space,
+            Revert, CherryPick, AskAgent, CopyLink, OpenHost, Refresh, MarkViewed, Separator, Space,
         ],
         BarState::Closed => vec![
             Submit, AskAgent, CopyLink, OpenHost, Refresh, MarkViewed, Separator, Space,
@@ -174,7 +187,8 @@ pub fn palette(state: BarState) -> Vec<Tool> {
 pub fn default_bar(state: BarState) -> Vec<Tool> {
     match state {
         BarState::Open | BarState::Draft => vec![Tool::Submit, Tool::Approve, Tool::Merge],
-        BarState::Merged => vec![Tool::OpenHost],
+        // Design's merged bar (round 46, M4): the host's page is in `⋯`.
+        BarState::Merged => vec![Tool::Revert, Tool::CherryPick],
         BarState::Closed => vec![Tool::Submit, Tool::OpenHost],
     }
 }
@@ -378,7 +392,10 @@ impl Workspace {
         let edited = self.edited();
         let state = edited.as_ref().map_or(own, |(state, _)| *state);
         let editing = edited.is_some();
-        let tools = self.bars.of(state);
+        // GitHub has no call for a cherry-pick: no Cherry-pick… there.
+        let tools: Vec<Tool> = (self.bars.of(state).into_iter())
+            .filter(|t| *t != Tool::CherryPick || self.cherry_picks())
+            .collect();
         let ids: Vec<&str> = Tool::ALL.iter().map(|t| t.id()).collect();
         let (mut out, mut known): (Vec<BarAction>, Vec<BarAction>) =
             (actions.into_iter()).partition(|a| !ids.contains(&a.id));
@@ -489,6 +506,8 @@ impl Workspace {
             Tool::Submit => self.open_submit(cx),
             Tool::Approve => window.dispatch_action(Box::new(super::ApproveRequest), cx),
             Tool::Merge => self.open_merge(cx),
+            Tool::Revert => self.revert_request(cx),
+            Tool::CherryPick => self.search(super::palette_lists::CHERRY_PICK, cx),
             Tool::AskAgent => window.dispatch_action(Box::new(super::SendToAgent), cx),
             Tool::CopyLink => self.copy_page_link(cx),
             Tool::OpenHost => {

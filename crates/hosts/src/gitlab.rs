@@ -1677,6 +1677,59 @@ pub fn cancel_auto_merge(remote: &WebRemote, iid: u64) -> Result<()> {
     Ok(())
 }
 
+/// Revert or Cherry-pick… on a merged request.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Undo {
+    Revert,
+    CherryPick,
+}
+
+/// Revert or Cherry-pick… as GitLab's own dialogs make them with "Start a new merge request": branch `revert-<sha>` or
+/// `cherry-pick-<sha>` off `from` (`-2`, `-3` … when the name is taken), commit `landed` reverted or picked onto it by
+/// GitLab (a merge commit against its first parent); the branch is deleted again when that does not apply. Its name.
+pub fn undo_on_branch(remote: &WebRemote, undo: Undo, landed: &str, from: &str) -> Result<String> {
+    let short = &landed[..landed.len().min(8)];
+    let (stem, call_name) = match undo {
+        Undo::Revert => (format!("revert-{short}"), "revert"),
+        Undo::CherryPick => (format!("cherry-pick-{short}"), "cherry_pick"),
+    };
+    if record(format!("{call_name} {landed} {from}"))? {
+        return Ok(stem);
+    }
+    let mut name = stem.clone();
+    for n in 2.. {
+        let made = call(
+            remote,
+            "repository/branches",
+            "POST",
+            &[("branch", name.clone()), ("ref", from.to_owned())],
+        );
+        match made {
+            Ok(_) => break,
+            Err(e) if n < 6 && e.to_string().to_lowercase().contains("already exists") => {
+                name = format!("{stem}-{n}");
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    let done = call(
+        remote,
+        &format!("repository/commits/{landed}/{call_name}"),
+        "POST",
+        &[("branch", name.clone())],
+    );
+    if let Err(e) = done {
+        let _ = call(
+            remote,
+            &format!("repository/branches/{name}"),
+            "DELETE",
+            &[],
+        );
+        return Err(e);
+    }
+    Ok(name)
+}
+
 /// GitLab puts the request's commits on top of its target, in the background: it answers 202 and the request says
 /// `rebase_in_progress` until it is done (#244). The pipeline runs again, unless `skip_ci` (#245).
 pub fn rebase(remote: &WebRemote, iid: u64, skip_ci: bool) -> Result<()> {

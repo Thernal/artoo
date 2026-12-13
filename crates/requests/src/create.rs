@@ -431,7 +431,9 @@ impl Requests {
                 }
                 if !d.description.is_empty() {
                     n.description = d.description;
-                    n.started_from = Some(format!("drafted by {}", d.agent));
+                    // A branch Revert or Cherry-pick… made has no agent to name.
+                    n.started_from =
+                        (!d.agent.is_empty()).then(|| format!("drafted by {}", d.agent));
                 }
                 n.labels = d.labels;
                 if !d.reviewers.is_empty() {

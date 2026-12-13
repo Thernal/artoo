@@ -334,6 +334,34 @@ pub trait Merging: Send + Sync {
     /// GitLab puts the request's commits on top of its target, in the background (`MergeState::rebasing` until it is
     /// done, #244); the pipeline runs again unless `skip_ci` (GitLab's Rebase without pipeline, #245).
     fn rebase(&self, iid: u64, skip_ci: bool) -> Result<()>;
+
+    /// Revert on merged request `iid`, which landed as commit `landed` onto `target`, made as the host's own button
+    /// makes it (Design round 46, M4): GitLab a branch off `target` holding the revert, GitHub the reverting pull
+    /// request, a draft.
+    fn revert(&self, iid: u64, landed: &str, target: &str) -> Result<Undone> {
+        let _ = (iid, landed, target);
+        anyhow::bail!("This host cannot revert a merge request from here")
+    }
+
+    /// Whether Cherry-pick… is offered: the host makes one (GitLab; GitHub has no call for it).
+    fn cherry_picks(&self) -> bool {
+        false
+    }
+
+    /// Cherry-pick… onto branch `onto`: a branch off it holding commit `landed` again, made by the host; its name.
+    fn cherry_pick(&self, landed: &str, onto: &str) -> Result<String> {
+        let _ = (landed, onto);
+        anyhow::bail!("This host cannot cherry-pick from here")
+    }
+}
+
+/// What Revert or Cherry-pick… made on the host.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Undone {
+    /// A branch holding the commit, for the New merge request form to open on.
+    Branch(String),
+    /// The request itself, opened as a draft (GitHub's revert).
+    Request(u64),
 }
 
 #[derive(Default)]

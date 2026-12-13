@@ -369,6 +369,19 @@ impl Merging for GitLab {
     fn rebase(&self, iid: u64, skip_ci: bool) -> Result<()> {
         gitlab::rebase(&self.remote, iid, skip_ci)
     }
+
+    fn revert(&self, _iid: u64, landed: &str, target: &str) -> Result<artoo_hosts_api::Undone> {
+        gitlab::undo_on_branch(&self.remote, gitlab::Undo::Revert, landed, target)
+            .map(artoo_hosts_api::Undone::Branch)
+    }
+
+    fn cherry_picks(&self) -> bool {
+        true
+    }
+
+    fn cherry_pick(&self, landed: &str, onto: &str) -> Result<String> {
+        gitlab::undo_on_branch(&self.remote, gitlab::Undo::CherryPick, landed, onto)
+    }
 }
 
 impl Account for GitHub {
@@ -644,6 +657,10 @@ impl Merging for GitHub {
 
     fn rebase(&self, _iid: u64, _skip_ci: bool) -> Result<()> {
         bail!("GitHub cannot rebase a pull request from here: update the branch on GitHub")
+    }
+
+    fn revert(&self, iid: u64, _landed: &str, _target: &str) -> Result<artoo_hosts_api::Undone> {
+        github::revert(&self.remote, iid).map(artoo_hosts_api::Undone::Request)
     }
 }
 

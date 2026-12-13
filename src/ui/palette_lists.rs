@@ -18,6 +18,8 @@ pub(super) const BOOKMARKS: &str = "bookmarks";
 pub(super) const STRUCTURE: &str = "structure";
 pub(super) const SWITCH: &str = "switch";
 pub(super) const PROJECTS: &str = "projects";
+/// Cherry-pick… on a merged request: the branches on the host to make it again on.
+pub(super) const CHERRY_PICK: &str = "cherry-pick";
 const FACES_UI: &str = "faces";
 const FACES_CODE: &str = "code-faces";
 
@@ -131,6 +133,14 @@ pub(super) fn lists(tab: WeakEntity<Workspace>) -> Vec<List> {
             ),
         ),
         switch(tab.clone()),
+        list(
+            CHERRY_PICK,
+            cherry_pick(tab.clone()),
+            says(
+                "Cherry-pick onto a branch",
+                "No other branch on the host by that name.",
+            ),
+        ),
         list(
             PROJECTS,
             projects(tab.clone()),
@@ -414,6 +424,34 @@ fn switch_finds(
             (!(open_only && done)).then(|| Find::new("Branches", b.name.clone(), detail, open))
         });
     requests.take(10).chain(branches.take(10)).collect()
+}
+
+/// The host's branches but the request's target, the default one first: a pick makes the request's change again on a
+/// branch off it, and opens the form for its request (`undo_request`).
+fn cherry_pick(tab: WeakEntity<Workspace>) -> Finds {
+    let picks = tab.clone();
+    reading(tab, move |this, ask, cx| {
+        let target = (this.current_request(cx))
+            .and_then(|iid| this.find_request(iid, cx))
+            .map(|m| m.target)
+            .unwrap_or_default();
+        let list = this.branch_list(cx);
+        let remote = (list.iter())
+            .filter(|b| b.kind == crate::git::RefKind::Remote)
+            .filter_map(|b| Some((b.name.split_once('/')?.1, b.tip)))
+            .filter(|(name, _)| *name != "HEAD" && *name != target);
+        crate::rank::rank(remote, ask.text, |(name, _)| name)
+            .into_iter()
+            .take(30)
+            .map(|(name, tip)| {
+                let onto = name.to_owned();
+                let pick = doing(&picks, move |this, cx| {
+                    this.cherry_pick_request(onto.clone(), cx)
+                });
+                Find::new("Branches", name.to_owned(), format::short(tip), pick)
+            })
+            .collect()
+    })
 }
 
 /// Opening a repository: in a tab of its own, as + means; one that has it already comes on screen.

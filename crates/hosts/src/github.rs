@@ -1464,6 +1464,23 @@ const AUTO_MERGE: &str = "mutation($id: ID!, $method: PullRequestMergeMethod!, $
   enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: $method, expectedHeadOid: $sha, commitHeadline: $title, commitBody: $body }) { clientMutationId }
 }";
 
+/// GitHub's Revert: the pull request that undoes it, opened as a draft.
+const REVERT: &str = "mutation($id: ID!) {
+  revertPullRequest(input: { pullRequestId: $id, draft: true }) { revertPullRequest { number } }
+}";
+
+/// Revert on merged pull request `number`, as GitHub's button makes it: the reverting pull request, a draft; its number.
+pub fn revert(remote: &WebRemote, number: u64) -> Result<u64> {
+    if crate::fixture::record(format!("revert {number}"))? {
+        return Ok(number);
+    }
+    let pull = get(remote, &format!("pulls/{number}"))?;
+    let made = graphql(remote, REVERT, json!({ "id": s(&pull["node_id"]) }))?;
+    made["revertPullRequest"]["revertPullRequest"]["number"]
+        .as_u64()
+        .ok_or_else(|| anyhow!("GitHub did not say which pull request it opened"))
+}
+
 /// Merges pull request `number` as of the head that was reviewed, the message's first line its
 /// title; or sets it to merge when its checks pass. Its branch goes after, when asked and the
 /// repository does not delete it itself.

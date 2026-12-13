@@ -114,6 +114,15 @@ impl Workspace {
             .and_then(|p| self.item_of(p))
             .and_then(|p| Page::from_route(&p));
         match (self.nav.space, page) {
+            // A merged request can be undone or made again elsewhere, nothing more (Design round 46, M4).
+            (_, Some(Page::Request(_))) if self.merged_request_shown(cx) => {
+                let mut here = vec!["requests.revert"];
+                if self.cherry_picks() {
+                    here.push("requests.cherry-pick");
+                }
+                here.extend(["shell.copy-link", "requests.next"]);
+                here
+            }
             (_, Some(Page::Request(_))) => {
                 let mut here = Vec::new();
                 if self.thread_at.is_some() {
