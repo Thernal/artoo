@@ -136,16 +136,17 @@ impl Workspace {
             find: std::rc::Rc::new(move |text, cx| {
                 artoo_shell_api::links::find(&patterns, text, cx)
             }),
-            // A key's tracker before it, as the key's card draws its source (Design round 85).
+            // A key's tracker before it: its first letter on its hue, Design's `pmark('J', 'Jira')` (rounds 85, 89;
+            // the owner, 2026-12-14: Design's letter box, not the tab's glyph).
             mark: Some(std::rc::Rc::new(|url, cx| {
                 use artoo_ui_kit::markdown::LinkMark;
-                use artoo_ui_kit::monogram::{hue, initials};
                 let card =
                     artoo_shell_api::issues::card(cx, artoo_shell_api::issues::key_of(url)?)?;
-                Some(match card.space_icon {
-                    Some(glyph) => LinkMark::Glyph(glyph),
-                    None => LinkMark::Letters(initials(&card.source), hue(&card.source)),
-                })
+                let letter = card.source.chars().next()?.to_uppercase().collect();
+                Some(LinkMark::Letters(
+                    letter,
+                    artoo_ui_kit::monogram::hue(&card.source),
+                ))
             })),
             current: self.note_sel.clone(),
             on: std::rc::Rc::new(move |press, cx| {

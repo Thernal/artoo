@@ -1388,7 +1388,7 @@ fn paint_link_mark(
     );
     let (tint, ink) = match mark {
         LinkMark::Glyph(_) => (theme::hover(), theme::muted()),
-        LinkMark::Letters(_, hue) => (gpui::Rgba { a: 0.16, ..*hue }, *hue),
+        LinkMark::Letters(_, hue) => (crate::monogram::tint(*hue), *hue),
     };
     window.paint_quad(gpui::fill(square, tint).corner_radii(px(crate::tokens::RADIUS_XS)));
     match mark {
