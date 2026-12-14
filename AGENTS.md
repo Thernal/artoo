@@ -118,6 +118,12 @@ formed from the app; when the owner asks for a change the design does not draw, 
   (`Parts::row_mark`); a page's own way back in the bar's back slot (`BarParts::back`); Rename… of an item from its bar
   (`Frame::rename_item`); a scope with no `label` lists its finds in ⌘K's All with no tab of its own. Each is additive:
   a part that gives none of them keeps the app's own behaviour.
+- **⌘K given an issue's key** (`PAY-412` alone, `artoo_shell_api::issues::is_key`; Design round 78, C3): All lists the
+  issue under `Issues` (the Tasks plugin's scope, its boards under `Boards`), then `Commits that name it` — the commits
+  whose whole message names it as a word of its own (`Refs PAY-412` in the body too, `branches/src/search.rs`) — and
+  the `Merge requests` whose title, description or branch names it (`fix/PAY-412-refund-rounding`), each ending in
+  `closes it` when its description closes it as the hosts read it (`Closes`, `Fixes`, `Resolves` before it;
+  `requests/src/search.rs`).
 - **A Cargo workspace (#165).** The root package is the app (`src/main.rs`, `src/ui/`);
   `crates/plugin-sdk` (`artoo-plugin-sdk`, #175) is what a plugin builds against: one shared library holding GPUI, its
   platform, the core, the kit and every contract, which the app links (`extern crate` in `main.rs`) so each is once in

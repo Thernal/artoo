@@ -10,6 +10,9 @@ for someone using the app, not for someone reading the code; the commits follow 
   navigation on, Tab goes on past the last list to the buttons, switches, tabs and pickers, each ringed as it gets
   the keyboard; Return or Space presses it, and Tab past the last comes back to the lists. With it off, Tab
   walks the lists as before. A click does not move the keyboard, as in other Mac apps.
+- **⌘K with an issue's key.** Type `PAY-412` and ⌘K lists the issue, then the commits that name it (in their body
+  too), then the merge requests that name it in their title, description or branch, with `closes it` on the one that
+  closes it.
 - **Stage, commit and stash in the working tree.** A file's box in the working tree's Changes stages it, or takes it
   back out; what is not staged is listed first, what is staged under it, and the files on the right follow the same
   order. At the panel's foot: Say what changed…, Commit (⌘↵ in the field) and how many of the files are staged —

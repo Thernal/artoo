@@ -1,6 +1,7 @@
 //! The branches' scopes of search everywhere (`artoo_shell_api::search`): the branches the list shows, ranked by
 //! their names, `#` narrowing the All tab to them (⌘⇧B); and the commits of what is open, by words of the message,
-//! the author or the id (⌘⇧C). A pick opens the branch's page, or the commit's.
+//! the author or the id (⌘⇧C), and an issue's key alone by the commits whose message names it anywhere (Design round
+//! 78, C3). A pick opens the branch's page, or the commit's.
 
 use artoo_branches_api::{BranchRoute, Branches, Selection};
 use artoo_core::rank::{Prepared, rank};
@@ -82,8 +83,16 @@ fn find_commits(ask: Ask, branches: &dyn Branches, cx: &App) -> Vec<Find> {
     let id = (ask.text.split_whitespace().next())
         .map(str::to_lowercase)
         .filter(|w| w.chars().all(|c| c.is_ascii_hexdigit()));
+    // An issue's key alone (Design round 78, C3): the commits that name it, in their body too (`Refs PAY-412`).
+    let key = Some(ask.text.trim()).filter(|t| artoo_shell_api::issues::is_key(t));
+    let group = if key.is_some() {
+        "Commits that name it"
+    } else {
+        "Commits"
+    };
     let keep = |c: &artoo_core::git::CommitInfo| {
-        words.matches(&c.summary)
+        key.is_some_and(|k| names(&c.message, k))
+            || words.matches(&c.summary)
             || words.matches(&c.author)
             || id
                 .as_ref()
@@ -97,7 +106,23 @@ fn find_commits(ask: Ask, branches: &dyn Branches, cx: &App) -> Vec<Find> {
             let at = branches.commit_of(c.id, cx)?;
             let open = Opens::Route(branches.route_of(Selection::Commit(at), cx)?);
             let detail = format!("{} · {}", format::short(c.id), c.author);
-            Some(Find::new("Commits", c.summary.clone(), detail, open))
+            Some(Find::new(group, c.summary.clone(), detail, open))
         })
         .collect()
+}
+
+/// Whether `text` names issue `key` as a word of its own (`Refs PAY-412`, not `PAY-4120`).
+pub(crate) fn names(text: &str, key: &str) -> bool {
+    artoo_shell_api::issues::scan(text)
+        .into_iter()
+        .any(|r| &text[r] == key)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_key_is_named_as_a_word_of_its_own() {
+        assert!(super::names("Round once\n\nRefs PAY-412", "PAY-412"));
+        assert!(!super::names("Refs PAY-4120, pay-412", "PAY-412"));
+    }
 }

@@ -750,6 +750,10 @@ impl World {
         if let Some(r) = w.requests.iter_mut().find(|r| r.iid == 390) {
             r.branch = "fix/PAY-412-refund-rounding".into();
         }
+        // ⌘K given the key says what an open request is to it (Design round 78, C3: `closes it`).
+        if let Some(r) = w.requests.iter_mut().find(|r| r.iid == 405) {
+            r.description.push_str("\n\nCloses PAY-412");
+        }
         w.history.push((
             KESTREL,
             "Round a refund once, on the total\n\nHalf-even, after the parts are summed, so a three-way split adds \

@@ -456,7 +456,7 @@ pub fn all() -> Vec<Scene> {
             "tracker/keys",
             "The Tasks fixture's PAY-412 where the app writes text, the Tasks plugin loaded: in request 398's \
              description (Design round 85, B1), in a branch's name (round 89, A1) and as Refs in a commit's Overview \
-             (round 89, B1), each a link with its card.",
+             (round 89, B1), each a link with its card; and ⌘K given the key (round 78, C3).",
             |c| {
                 tasks(c);
                 c.world = World::keyed();
@@ -472,6 +472,8 @@ pub fn all() -> Vec<Scene> {
                     keys(c, "ctrl-cmd-3");
                     c.set("ARTOO_SNAPSHOT_HOVER", "365,583");
                 })
+                // ⌘K given the key (Design round 78, C3): the issue, the commits that name it, the requests.
+                .value("palette", |c| c.set("ARTOO_SNAPSHOT_PALETTE", "PAY-412"))
                 .value("commit", |c| {
                     c.set(
                         "ARTOO_SNAPSHOT_COMMIT",
