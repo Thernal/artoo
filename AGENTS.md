@@ -506,7 +506,7 @@ formed from the app; when the owner asks for a change the design does not draw, 
   so a new source adds no filter. The tabs are All, Mentions and Reviews (`Why::TABS`); the sources and the other
   kinds are Filter's menu (Design round 90, A3): a field filtering the sources, each with its new count, those with
   nothing new under `Nothing new` (`requests::inbox::sources`), the one picked ticked, then `Kind:` opening the kinds
-  that are not tabs. A plugin's row has its source's mark before its time. A row reads who did what
+  that are not tabs. A plugin's row has its source's mark before its time, its letter in its colour (A4: Jira's `J`); selected, its pane has a head as a notice's — the letter, the id it gives (`Listed::tag`), what it is about, when with its date in its tooltip, Done and its Open words (`part_head`) — over who did what and when, what was written and its facts, a labelled row each under `The issue` when its Open words are `Open issue` (`part_preview`, `fact_row`). A row reads who did what
   (`Notice::says`; what happened alone when nobody is named or nobody did it — `Pipeline failed`), then its source
   before its time (`GitLab · 6 min ago`); new rows first, then `Read`; Filter ⌘F in the bar, as a list's.
 - **A toast reads top to bottom** (#198, `artoo_ui_kit::toast`): who raised it and what happened (`Jira · Assigned to

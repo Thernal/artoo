@@ -412,11 +412,12 @@ impl InboxPage {
                 }
                 // Its head over its pane too, Done and the way to its line in it (Design round 90, A1).
                 InboxRow::Agent(id) => host.answer_preview(id, cx).map(|(head, p)| (Some(head), p)),
+                // Its head over its pane as a notice's (Design round 90, A4).
                 InboxRow::Part(id) => part(id).map(|r| {
                     let (mark, icon, _) = marked(r);
                     (
-                        None,
-                        inbox_view::part_preview(r, source(r), (&mark, icon), on),
+                        Some(inbox_view::part_head(r, source(r), &mark, on)),
+                        inbox_view::part_preview(r, source(r), (&mark, icon)),
                     )
                 }),
             })

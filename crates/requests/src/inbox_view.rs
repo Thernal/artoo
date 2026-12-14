@@ -1162,13 +1162,14 @@ pub fn part_row(
         gist,
         tip,
         project: &r.project,
-        // Where it came from, small at the line's end: `From Sentry` (Design round 90, A3).
+        // Where it came from, small at the line's end: `From Sentry` (Design round 90, A3), its letter in its colour
+        // as every source's mark is (A4: Jira's `J`), not its glyph.
         source: Some(
             div()
                 .id(("inbox-part-source", id))
                 .flex_none()
                 .child(lead(
-                    Face::Mark(mark.to_owned(), source.to_owned(), icon),
+                    Face::Mark(mark.to_owned(), source.to_owned(), None),
                     None,
                     14.,
                 ))
@@ -1180,20 +1181,107 @@ pub fn part_row(
     .on_click(move |_: &ClickEvent, _, cx| pick(InboxEvent::PickPart(id), cx))
 }
 
-/// A part's row selected: its source and when, what happened, what it is about, what was written, and `Open ↵`.
-pub fn part_preview(
+/// The about line without the id the header says already (`PAY-412 Refund…` → `Refund…`).
+fn part_title(r: &artoo_shell_api::notices::Listed) -> String {
+    (r.about.strip_prefix(r.tag.as_str()))
+        .filter(|_| !r.tag.is_empty())
+        .map_or(r.about.as_str(), str::trim_start)
+        .to_owned()
+}
+
+/// A part's row selected, the head over its pane as a notice's (Design round 90, A4): its source's letter, the id it
+/// gives (`PAY-412`), what it is about, when — its date in its tooltip —, Done and the way to it.
+pub fn part_head(
     r: &artoo_shell_api::notices::Listed,
     source: &str,
-    (mark, icon): (&str, Option<&'static str>),
+    mark: &str,
     on: &OnInbox,
 ) -> AnyElement {
     let id = artoo_shell_api::notices::row_id(&r.key);
     let (open, done) = (on.clone(), on.clone());
-    // The about line without the id the header says already (`PAY-412 Refund…` → `Refund…`).
-    let title = (r.about.strip_prefix(r.tag.as_str()))
-        .filter(|_| !r.tag.is_empty())
-        .map_or(r.about.as_str(), str::trim_start)
-        .to_owned();
+    let open_words = if r.open.is_empty() {
+        "Open".to_owned()
+    } else {
+        r.open.clone()
+    };
+    div()
+        .flex_none()
+        .h(px(48.))
+        .pl(px(20.))
+        .pr(px(12.))
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .border_b_1()
+        .border_color(theme::island_border())
+        .text_size(px(13.))
+        .child(
+            div()
+                .id(("inbox-part-mark", id))
+                .flex_none()
+                .child(lead(
+                    Face::Mark(mark.to_owned(), source.to_owned(), None),
+                    None,
+                    22.,
+                ))
+                .tip(format!("From {source}")),
+        )
+        .when(!r.tag.is_empty(), |d| {
+            d.child(
+                div()
+                    .flex_none()
+                    .text_color(theme::faint())
+                    .child(r.tag.clone()),
+            )
+        })
+        .child(
+            hover::cut("inbox-part-title", part_title(r))
+                .flex_1()
+                .min_w_0()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme::text()),
+        )
+        .child(
+            div()
+                .id(("inbox-part-when", id))
+                .flex_none()
+                .text_color(theme::faint())
+                .child(format::short_ago(r.at))
+                .tip(hover::full_date(r.at)),
+        )
+        .child(
+            components::button_with(
+                "inbox-part-done",
+                components::Kind::Outlined,
+                components::Size::Row,
+                Some("check"),
+                "Done",
+            )
+            .tip("Done  E")
+            .on_click(move |_: &ClickEvent, _, cx| done(InboxEvent::DonePart(id), cx)),
+        )
+        .child(
+            components::button_with(
+                "inbox-part-open",
+                components::Kind::Primary,
+                components::Size::Row,
+                None,
+                &open_words,
+            )
+            .tip(format!("{open_words}  ↵"))
+            .on_click(move |_: &ClickEvent, _, cx| open(InboxEvent::OpenPart(id), cx)),
+        )
+        .into_any_element()
+}
+
+/// A part's row selected, under its head (Design round 90, A4): what happened in one line — who, what they did,
+/// when —, what was written, and its facts as a labelled row each under `The issue` (the noun its Open words give).
+pub fn part_preview(
+    r: &artoo_shell_api::notices::Listed,
+    source: &str,
+    (mark, icon): (&str, Option<&'static str>),
+) -> AnyElement {
+    let id = artoo_shell_api::notices::row_id(&r.key);
     // The face says what it is in its tooltip: its source, where, and what happened.
     let whence = [
         source,
@@ -1206,105 +1294,89 @@ pub fn part_preview(
     .map(|w| (*w).to_owned())
     .collect::<Vec<_>>()
     .join(" · ");
-    let face = if r.who.trim().is_empty() {
-        Face::Mark(mark.to_owned(), source.to_owned(), icon)
-    } else {
+    let named = !r.who.trim().is_empty();
+    let face = if named {
         Face::Person(r.who.clone())
-    };
-    let facts = (r.facts.iter()).fold(
-        div().flex().flex_wrap().gap(px(24.)),
-        |row, (label, value)| {
-            row.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .text_size(px(12.))
-                    .child(div().text_color(theme::muted()).child(label.clone()))
-                    .child(
-                        div()
-                            .text_size(px(13.))
-                            .text_color(theme::text())
-                            .child(value.clone()),
-                    ),
-            )
-        },
-    );
-    let open_words = if r.open.is_empty() {
-        "Open"
     } else {
-        r.open.as_str()
+        Face::Mark(mark.to_owned(), source.to_owned(), icon)
     };
+    // Who, bold, then what they did: `Kestrel Okafor assigned it to you`.
+    let did = (r.says.strip_prefix(r.who.as_str()))
+        .filter(|_| named)
+        .map(str::trim_start);
+    let happened = div()
+        .id(("inbox-part-source", id))
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .text_size(px(13.))
+        .text_color(theme::muted())
+        .child(lead(face, None, 18.))
+        .map(|d| match did {
+            Some(did) => d
+                .child(
+                    div()
+                        .flex_none()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(theme::text())
+                        .child(r.who.clone()),
+                )
+                .child(div().min_w_0().child(did.to_owned())),
+            None => d.child(
+                div()
+                    .min_w_0()
+                    .text_color(theme::text())
+                    .child(r.says.clone()),
+            ),
+        })
+        .child(
+            div()
+                .flex_none()
+                .text_color(theme::faint())
+                .child(format!("· {}", format::short_ago(r.at))),
+        )
+        .tip(whence);
+    // `Open issue` → `The issue`; an Open of other words, no heading.
+    let noun = (r.open.strip_prefix("Open "))
+        .filter(|w| !w.is_empty() && w.chars().all(|c| c.is_lowercase() || c == ' '));
     div()
         .p(px(20.))
         .flex()
         .flex_col()
-        .gap(px(10.))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(12.))
-                .text_size(px(12.))
-                .text_color(theme::muted())
-                .when(!r.tag.is_empty(), |d| {
-                    d.child(div().text_color(theme::accent_text()).child(r.tag.clone()))
-                })
-                // Who did it, their face and name as a request's head has them (the owner, 2026-11-27: no lone small
-                // mark); the source's mark alone when nobody is named.
-                .child(
-                    div()
-                        .id(("inbox-part-source", id))
-                        .flex()
-                        .items_center()
-                        .gap(px(6.))
-                        .child(lead(face, None, 20.))
-                        .children(
-                            (!r.who.trim().is_empty())
-                                .then(|| div().flex_none().child(r.who.clone())),
-                        )
-                        .tip(whence),
-                )
-                .child(div().flex_1())
-                .child(
-                    div()
-                        .id(("inbox-part-when", id))
-                        .child(format::short_ago(r.at))
-                        .tip(hover::full_date(r.at)),
-                ),
-        )
-        .child(
-            div()
-                .text_size(px(15.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(title),
-        )
-        .when(r.facts.is_empty(), |d| {
-            d.child(div().text_color(theme::text()).child(r.says.clone()))
-        })
-        .children((!r.text.trim().is_empty() && r.facts.is_empty()).then(|| {
+        .gap(px(14.))
+        .child(happened)
+        .children((!r.text.trim().is_empty()).then(|| {
             div()
                 .text_size(px(13.))
-                .text_color(theme::muted())
+                .text_color(theme::body())
                 .child(r.text.trim().to_owned())
         }))
         .when(!r.facts.is_empty(), |d| {
-            d.child(facts.pb(px(14.)).border_b_1().border_color(theme::border()))
+            d.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .pt(px(6.))
+                    .children(noun.map(|noun| {
+                        div()
+                            .pb(px(10.))
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(theme::muted())
+                            .child(format!("The {noun}"))
+                    }))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .border_t_1()
+                            .border_color(theme::island_border())
+                            .children((r.facts.iter()).map(|(label, value)| {
+                                fact_row(label.clone(), div().child(value.clone()))
+                            })),
+                    ),
+            )
         })
-        .child(
-            div()
-                .flex()
-                .gap_2()
-                .pt(px(4.))
-                .child(
-                    artoo_ui_kit::controls::primary_button("inbox-part-open", open_words, "↵")
-                        .on_click(move |_: &ClickEvent, _, cx| open(InboxEvent::OpenPart(id), cx)),
-                )
-                .child(
-                    bar_button("inbox-part-done", "Done", "E", false)
-                        .on_click(move |_: &ClickEvent, _, cx| done(InboxEvent::DonePart(id), cx)),
-                ),
-        )
         .into_any_element()
 }
 
@@ -1673,32 +1745,37 @@ fn what_happened(n: &Notice, thread: Option<&Thread>) -> Div {
         )
 }
 
+/// A labelled row of facts under a notice or a part (`The request`, `The issue`): the label faint in its column, the
+/// value after it.
+fn fact_row(label: impl Into<SharedString>, value: Div) -> Div {
+    let label: SharedString = label.into();
+    div()
+        .flex()
+        .items_center()
+        .min_h(px(38.))
+        .border_b_1()
+        .border_color(theme::island_border())
+        .text_size(px(13.))
+        .child(
+            div()
+                .w(px(130.))
+                .flex_none()
+                .text_color(theme::faint())
+                .child(label),
+        )
+        .child(
+            value
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .text_color(theme::body()),
+        )
+}
+
 /// The request's facts under the notice, a labelled row each: its state and author, then the pipeline, the approvals
 /// and the changes once read.
 fn request_facts(m: &Mr, facts: Option<&crate::list::Facts>) -> Div {
-    let row = |label: &'static str, value: Div| {
-        div()
-            .flex()
-            .items_center()
-            .min_h(px(38.))
-            .border_b_1()
-            .border_color(theme::island_border())
-            .text_size(px(13.))
-            .child(
-                div()
-                    .w(px(130.))
-                    .flex_none()
-                    .text_color(theme::faint())
-                    .child(label),
-            )
-            .child(
-                value
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .text_color(theme::body()),
-            )
-    };
+    let row = |label: &'static str, value: Div| fact_row(label, value);
     let (state, color) = match m.state {
         MrState::Merged => ("Merged", theme::accent()),
         MrState::Closed => ("Closed", theme::removed()),

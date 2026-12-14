@@ -153,6 +153,30 @@ pub fn all() -> Vec<Scene> {
             },
         ),
         Scene::new(
+            "inbox/jira",
+            "A Jira issue's news in the Inbox, the Tasks plugin loaded (Design round 90, A4): its row with the \
+             tracker's mark before its time, and its pane.",
+            |c| {
+                tasks(c);
+                // Jira alone, as Design draws it: the news' source is `Jira`, its letter `J` (with Trello too it is
+                // the plugin's, `Tasks`).
+                c.files.push((
+                    "tasks-fixture/trackers.txt".into(),
+                    "https://acme.atlassian.net you@acme.example\n".into(),
+                ));
+                c.view("inbox");
+            },
+        )
+        .cross(
+            Axis::new("pane")
+                .value("list", |c| c.set("ARTOO_SNAPSHOT_HOVER", "480,800"))
+                .value("open", |c| {
+                    // PAY-412 assigned to you.
+                    c.set("ARTOO_SNAPSHOT_CLICK", "520,262");
+                    c.set("ARTOO_SNAPSHOT_HOVER", "480,800");
+                }),
+        ),
+        Scene::new(
             "requests/list",
             "Merge requests' list, grouped by whose turn it is.",
             |c| c.view("requests"),
