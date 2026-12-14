@@ -460,7 +460,7 @@ fn kind_row(
                         .text_color(theme::muted()),
                 ),
         )
-        .child(div().flex_1().min_w_0().truncate().child(words))
+        .child(hover::cut("inbox-kind-words", words).flex_1().min_w_0())
         .child(
             icons::icon("chevron-right")
                 .flex_none()

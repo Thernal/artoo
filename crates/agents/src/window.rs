@@ -735,12 +735,13 @@ impl AgentsWindow {
                             .gap(px(8.))
                             .child(chat_badge(letter, hue, false))
                             .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .truncate()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(format!("{}'s changes", n.agent)),
+                                hover::cut(
+                                    gpui::SharedString::from(format!("agents-changes-{}", n.uid)),
+                                    format!("{}'s changes", n.agent),
+                                )
+                                .flex_1()
+                                .min_w_0()
+                                .font_weight(FontWeight::SEMIBOLD),
                             )
                             .child(
                                 div()
@@ -789,13 +790,18 @@ impl AgentsWindow {
                                     .child(
                                         icons::icon(glyph).size(px(12.)).text_color(theme::muted()),
                                     )
+                                    // A branch's name cut in its middle, as everywhere.
                                     .child(
-                                        div()
-                                            .min_w_0()
-                                            .truncate()
-                                            .font_family(theme::code_font())
-                                            .text_color(theme::text())
-                                            .child(place),
+                                        hover::name(
+                                            gpui::SharedString::from(format!(
+                                                "agents-changes-on-{}",
+                                                n.uid
+                                            )),
+                                            place,
+                                        )
+                                        .min_w_0()
+                                        .font_family(theme::code_font())
+                                        .text_color(theme::text()),
                                     ),
                             )
                             .children((!live.is_empty()).then(|| {
@@ -879,10 +885,11 @@ impl AgentsWindow {
                                         .text_color(theme::muted())
                                         .child(icons::file_icon(&x.path, 13.))
                                         .child(
+                                            // The row's tooltip says the whole path.
                                             div()
                                                 .flex_1()
                                                 .min_w_0()
-                                                .truncate()
+                                                .cut_in_tip()
                                                 .font_family(theme::code_font())
                                                 .child(format!("{name}:{}", x.line)),
                                         )
