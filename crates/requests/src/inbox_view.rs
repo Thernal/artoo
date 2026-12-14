@@ -10,7 +10,7 @@ use crate::waiting::{FADED, Waiting};
 use artoo_core::markdown::plain;
 use artoo_hosts_api::{Mr, MrState, Thread};
 use artoo_shell_api::notices::Why;
-use artoo_ui_kit::controls::{self, bar_button, chip};
+use artoo_ui_kit::controls::{self, chip};
 use artoo_ui_kit::discussion::{self, Kind as Button, Source};
 use artoo_ui_kit::excerpt::excerpt_view;
 use artoo_ui_kit::hover::{self, CutInTip, Hover, RowTip, Tip, WasCut};
