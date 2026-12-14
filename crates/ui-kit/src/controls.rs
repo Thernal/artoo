@@ -348,13 +348,16 @@ pub fn setting_frame<E: Styled + ParentElement + FluentBuilder>(name: &SharedStr
         .when(lit, |r| {
             r.bg(theme::info_bg()).child(rail(theme::accent(), 2., 2.))
         })
+        // The keyboard on it: the hover's fill (a lit row keeps its own) and the focus ring 1 px inside its edge
+        // (Design's system, Focus: a row).
+        .when(focus && !lit, |r| r.bg(theme::hover()))
         .when(focus, |r| {
             r.child(
                 div()
                     .absolute()
                     .inset_0()
                     .rounded(px(ROW_RADIUS))
-                    .border_2()
+                    .border_1()
                     .border_color(theme::focus()),
             )
         })

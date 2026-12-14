@@ -872,6 +872,11 @@ fn draw_row(row: RowDraw) -> Stateful<Div> {
         .cursor_pointer()
         .when(on, |s| s.bg(theme::selected()))
         .when(!on, |s| s.hover(|s| s.bg(theme::hover())))
+        // The keys on it: Design's focus ring inside its edge, until the pointer moves.
+        .when(
+            on && artoo_ui_kit::focus::ringed(artoo_ui_kit::focus::LIST),
+            artoo_ui_kit::components::focus_ring,
+        )
         // Read where it is: the dot fades and the title's weight goes regular (round 41).
         .child(motion::toward(
             div()

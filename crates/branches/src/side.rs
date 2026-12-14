@@ -243,6 +243,11 @@ pub fn commit_row(
     // its labels under 360 px leave first. Its card holds them all.
     let (menu, pick) = (acts.clone(), acts.clone());
     let item = row(("commit", ix), selected)
+        // The keys on it: Design's focus ring inside its edge, until the pointer moves.
+        .when(
+            selected && artoo_ui_kit::focus::ringed(artoo_ui_kit::focus::COMMITS),
+            artoo_ui_kit::components::focus_ring,
+        )
         .when(picked, |s| {
             s.bg(theme::tint(theme::T::Success, 12))
                 .border_l_2()
@@ -379,6 +384,10 @@ pub fn compare_row(
     // Two lines as a branch's commits (Design round 89, B2): its message and when, its SHA and who; what a click does
     // in its tooltip while it has no card.
     let item = row(("compare-commit", ix), picked)
+        .when(
+            picked && artoo_ui_kit::focus::ringed(artoo_ui_kit::focus::COMMITS),
+            artoo_ui_kit::components::focus_ring,
+        )
         .h(px(COMPARE_ROW - 2.))
         .flex_col()
         .items_start()

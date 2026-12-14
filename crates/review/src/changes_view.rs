@@ -53,6 +53,12 @@ pub fn changes_left_open() -> bool {
 }
 
 impl Review {
+    /// Whether the keys are on this row of the files island: the folder or group `cursor` (None: the file shown, no
+    /// folder under the cursor), the island having the keyboard and the keys having moved there.
+    fn keyed(&self, cursor: Option<&str>) -> bool {
+        self.fcursor.as_deref() == cursor && artoo_ui_kit::focus::ringed(artoo_ui_kit::focus::FILES)
+    }
+
     /// The Changes section `open` or folded; `keep`: as the user leaves it, not zen's for a while; `moves`: its rows
     /// fold with it (#56, 1).
     pub fn open_changes(&mut self, open: bool, keep: bool, moves: bool, cx: &mut Context<Self>) {
@@ -353,6 +359,11 @@ impl Review {
                             .h(px(artoo_ui_kit::height::ROW))
                             .gap_2()
                             .pl(px(8. + *depth as f32 * 14.))
+                            // The keys on it: Design's focus ring inside its edge, until the pointer moves.
+                            .when(
+                                self.file == ix && self.keyed(None),
+                                artoo_ui_kit::components::focus_ring,
+                            )
                             .when(done, |s| s.text_color(theme::muted()))
                             .children(self.row_box(ix, host, cx))
                             .child(kind_letter(file, done))
@@ -411,6 +422,7 @@ impl Review {
                             dir_row_id(path),
                             self.fcursor.as_deref() == Some(path.as_str()),
                         )
+                        .when(self.keyed(Some(path)), artoo_ui_kit::components::focus_ring)
                         .h(px(artoo_ui_kit::height::ROW))
                         .gap_2()
                         .pl(px(8. + *depth as f32 * 14.))
@@ -464,6 +476,7 @@ impl Review {
                     ("group", group as usize),
                     self.fcursor.as_deref() == Some(key),
                 )
+                .when(self.keyed(Some(key)), artoo_ui_kit::components::focus_ring)
                 .h(px(artoo_ui_kit::height::ROW))
                 .gap(px(6.))
                 .pl(px(2.))
@@ -522,6 +535,10 @@ impl Review {
         };
         let (menu, pick) = (host.clone(), host.clone());
         let item = row(("file", ix), self.file == ix)
+            .when(
+                self.file == ix && self.keyed(None),
+                artoo_ui_kit::components::focus_ring,
+            )
             .h(px(40.))
             .gap_2()
             .when(done, |s| s.text_color(theme::muted()))

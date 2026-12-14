@@ -541,7 +541,13 @@ pub fn select(id: impl Into<ElementId>, value: impl Into<SharedString>) -> State
 /// A row focused from the keyboard (a list is one stop, the arrows inside): the hover's fill and the focus ring inside
 /// its edge, so it does not reach the rows beside it.
 pub fn focused_row<E: Styled>(row: E) -> E {
-    row.bg(theme::hover()).shadow(vec![gpui::BoxShadow {
+    focus_ring(row.bg(theme::hover()))
+}
+
+/// The focus ring inside a row's edge, 1 px, its fill its own: a chosen row the keys are on keeps the chosen fill
+/// (`focus::ringed` says when).
+pub fn focus_ring<E: Styled>(row: E) -> E {
+    row.shadow(vec![gpui::BoxShadow {
         color: theme::focus().into(),
         offset: gpui::point(px(0.), px(0.)),
         blur_radius: px(0.),

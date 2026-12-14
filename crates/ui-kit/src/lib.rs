@@ -12,6 +12,7 @@ pub mod done;
 pub mod emoji_picker;
 pub mod excerpt;
 pub mod file_icons;
+pub mod focus;
 pub mod format;
 pub mod fresh;
 pub mod hover;

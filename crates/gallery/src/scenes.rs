@@ -114,6 +114,23 @@ pub fn all() -> Vec<Scene> {
         )
         .cross(data()),
         Scene::new(
+            "focus/keys",
+            "The row the keys moved to, ringed inside its edge until the pointer moves (Design's system, Focus).",
+            |_| {},
+        )
+        .cross(
+            Axis::new("list")
+                .value("requests", |c| {
+                    c.view("requests");
+                    keys(c, "wait j j");
+                })
+                .value("inbox", |c| {
+                    c.view("inbox");
+                    keys(c, "wait j");
+                })
+                .value("branches", |c| keys(c, "ctrl-cmd-3 wait j j")),
+        ),
+        Scene::new(
             "requests/states",
             "Merge requests' list by state: all, merged, closed; the scopes Mine and To review.",
             |_| {},

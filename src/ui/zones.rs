@@ -96,7 +96,23 @@ impl Workspace {
         out
     }
 
+    /// The zone that has the keyboard as its rows ask for their focus ring (`artoo_ui_kit::focus`): the Inbox's list
+    /// while it has the window, a request's commits on its Commits tab; the diff has no rows.
+    pub(super) fn focus_zone(&self, cx: &App) -> Option<&'static str> {
+        use artoo_ui_kit::focus;
+        match self.zone {
+            Zone::Tool => Some(focus::TOOL),
+            _ if self.inbox => Some(focus::LIST),
+            _ if self.page_tab(cx) == Some(super::nav::Section::Commits) => Some(focus::COMMITS),
+            Zone::List => Some(focus::LIST),
+            Zone::Commits => Some(focus::COMMITS),
+            Zone::Files => Some(focus::FILES),
+            Zone::Diff => None,
+        }
+    }
+
     pub(super) fn step_zone(&mut self, forward: bool, cx: &mut Context<Self>) {
+        artoo_ui_kit::focus::keys_moved();
         let zones = self.zones(cx);
         if zones.is_empty() {
             return;
@@ -124,6 +140,7 @@ impl Workspace {
 
     /// ↑ and ↓ in the zone that has the keyboard.
     pub(super) fn zone_vertical(&mut self, down: bool, cx: &mut Context<Self>) {
+        artoo_ui_kit::focus::keys_moved();
         self.settle_zone(cx);
         // The New merge request card's From or Into list (#159).
         if self.step_branch_list(down, cx) {
@@ -158,6 +175,7 @@ impl Workspace {
 
     /// ← and → : the neighbouring file, or in the file tree open and close folders.
     pub(super) fn zone_horizontal(&mut self, forward: bool, cx: &mut Context<Self>) {
+        artoo_ui_kit::focus::keys_moved();
         match self.zone {
             Zone::Files
                 if !self.view_options(cx).list_files

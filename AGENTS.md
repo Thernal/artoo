@@ -614,7 +614,9 @@ formed from the app; when the owner asks for a change the design does not draw, 
   your own draft ready on its Overview (`mark_ready_here`, `MarkReady` sharing the key with Search requests, which
   it falls through to anywhere else).
 - **Keyboard**: focus zones (branches, commits, files, diff, the open tool window; `ui/zones.rs`) — the one with the keyboard has an
-  outlined island. Tab / ⇧Tab or ⌃2…4 move between them (⌃1 is the branch quick switch); ↑ ↓ (j k) act in the zone, ← → (h l) step files (in the file
+  outlined island, and the row its keys moved to the focus ring 1 px inside its edge until the pointer moves (Design's
+  system, Focus: `artoo_ui_kit::focus` — the tab says which zone has the keyboard as it draws, `focus_zone`; a list's
+  row asks `focus::ringed(zone)` and draws `components::focus_ring`). Tab / ⇧Tab or ⌃2…4 move between them (⌃1 is the branch quick switch); ↑ ↓ (j k) act in the zone, ← → (h l) step files (in the file
   tree they close and open folders), ↵ goes one step in, Space / PageUp / PageDown / Home / End move the diff. A new
   list needs its zone arm in `zone_vertical`, and an island border from `zone_border`.
 - **Which input types** (#168, `ui/typing.rs`): open is not focused. One input at a time has the keyboard

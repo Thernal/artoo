@@ -200,6 +200,8 @@ impl Render for Workspace {
         if !self.settings_open {
             artoo_ui_kit::controls::settings_look_off();
         }
+        // Which list has the keyboard, for the focus ring of the row the keys are on (Design's system, Focus).
+        artoo_ui_kit::focus::set_zone(self.focus_zone(cx));
         debug_assert_eq!(
             self.rv().app_settings(cx),
             self.settings,
@@ -697,6 +699,10 @@ impl Render for Workspace {
                 }
             }))
             .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
+                // The pointer drives again: the keys' focus ring goes.
+                if artoo_ui_kit::focus::pointer_moved() {
+                    cx.notify();
+                }
                 this.mention_pointer(event.position, cx);
                 this.drag_move(event, cx)
             }))

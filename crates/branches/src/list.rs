@@ -621,6 +621,11 @@ fn branch_row(
             .rounded(px(ROW_RADIUS))
             .cursor_pointer()
             .when(picked, |s| s.bg(theme::selected()))
+            // The keys on it: Design's focus ring inside its edge, until the pointer moves.
+            .when(
+                picked && artoo_ui_kit::focus::ringed(artoo_ui_kit::focus::LIST),
+                artoo_ui_kit::components::focus_ring,
+            )
             .when(!picked, |s| s.hover(|s| s.bg(theme::hover())))
             .child(icons::icon(icon).mt(px(2.)).size(px(15.)).text_color(glyph))
             .child(

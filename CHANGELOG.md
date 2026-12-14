@@ -25,6 +25,9 @@ for someone using the app, not for someone reading the code; the commits follow 
   request form opens on it; a commit not pushed yet says so.
 - **Branches has Local and Remote tabs.** The local branches and the working tree on one, each remote's branches on
   the other, open; the counts are the tabs', and the filter finds within the tab shown.
+- **A focus ring where the keys are.** In the list that has the keyboard (the requests, the Inbox, Branches, a
+  branch's commits, the changed files), the row ↑ ↓ moved to is ringed 1 px inside its edge, as Design's system has
+  it, until the pointer moves; Settings' row the keys are on has the same ring on the hover's fill.
 - **⌘K as Design draws it.** The window dims under it (not under the themes, which you try on it), it stands 96 from
   the top on the floating surface, its rows 40 high, its field's words larger; a file's folder is in the code's font,
   cut in its middle so its last folders stay.
