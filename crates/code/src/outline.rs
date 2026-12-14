@@ -67,7 +67,7 @@ impl Render for Outline {
         let rows = outline.into_iter().map(|(line, depth, kind, name)| {
             let host = self.host.clone();
             row(SharedString::from(format!("outline-{line}")), false)
-                .h(px(26.))
+                .h(px(artoo_ui_kit::height::ROW))
                 .pl(px(10. + depth as f32 * 14.))
                 .gap(px(8.))
                 .text_size(px(12.))

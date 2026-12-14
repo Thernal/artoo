@@ -250,7 +250,7 @@ fn body(
                 div()
                     .mx(px(14.))
                     .mb(px(12.))
-                    .h(px(30.))
+                    .h(px(artoo_ui_kit::height::ROW))
                     .pl(px(10.))
                     .pr(px(4.))
                     .flex()

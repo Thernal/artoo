@@ -1328,7 +1328,7 @@ impl Page {
                     .mx(px(8.))
                     .mb(px(4.))
                     .px(px(8.))
-                    .h(px(26.))
+                    .h(px(artoo_ui_kit::height::ROW))
                     .flex()
                     .items_center()
                     .gap(px(8.))

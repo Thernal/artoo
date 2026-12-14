@@ -1175,7 +1175,7 @@ impl Compose {
             let on = on.clone();
             div()
                 .id("compose-audience-everyone")
-                .h(px(22.))
+                .h(px(crate::height::TOOL))
                 .min_w_0()
                 .px(px(6.))
                 .flex()
@@ -1211,7 +1211,7 @@ impl Compose {
             let hue = audience.mark.map_or(tone, |(_, hue)| hue);
             div()
                 .id("compose-audience-agent")
-                .h(px(22.))
+                .h(px(crate::height::TOOL))
                 .min_w_0()
                 .px(px(6.))
                 .flex()
@@ -1243,7 +1243,7 @@ impl Compose {
         };
         div()
             .id("compose-audience")
-            .h(px(26.))
+            .h(px(crate::height::ROW))
             .max_w_full()
             .min_w_0()
             .p(px(1.))

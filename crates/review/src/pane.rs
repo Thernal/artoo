@@ -105,7 +105,7 @@ impl Review {
                         div()
                             .id("unfold-generated")
                             .px_3()
-                            .h(px(26.))
+                            .h(px(artoo_ui_kit::height::ROW))
                             .flex()
                             .items_center()
                             .rounded(px(ROW_RADIUS))

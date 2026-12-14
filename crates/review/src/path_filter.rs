@@ -27,7 +27,7 @@ impl Review {
             .px_2()
             .mx(px(6.))
             .mb(px(6.))
-            .h(px(26.))
+            .h(px(artoo_ui_kit::height::ROW))
             .rounded(px(ROW_RADIUS))
             .border_2()
             .border_color(if active {

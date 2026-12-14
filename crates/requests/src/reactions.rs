@@ -342,7 +342,7 @@ impl Requests {
                 .child(
                     div()
                         .id(("bar-reply", note as usize))
-                        .h(px(26.))
+                        .h(px(artoo_ui_kit::height::TOOL))
                         .px(px(8.))
                         .flex()
                         .items_center()

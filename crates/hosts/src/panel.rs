@@ -1619,7 +1619,7 @@ impl Panel {
             .items_center()
             .gap_2()
             .px_2()
-            .h(px(26.))
+            .h(px(artoo_ui_kit::height::FIELD))
             .rounded(px(artoo_ui_kit::ROW_RADIUS))
             .border_2()
             .border_color(if active {

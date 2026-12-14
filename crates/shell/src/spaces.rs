@@ -529,7 +529,7 @@ fn sections(
             div()
                 .id((id.clone(), 40usize))
                 .flex_none()
-                .h(px(26.))
+                .h(px(artoo_ui_kit::height::ROW))
                 .pl(px(INSET + 2.))
                 .pr(px(8.))
                 .flex()

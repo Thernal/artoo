@@ -459,7 +459,7 @@ pub fn peek_card(look: &PeekLook, left: f32, this: WeakEntity<Review>) -> AnyEle
         .flex()
         .items_center()
         .gap(px(8.))
-        .h(px(30.))
+        .h(px(artoo_ui_kit::height::ROW))
         .px(px(10.))
         .border_b_1()
         .border_color(theme::island_border())

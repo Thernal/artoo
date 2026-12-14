@@ -840,7 +840,7 @@ impl AgentsWindow {
             .id("agents-back")
             .flex_1()
             .min_w_0()
-            .h(px(30.))
+            .h(px(artoo_ui_kit::height::ROW))
             .px(px(6.))
             .flex()
             .items_center()

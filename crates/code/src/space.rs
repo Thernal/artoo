@@ -1099,7 +1099,7 @@ impl CodeSpace {
         artoo_ui_kit::row(SharedString::from(format!("tree-{}", row.path)), selected)
             // Its whole path, whatever the depth (#79).
             .row_tip(selected, row.path.clone())
-            .h(px(26.))
+            .h(px(artoo_ui_kit::height::ROW))
             .pl(px(8. + row.depth as f32 * 14.))
             .gap(px(6.))
             // What git ignores, or a tool rebuilds, fainter, as IDEs draw it.
@@ -1709,7 +1709,7 @@ impl CodeSpace {
                                 let folder = path.to_owned();
                                 div()
                                     .id("dir-note-start")
-                                    .h(px(30.))
+                                    .h(px(artoo_ui_kit::height::ROW))
                                     .px(px(10.))
                                     .flex()
                                     .items_center()
@@ -1831,7 +1831,7 @@ impl CodeSpace {
                     .child(
                         div()
                             .id("code-go-to-file")
-                            .h(px(30.))
+                            .h(px(artoo_ui_kit::height::FIELD))
                             .px(px(10.))
                             .flex()
                             .items_center()

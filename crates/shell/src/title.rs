@@ -118,7 +118,7 @@ fn title_bar(bar: TitleBar, host: Rc<dyn TitleHost>) -> impl IntoElement {
                         .flex_shrink(1.)
                         .min_w(px(40.))
                         .w(px(if tabbed { 220. } else { 360. }))
-                        .h(px(26.))
+                        .h(px(artoo_ui_kit::height::ROW))
                         .flex()
                         .items_center()
                         .gap(px(8.))

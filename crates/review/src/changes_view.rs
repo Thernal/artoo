@@ -348,10 +348,9 @@ impl Review {
                     .w_full()
                     .h(px(28.))
                     .px(px(6.))
-                    .py(px(1.))
                     .child(
                         row(("file", ix), self.file == ix)
-                            .h(px(26.))
+                            .h(px(artoo_ui_kit::height::ROW))
                             .gap_2()
                             .pl(px(8. + *depth as f32 * 14.))
                             .when(done, |s| s.text_color(theme::muted()))
@@ -407,13 +406,12 @@ impl Review {
                     .w_full()
                     .h(px(28.))
                     .px(px(6.))
-                    .py(px(1.))
                     .child(
                         row(
                             dir_row_id(path),
                             self.fcursor.as_deref() == Some(path.as_str()),
                         )
-                        .h(px(26.))
+                        .h(px(artoo_ui_kit::height::ROW))
                         .gap_2()
                         .pl(px(8. + *depth as f32 * 14.))
                         .text_color(theme::muted())
@@ -459,7 +457,6 @@ impl Review {
             .w_full()
             .h(px(if tree { 28. } else { 42. }))
             .px(px(6.))
-            .py(px(1.))
             .flex()
             .items_end()
             .child(
@@ -467,7 +464,7 @@ impl Review {
                     ("group", group as usize),
                     self.fcursor.as_deref() == Some(key),
                 )
-                .h(px(26.))
+                .h(px(artoo_ui_kit::height::ROW))
                 .gap(px(6.))
                 .pl(px(2.))
                 .pr(px(4.))

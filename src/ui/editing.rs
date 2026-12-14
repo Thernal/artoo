@@ -355,7 +355,7 @@ impl Workspace {
             .min_w_0()
             .flex()
             .items_center()
-            .h(px(30.))
+            .h(px(artoo_ui_kit::height::FIELD))
             .px(px(8.))
             .rounded(px(ROW_RADIUS))
             .border_2()
@@ -427,7 +427,7 @@ impl Workspace {
         };
         let button = |id: &'static str, label: String| {
             discussion::button(id, label, None, discussion::Kind::Quiet)
-                .h(px(26.))
+                .h(px(artoo_ui_kit::height::ROW))
                 .px(px(10.))
         };
         let (compare, discard, save) = (this.clone(), this.clone(), this);
@@ -516,7 +516,7 @@ impl Workspace {
                             None,
                             discussion::Kind::Primary(theme::accent()),
                         )
-                        .h(px(26.))
+                        .h(px(artoo_ui_kit::height::ROW))
                         .px(px(10.))
                         .on_click(move |_: &ClickEvent, _, cx| {
                             save.update(cx, |this, cx| this.save_proposal(iid, cx)).ok();

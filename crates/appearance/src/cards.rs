@@ -385,7 +385,7 @@ pub fn small_button(
         .id(id)
         .flex_none()
         .px(px(10.))
-        .h(px(26.))
+        .h(px(artoo_ui_kit::height::ROW))
         .flex()
         .items_center()
         .gap(px(6.))

@@ -460,7 +460,7 @@ fn small(
 ) -> gpui::Stateful<gpui::Div> {
     div()
         .id((id.0, id.1 as usize))
-        .h(px(26.))
+        .h(px(artoo_ui_kit::height::ROW))
         .px(px(8.))
         .flex()
         .items_center()

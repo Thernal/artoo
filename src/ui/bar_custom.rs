@@ -323,7 +323,7 @@ impl Render for DragDefault {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
             .px(px(8.))
-            .h(px(26.))
+            .h(px(artoo_ui_kit::height::ROW))
             .flex()
             .items_center()
             .rounded(px(6.))

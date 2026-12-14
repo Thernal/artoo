@@ -86,7 +86,7 @@ impl Review {
                         .flex()
                         .items_center()
                         .gap_2()
-                        .h(px(26.))
+                        .h(px(artoo_ui_kit::height::ROW))
                         .px_2()
                         .rounded(px(ROW_RADIUS))
                         .border_1()

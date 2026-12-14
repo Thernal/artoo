@@ -146,7 +146,7 @@ fn form_at(
         div()
             .id(("form-own", id as usize))
             .mt(px(2.))
-            .h(px(30.))
+            .h(px(artoo_ui_kit::height::FIELD))
             .px(px(10.))
             .flex()
             .items_center()
@@ -172,7 +172,7 @@ fn form_at(
     let button = |idn: (&'static str, usize), label: String, primary: bool| {
         div()
             .id(idn)
-            .h(px(26.))
+            .h(px(artoo_ui_kit::height::ROW))
             .px(px(10.))
             .flex()
             .items_center()

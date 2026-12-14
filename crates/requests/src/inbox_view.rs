@@ -378,7 +378,7 @@ pub fn source_picker(
         .text_size(px(13.))
         .child(
             div()
-                .h(px(30.))
+                .h(px(artoo_ui_kit::height::ROW))
                 .mb(px(4.))
                 .px(px(8.))
                 .flex()

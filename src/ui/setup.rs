@@ -185,7 +185,7 @@ impl Workspace {
                     });
                     Some(
                         div()
-                            .h(px(30.))
+                            .h(px(artoo_ui_kit::height::ROW))
                             .px(px(10.))
                             .flex()
                             .items_center()

@@ -362,7 +362,7 @@ pub fn hint() -> Option<Div> {
             .justify_center()
             .child(
                 div()
-                    .h(px(30.))
+                    .h(px(crate::height::ROW))
                     .px(px(12.))
                     .flex()
                     .items_center()

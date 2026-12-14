@@ -208,7 +208,7 @@ impl Workspace {
             );
         let row = |i: usize, body: gpui::Div| {
             super::row(SharedString::from(format!("beside-{i}")), i == at)
-                .h(px(26.))
+                .h(px(artoo_ui_kit::height::ROW))
                 .flex_none()
                 .child(body.flex_1().min_w_0())
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.pick_beside(i, cx)))

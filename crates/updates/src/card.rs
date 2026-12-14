@@ -632,7 +632,7 @@ fn watch_more(scroll: ScrollHandle, more: Rc<Cell<bool>>) -> impl IntoElement {
 fn button(id: &'static str, label: &'static str, primary: bool) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
-        .h(px(30.))
+        .h(px(artoo_ui_kit::height::ROW))
         .px(px(12.))
         .flex()
         .items_center()

@@ -126,7 +126,7 @@ pub fn render_list(choices: &[Choice], pick: usize) -> Div {
                     );
             }
             div()
-                .h(px(26.))
+                .h(px(crate::height::ROW))
                 .px(px(8.))
                 .flex()
                 .items_center()

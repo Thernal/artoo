@@ -431,7 +431,7 @@ impl Pipelines {
             }
         );
         row(("pipelines-row", id), open)
-            .h(px(30.))
+            .h(px(artoo_ui_kit::height::ROW))
             .gap(px(8.))
             .text_size(px(12.))
             .child(
@@ -554,7 +554,7 @@ impl Pipelines {
             .flex()
             .items_center()
             .gap(px(8.))
-            .h(px(26.))
+            .h(px(artoo_ui_kit::height::ROW))
             .pl(px(34.))
             .pr(px(8.))
             .rounded(px(artoo_ui_kit::ROW_RADIUS))
