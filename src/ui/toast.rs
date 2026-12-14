@@ -137,6 +137,30 @@ impl Workspace {
         self.toasts.update(cx, |t, cx| t.show(text, true, cx));
     }
 
+    /// Work under way, a toast with a spinner until `toast_settle` says its end in it (Design round 68, C4).
+    pub(super) fn toast_working(&mut self, text: SharedString, cx: &mut Context<Self>) -> u64 {
+        self.toasts
+            .update(cx, |t, cx| t.show_working(text, None, cx))
+    }
+
+    /// The work of toast `id` ended: it went well (`words`), or the error `Err` says, in the same toast.
+    pub(super) fn toast_settle(
+        &mut self,
+        id: u64,
+        end: Result<Words, String>,
+        cx: &mut Context<Self>,
+    ) {
+        let (words, info) = match end {
+            Ok(words) => (words, true),
+            Err(error) => match split_error(&error) {
+                (title, Some(body)) => (Words::new(title).about(body), false),
+                (title, None) => (Words::new(title), false),
+            },
+        };
+        self.toasts
+            .update(cx, |t, cx| t.settle(id, words, info, None, cx));
+    }
+
     /// A toast: news alone, or with a button, about `count` things — a toast with the same button
     /// still showing goes, its count added to this one's, and the toast words the sum (#150).
     ///

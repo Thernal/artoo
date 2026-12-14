@@ -9,6 +9,7 @@
 use super::Workspace;
 use artoo_agents_api::bus::RequestDraft;
 use artoo_hosts_api::Undone;
+use artoo_ui_kit::toast::Words;
 use gpui::Context;
 
 impl Workspace {
@@ -69,13 +70,16 @@ impl Workspace {
                 ..Default::default()
             },
         };
-        let said = match &onto {
-            None => format!("Reverting {number}…"),
-            Some(onto) => format!("Cherry-picking {number} onto {onto}…"),
+        let (said, done) = match &onto {
+            None => (format!("Reverting {number}…"), format!("Reverted {number}")),
+            Some(onto) => (
+                format!("Cherry-picking {number} onto {onto}…"),
+                format!("Cherry-picked {number} onto {onto}"),
+            ),
         };
         self.undo_on_host(
             root,
-            said,
+            (said, done),
             draft,
             move || match onto {
                 None => host.revert(iid, &landed, &target),
@@ -127,7 +131,7 @@ impl Workspace {
                     description: format!("Reverts {short}."),
                     ..Default::default()
                 },
-                format!("Reverting {short}…"),
+                (format!("Reverting {short}…"), format!("Reverted {short}")),
             ),
             Some(onto) => (
                 RequestDraft {
@@ -136,7 +140,10 @@ impl Workspace {
                     description: format!("{short} again, into {onto}."),
                     ..Default::default()
                 },
-                format!("Cherry-picking {short} onto {onto}…"),
+                (
+                    format!("Cherry-picking {short} onto {onto}…"),
+                    format!("Cherry-picked {short} onto {onto}"),
+                ),
             ),
         };
         let here = root.clone();
@@ -159,17 +166,18 @@ impl Workspace {
         );
     }
 
-    /// What `make` makes on the host, said in a toast as it starts: a branch is fetched and opens with `draft`, GitHub's
-    /// request opens; a refusal is the page's error.
+    /// What `make` makes on the host, in a toast while it works (`said.0`), its end then in the same toast (Design
+    /// round 68, C4): `said.1` and the branch made, which is fetched and opens with `draft`, or GitHub's request, which
+    /// opens; or the host's refusal. No Cancel: once asked, the host makes it.
     fn undo_on_host(
         &mut self,
         root: std::path::PathBuf,
-        said: String,
+        (said, done): (String, String),
         draft: RequestDraft,
         make: impl FnOnce() -> anyhow::Result<Undone> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
-        self.toast_info(said.into(), cx);
+        let toast = self.toast_working(said.into(), cx);
         let work = cx.background_executor().spawn(async move {
             let made = make().map_err(|e| e.to_string())?;
             // The branch the host made, here as its remote-tracking ref, for the form to read.
@@ -181,12 +189,18 @@ impl Workspace {
         cx.spawn(async move |this, cx| {
             let made = work.await;
             this.update(cx, |this, cx| match made {
-                Ok(Undone::Branch(name)) => this.open_undoing(name, draft, cx),
-                Ok(Undone::Request(number)) => this.open_request(number, cx),
-                Err(e) => {
-                    this.error = Some(e.into());
-                    cx.notify();
+                Ok(Undone::Branch(name)) => {
+                    let words = Words::new(done).about(name.clone());
+                    this.toast_settle(toast, Ok(words), cx);
+                    this.open_undoing(name, draft, cx);
                 }
+                Ok(Undone::Request(number)) => {
+                    let request = artoo_ui_kit::words::number(number);
+                    let words = Words::new(done).about(format!("{request} opened as a draft"));
+                    this.toast_settle(toast, Ok(words), cx);
+                    this.open_request(number, cx);
+                }
+                Err(e) => this.toast_settle(toast, Err(e), cx),
             })
             .ok();
         })

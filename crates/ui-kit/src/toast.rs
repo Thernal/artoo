@@ -2,7 +2,8 @@
 //! (`Jira · Assigned to you`), the item it is about under it, then its actions — one on the words' row, two under the
 //! words with the main one first and filled (Design round 68, C1 and C2), `⌥↵` on the newest one with a button, and
 //! `⋯` for what its kind offers —; ✕ in the corner. Its time runs unseen, as Linear's, held while the pointer is on
-//! the toast. Errors, news, and news with a button. What a button does is the tab's: an act of its own
+//! the toast. Errors, news, and news with a button; and work under way — a spinner and Cancel, its end then said in
+//! the same toast (`show_working`, `settle`; Design round 68, C4). What a button does is the tab's: an act of its own
 //! kind `A` (what an agent left offers to go and see it, #150), handed back to the runner the tab gave, or a closure
 //! (Undo of a deleted draft, #76).
 
@@ -93,6 +94,8 @@ pub struct Words {
     pub announce: Option<SharedString>,
     /// What the ⋯'s tooltip says: the kind's sentence (`Turn off banners for Jira · Assigned to you`).
     pub more_tip: Option<SharedString>,
+    /// Work under way (`Reverting !412…`): a spinner in the mark, its time not running until it is settled.
+    pub working: bool,
 }
 
 /// One fact of a toast's body: a glyph before it, or drawn as a pill.
@@ -195,6 +198,12 @@ impl Words {
     pub fn live(self) -> Self {
         Self { live: true, ..self }
     }
+    pub fn working(self) -> Self {
+        Self {
+            working: true,
+            ..self
+        }
+    }
 
     pub fn facts(self, facts: Vec<Fact>) -> Self {
         Self { facts, ..self }
@@ -283,6 +292,9 @@ fn undoes<A>(b: &Button<A>, label: fn(&A) -> &'static str) -> bool {
     }
 }
 
+/// What a button of words does (Undo, Cancel).
+pub type OnPress = Rc<dyn Fn(&mut App)>;
+
 /// What the tab does when a button with act `A` is pressed.
 pub type OnAct<A> = Rc<dyn Fn(A, &mut App)>;
 
@@ -327,6 +339,52 @@ impl<A: Clone + PartialEq + 'static> Toasts<A> {
         cx: &mut Context<Self>,
     ) {
         self.push(words.into(), Some(Button::Run(label, run)), true, cx);
+    }
+
+    /// Work under way (Design round 68, C4): `words` with a spinner, `Cancel` doing `cancel` where the work can be
+    /// stopped, staying until `settle` says its end in the same toast. Its id, for that.
+    pub fn show_working(
+        &mut self,
+        words: impl Into<Words>,
+        cancel: Option<OnPress>,
+        cx: &mut Context<Self>,
+    ) -> u64 {
+        let words = words.into().working();
+        let cancel = cancel.map(|run| Button::Run("Cancel", run));
+        self.push(words, cancel, true, cx)
+    }
+
+    /// The work of toast `id` ended: `words` in its place (`info`: it went well, else an error), with a button
+    /// `label` doing `run`, its time running from now. Closed meanwhile (✕), the end comes as a toast of its own.
+    pub fn settle(
+        &mut self,
+        id: u64,
+        words: impl Into<Words>,
+        info: bool,
+        button: Option<(&'static str, OnPress)>,
+        cx: &mut Context<Self>,
+    ) {
+        let words: Words = words.into();
+        let button = button.map(|(label, run)| Button::Run(label, run));
+        let Some(toast) = (self.list.iter_mut()).find(|t| t.id == id && !t.leaving) else {
+            self.push(words, button, info, cx);
+            return;
+        };
+        if !info {
+            artoo_core::applog::line(&words.text);
+        }
+        toast.tone = words
+            .tone
+            .unwrap_or(if info { Tone::Success } else { Tone::Error });
+        toast.words = Words {
+            working: false,
+            ..words
+        };
+        toast.button = button;
+        toast.second = None;
+        (toast.left, toast.since, toast._timer) = (SHOWN, None, Task::ready(()));
+        self.run_front(cx);
+        cx.notify();
     }
 
     /// The count of the toasts doing `act` still showing, taken: they go, a toast of `act` about `count` more
@@ -404,7 +462,7 @@ impl<A: Clone + PartialEq + 'static> Toasts<A> {
         button: Option<Button<A>>,
         info: bool,
         cx: &mut Context<Self>,
-    ) {
+    ) -> u64 {
         // Errors go in the app's log, for a report to carry (#118).
         if !info {
             artoo_core::applog::line(&words.text);
@@ -439,6 +497,7 @@ impl<A: Clone + PartialEq + 'static> Toasts<A> {
         self.list.drain(..over);
         self.run_front(cx);
         cx.notify();
+        id
     }
 
     /// The toast in front of the deck: the newest still showing (round 68 C3).
@@ -451,7 +510,8 @@ impl<A: Clone + PartialEq + 'static> Toasts<A> {
     fn run_front(&mut self, cx: &mut Context<Self>) {
         let front = self.front().filter(|_| !self.spread);
         for toast in self.list.iter_mut().filter(|t| !t.leaving) {
-            match (Some(toast.id) == front, toast.since) {
+            // Work under way stays until it is settled.
+            match (Some(toast.id) == front && !toast.words.working, toast.since) {
                 (true, None) => {
                     toast.since = Some(Instant::now());
                     toast._timer = Self::timer(toast.id, toast.left, cx);
@@ -526,8 +586,9 @@ impl<A: Clone + PartialEq + 'static> Toasts<A> {
 
     /// The newest toast with a button still showing: what `⌥↵` presses.
     fn newest_button(&self) -> Option<u64> {
+        // Not a working toast's Cancel: ⌥↵ never stops work.
         (self.list.iter().rev())
-            .find(|t| !t.leaving && t.button.is_some())
+            .find(|t| !t.leaving && !t.words.working && t.button.is_some())
             .map(|t| t.id)
     }
 
@@ -647,7 +708,7 @@ fn tone_ink(tone: Tone) -> Rgba {
 
 /// The 24 px slot every toast has at its left: a source's monogram (with a badge when a person is the cause, or a
 /// live dot for a chat that is listening), or the tone's glyph.
-fn mark_slot(words: &Words, tone: Tone) -> gpui::Div {
+fn mark_slot(words: &Words, tone: Tone, id: u64, still: bool) -> gpui::Div {
     let (ink, inside) = match (&words.mark, &words.source) {
         (Some((letter, hue)), _) => (*hue, Some(letter.to_string())),
         // A source's news that went well wears the tone's glyph, not the source's letter (`GitLab · Connected`).
@@ -690,6 +751,25 @@ fn mark_slot(words: &Words, tone: Tone) -> gpui::Div {
             .rounded(px(6.))
             .bg(crate::monogram::tint(ink))
             .child(letter),
+        // Work under way: a ring turning, a second a turn; still where motion is reduced.
+        None if words.working => {
+            let ring = icons::icon("loader")
+                .size(px(crate::tokens::ICON_SIZE_LG))
+                .text_color(theme::muted());
+            match still {
+                true => slot.child(ring),
+                false => slot.child(gpui::AnimationExt::with_animation(
+                    ring,
+                    ("toast-spin", id as usize),
+                    gpui::Animation::new(std::time::Duration::from_secs(1)).repeat(),
+                    |ring, t| {
+                        ring.with_transformation(gpui::Transformation::rotate(gpui::radians(
+                            t * std::f32::consts::TAU,
+                        )))
+                    },
+                )),
+            }
+        }
         None => slot.child(
             icons::icon(tone.glyph())
                 .size(px(crate::tokens::ICON_SIZE_LG))
@@ -802,6 +882,7 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let label = self.label;
         let (newest, undo) = (self.newest_button(), self.newest_undo());
+        let still = cx.reduce_motion();
         let toasts = self.list.iter().map(|t| {
             let (id, leaving) = (t.id, t.leaving);
             let button = match &t.button {
@@ -912,7 +993,7 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
                 .text_size(px(crate::tokens::FONT_SIZE_BODY))
                 .line_height(px(crate::tokens::LINE_HEIGHT_BODY))
                 .children(words.announce.clone().map(|said| announced(id, said)))
-                .child(mark_slot(words, t.tone))
+                .child(mark_slot(words, t.tone, id, still))
                 .child(
                     div()
                         .flex_1()
@@ -1099,6 +1180,38 @@ mod tests {
                 assert_eq!(t.front(), Some(t.list[0].id));
                 assert!(t.list[0].since.is_some());
                 assert_eq!(t.list[0].left, kept);
+            });
+        });
+    }
+
+    #[test]
+    fn work_stays_until_settled_then_says_its_end_in_the_same_toast() {
+        gpui::TestAppContext::single().update(|cx| {
+            let toasts = toasts(cx);
+            toasts.update(cx, |t, cx| {
+                let id = t.show_working("Reverting !412…", None, cx);
+                // In front, but its time does not run; ⌥↵ has nothing to press.
+                assert_eq!(t.front(), Some(id));
+                assert!(t.list[0].since.is_none() && t.list[0].words.working);
+                assert!(t.newest_button().is_none());
+                t.settle(
+                    id,
+                    Words::new("Reverted !412").about("revert-412"),
+                    true,
+                    None,
+                    cx,
+                );
+                // The same toast, its end said, its time running now.
+                assert_eq!((t.list.len(), t.list[0].id), (1, id));
+                assert!(!t.list[0].words.working && t.list[0].since.is_some());
+                assert_eq!(t.list[0].tone, Tone::Success);
+                assert_eq!(t.list[0].words.text.as_ref(), "Reverted !412");
+                // Closed while it worked, its end comes as a toast of its own.
+                let gone = t.show_working("Cherry-picking !412…", None, cx);
+                t.dismiss(gone, cx);
+                t.settle(gone, "Not reached", false, None, cx);
+                let last = t.list.last().map(|t| (t.id != gone, t.tone));
+                assert_eq!(last, Some((true, Tone::Error)));
             });
         });
     }
