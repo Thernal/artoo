@@ -13,6 +13,21 @@ pub enum Why {
 
 impl Why {
     pub const ALL: [Why; 4] = [Why::Mentions, Why::Reviews, Why::Asks, Why::Failures];
+    /// The Inbox's tabs after All (Design round 90, A3): the rest are kinds in Filter's menu.
+    pub const TABS: [Why; 2] = [Why::Mentions, Why::Reviews];
+
+    /// Its tab's name, shorter than its filter's: `Reviews`.
+    pub fn tab(self) -> &'static str {
+        match self {
+            Why::Reviews => "Reviews",
+            why => why.name(),
+        }
+    }
+
+    /// Whether it is a tab of the Inbox's, not a kind in Filter's menu.
+    pub fn is_tab(self) -> bool {
+        Why::TABS.contains(&self)
+    }
 
     /// Its filter's name.
     pub fn name(self) -> &'static str {

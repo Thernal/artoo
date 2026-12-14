@@ -5,10 +5,9 @@
 use crate::review::{Comment, State};
 use artoo_core::git::LineKind;
 use artoo_core::markdown::plain;
-use artoo_ui_kit::controls::bar_button;
 use artoo_ui_kit::excerpt::{Excerpt, ExcerptLine, excerpt_view};
 use artoo_ui_kit::hover::{self, CutInTip, Hover as _, RowTip};
-use artoo_ui_kit::{ROW_RADIUS, discussion, format, icons, motion, px, theme, words};
+use artoo_ui_kit::{ROW_RADIUS, components, discussion, format, icons, motion, px, theme, words};
 use gpui::{AnyElement, ClickEvent, Div, FontWeight, Stateful, div, prelude::*};
 
 /// What an answer is drawn with and a click on it asks, the contract's.
@@ -151,82 +150,17 @@ pub fn answer_row(c: &Comment, from: From, look: AnswerLook, on: &OnAnswer) -> S
         .on_click(move |_: &ClickEvent, _, cx| on(AnswerEvent::Pick(id), cx))
 }
 
-/// The answer to note `c` selected: the request's number, author and title, the purple `thread` itself — your note,
-/// what the agent said, its form, your answer and Send, or Resolve —, and the way to its line. On no request the head
-/// says whose and where, and the lines the note is on are shown as they were.
-pub fn answer_preview(c: &Comment, from: From, thread: AnyElement, on: &OnAnswer) -> AnyElement {
-    let From { agent, chat, about } = from;
-    let id = c.id;
-    let at = c.replies.last().map_or(0, |r| r.at);
-    let when = div()
-        .id("inbox-agent-when")
-        .child(format::short_ago(at))
-        .tip(hover::full_date(at));
-    let props = div()
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .gap_2()
-        .text_size(px(12.))
-        .text_color(theme::muted());
-    // As a request's notice heads its preview (#202): the number, its author, when.
-    let props = match &about {
-        Some(a) => props
-            .child(
-                div()
-                    .font_family(theme::code_font())
-                    .text_color(theme::accent_text())
-                    .child(words::number(a.number)),
-            )
-            .child(
-                div()
-                    .flex()
-                    .min_w_0()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(discussion::avatar(&a.author, false, 20.))
-                    .child(div().flex_none().child(a.author.clone())),
-            )
-            .child(when),
-        None => props
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .text_color(theme::agent())
-                    .child(icons::icon("bot").size(px(14.)).text_color(theme::agent()))
-                    .child(if chat.is_empty() {
-                        agent.clone()
-                    } else {
-                        format!("{agent} · {chat}")
-                    })
-                    .child(div().text_color(theme::agent()).child(verb(c))),
-            )
-            .children(c.branch.clone().filter(|b| !b.is_empty()).map(|b| {
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(
-                        icons::icon("branch")
-                            .size(px(14.))
-                            .text_color(theme::muted()),
-                    )
-                    .child(div().font_family(theme::code_font()).child(b))
-            }))
-            .child(div().flex_1())
-            .child(when.text_color(theme::faint())),
-    };
-    let title = div()
-        .text_size(px(19.))
-        .line_height(px(26.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .child(
-            about
-                .as_ref()
-                .map_or_else(|| note_place(c), |a| a.title.clone()),
-        );
+/// The answer to note `c` selected (Design round 90, A1 and A5): its pane's head — the agent's face, the request by
+/// its number and title (else the note's place), Done and the way to its line —, then its body: the lines it is on
+/// when on no request, and its thread (`thread`, the tab's), headed by its place as a discussion is.
+pub fn answer_preview(
+    c: &Comment,
+    from: From,
+    thread: AnyElement,
+    on: &OnAnswer,
+) -> (AnyElement, AnyElement) {
+    let head = answer_head(c, &from, on);
+    let about = from.about;
     // The lines the note is on, as they were when it was written; on a request the thread's head names the place.
     let lines = about.is_none() && !c.is_folder() && c.on.is_none() && !c.code.is_empty();
     let code = lines.then(|| {
@@ -249,33 +183,82 @@ pub fn answer_preview(c: &Comment, from: From, thread: AnyElement, on: &OnAnswer
             .collect();
         excerpt_view(&c.path, c.line, Some(Some(&Excerpt { lines })))
     });
-    let (open_on, done_on) = (on.clone(), on.clone());
-    // The question is asked on its line: the button says where it leads (I1).
-    let asking = c.state != State::Addressed && c.replies.last().is_some_and(|r| r.form.is_some());
-    let open = bar_button(
-        "inbox-agent-open",
-        if asking {
-            "Open at the question"
-        } else {
-            "Open at the line"
-        },
-        "↵",
-        true,
-    )
-    .on_click(move |_: &ClickEvent, _, cx| open_on(AnswerEvent::Open(id), cx));
-    let later = bar_button("inbox-agent-done", "Done", "E", false)
-        .on_click(move |_: &ClickEvent, _, cx| done_on(AnswerEvent::Done, cx));
-    div()
+    let body = div()
         .flex()
         .flex_col()
         .gap(px(14.))
         .px(px(28.))
         .py(px(22.))
         .max_w(px(820.))
-        .child(props)
-        .child(title)
         .children(code)
         .child(div().mx(px(-12.)).child(thread))
-        .child(div().flex().gap_2().child(open).child(later))
+        .into_any_element();
+    (head, body)
+}
+
+/// The answer's pane's head, staying over it as it scrolls (Design round 90, A1): the agent's face, the request's
+/// number and title or the note's place, then Done and, primary, the way to the question's line.
+fn answer_head(c: &Comment, from: &From, on: &OnAnswer) -> AnyElement {
+    let id = c.id;
+    let (open_on, done_on) = (on.clone(), on.clone());
+    // The question is asked on its line: the button says where it leads (I1).
+    let asking = c.state != State::Addressed && c.replies.last().is_some_and(|r| r.form.is_some());
+    let open = if asking {
+        "Open at the question"
+    } else {
+        "Open at the line"
+    };
+    div()
+        .flex_none()
+        .h(px(48.))
+        .pl(px(20.))
+        .pr(px(12.))
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .border_b_1()
+        .border_color(theme::island_border())
+        .text_size(px(13.))
+        .child(discussion::agent_face(22.))
+        .children(from.about.as_ref().map(|a| {
+            div()
+                .flex_none()
+                .text_color(theme::faint())
+                .child(words::number(a.number))
+        }))
+        .child(
+            hover::cut(
+                "inbox-agent-title",
+                from.about
+                    .as_ref()
+                    .map_or_else(|| note_place(c), |a| a.title.clone()),
+            )
+            .flex_1()
+            .min_w_0()
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(theme::text()),
+        )
+        .child(
+            components::button_with(
+                "inbox-agent-done",
+                components::Kind::Outlined,
+                components::Size::Row,
+                Some("check"),
+                "Done",
+            )
+            .tip("Done  E")
+            .on_click(move |_: &ClickEvent, _, cx| done_on(AnswerEvent::Done, cx)),
+        )
+        .child(
+            components::button_with(
+                "inbox-agent-open",
+                components::Kind::Primary,
+                components::Size::Row,
+                None,
+                open,
+            )
+            .tip(format!("{open}  ↵"))
+            .on_click(move |_: &ClickEvent, _, cx| open_on(AnswerEvent::Open(id), cx)),
+        )
         .into_any_element()
 }

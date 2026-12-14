@@ -61,6 +61,13 @@ for someone using the app, not for someone reading the code; the commits follow 
   Your own; Agents a card for each agent. Each section's name in the left column has its glyph, the section's title
   is larger, and Done is a plain button at the column's foot. A search that finds nothing says so with its glyph and
   Clear the search.
+- **Your agent's question in the Inbox reads as a thread.** Its pane's head names the request and holds Done and
+  Open at the question, as a notification's does. Under it, one card headed by the file and line: your note under your
+  face, the agent's question with its choices, then Anything to add? and Send answer.
+- **The Inbox's tabs: All, Mentions, Reviews.** Where it came from and the other kinds are in Filter, the funnel
+  beside the tabs: its field finds a source, each with what is new from it, and Kind: holds Asks you and Failures.
+  Filter is lit while it narrows the list, and its tooltip says to what. A row from a plugin (Jira, Sentry) shows that
+  source's mark before its time.
 - **Notifications: Inbox, Banner, Sound.** Settings → Notifications lists each kind's switches as three glyphs: the
   Inbox; a banner — the toast while Artoo is in front and the system's notification while it is not, one switch for
   both —; and a sound, the system's alert sound as the notice comes. Mentions and an agent's question sound by

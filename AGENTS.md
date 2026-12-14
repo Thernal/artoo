@@ -497,8 +497,10 @@ formed from the app; when the owner asks for a change the design does not draw, 
   skipped).
 - **The Inbox files a row by what happened, and names its source** (#197): a kind is declared under one of a fixed
   set (`Kind::why`, `artoo_core::notice::Why`: Mentions, Review requests, Asks you, Failures; none, under All only),
-  so a new source adds no filter; the sources are one `Source: All ▾`, a list filtered by typing, each with its new
-  count, those with nothing new under `Nothing new` (`requests::inbox::sources`). A row reads who did what
+  so a new source adds no filter. The tabs are All, Mentions and Reviews (`Why::TABS`); the sources and the other
+  kinds are Filter's menu (Design round 90, A3): a field filtering the sources, each with its new count, those with
+  nothing new under `Nothing new` (`requests::inbox::sources`), the one picked ticked, then `Kind:` opening the kinds
+  that are not tabs. A plugin's row has its source's mark before its time. A row reads who did what
   (`Notice::says`; what happened alone when nobody is named or nobody did it — `Pipeline failed`), then its source
   before its time (`GitLab · 6 min ago`); new rows first, then `Read`; Filter ⌘F in the bar, as a list's.
 - **A toast reads top to bottom** (#198, `artoo_ui_kit::toast`): who raised it and what happened (`Jira · Assigned to

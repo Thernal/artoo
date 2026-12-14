@@ -127,7 +127,7 @@ impl Renderer for RendererImpl {
         from: From,
         thread: AnyElement,
         on: &OnAnswer,
-    ) -> AnyElement {
+    ) -> (AnyElement, AnyElement) {
         crate::inbox::answer_preview(c, from, thread, on)
     }
 }

@@ -1,4 +1,5 @@
-//! The Inbox drawn (#49, Design L4): its filters — what happened, and Source ▾ (#197) —, the rows loading before the
+//! The Inbox drawn (#49, Design L4): its filters — its tabs, and Filter's menu of sources and kinds (#197; Design round
+//! 90, A3) —, the rows loading before the
 //! first read or one message when nothing is listed, a notice's row and the notice selected previewed — its request,
 //! the code its discussion is on, the whole discussion, the reply. What the tab keeps comes in a look; a click asks
 //! it an `InboxEvent`.
@@ -9,7 +10,7 @@ use crate::waiting::{FADED, Waiting};
 use artoo_core::markdown::plain;
 use artoo_hosts_api::{Mr, MrState, Thread};
 use artoo_shell_api::notices::Why;
-use artoo_ui_kit::controls::{self, bar_button, chip, chip_lead};
+use artoo_ui_kit::controls::{self, bar_button, chip};
 use artoo_ui_kit::discussion::{self, Kind as Button, Source};
 use artoo_ui_kit::excerpt::excerpt_view;
 use artoo_ui_kit::hover::{self, CutInTip, Hover, RowTip, Tip, WasCut};
@@ -40,8 +41,9 @@ fn counted(name: &str, new: usize) -> String {
     }
 }
 
-/// The Inbox's filters in its page bar (#71, #197): what happened, each with what is new under it — in a narrow
-/// window one menu —, then `Source: All ▾`. `at` keeps where Source ▾ was drawn, for its list to open under it.
+/// The Inbox's filters in its page bar (#71, #197; Design round 90, A3): its tabs, All · Mentions · Reviews, each with
+/// what is new under it — in a narrow window one menu —, then Filter, its menu the sources and the other kinds, lit
+/// while one is picked. `at` keeps where Filter was drawn, for its menu to open under it.
 pub fn filters(
     view: &Entity<InboxView>,
     at: Rc<Cell<Option<Bounds<Pixels>>>>,
@@ -53,14 +55,16 @@ pub fn filters(
     on: &OnInbox,
 ) -> Div {
     let whys: Vec<(Option<Why>, &'static str, usize)> = std::iter::once((None, "All", counts.all))
-        .chain(Why::ALL.iter().map(|w| (Some(*w), w.name(), counts.of(*w))))
+        .chain(Why::TABS.iter().map(|w| (Some(*w), w.tab(), counts.of(*w))))
         .collect();
+    // A kind of Filter's menu picked is All's tab narrowed: All stays lit.
+    let tab = shown.why.filter(|w| w.is_tab());
     let what = if compact {
         let (name, new) = (whys.iter())
-            .find(|(why, ..)| *why == shown.why)
+            .find(|(why, ..)| *why == tab)
             .map_or(("All", 0), |(_, name, new)| (*name, *new));
         let (view, on) = (view.clone(), on.clone());
-        chip("inbox-why", counted(name, new), shown.why.is_some())
+        chip("inbox-why", counted(name, new), tab.is_some())
             .flex()
             .items_center()
             .gap(px(4.))
@@ -76,7 +80,7 @@ pub fn filters(
                         artoo_shell_api::MenuItem::new(counted(name, new), move |_, cx| {
                             on(InboxEvent::Filter(InboxFilter { why, ..shown }), cx)
                         })
-                        .checked(why == shown.why)
+                        .checked(why == tab)
                     })
                     .collect();
                 if let Some(frame) = view.read(cx).frame.as_ref().and_then(|f| f.upgrade()) {
@@ -95,7 +99,7 @@ pub fn filters(
                     Some(Why::Asks) => "inbox-asks",
                     Some(Why::Failures) => "inbox-failures",
                 };
-                chip(id, counted(name, new), shown.why == why && !done)
+                chip(id, counted(name, new), tab == why && !done)
                     .when(reading, |s| {
                         s.flex()
                             .items_center()
@@ -110,35 +114,31 @@ pub fn filters(
             }))
             .into_any_element()
     };
-    let (name, glyph) = (sources.iter())
+    // What Filter narrows the list to, said in its tooltip: `Filter: GitLab · Asks you`.
+    let picked: Vec<&str> = (sources.iter())
         .find(|s| Some(s.id) == shown.source)
-        .map_or(("All", None), |s| (s.name.as_str(), s.icon));
+        .map(|s| s.name.as_str())
+        .into_iter()
+        .chain(shown.why.filter(|w| !w.is_tab()).map(Why::name))
+        .collect();
+    let tip: SharedString = match picked.is_empty() {
+        true => "Filter by source or kind".into(),
+        false => format!("Filter: {}", picked.join(" · ")).into(),
+    };
     let (view, layers) = (view.clone(), view.clone());
-    // Its chevron an icon, not a glyph (the owner, 2026-11-26).
-    // A source picked wears its icon before its name, a plugin's tab's (the owner, 2026-11-27).
-    let source = chip_lead(
-        "inbox-source",
-        glyph,
-        format!("Source: {name}"),
-        shown.source.is_some(),
-    )
-    .flex()
-    .items_center()
-    .gap(px(4.))
-    .child(
-        icons::icon("chevron")
-            .size(px(12.))
-            .text_color(theme::muted()),
-    )
-    .relative()
-    .child(
-        canvas(move |bounds, _, _| at.set(Some(bounds)), |_, _, _, _| {})
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full(),
-    )
-    .on_click(move |_: &ClickEvent, _, cx| open_sources(&view, cx));
+    let source = components::icon_button("inbox-source", "list-filter", components::Size::Bar)
+        .when(!picked.is_empty(), |s| s.bg(theme::selected()))
+        .tooltip_show_delay(artoo_ui_kit::hover::LONG)
+        .tooltip(move |_, cx| cx.new(|_| hover::TipOwned(tip.clone())).into())
+        .relative()
+        .child(
+            canvas(move |bounds, _, _| at.set(Some(bounds)), |_, _, _, _| {})
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full(),
+        )
+        .on_click(move |_: &ClickEvent, _, cx| open_sources(&view, cx));
     div()
         .flex()
         .items_center()
@@ -220,7 +220,7 @@ fn all_projects(view: &Entity<InboxView>, on: bool) -> Stateful<Div> {
         })
 }
 
-/// Source ▾ opened, its field with the keyboard; again, it closes.
+/// Filter's menu opened, its field with the keyboard; again, it closes.
 fn open_sources(view: &Entity<InboxView>, cx: &mut App) {
     let open = view.read(cx).sources.is_none();
     let frame = view.update(cx, |v, cx| {
@@ -237,7 +237,7 @@ fn open_sources(view: &Entity<InboxView>, cx: &mut App) {
     }
 }
 
-/// Source ▾ closed: a press outside it, a source picked.
+/// Filter's menu closed: a press outside it, a source picked.
 pub fn close_sources(view: &Entity<InboxView>, cx: &mut App) {
     let frame = view.update(cx, |v, cx| {
         v.sources = None;
@@ -249,17 +249,18 @@ pub fn close_sources(view: &Entity<InboxView>, cx: &mut App) {
     }
 }
 
-/// Source ▾ open (#197): its field, then `All sources` with what is new in all, the sources with something new, the
-/// rest dimmed under `Nothing new`; the source chosen checked, the row the keys point at lit. A click picks one as
-/// ↵ does.
+/// Filter's menu open (#197; Design round 90, A3): its field, then under Source `All sources` with what is new in all,
+/// the sources with something new, the rest dimmed under `Nothing new`, the source chosen lit and ticked at its end;
+/// the row the keys point at lit. A click picks one as ↵ does. Last, `Kind:` the kinds that are not tabs, its own menu.
 pub fn source_picker(
     view: &Entity<InboxView>,
     pick: &SourcePick,
     sources: &[SourceRow],
     shown: InboxFilter,
-    everywhere: usize,
+    counts: &Counts,
     on: &OnInbox,
 ) -> AnyElement {
+    let everywhere = counts.everywhere;
     let rows = picked_sources(sources, &pick.text);
     pick.rows.replace(rows.clone());
     let row = |n: usize, id: Option<&'static str>| {
@@ -295,7 +296,7 @@ pub fn source_picker(
                     .items_center()
                     .justify_center()
                     .child(
-                        icons::icon("inbox")
+                        icons::icon("layers")
                             .size(px(14.))
                             .text_color(theme::muted()),
                     )
@@ -308,6 +309,13 @@ pub fn source_picker(
                     .text_size(px(12.))
                     .text_color(theme::muted())
                     .child(new.to_string())
+            }))
+            // The one chosen ticked at its end, as a menu's (Design round 90, A3).
+            .children((shown.source == id).then(|| {
+                icons::icon("check")
+                    .flex_none()
+                    .size(px(14.))
+                    .text_color(theme::text())
             }))
             .on_click(move |_: &ClickEvent, _, cx| {
                 close_sources(&view, cx);
@@ -331,7 +339,7 @@ pub fn source_picker(
             .child(text)
             .into_any_element()
     };
-    let mut list: Vec<AnyElement> = Vec::new();
+    let mut list: Vec<AnyElement> = vec![heading("Source")];
     let quiet = |id: &Option<&'static str>| {
         id.is_some_and(|id| sources.iter().any(|s| s.id == id && s.new == 0))
     };
@@ -342,16 +350,6 @@ pub fn source_picker(
             list.push(heading("Nothing new"));
         }
         list.push(row(n, *id));
-        if id.is_none() {
-            list.push(
-                div()
-                    .mx(px(8.))
-                    .my(px(4.))
-                    .h(px(1.))
-                    .bg(theme::island_border())
-                    .into_any_element(),
-            );
-        }
     }
     if rows.is_empty() {
         list.push(heading("No source matches"));
@@ -406,7 +404,85 @@ pub fn source_picker(
                 .gap(px(2.))
                 .children(list),
         )
+        .child(
+            div()
+                .mx(px(8.))
+                .my(px(4.))
+                .h(px(1.))
+                .bg(theme::island_border()),
+        )
+        .child(kind_row(view, shown, counts, on))
         .into_any_element()
+}
+
+/// Filter's last row (Design round 90, A3): the kinds that are not tabs, `Kind: Asks you, Failures`, or the one picked,
+/// lit; a click closes Filter's menu for the kinds' own, each with what is new under it, `Any kind` first.
+fn kind_row(
+    view: &Entity<InboxView>,
+    shown: InboxFilter,
+    counts: &Counts,
+    on: &OnInbox,
+) -> Stateful<Div> {
+    let kinds: Vec<(Why, usize)> = (Why::ALL.into_iter())
+        .filter(|w| !w.is_tab())
+        .map(|w| (w, counts.of(w)))
+        .collect();
+    let picked = shown.why.filter(|w| !w.is_tab());
+    let words = match picked {
+        Some(why) => format!("Kind: {}", why.name()),
+        None => {
+            let names: Vec<&str> = kinds.iter().map(|(w, _)| w.name()).collect();
+            format!("Kind: {}", names.join(", "))
+        }
+    };
+    let (view, on) = (view.clone(), on.clone());
+    div()
+        .id("inbox-kind")
+        .h(px(28.))
+        .px(px(8.))
+        .flex()
+        .items_center()
+        .gap_2()
+        .rounded(px(ROW_RADIUS))
+        .cursor_pointer()
+        .hover(|s| s.bg(theme::hover()))
+        .when(picked.is_some(), |s| s.bg(theme::selected()))
+        .child(
+            div()
+                .flex_none()
+                .size(px(16.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    icons::icon("list-filter")
+                        .size(px(14.))
+                        .text_color(theme::muted()),
+                ),
+        )
+        .child(div().flex_1().min_w_0().truncate().child(words))
+        .child(
+            icons::icon("chevron-right")
+                .flex_none()
+                .size(px(12.))
+                .text_color(theme::muted()),
+        )
+        .on_click(move |e: &ClickEvent, _, cx| {
+            close_sources(&view, cx);
+            let item = |name: String, why: Option<Why>| {
+                let on = on.clone();
+                artoo_shell_api::MenuItem::new(name, move |_, cx| {
+                    on(InboxEvent::Filter(InboxFilter { why, ..shown }), cx)
+                })
+                .checked(picked == why)
+            };
+            let items = std::iter::once(item("Any kind".into(), None))
+                .chain((kinds.iter()).map(|&(why, new)| item(counted(why.name(), new), Some(why))))
+                .collect();
+            if let Some(frame) = view.read(cx).frame.as_ref().and_then(|f| f.upgrade()) {
+                frame.menu(e.position(), vec![items], cx);
+            }
+        })
 }
 
 /// The first read's tints (round 41), in a list `width` wide: the real rows' and preview's boxes, each text a still
@@ -832,6 +908,8 @@ struct RowDraw<'a> {
     tip: String,
     /// The project it is of, when the Inbox lists every project's.
     project: &'a str,
+    /// Its source's mark before its time, when it is not the project's host (Design round 90, A3).
+    source: Option<AnyElement>,
     look: RowLook,
 }
 
@@ -845,6 +923,7 @@ fn draw_row(row: RowDraw) -> Stateful<Div> {
         gist,
         tip,
         project,
+        source,
         look,
     } = row;
     let RowLook { fresh, on, wide } = look;
@@ -919,6 +998,7 @@ fn draw_row(row: RowDraw) -> Stateful<Div> {
                                 .text_size(px(11.))
                                 .text_color(theme::muted())
                         }))
+                        .children(source)
                         .child(
                             format::time_cell(at)
                                 .text_size(px(11.))
@@ -985,6 +1065,7 @@ pub fn notice_row(
         gist,
         tip,
         project: "",
+        source: None,
         look,
     })
     .link_row(format!("inbox-row-{ix}"), marked::request(iid))
@@ -1081,6 +1162,19 @@ pub fn part_row(
         gist,
         tip,
         project: &r.project,
+        // Where it came from, small at the line's end: `From Sentry` (Design round 90, A3).
+        source: Some(
+            div()
+                .id(("inbox-part-source", id))
+                .flex_none()
+                .child(lead(
+                    Face::Mark(mark.to_owned(), source.to_owned(), icon),
+                    None,
+                    14.,
+                ))
+                .tip(format!("From {source}"))
+                .into_any_element(),
+        ),
         look,
     })
     .on_click(move |_: &ClickEvent, _, cx| pick(InboxEvent::PickPart(id), cx))

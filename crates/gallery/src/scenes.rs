@@ -119,6 +119,28 @@ pub fn all() -> Vec<Scene> {
         )
         .cross(data()),
         Scene::new(
+            "inbox/filter",
+            "The Inbox's tabs, All · Mentions · Reviews, and Filter's menu open: the sources, each with what is new from \
+             it, then Kind (Design round 90, A3).",
+            |c| {
+                c.view("inbox");
+                c.set("ARTOO_SNAPSHOT_CLICK", "490,60");
+                c.set("ARTOO_SNAPSHOT_HOVER", "1000,800");
+            },
+        ),
+        Scene::new(
+            "inbox/agent",
+            "Your agent asks you in the Inbox (Design round 90, A1 and A5): its pane's head with Done and Open at the \
+             question, who asks and where, its thread headed by the line with its choices and Send answer.",
+            |c| {
+                crate::seeds::agent_session(c);
+                c.view("inbox");
+                c.set("ARTOO_SNAPSHOT_CLICK", "520,212");
+                // The pointer off the row, its tooltip gone.
+                c.set("ARTOO_SNAPSHOT_HOVER", "480,700");
+            },
+        ),
+        Scene::new(
             "requests/list",
             "Merge requests' list, grouped by whose turn it is.",
             |c| c.view("requests"),

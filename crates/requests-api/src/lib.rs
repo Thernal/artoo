@@ -228,8 +228,8 @@ pub trait InboxHost {
     /// The row of the answer to note `id`.
     fn answer_row(&self, id: u64, look: RowLook, cx: &App) -> AnyElement;
 
-    /// The answer to note `id` previewed; `None` once it is gone.
-    fn answer_preview(&self, id: u64, cx: &App) -> Option<AnyElement>;
+    /// The answer to note `id` previewed, its pane's head and its body; `None` once it is gone.
+    fn answer_preview(&self, id: u64, cx: &App) -> Option<(AnyElement, AnyElement)>;
 
     /// The composer, while it writes a reply to the notice selected.
     fn writing(&self, cx: &App) -> Option<AnyElement>;

@@ -356,231 +356,212 @@ impl Workspace {
         let marked = open && markdown::has_markdown(&comment.body);
         let hover = gpui::SharedString::from(format!("agent-head-{id}"));
         let (erase, send) = (delete.clone(), delete.clone());
-        let head = div()
-            .id(("agent-bar", id))
-            .group(hover.clone())
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .h(px(28.))
-            .cursor_pointer()
-            // Your draft is your comment, under your face (Design round 70 C1); once sent, the agent's mark, a round
-            // face as a person's is (the owner, 2026-11-27).
-            .when(!answer, |s| {
-                s.child(discussion::avatar(&self.me, true, 22.))
-            })
-            .when(answer, |s| {
-                s.child(
+        // In the Inbox the thread is headed by where it is, as a discussion's is, and the notes say whose each is
+        // (Design round 90, A5).
+        let head = if answer {
+            // A strip across the card's top, a line under it (Design round 90, A5).
+            div()
+                .id(("agent-bar", id))
+                .mx(px(-14.))
+                .mt(px(-10.))
+                .mb(px(10.))
+                .px(px(14.))
+                .h(px(36.))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .border_b_1()
+                .border_color(theme::island_border())
+                .text_size(px(12.))
+                .text_color(theme::muted())
+                .when(!comment.is_folder() && comment.on.is_none(), |s| {
+                    s.child(super::icons::file_icon(&comment.path, 13.))
+                })
+                .child(
+                    super::hover::cut("answer-place", comment.reads())
+                        .min_w_0()
+                        .font_family(theme::code_font()),
+                )
+                .into_any_element()
+        } else {
+            div()
+                .id(("agent-bar", id))
+                .group(hover.clone())
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .h(px(28.))
+                .cursor_pointer()
+                // Your draft is your comment, under your face (Design round 70 C1).
+                .child(discussion::avatar(&self.me, true, 22.))
+                // A draft is yours: You beside the agent's face, when after it (its dashed circle, at the far end, says
+                // it is not sent); once sent, to whom.
+                .child(if draft {
                     div()
-                        .id(gpui::SharedString::from(format!("agent-for-{id}")))
                         .flex_none()
-                        .size(px(22.))
-                        .rounded_full()
                         .flex()
                         .items_center()
-                        .justify_center()
-                        .bg(artoo_ui_kit::monogram::tint(theme::agent()))
+                        .gap(px(6.))
                         .child(
-                            super::icons::icon("bot")
-                                .size(px(13.))
-                                .text_color(theme::agent()),
-                        ),
-                )
-            })
-            // A draft is yours: You beside the agent's face, when after it (its dashed circle, at the far end, says
-            // it is not sent); once sent, to whom.
-            .child(if draft && !answer {
-                div()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(
-                        div()
-                            .text_size(px(13.))
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .text_color(theme::text())
-                            .child("You"),
-                    )
-                    // Whom it is for and that it waits, as tags (Design round 70 C1).
-                    .child(note_tag("To your agent", true))
-                    .child(note_tag("Draft", false))
-                    .children((open && comment.written > 0).then(|| {
-                        div()
-                            .text_size(px(12.))
-                            .text_color(theme::muted())
-                            .child(format!("· {}", super::format::short_ago(comment.written)))
-                    }))
-                    .into_any_element()
-            } else if answer {
-                div()
-                    .flex_none()
-                    .text_size(px(13.))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(theme::text())
-                    .child(to.clone())
-                    .into_any_element()
-            } else {
-                // Sent, still yours: You, and whom it went to as a tag (Design round 70 C2).
-                div()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(
-                        div()
-                            .text_size(px(13.))
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .text_color(theme::text())
-                            .child("You"),
-                    )
-                    .child(note_tag(format!("To {to}"), true))
-                    .into_any_element()
-            })
-            .children(answer.then(|| {
-                div()
-                    .min_w_0()
-                    .font_family(theme::code_font())
-                    .text_size(px(12.))
-                    .text_color(theme::muted())
-                    .child(super::hover::cut("answer-place", comment.reads()))
-            }))
-            .children(answer.then(|| {
-                div()
-                    .flex_none()
-                    .ml(px(8.))
-                    .text_size(px(12.))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(theme::agent())
-                    .child(format!("{to} {}", artoo_agents_api::comment::verb(comment)))
-            }))
-            .child(if open || answer {
-                div().flex_1().into_any_element()
-            } else {
-                super::hover::cut("summary", self.one_line(&comment.body))
-                    .flex_1()
-                    .text_size(px(12.))
-                    .text_color(theme::muted())
-                    .into_any_element()
-            })
-            // Edit and Delete only on hover; the markdown switch with them when the words have markdown.
-            .child(
-                div()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(px(2.))
-                    .invisible()
-                    .map(|s| match draft && open {
-                        true => s.visible(),
-                        false => s.group_hover(hover, |s| s.visible()),
-                    })
-                    .children(marked.then(|| {
-                        self.rich_switch(("agent-rich", id))
+                            div()
+                                .text_size(px(13.))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(theme::text())
+                                .child("You"),
+                        )
+                        // Whom it is for and that it waits, as tags (Design round 70 C1).
+                        .child(note_tag("To your agent", true))
+                        .child(note_tag("Draft", false))
+                        .children((open && comment.written > 0).then(|| {
+                            div()
+                                .text_size(px(12.))
+                                .text_color(theme::muted())
+                                .child(format!("· {}", super::format::short_ago(comment.written)))
+                        }))
+                        .into_any_element()
+                } else {
+                    // Sent, still yours: You, and whom it went to as a tag (Design round 70 C2).
+                    div()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(
+                            div()
+                                .text_size(px(13.))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(theme::text())
+                                .child("You"),
+                        )
+                        .child(note_tag(format!("To {to}"), true))
+                        .into_any_element()
+                })
+                .child(if open {
+                    div().flex_1().into_any_element()
+                } else {
+                    super::hover::cut("summary", self.one_line(&comment.body))
+                        .flex_1()
+                        .text_size(px(12.))
+                        .text_color(theme::muted())
+                        .into_any_element()
+                })
+                // Edit and Delete only on hover; the markdown switch with them when the words have markdown.
+                .child(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(px(2.))
+                        .invisible()
+                        .map(|s| match draft && open {
+                            true => s.visible(),
+                            false => s.group_hover(hover, |s| s.visible()),
+                        })
+                        .children(marked.then(|| {
+                            self.rich_switch(("agent-rich", id))
+                                .on_click(move |_, _, cx| {
+                                    cx.stop_propagation();
+                                    raw.update(cx, |this, cx| this.toggle_rich_comments(cx))
+                                        .ok();
+                                })
+                        }))
+                        .child(edit_button(
+                            ("edit-agent", id),
+                            None,
+                            true,
+                            Change::Agent(id),
+                            editing.clone(),
+                        ))
+                        .child(
+                            discussion::icon_button(
+                                ("delete-comment", id),
+                                "trash",
+                                match erase_kind {
+                                    Erase::Delete => "Delete",
+                                    Erase::Withdraw => "Take back",
+                                    Erase::Archive => "Archive",
+                                },
+                                None,
+                                None,
+                                // A trash is the danger's, everywhere (the owner, 2026-11-27).
+                                Kind::Danger,
+                                true,
+                            )
+                            .h(px(22.))
+                            .px(px(6.))
                             .on_click(move |_, _, cx| {
                                 cx.stop_propagation();
-                                raw.update(cx, |this, cx| this.toggle_rich_comments(cx))
+                                erase
+                                    .update(cx, |this, cx| this.erase_comment(id, erase_kind, cx))
                                     .ok();
+                            }),
+                        ),
+                )
+                .child(if draft {
+                    div()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(
+                            discussion::icon_button(
+                                ("send-agent", id),
+                                "send",
+                                "Send",
+                                None,
+                                None,
+                                Kind::Primary(theme::agent()),
+                                false,
+                            )
+                            .h(px(22.))
+                            .tooltip_show_delay(super::hover::LONG)
+                            .tooltip(move |_, cx| {
+                                cx.new(|_| {
+                                    super::hover::TipOwned("Send only this one to Claude".into())
+                                })
+                                .into()
                             })
-                    }))
-                    .child(edit_button(
-                        ("edit-agent", id),
-                        None,
-                        true,
-                        Change::Agent(id),
-                        editing.clone(),
-                    ))
-                    .child(
-                        discussion::icon_button(
-                            ("delete-comment", id),
-                            "trash",
-                            match erase_kind {
-                                Erase::Delete => "Delete",
-                                Erase::Withdraw => "Take back",
-                                Erase::Archive => "Archive",
-                            },
-                            None,
-                            None,
-                            // A trash is the danger's, everywhere (the owner, 2026-11-27).
-                            Kind::Danger,
-                            true,
+                            .on_click(move |_, _, cx| {
+                                cx.stop_propagation();
+                                send.update(cx, |this, cx| this.send_agent(vec![id], cx))
+                                    .ok();
+                            }),
                         )
-                        .h(px(22.))
-                        .px(px(6.))
-                        .on_click(move |_, _, cx| {
-                            cx.stop_propagation();
-                            erase
-                                .update(cx, |this, cx| this.erase_comment(id, erase_kind, cx))
-                                .ok();
-                        }),
-                    ),
-            )
-            .child(if draft {
-                div()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(
-                        discussion::icon_button(
-                            ("send-agent", id),
-                            "send",
-                            "Send",
-                            None,
-                            None,
-                            Kind::Primary(theme::agent()),
-                            false,
-                        )
-                        .h(px(22.))
-                        .tooltip_show_delay(super::hover::LONG)
-                        .tooltip(move |_, cx| {
-                            cx.new(|_| {
-                                super::hover::TipOwned("Send only this one to Claude".into())
-                            })
-                            .into()
+                        .into_any_element()
+                } else {
+                    div()
+                        .flex_none()
+                        .whitespace_nowrap()
+                        .text_right()
+                        .text_size(px(11.))
+                        .text_color(theme::faint())
+                        .child(match sent_at {
+                            Some(t) => format!("sent {t}"),
+                            None => "sent".to_owned(),
                         })
-                        .on_click(move |_, _, cx| {
-                            cx.stop_propagation();
-                            send.update(cx, |this, cx| this.send_agent(vec![id], cx))
-                                .ok();
-                        }),
-                    )
-                    .into_any_element()
-            } else if answer {
-                // The preview's head already says when.
-                div().into_any_element()
-            } else {
-                div()
-                    .flex_none()
-                    .whitespace_nowrap()
-                    .text_right()
-                    .text_size(px(11.))
-                    .text_color(theme::faint())
-                    .child(match sent_at {
-                        Some(t) => format!("sent {t}"),
-                        None => "sent".to_owned(),
-                    })
-                    .into_any_element()
-            })
-            // A double click folds or opens it once, as one click does.
-            .on_click(move |e: &gpui::ClickEvent, _, cx| {
-                if e.click_count() > 1 {
-                    return;
-                }
-                fold.update(cx, |this, cx| {
-                    this.mark_motion(&format!("agent-thread-{id}"), cx);
-                    if !this.toggled_agent.remove(&id) {
-                        this.toggled_agent.insert(id);
-                    }
-                    this.refresh_rows(cx);
-                    cx.notify();
+                        .into_any_element()
                 })
-                .ok();
-            });
+                // A double click folds or opens it once, as one click does.
+                .on_click(move |e: &gpui::ClickEvent, _, cx| {
+                    if e.click_count() > 1 {
+                        return;
+                    }
+                    fold.update(cx, |this, cx| {
+                        this.mark_motion(&format!("agent-thread-{id}"), cx);
+                        if !this.toggled_agent.remove(&id) {
+                            this.toggled_agent.insert(id);
+                        }
+                        this.refresh_rows(cx);
+                        cx.notify();
+                    })
+                    .ok();
+                })
+                .into_any_element()
+        };
         let change = Change::Agent(id);
         let edit_box = self.edit_box(change, editing.clone(), cx);
         // Its words under its name, past the face, as every note's (Design round 70 C1).
-        let body = div().pb(px(6.)).pl(px(30.)).child(match edit_box {
+        let words = match edit_box {
             Some(edit_box) => edit_box.into_any_element(),
             // A draft's words alone: You and when are on its head's line, beside the agent's face (the owner,
             // 2026-11-27).
@@ -592,7 +573,12 @@ impl Workspace {
                 Some(selecting.clone()),
                 cx,
             ),
-        });
+        };
+        // In the Inbox your note under your face, the head being its place (Design round 90, A5).
+        let body = match answer {
+            true => discussion::your_note(words),
+            false => div().pb(px(6.)).pl(px(30.)).child(words),
+        };
         // The last question is answered under it while the comment is open; an earlier one, or
         // the last once it is done, shows its form as it was answered.
         let last = comment.replies.len().saturating_sub(1);
@@ -673,9 +659,16 @@ impl Workspace {
             .pr(px(12.))
             .py(px(6.))
             .child(
-                // No line at its left (Design round 70 C2): the faces say whose each note is.
+                // No line at its left (Design round 70 C2): the faces say whose each note is. In the Inbox a card
+                // with its edge all round, as Design's thread (round 90, A5).
                 discussion::frame(Source::Agent, false)
                     .border_color(gpui::transparent_black())
+                    .when(answer, |d| {
+                        d.border_1()
+                            .border_color(theme::island_border())
+                            .pl(px(14.))
+                            .max_w_full()
+                    })
                     // Where `Open in Changes` took the reviewer: lit for a moment (#220).
                     .when(self.lit == Some(id), |d| {
                         let accent = theme::accent();

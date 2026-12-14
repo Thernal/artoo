@@ -213,13 +213,14 @@ pub trait Renderer {
     fn answer_row(&self, c: &Comment, from: From, look: AnswerLook, on: &OnAnswer)
     -> Stateful<Div>;
 
+    /// Its pane's head, then its body.
     fn answer_preview(
         &self,
         c: &Comment,
         from: From,
         thread: AnyElement,
         on: &OnAnswer,
-    ) -> AnyElement;
+    ) -> (AnyElement, AnyElement);
 }
 
 struct Installed(Rc<dyn Renderer>);
@@ -293,16 +294,17 @@ pub fn answer_row(
     }
 }
 
-/// The answer to note `c` as the Inbox previews it, under `thread`.
+/// The answer to note `c` as the Inbox previews it: its pane's head (Done, the way to its line), then its body with
+/// `thread`.
 pub fn answer_preview(
     c: &Comment,
     from: From,
     thread: AnyElement,
     on: &OnAnswer,
     cx: &App,
-) -> AnyElement {
+) -> (AnyElement, AnyElement) {
     match renderer(cx) {
         Some(r) => r.answer_preview(c, from, thread, on),
-        None => div().into_any_element(),
+        None => (div().into_any_element(), div().into_any_element()),
     }
 }

@@ -447,7 +447,7 @@ impl artoo_requests_api::InboxHost for InboxHost {
         answer_row(c, this.agent_of(c, cx), look, &on, cx).into_any_element()
     }
 
-    fn answer_preview(&self, id: u64, cx: &App) -> Option<AnyElement> {
+    fn answer_preview(&self, id: u64, cx: &App) -> Option<(AnyElement, AnyElement)> {
         let this = self.0.upgrade()?.read(cx);
         let c = this.comments(cx).iter().find(|c| c.id == id)?;
         let thread = this.render_answer_thread(id, self.0.clone(), cx);

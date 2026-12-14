@@ -221,14 +221,7 @@ impl InboxPage {
         let parts = crate::inbox::shown_parts(&services, self.view.read(cx).all, cx);
         let counts = view.counts(self.notices.read(cx), &answers, &parts, cx);
         let sources = crate::inbox::sources(self.host(cx), &counts, cx);
-        let card = inbox_view::source_picker(
-            &self.view,
-            pick,
-            &sources,
-            view.filter,
-            counts.everywhere,
-            &on,
-        );
+        let card = inbox_view::source_picker(&self.view, pick, &sources, view.filter, &counts, &on);
         let size = window.viewport_size();
         let close = self.view.clone();
         vec![
@@ -417,7 +410,8 @@ impl InboxPage {
                         notice_preview(n, look, on, cx).into_any_element(),
                     ))
                 }
-                InboxRow::Agent(id) => host.answer_preview(id, cx).map(|p| (None, p)),
+                // Its head over its pane too, Done and the way to its line in it (Design round 90, A1).
+                InboxRow::Agent(id) => host.answer_preview(id, cx).map(|(head, p)| (Some(head), p)),
                 InboxRow::Part(id) => part(id).map(|r| {
                     let (mark, icon, _) = marked(r);
                     (

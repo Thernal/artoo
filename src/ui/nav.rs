@@ -933,13 +933,14 @@ impl Workspace {
         if self.nav.space == CODE {
             return self.step_code_tab(forward, cx);
         }
-        // In the Inbox they walk what happened, All · Mentions · Reviews · Asks · Failures (#191).
+        // In the Inbox they walk its tabs, All · Mentions · Reviews (#191; Design round 90, A3: the other kinds are in
+        // Filter's menu).
         if self.at_inbox()
             && let Some(requests) = self.requests_api()
         {
             use artoo_core::notice::Why;
             let shown = requests.inbox_filter(cx);
-            let whys: Vec<Option<Why>> = std::iter::once(None).chain(Why::ALL.map(Some)).collect();
+            let whys: Vec<Option<Why>> = std::iter::once(None).chain(Why::TABS.map(Some)).collect();
             let at = whys.iter().position(|w| *w == shown.why).unwrap_or(0);
             let n = whys.len();
             let why = whys[(at + if forward { 1 } else { n - 1 }) % n];
