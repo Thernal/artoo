@@ -944,7 +944,7 @@ pub fn all() -> Vec<Scene> {
         ),
         Scene::new(
             "plugins",
-            "The plugins' page: the market, those installed, local ones, offline, loading.",
+            "The plugins' page: the market, those installed, local ones, offline, loading, one waiting for a restart.",
             |_| {},
         )
         .cross(views(
@@ -956,6 +956,9 @@ pub fn all() -> Vec<Scene> {
                 "plugins:offline",
                 "plugins:loading",
                 "plugins:team",
+                // Jira installed this run, Jira picked: the bar asking for a restart, the restart glyph on its row
+                // and in its head (Design round 91, C4).
+                "plugins:pending+pick=0",
             ],
         )),
         Scene::new(

@@ -1,7 +1,7 @@
 //! The plugins' page (#176, #181; Design's handoff "plugins, a page of their own", P1–P7), reached from the row at the
 //! foot of the spaces' menu, the same from every project. Its bar has the tabs Discover · Installed · Local with their
 //! counts and the sort; a search heads the list and filters all three tabs at once; the selected plugin's page is
-//! beside it: its facts in one row, its one action, its README. One bar over the page says when Artoo must restart.
+//! beside it: its facts in one row, its one action, its README. A band at the list's top says when Artoo must restart.
 //!
 //! Words (P9): facts stay — stars, downloads, version, licence, who wrote it, a row's state in a word —; a sentence
 //! that warns comes only at the decision, the trust question Install opens.
@@ -864,7 +864,7 @@ fn restart_glyph(id: &'static str, item: &Item) -> AnyElement {
     state_glyph(
         id,
         "refresh-cw",
-        theme::warning(),
+        theme::accent(),
         "Restart to finish",
         Some(format!(
             "Restart Artoo, in the bar above, turns {} on",
@@ -947,10 +947,11 @@ impl Page {
                     .into_any_element(),
             ),
             Act::Progress => Some(progress()),
+            // The accent's, as Design's restart (round 91, C4).
             Act::Restart => Some(state_glyph(
                 ("plugin-state", n),
                 "refresh-cw",
-                theme::warning(),
+                theme::accent(),
                 "Restart to finish",
                 Some(format!(
                     "Restart Artoo, in the bar above, turns {} on",
@@ -1304,6 +1305,8 @@ impl Page {
             .min_h_0()
             .flex()
             .flex_col()
+            // At the list's top, as Design draws it (round 91, C4).
+            .children(self.restart_bar(cx))
             .child(self.field(cx))
             .child(body)
             .into_any_element()
@@ -1885,8 +1888,9 @@ impl Page {
             .collect()
     }
 
-    /// The bar over the page when Artoo must restart (P5): `Jira is ready. Restart Artoo to turn it on.`, or after a
-    /// switch `Restart Artoo to apply this.`; the page's only Restart button.
+    /// The band at the list's top when Artoo must restart (P5; Design round 91, C4): its glyph, `Jira is ready.
+    /// Restart Artoo to turn it on.` with the name bold, or after a switch `Restart Artoo to apply this.`; the page's
+    /// only Restart button.
     fn restart_bar(&self, cx: &App) -> Option<AnyElement> {
         let (loaded, market) = (cx.global::<Loaded>(), cx.global::<Market>());
         let name_of = |id: &str| -> String {
@@ -1910,35 +1914,50 @@ impl Page {
             .filter(|(_, d)| **d == Done::Installed)
             .map(|(id, _)| name_of(id))
             .collect();
-        let words = match ready.len() {
+        // The plugins' names bold, the rest plain (Design round 91, C4).
+        let (names, rest) = match ready.len() {
             0 if loaded.changed() || market.done.values().any(|d| *d == Done::Removed) => {
-                "Restart Artoo to apply this.".to_owned()
+                (String::new(), "Restart Artoo to apply this.")
             }
             0 => return None,
-            1 => format!("{} is ready. Restart Artoo to turn it on.", ready[0]),
-            _ => format!(
-                "{} are ready. Restart Artoo to turn them on.",
-                ready.join(", ")
+            1 => (ready[0].clone(), "is ready. Restart Artoo to turn it on."),
+            _ => (
+                ready.join(", "),
+                "are ready. Restart Artoo to turn them on.",
             ),
         };
+        let words = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_wrap()
+            .gap(px(4.))
+            .text_size(px(13.))
+            .text_color(theme::text())
+            .when(!names.is_empty(), |s| {
+                s.child(div().font_weight(gpui::FontWeight::SEMIBOLD).child(names))
+            })
+            .child(rest);
         Some(
             div()
                 .flex_none()
-                .mb(px(artoo_ui_kit::gap()))
-                .px(px(14.))
-                .py(px(8.))
+                .mx(px(6.))
+                .mt(px(6.))
+                .px(px(10.))
+                .py(px(6.))
                 .flex()
                 .items_center()
-                .gap(px(12.))
+                .gap(px(8.))
                 .rounded(px(8.))
+                .border_1()
+                .border_color(theme::island_border())
                 .bg(theme::info_bg())
                 .child(
-                    div()
-                        .flex_1()
-                        .text_size(px(13.))
-                        .text_color(theme::text())
-                        .child(words),
+                    icons::icon("refresh-cw")
+                        .size(px(14.))
+                        .text_color(theme::accent()),
                 )
+                .child(words)
                 .child(
                     bar_button("plugins-restart-now", "Restart Artoo", "", true)
                         .on_click(|_: &ClickEvent, _, cx| cx.restart()),
@@ -1957,7 +1976,6 @@ impl Render for Page {
             Some(item) => self.detail(item, cx),
             None => div().into_any_element(),
         };
-        let restart = self.restart_bar(cx);
         let page = self.frame.list_page(rows, detail, cx);
         div()
             .flex_1()
@@ -1965,7 +1983,6 @@ impl Render for Page {
             .min_h_0()
             .flex()
             .flex_col()
-            .children(restart)
             .child(page)
     }
 }

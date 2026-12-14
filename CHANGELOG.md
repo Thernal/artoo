@@ -68,6 +68,9 @@ for someone using the app, not for someone reading the code; the commits follow 
   the agent's card: the branch, how many notes on how many files, and its summary. Show on the notes' toast opens the
   window. Under it the notes, each with its file and line; a click goes to the line. The eye on the card hides them
   all. The card over the diff is gone.
+- **Restart Artoo, at the top of the plugins' list.** After an install the band sits over the list, not across the
+  page: its glyph, the plugin's name in bold, Restart Artoo. The restart glyph on the row and in the plugin's head is
+  the accent's, no longer amber.
 - **The Inbox's tabs: All, Mentions, Reviews.** Where it came from and the other kinds are in Filter, the funnel
   beside the tabs: its field finds a source, each with what is new from it, and Kind: holds Asks you and Failures.
   Filter is lit while it narrows the list, and its tooltip says to what. A row from a plugin (Jira, Sentry) shows that
