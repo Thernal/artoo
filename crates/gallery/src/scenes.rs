@@ -797,6 +797,33 @@ pub fn all() -> Vec<Scene> {
                 }),
         ),
         Scene::new(
+            "frame/projects",
+            "The project's mark with a second project open (Design round 66): a click lists the window's projects \
+             with their hosts (B2); ⌃ held over it shows the neighbours ⌃ + scroll steps to (B1).",
+            |c| {
+                // A second repository, empty, kept on GitHub: its tab opened, then the first one's again.
+                for (path, body) in [
+                    ("ledger-api/.git/HEAD", "ref: refs/heads/main\n"),
+                    (
+                        "ledger-api/.git/config",
+                        "[core]\n\trepositoryformatversion = 0\n\tbare = false\n[remote \"origin\"]\n\turl = \
+                         https://github.com/acme/ledger-api.git\n",
+                    ),
+                    ("ledger-api/.git/objects/.keep", ""),
+                    ("ledger-api/.git/refs/heads/.keep", ""),
+                ] {
+                    c.files.push((path.to_owned(), body.to_owned()));
+                }
+                c.set("ARTOO_SNAPSHOT_TABS", "{work}/ledger-api");
+                keys(c, "cmd-1 wait");
+            },
+        )
+        .cross(
+            Axis::new("mark")
+                .value("menu", |c| c.set("ARTOO_SNAPSHOT_CLICK", "180,18"))
+                .value("ctrl", |c| c.set("ARTOO_SNAPSHOT_HOVER", "ctrl:180,18")),
+        ),
+        Scene::new(
             "look",
             "The window's look: projects as tabs, flat panes, every space's pages unfolded, a page renamed.",
             |_| {},

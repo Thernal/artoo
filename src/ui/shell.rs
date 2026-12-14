@@ -37,6 +37,10 @@ impl Tab for Workspace {
         self.project.clone()
     }
 
+    fn host(&self) -> Option<String> {
+        self.web.as_ref().map(|web| web.host().to_owned())
+    }
+
     fn info(&self, cx: &App) -> (String, bool, usize) {
         (self.tab_title(), self.has_news(cx), self.inbox_unread(cx))
     }

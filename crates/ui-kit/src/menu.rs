@@ -55,10 +55,12 @@ pub struct Value {
 }
 
 /// What an entry wears before its label (#200, the `To:` list).
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub enum Lead {
     /// A chat's letter on its hue.
     Letter(char, Rgba),
+    /// A project's mark: its initials on its hue (the projects' menu, Design round 66 B2).
+    Mark(SharedString, Rgba),
     /// An icon in a colour: the request's, everyone on it.
     Icon(&'static str, Rgba),
 }
@@ -505,10 +507,15 @@ impl<A: Clone + 'static> Menu<A> {
                             },
                         )
                         // A gone one's lead is dimmed with its words.
-                        .children(entry.lead.map(|lead| {
+                        .children(entry.lead.clone().map(|lead| {
+                            let side = if matches!(lead, Lead::Mark(..)) {
+                                20.
+                            } else {
+                                16.
+                            };
                             div()
                                 .flex_none()
-                                .size(px(16.))
+                                .size(px(side))
                                 .flex()
                                 .items_center()
                                 .justify_center()
@@ -516,6 +523,10 @@ impl<A: Clone + 'static> Menu<A> {
                                 .child(match lead {
                                     Lead::Letter(letter, hue) => {
                                         crate::monogram::letter(letter, hue, 16.).into_any_element()
+                                    }
+                                    Lead::Mark(mark, hue) => {
+                                        crate::monogram::monogram(&mark, hue, 20.)
+                                            .into_any_element()
                                     }
                                     // A trash is the danger's in every menu.
                                     Lead::Icon(name, hue) => crate::icons::icon(name)

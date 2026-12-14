@@ -16,6 +16,10 @@ impl Workspace {
     ) {
         use artoo_ui_kit::keys::{self, Held};
         let m = event.modifiers;
+        // ⌃ alone over the project's mark: the projects ⌃ + scroll steps to (Design round 66 B1).
+        if keys::set_control(m.control && !(m.platform || m.alt || m.shift || m.function)) {
+            window.refresh();
+        }
         // The link under the pointer is marked while ⌘ (Ctrl elsewhere) is held (Design round 46).
         artoo_ui_kit::marked::held(m.secondary(), window);
         // A name under the pointer in Code's file is underlined while ⌘ is held (#207).

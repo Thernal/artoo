@@ -1535,7 +1535,14 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
         let hover = std::env::var("ARTOO_SNAPSHOT_HOVER").unwrap_or_default();
         let (hover, held) = match hover.trim().strip_prefix("cmd:") {
             Some(at) => (at.to_owned(), gpui::Modifiers::command()),
-            None => (hover, gpui::Modifiers::default()),
+            // ⌃ held over it (the project's mark, Design round 66 B1).
+            None => match hover.trim().strip_prefix("ctrl:") {
+                Some(at) => {
+                    artoo_ui_kit::keys::set_control(true);
+                    (at.to_owned(), gpui::Modifiers::control())
+                }
+                None => (hover, gpui::Modifiers::default()),
+            },
         };
         if let Some((x, y)) = hover.split_once(',')
             && let (Ok(x), Ok(y)) = (x.trim().parse::<f32>(), y.trim().parse::<f32>())

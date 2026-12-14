@@ -25,6 +25,10 @@ for someone using the app, not for someone reading the code; the commits follow 
   request form opens on it; a commit not pushed yet says so.
 - **Branches has Local and Remote tabs.** The local branches and the working tree on one, each remote's branches on
   the other, open; the counts are the tabs', and the filter finds within the tab shown.
+- **The project's mark, and switching with it.** The title bar shows the project's mark before its name. A click lists
+  the window's projects with the host each is kept on, the one on screen ticked, and Add a project… (the list you type
+  in, as ⌘T). ⌃ + scroll over the mark switches projects as over the rail, and while ⌃ is held there the projects
+  before and after it show as rows, with how to switch.
 - **A swipe back ticks.** On a Force Touch trackpad, a swipe back or forward ticks as it reaches the point where
   letting go goes, or as a flick from short of it goes.
 - **A focus ring where the keys are.** In the list that has the keyboard (the requests, the Inbox, Branches, a

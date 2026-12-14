@@ -11,8 +11,11 @@ use std::rc::Rc;
 pub struct TitleBar {
     /// A repository is open: the menu's fold and search are drawn.
     pub open: bool,
-    /// The project's name; None in Tabs mode, where the tabs take its place (D21).
+    /// The project's name, after its mark; None in Tabs mode, where the tabs take its place (D21).
     pub project: Option<String>,
+    /// The window's projects in the rail's order, the one on screen `active`: ⌃ + scroll over the mark steps through
+    /// them, ⌃ held shows its neighbours, a click lists them (Design round 66 B1, B2). Empty in Tabs mode.
+    pub projects: Vec<crate::tabs::TabInfo>,
     pub tabs: Option<AnyElement>,
     /// The menu of spaces is folded to icons.
     pub folded: bool,
@@ -33,8 +36,17 @@ pub trait TitleHost {
     fn fold(&self, window: &mut Window, cx: &mut App);
     /// The project's right click, the rail's menu, at `at`.
     fn project_menu(&self, at: Point<Pixels>, window: &mut Window, cx: &mut App);
-    /// The project clicked: a repository to open.
+    /// A repository to open: the projects filtered as you type, a path, Browse (the menu's Add a project…, ⌘T).
     fn projects(&self, window: &mut Window, cx: &mut App);
+    /// The project clicked: the window's projects, under it from `at` (Design round 66 B2).
+    fn project_list(&self, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
+        let _ = at;
+        self.projects(window, cx);
+    }
+    /// ⌃ + scroll over the project's mark: project `ix` of `projects` on screen (Design round 66 B1).
+    fn switch_project(&self, ix: usize, window: &mut Window, cx: &mut App) {
+        let _ = (ix, window, cx);
+    }
     /// The project ⌘-clicked, at `at` (Design round 67, D2): the folders it lives in, each opening in Finder.
     fn folders(&self, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
         let _ = (at, window, cx);

@@ -2,10 +2,15 @@
 //! (or the tabs, in Tabs mode), where you are, and on its right the items features put there, search, then Settings.
 //! What a click does is the tab's (`TitleHost`; the contract `artoo_shell_api::title`).
 
+use artoo_shell_api::tabs::TabInfo;
 use artoo_shell_api::title::{TitleBar, TitleHost, TitleRenderer};
 use artoo_ui_kit::hover::{self, Tip};
+use artoo_ui_kit::monogram::{initials, monogram};
 use artoo_ui_kit::{GAP, ROW_RADIUS, icons, keys, px, theme};
-use gpui::{AnyElement, FontWeight, MouseButton, MouseDownEvent, div, prelude::*};
+use gpui::{
+    AnyElement, Bounds, FontWeight, MouseButton, MouseDownEvent, Pixels, ScrollWheelEvent, canvas,
+    deferred, div, prelude::*,
+};
 use std::rc::Rc;
 
 /// The title bar's height.
@@ -18,6 +23,173 @@ impl TitleRenderer for Renderer {
     fn render(&self, bar: TitleBar, host: Rc<dyn TitleHost>) -> AnyElement {
         title_bar(bar, host).into_any_element()
     }
+}
+
+thread_local! {
+    /// The pointer is over the project: ⌃ held shows its neighbours.
+    static OVER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Where the project is drawn: its menu drops from under it.
+    static AT: std::cell::Cell<Option<Bounds<Pixels>>> = const { std::cell::Cell::new(None) };
+}
+
+/// The project: its mark, its name and ▾ (Design round 66). A click lists the window's projects under it (B2),
+/// ⌘-clicked the folders it lives in (round 67, D2), its right click is the rail's menu; ⌃ + scroll over it steps
+/// from project to project, and while ⌃ is held its neighbours show as whole rows below it, with the way said (B1).
+fn project_row(
+    repo: String,
+    projects: Vec<TabInfo>,
+    host: Rc<dyn TitleHost>,
+    menu: Rc<dyn TitleHost>,
+) -> impl IntoElement {
+    let at = projects.iter().position(|p| p.active);
+    let here = at.map(|ix| &projects[ix]);
+    let (mark, hue) = match here {
+        Some(p) => (
+            initials(&p.title),
+            crate::rail::project_hue(p.root.as_deref(), &p.title),
+        ),
+        None => (initials(&repo), crate::rail::project_hue(None, &repo)),
+    };
+    let n = projects.len();
+    let wheel = host.clone();
+    let near = (OVER.with(std::cell::Cell::get) && keys::control() && n > 1)
+        .then_some(at)
+        .flatten()
+        .map(|at| neighbours(&projects, at));
+    div()
+        .id("repo-menu")
+        .relative()
+        // Its right click, the rail's: name and colour, show, a window, close.
+        .on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, window, cx| {
+            menu.project_menu(e.position, window, cx)
+        })
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .h(px(artoo_ui_kit::height::ROW))
+        .pl(px(5.))
+        .pr(px(6.))
+        .rounded(px(ROW_RADIUS))
+        .font_weight(FontWeight::SEMIBOLD)
+        .cursor_pointer()
+        .hover(|s| s.bg(theme::hover()))
+        .child(monogram(&mark, hue, 18.))
+        .child(repo)
+        .child(icons::icon("chevron").text_color(theme::muted()))
+        .child(
+            canvas(
+                |bounds, _, _| AT.with(|a| a.set(Some(bounds))),
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .size_full(),
+        )
+        .on_hover(|over, window, _| {
+            if OVER.with(|o| o.replace(*over)) != *over && keys::control() {
+                window.refresh();
+            }
+        })
+        .on_scroll_wheel(move |e: &ScrollWheelEvent, window, cx| {
+            let Some(at) = at.filter(|_| e.modifiers.control) else {
+                return;
+            };
+            cx.stop_propagation();
+            let dy = f32::from(e.delta.pixel_delta(px(16.)).y);
+            if let Some(to) = crate::rail::scroll_step(dy).and_then(|d| at.checked_add_signed(d))
+                && to < n
+            {
+                wheel.switch_project(to, window, cx);
+            }
+        })
+        // Open a repository (⌘T) is the list's Add a project…, the projects filtered as you type (the developer,
+        // 2026-10-23: its old menu took no typing). ⌘-clicked, the folders it lives in (Design round 67, D2).
+        .on_click(move |e, window, cx| {
+            if e.modifiers().platform {
+                return host.folders(e.position(), window, cx);
+            }
+            let under = AT
+                .with(std::cell::Cell::get)
+                .map_or(e.position(), |b| gpui::point(b.left(), b.bottom() + px(4.)));
+            host.project_list(under, window, cx)
+        })
+        .children(near)
+}
+
+/// ⌃ held over the project (Design round 66 B1): the one before it, itself and the one after as whole rows — mark,
+/// name, the way ⌃ + scroll goes to it — under the title bar, and the way said beside them.
+fn neighbours(projects: &[TabInfo], at: usize) -> impl IntoElement + use<> {
+    const ROW: f32 = 28.;
+    let rows: Vec<(usize, &'static str)> = [
+        at.checked_sub(1).map(|ix| (ix, "arrow-up")),
+        Some((at, "")),
+        (at + 1 < projects.len()).then_some((at + 1, "arrow-down")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let lit = rows.iter().position(|(ix, _)| *ix == at).unwrap_or(0);
+    let panel = div()
+        .w(px(220.))
+        .p(px(4.))
+        .rounded(px(artoo_ui_kit::tokens::RADIUS_MD))
+        .border_1()
+        .border_color(theme::island_border())
+        .bg(theme::floating())
+        .shadow_lg()
+        .children(rows.into_iter().map(|(ix, way)| {
+            let p = &projects[ix];
+            div()
+                .h(px(ROW))
+                .px(px(6.))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .rounded(px(ROW_RADIUS))
+                .when(ix == at, |s| {
+                    s.bg(theme::selected()).text_color(theme::text())
+                })
+                .when(ix != at, |s| s.text_color(theme::muted()))
+                .child(monogram(
+                    &initials(&p.title),
+                    crate::rail::project_hue(p.root.as_deref(), &p.title),
+                    18.,
+                ))
+                .child(hover::cut(("near", ix), p.title.clone()).flex_1())
+                .children(
+                    (!way.is_empty())
+                        .then(|| icons::icon(way).size(px(12.)).text_color(theme::faint())),
+                )
+        }));
+    let said = div()
+        .mt(px(4. + lit as f32 * ROW + 2.))
+        .h(px(24.))
+        .px(px(8.))
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .rounded(px(ROW_RADIUS))
+        .border_1()
+        .border_color(theme::island_border())
+        .bg(theme::floating())
+        .shadow_lg()
+        .text_size(px(12.))
+        .text_color(theme::muted())
+        .font_weight(FontWeight::NORMAL)
+        .whitespace_nowrap()
+        .child(keys::cap_one("⌃"))
+        .child("+ scroll to switch");
+    deferred(
+        div()
+            .absolute()
+            .top(px(artoo_ui_kit::height::ROW + 6.))
+            .left(px(-4.))
+            .flex()
+            .items_start()
+            .gap(px(8.))
+            .child(panel)
+            .child(said),
+    )
+    .with_priority(2)
 }
 
 /// The window's header (Design round 66, A1): the menu's fold and the project, where you are — the page's path, starting
@@ -78,33 +250,10 @@ fn title_bar(bar: TitleBar, host: Rc<dyn TitleHost>) -> impl IntoElement {
                         })),
                 )
                 .children(bar.tabs.filter(|_| controls))
-                .children(bar.project.filter(|_| controls).map(|repo| {
-                    // The repository is a menu: open, refresh and the recent repositories.
-                    div()
-                        .id("repo-menu")
-                        // Its right click, the rail's: name and colour, show, a window, close.
-                        .on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, window, cx| {
-                            menu.project_menu(e.position, window, cx)
-                        })
-                        .flex()
-                        .items_center()
-                        .gap_1()
-                        .h(px(artoo_ui_kit::height::ROW))
-                        .px_2()
-                        .rounded(px(ROW_RADIUS))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .cursor_pointer()
-                        .hover(|s| s.bg(theme::hover()))
-                        .child(repo)
-                        .child(icons::icon("chevron").text_color(theme::muted()))
-                        // Open a repository (⌘T): the projects filtered as you type, a path, Browse
-                        // (the developer, 2026-10-23: its old menu took no typing). ⌘-clicked, the folders it lives
-                        // in (Design round 67, D2).
-                        .on_click(move |e, window, cx| match e.modifiers().platform {
-                            true => projects.folders(e.position(), window, cx),
-                            false => projects.projects(window, cx),
-                        })
-                })),
+                .children(
+                    (bar.project.filter(|_| controls))
+                        .map(|repo| project_row(repo, bar.projects, projects, menu)),
+                ),
         )
         .child(
             // Where you are, then the empty part of the bar: a double click zooms the window, as in other apps. The

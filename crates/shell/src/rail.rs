@@ -40,7 +40,7 @@ thread_local! {
 const SCROLL_STEP: f32 = 24.;
 
 /// ⌃ + scroll's `dy` (a line 16 px) taken toward a step: one project down (1) or up (−1) once it has gone `SCROLL_STEP`.
-fn scroll_step(dy: f32) -> Option<isize> {
+pub(crate) fn scroll_step(dy: f32) -> Option<isize> {
     SCROLLED.with(|s| {
         let v = s.get() + dy;
         if v.abs() < SCROLL_STEP {

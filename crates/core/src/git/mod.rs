@@ -61,6 +61,15 @@ impl WebRemote {
         if self.github { "GitHub" } else { "GitLab" }
     }
 
+    /// The host it is kept on: `gitlab.example.com`.
+    pub fn host(&self) -> &str {
+        let rest = self
+            .base
+            .split_once("://")
+            .map_or(self.base.as_str(), |(_, r)| r);
+        rest.split('/').next().unwrap_or(rest)
+    }
+
     pub fn commit(&self, sha: &str) -> String {
         if self.github {
             format!("{}/commit/{sha}", self.base)

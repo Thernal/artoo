@@ -32,6 +32,10 @@ pub trait Tab: Render + Sized {
     fn project(&self) -> Option<PathBuf>;
     /// Its title, whether it has news, and its unread notifications.
     fn info(&self, cx: &App) -> (String, bool, usize);
+    /// The host its repository is kept on (`gitlab.example.com`), for the projects' menu.
+    fn host(&self) -> Option<String> {
+        None
+    }
     fn focus(&self) -> FocusHandle;
 }
 
@@ -362,6 +366,7 @@ impl<T: Tab> Render for Tabs<T> {
                     active: i == self.active,
                     root: t.root(),
                     unread,
+                    host: t.host(),
                 }
             })
             .collect();

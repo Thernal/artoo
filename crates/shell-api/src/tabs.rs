@@ -20,6 +20,8 @@ pub struct TabInfo {
     pub root: Option<PathBuf>,
     /// Its unread notifications, counted on the rail.
     pub unread: usize,
+    /// The host its repository is kept on (`gitlab.example.com`): the projects' menu says it under the name.
+    pub host: Option<String>,
 }
 
 pub type TabModel = Rc<RefCell<Vec<TabInfo>>>;

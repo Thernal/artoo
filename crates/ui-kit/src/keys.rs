@@ -304,6 +304,21 @@ pub fn set_held(held: Option<Held>) -> bool {
     HELD.with(|h| h.replace(held) != held)
 }
 
+thread_local! {
+    static CONTROL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// ⌃ held alone, at once (no moment's wait, as ⌘'s helpers have): over the project's mark it shows the neighbours
+/// ⌃ + scroll steps to (Design round 66 B1).
+pub fn control() -> bool {
+    CONTROL.with(std::cell::Cell::get)
+}
+
+/// ⌃ alone held or let go: whether it changed.
+pub fn set_control(on: bool) -> bool {
+    CONTROL.with(|c| c.replace(on) != on)
+}
+
 /// How long the hint after the mouse stays (#193).
 pub const HINT: std::time::Duration = std::time::Duration::from_millis(2600);
 

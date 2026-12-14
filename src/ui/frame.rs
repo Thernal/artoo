@@ -122,6 +122,11 @@ impl Workspace {
     ) -> impl IntoElement {
         // In Tabs mode the tabs take the project's place (D21).
         let tabs = self.render_title_tabs(cx);
+        // The window's projects for the mark's ⌃ + scroll and its list; the tabs are them in Tabs mode.
+        let projects = match tabs {
+            None => self.rail_tabs(cx),
+            Some(_) => Vec::new(),
+        };
         let project = tabs.is_none().then(|| {
             self.root
                 .as_deref()
@@ -134,6 +139,7 @@ impl Workspace {
             title::TitleBar {
                 open: self.root.is_some(),
                 project,
+                projects,
                 tabs,
                 folded: self.menu_folded(),
                 compact: self.compact(),
@@ -179,6 +185,18 @@ impl title::TitleHost for TitleGlue {
 
     fn projects(&self, _: &mut Window, cx: &mut App) {
         self.tab(cx, |this, cx| this.search(palette_lists::PROJECTS, cx));
+    }
+
+    fn project_list(&self, at: Point<gpui::Pixels>, _: &mut Window, cx: &mut App) {
+        self.tab(cx, |this, cx| this.project_list(at, cx));
+    }
+
+    fn switch_project(&self, ix: usize, window: &mut Window, cx: &mut App) {
+        // The rail's way: a pinned page's visit ends on it, else the window shows the tab.
+        let Some(host) = self.0.update(cx, |this, cx| this.tabs_host(cx)).ok() else {
+            return;
+        };
+        host.select(ix, window, cx);
     }
 
     fn search(&self, _: &mut Window, cx: &mut App) {
