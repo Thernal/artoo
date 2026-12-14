@@ -4,8 +4,8 @@
 //! and a light grows along the page's edge with the pull, bright at the point of no return. Let go there (or flick):
 //! the content fades out where it stands in 50 ms and the page gone to settles in from 8 px in 180 ms; short of it,
 //! it springs back. Code scrolled sideways takes the swipe first, and the page goes only from its edge on a new swipe
-//! (`artoo_ui_kit::swipe::claim`). Reduce motion makes it a cut. Not drawn: the scale to 99 % (GPUI scales no
-//! element) and the haptic tick.
+//! (`artoo_ui_kit::swipe::claim`). Reduce motion makes it a cut. The trackpad ticks at the point of no return, or on
+//! a flick that goes from short of it. Not drawn: the scale to 99 % (GPUI scales no element).
 
 use super::Workspace;
 use artoo_ui_kit::{motion, px, theme};
@@ -55,6 +55,8 @@ pub(super) struct Swipe {
     out: Option<(Instant, f32, f32)>,
     /// The page gone to, settling in: (when, dir).
     settle: Option<(Instant, f32)>,
+    /// The pull reached the point of no return, or a flick goes: the trackpad's tick, once.
+    tick: bool,
 }
 
 /// How the content is drawn now.
@@ -274,12 +276,15 @@ impl Swipe {
             return Step::Pass;
         };
         if !ended {
+            let before = self.travel;
             self.last = dx * dir;
             self.travel = (self.travel + dx * dir).max(0.);
+            self.tick |= before < POINT && self.travel >= POINT;
             return Step::Took;
         }
-        let go = phase == TouchPhase::Ended
-            && (self.travel >= POINT || (self.last >= FLICK && self.travel >= POINT / 2.));
+        let flick = self.last >= FLICK && self.travel >= POINT / 2.;
+        let go = phase == TouchPhase::Ended && (self.travel >= POINT || flick);
+        self.tick |= go && self.travel < POINT;
         self.dir = None;
         self.live = false;
         match go {
@@ -350,6 +355,9 @@ fn on_wheel(
         artoo_ui_kit::swipe::take();
     }
     let step = swipe.borrow_mut().coming(dx, e.touch_phase);
+    if std::mem::take(&mut swipe.borrow_mut().tick) {
+        tick();
+    }
     match step {
         Step::Pass => return,
         Step::Took | Step::Back => {}
@@ -380,6 +388,22 @@ fn on_wheel(
     window.refresh();
 }
 
+/// The trackpad's tick (Design: "a haptic tick"): a Force Touch trackpad's alignment feedback; nothing elsewhere.
+#[cfg(target_os = "macos")]
+fn tick() {
+    use objc2_app_kit::{
+        NSHapticFeedbackManager, NSHapticFeedbackPattern, NSHapticFeedbackPerformanceTime,
+        NSHapticFeedbackPerformer,
+    };
+    NSHapticFeedbackManager::defaultPerformer().performFeedbackPattern_performanceTime(
+        NSHapticFeedbackPattern::Alignment,
+        NSHapticFeedbackPerformanceTime::Now,
+    );
+}
+
+#[cfg(not(target_os = "macos"))]
+fn tick() {}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -402,6 +426,23 @@ mod tests {
             }
         }
         s
+    }
+
+    #[test]
+    fn the_trackpad_ticks_once_at_the_point_or_on_a_flick() {
+        let mut s = swiped(&[(10., 0.), (60., 0.)], true);
+        assert!(!s.tick);
+        s.coming(60., TouchPhase::Moved);
+        assert!(std::mem::take(&mut s.tick));
+        s.coming(40., TouchPhase::Moved);
+        assert!(!s.tick);
+        // A flick from short of the point ticks as it goes; a spring back never.
+        let mut s = swiped(&[(10., 0.), (40., 0.), (25., 0.)], true);
+        s.coming(0., TouchPhase::Ended);
+        assert!(s.tick);
+        let mut s = swiped(&[(10., 0.), (20., 0.)], true);
+        s.coming(0., TouchPhase::Ended);
+        assert!(!s.tick);
     }
 
     #[test]

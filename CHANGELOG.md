@@ -25,6 +25,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   request form opens on it; a commit not pushed yet says so.
 - **Branches has Local and Remote tabs.** The local branches and the working tree on one, each remote's branches on
   the other, open; the counts are the tabs', and the filter finds within the tab shown.
+- **A swipe back ticks.** On a Force Touch trackpad, a swipe back or forward ticks as it reaches the point where
+  letting go goes, or as a flick from short of it goes.
 - **A focus ring where the keys are.** In the list that has the keyboard (the requests, the Inbox, Branches, a
   branch's commits, the changed files), the row ↑ ↓ moved to is ringed 1 px inside its edge, as Design's system has
   it, until the pointer moves; Settings' row the keys are on has the same ring on the hover's fill.
