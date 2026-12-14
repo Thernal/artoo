@@ -110,6 +110,8 @@ impl Workspace {
         self.open_quietly(page, cx);
         self.save_nav();
         self.show_changes(&item, unstaged, cx);
+        // The summary and the notes' list are the Agents window's (Design round 90, B1).
+        self.set_tool(Some(artoo_agents_api::view::WINDOW), cx);
     }
 
     /// The notes on the changes the diff shows (`notes::shown`), by the page's branch.
@@ -231,6 +233,13 @@ impl Workspace {
                 NoteEvent::Answer(id) => this.answer_note(id, cx),
                 NoteEvent::Hide(id) => this.hide_notes(Some(id), String::new(), true, cx),
                 NoteEvent::HideAll(uid) => this.hide_notes(None, uid, true, cx),
+                NoteEvent::Show(id) => {
+                    let at = crate::notes::note(this.agents.notes(cx), id)
+                        .map(|(_, n)| (n.path.clone(), n.line));
+                    if let Some((path, line)) = at {
+                        this.jump_to_line(&path, line, false, cx);
+                    }
+                }
             })
             .ok();
         })

@@ -109,6 +109,8 @@ pub enum NoteEvent {
     Hide(u64),
     /// Every note of the agent's notes `uid`, and their summary, hidden.
     HideAll(String),
+    /// Note `id`'s line in the diff, from its row in the Agents window (Design round 90, B1).
+    Show(u64),
 }
 
 /// What answers a note's clicks.

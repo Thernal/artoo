@@ -25,7 +25,6 @@ mod pick;
 mod review;
 mod sessions;
 mod setup;
-mod summary;
 mod tab;
 mod talk;
 mod threads;
@@ -150,15 +149,10 @@ fn parts(
         tool: Some(window::tool(
             tab.chats.clone(),
             tab.comments.clone(),
+            tab.notes.clone(),
             frame.clone(),
             cx,
         )),
-        pieces: vec![summary::piece(
-            tab.notes.clone(),
-            tab.chats.clone(),
-            frame.clone(),
-            cx,
-        )],
         actions: vec![(
             Box::new(ToggleAgents),
             std::rc::Rc::new(move |_, cx| frame.toggle_tool(artoo_agents_api::view::WINDOW, cx)),

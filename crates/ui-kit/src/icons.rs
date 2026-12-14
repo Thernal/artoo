@@ -145,6 +145,16 @@ const ICONS: &[(&str, &str)] = &[
             r#"<circle cx="12" cy="12" r="3"/>"#
         ),
     ),
+    // Hiding what stays kept: an agent's notes (Design round 90, B1).
+    (
+        "eye-off",
+        lucide!(
+            r#"<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/>"#
+            r#"<path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/>"#
+            r#"<path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/>"#
+            r#"<path d="m2 2 20 20"/>"#
+        ),
+    ),
     ("check", lucide!(r#"<path d="M20 6 9 17l-5-5"/>"#)),
     // Tasks' own glyph, as the design draws its tab (Lucide's square-check-big; the owner, 2026-11-27).
     (

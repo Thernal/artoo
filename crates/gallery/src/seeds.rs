@@ -453,3 +453,45 @@ pub fn reports(c: &mut Case) {
     ]);
     c.data("reports.json", list.to_string());
 }
+
+/// Claude Code's notes on `feature/login-state`, as `open_changes` leaves them (Design round 90, B1): a summary of the
+/// whole and three notes on the branch's lines — the guard, the error's words, where the words live.
+pub fn agent_notes(c: &mut Case) {
+    let strings = "app/src/main/kotlin/com/acme/payments/login/LoginStrings.kt";
+    let note = |id: u64, path: &str, line: u32, code: &str, body: &str| serde_json::json!({ "id": id, "path": path, "line": line, "code": code, "body": body });
+    let notes = serde_json::json!([{
+        "uid": "n1",
+        "agent": "Claude Code",
+        "at": NOW - 10 * MIN,
+        "on": { "kind": "head", "name": "feature/login-state", "commit": "" },
+        "summary": "Sign-in now stops on a blank field before it calls the server, and the error's fallback words live \
+                    in `LoginStrings`, so the screen and its toast say the same.",
+        "notes": [
+            note(
+                1,
+                VM,
+                10,
+                "        if (email.isBlank() || password.isBlank()) return",
+                "A blank field no longer reaches the server: the guard returns before `Loading`.",
+            ),
+            note(
+                2,
+                VM,
+                14,
+                "            is Result.Err -> LoginState.Failed(result.error.message ?: LoginStrings.ERROR)",
+                "The fallback moved to `LoginStrings`; the server's message still wins when it sends one.",
+            ),
+            note(
+                3,
+                strings,
+                4,
+                "    const val ERROR = \"Sign-in failed\"",
+                "One place for the words. `RETRY` is for the button the next change adds.",
+            ),
+        ],
+    }]);
+    c.data(
+        "notes/{repo_key}.json",
+        serde_json::to_string_pretty(&notes).unwrap_or_default(),
+    );
+}

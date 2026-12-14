@@ -129,6 +129,18 @@ pub fn all() -> Vec<Scene> {
             },
         ),
         Scene::new(
+            "agents/notes",
+            "Claude Code's notes on feature/login-state (Design round 90, B1): in the Agents window its changes' card — \
+             the branch, how many notes on how many files, the summary — and its notes, each its place and words; in \
+             the diff each under its line.",
+            |c| {
+                crate::seeds::agent_notes(c);
+                c.checkout = Some("feature/login-state");
+                c.set("ARTOO_SNAPSHOT_COMPARE", "main,feature/login-state");
+                c.view("tool-agents");
+            },
+        ),
+        Scene::new(
             "inbox/agent",
             "Your agent asks you in the Inbox (Design round 90, A1 and A5): its pane's head with Done and Open at the \
              question, who asks and where, its thread headed by the line with its choices and Send answer.",
