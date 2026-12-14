@@ -113,7 +113,13 @@ impl Workspace {
 
     /// The title bar is the window's, never the page's (#70); drawn by the shell
     /// (`artoo_shell::title`).
-    pub(super) fn render_title_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    /// `path` is where you are, the page's path (`render_bars`), drawn from `path_at` on when there is room.
+    pub(super) fn render_title_bar(
+        &self,
+        path: Option<gpui::AnyElement>,
+        path_at: f32,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         // In Tabs mode the tabs take the project's place (D21).
         let tabs = self.render_title_tabs(cx);
         let project = tabs.is_none().then(|| {
@@ -132,6 +138,9 @@ impl Workspace {
                 folded: self.menu_folded(),
                 compact: self.compact(),
                 items,
+                path,
+                path_at,
+                settings: self.settings_open,
             },
             Rc::new(TitleGlue(cx.weak_entity())),
             cx,
@@ -233,6 +242,15 @@ impl Render for Workspace {
         }
         // Shown for another tab (a pinned page, Design round 49): its title bar, rail and menu are that tab's.
         let host = self.host();
+        // The two headers (Design round 66, A1): where you are goes to the window's, the page keeps its tabs and
+        // actions; Settings' path is Settings and its section (A4).
+        let (path, page_bar) = match self.root {
+            _ if self.settings_open => (Some(self.settings_path(cx)), None),
+            None => (None, None),
+            Some(_) => self.render_bars(cx),
+        };
+        // The path starts 12 px into the page's panel, as the page's own header does.
+        let path_at = self.page_left.get() + 12.;
         let title = match (&host, &self.root) {
             (Some(host), _) => host.read(cx).title.clone(),
             (None, Some(root)) => format!(
@@ -699,10 +717,10 @@ impl Render for Workspace {
             .font_family(theme::ui_font())
             .text_size(px(13.))
             .child(match &host {
-                Some(host) => {
-                    host.update(cx, |host, cx| host.render_title_bar(cx).into_any_element())
-                }
-                None => self.render_title_bar(cx).into_any_element(),
+                Some(host) => host.update(cx, |host, cx| {
+                    host.render_title_bar(path, path_at, cx).into_any_element()
+                }),
+                None => self.render_title_bar(path, path_at, cx).into_any_element(),
             })
             .children(self.render_toasts(cx))
             .child(match self.root {
@@ -731,7 +749,7 @@ impl Render for Workspace {
                         },
                         page: {
                             let foot = self.render_link_foot(window, cx);
-                            self.render_space(foot, cx)
+                            self.render_space(page_bar, foot, cx)
                         },
                         stripe_gap: self.stripe_gap().map(IntoElement::into_any_element),
                         stripe: self.render_stripe(cx).map(IntoElement::into_any_element),

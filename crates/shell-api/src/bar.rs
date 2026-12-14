@@ -67,27 +67,22 @@ pub struct BarRoom {
     /// Each action by its id, as last drawn on the bar; and its shorter form.
     pub actions: RefCell<HashMap<&'static str, f32>>,
     pub shorts: RefCell<HashMap<&'static str, f32>>,
-    /// The left — the path and the title — as last drawn, and as wide as it is whole, once seen with room to spare;
-    /// shorter than the room kept for it, the actions have the rest.
-    pub left: Cell<f32>,
-    pub left_whole: Cell<Option<f32>>,
-    /// What the left may take, as last drawn: its own width and the room beside it.
+    /// The room the path has in the window's header, as last drawn.
     pub avail: Cell<f32>,
     /// How many of the path's middle folders are folded into `…` (#16).
     pub folded: Cell<usize>,
-    /// The faint count after a root's name gave way, the left having no room for both: the name is never cut for it
+    /// The faint count after a root's name gave way, the path having no room for both: the name is never cut for it
     /// (the owner, 2026-12-05: the Inbox clipped for "Nothing new").
     pub count_gone: Cell<bool>,
-    /// The page the left was seen whole on: another forgets it.
+    /// The page the path was fitted for: another fits it again.
     page: RefCell<String>,
 }
 
 impl BarRoom {
-    /// The bar is drawn for `page` (its space and title): the left's whole width is forgotten when it is another.
+    /// The bar is drawn for `page` (its space and title): the count comes back when it is another.
     pub fn page(&self, page: String) {
         if *self.page.borrow() != page {
             self.page.replace(page);
-            self.left_whole.set(None);
             self.count_gone.set(false);
         }
     }
@@ -118,11 +113,12 @@ pub struct BarBack {
     pub run: crate::Run,
 }
 
-/// The bar of the page on screen.
-pub struct PageBar {
+/// Where you are: the path of the page on screen, in the window's header (Design round 66, A1: the window's header
+/// says where you are, the page's holds its tabs and actions).
+pub struct BarPath {
     /// The space a page was reached from: "‹ Inbox".
     pub from: Option<&'static str>,
-    /// The page's own way back, at the bar's start (`BarParts::back`).
+    /// The page's own way back, at the path's start (`BarParts::back`).
     pub back: Option<BarBack>,
     /// Its project's mark before the path, with its tooltip: a pinned page of another project shown where you are
     /// (Design round 49), which has no way back of its own.
@@ -135,7 +131,13 @@ pub struct PageBar {
     /// The words of `title`, measured to see how many folders of the path fold into `…`.
     pub title_text: String,
     pub count: Option<String>,
-    /// Actions on the left, after the title, folding into `⋯` as the others do: a request's Description ▾ (#188).
+    /// Its widths as last drawn: the room it has, how many folders folded.
+    pub room: Rc<BarRoom>,
+}
+
+/// The page's own header, on the page: its tabs and its actions.
+pub struct PageBar {
+    /// Actions at its start, before the view, folding into `⋯` as the others do: a request's Description ▾ (#188).
     pub lead: Vec<BarAction>,
     pub view: Option<AnyElement>,
     pub actions: Vec<BarAction>,
@@ -174,15 +176,25 @@ pub trait BarHost {
     );
 }
 
-/// Draws the bar: the frame's.
+/// Draws the bar and the path: the frame's.
 pub trait BarRenderer {
     fn render(&self, bar: PageBar, host: Rc<dyn BarHost>) -> AnyElement;
+    /// The path, for the window's header: it takes the room it is given there.
+    fn path(&self, path: BarPath, host: Rc<dyn BarHost>) -> AnyElement;
 }
 
 /// The bar, drawn by the frame installed.
 pub fn page_bar(bar: PageBar, host: Rc<dyn BarHost>, cx: &App) -> AnyElement {
     match render::renderer::<dyn BarRenderer>(cx) {
         Some(renderer) => renderer.render(bar, host),
+        None => div().into_any_element(),
+    }
+}
+
+/// The path, drawn by the frame installed.
+pub fn page_path(path: BarPath, host: Rc<dyn BarHost>, cx: &App) -> AnyElement {
+    match render::renderer::<dyn BarRenderer>(cx) {
+        Some(renderer) => renderer.path(path, host),
         None => div().into_any_element(),
     }
 }

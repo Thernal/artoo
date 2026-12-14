@@ -1876,6 +1876,9 @@ pub struct Workspace {
     sel_bar: Option<sel_bar::SelBar>,
     /// The page bar's widths as last drawn: which of its actions fold into `⋯` (#186).
     bar_room: Rc<artoo_shell_api::bar::BarRoom>,
+    /// Where the page's panel began, from the window's left edge, as last drawn: the path in the window's header
+    /// starts over it (Design round 66, A1).
+    page_left: Rc<std::cell::Cell<f32>>,
     /// Which input has the keyboard (#168).
     keyboard: typing::Keyboard,
     /// A file of Code being read and the line to show once it is in (a note from the Agents
@@ -2041,6 +2044,7 @@ impl Workspace {
             customizing: None,
             sel_bar: None,
             bar_room: Default::default(),
+            page_left: Default::default(),
             keyboard: Default::default(),
             file_jump: None,
             on_screen: Rc::new(Shared::new(true)),

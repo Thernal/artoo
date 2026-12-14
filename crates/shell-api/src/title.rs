@@ -18,8 +18,14 @@ pub struct TitleBar {
     pub folded: bool,
     /// Narrow: search is its icon (#80).
     pub compact: bool,
-    /// What features and the tab put before Settings: their items, the fetch, the refresh status.
+    /// What features and the tab put before search: their items, the fetch, the refresh status.
     pub items: Vec<AnyElement>,
+    /// Where you are: the page's path (`bar::page_path`), after the project (Design round 66, A1).
+    pub path: Option<AnyElement>,
+    /// Where the page's panel begins, from the window's left edge: the path starts above it when there is room.
+    pub path_at: f32,
+    /// Settings is open: the header says where you are and nothing else (Design round 66, A4).
+    pub settings: bool,
 }
 
 /// What a click on the title bar does.

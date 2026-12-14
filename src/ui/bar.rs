@@ -27,11 +27,16 @@ fn code_folder(up: &PathUp) -> Option<String> {
 }
 
 impl Workspace {
-    /// The bar of the page on screen; None in zen, which has its own line.
-    pub(super) fn render_page_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        // Zen takes it away, folding it up as it does the sides.
+    /// The two headers' parts of the page on screen (Design round 66, A1): its path, where you are, for the window's
+    /// header, and its own header over it, its tabs and actions — None when it has neither, and in zen, which has
+    /// its own line.
+    pub(super) fn render_bars(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> (Option<AnyElement>, Option<AnyElement>) {
+        // Zen takes them away, folding the page's up as it does the sides.
         if self.zen.is_some() && !self.motion.recent("zen") {
-            return None;
+            return (None, None);
         }
         let space = self.nav.space;
         let page = self.shown_page();
@@ -145,60 +150,65 @@ impl Workspace {
             Some(Page::Request(_)) if !written && !lacking => self.customize_bar(actions, more, cx),
             _ => (actions, more),
         };
-        Some(bar::page_bar(
-            bar::PageBar {
-                // A pinned page shown for another tab: no way back, its project's mark first (Design round 49).
-                from: from
-                    .filter(|_| self.host_tab.is_none())
-                    .map(|s| super::spaces::label(s, cx)),
-                back: parts.back.take().filter(|_| self.host_tab.is_none()),
-                mark: (self.root.as_ref())
-                    .filter(|_| self.host_tab.is_some())
-                    .map(|root| {
-                        let mark = artoo_shell_api::marks::of(root)
-                            .draw(14.)
-                            .rounded(px(4.))
-                            .text_size(px(8.));
-                        let name = crate::labels::project_name(root);
-                        (
-                            mark.into_any_element(),
-                            format!("{name}: this page's project"),
-                        )
-                    }),
-                up: false,
-                crumbs,
-                title_text: words::say(&name).into_owned(),
-                title: lead_title(
-                    lead,
-                    title(
-                        words::say(&name).into_owned(),
-                        called,
-                        mono,
-                        hover,
-                        artoo_shell_api::issues::in_name(cx, &name)
-                            .into_iter()
-                            .next(),
-                        // The request's own page: its number opens in the browser with ⌘, its menu on a right click.
-                        match page {
-                            Some(Page::Request(iid)) => Some((cx.weak_entity(), iid)),
-                            _ => None,
-                        },
+        let path = (self.zen.is_none()).then(|| {
+            bar::page_path(
+                bar::BarPath {
+                    // A pinned page shown for another tab: no way back, its project's mark first (Design round 49).
+                    from: from
+                        .filter(|_| self.host_tab.is_none())
+                        .map(|s| super::spaces::label(s, cx)),
+                    back: parts.back.take().filter(|_| self.host_tab.is_none()),
+                    mark: (self.root.as_ref())
+                        .filter(|_| self.host_tab.is_some())
+                        .map(|root| {
+                            let mark = artoo_shell_api::marks::of(root)
+                                .draw(14.)
+                                .rounded(px(4.))
+                                .text_size(px(8.));
+                            let name = crate::labels::project_name(root);
+                            (
+                                mark.into_any_element(),
+                                format!("{name}: this page's project"),
+                            )
+                        }),
+                    up: false,
+                    crumbs,
+                    title_text: words::say(&name).into_owned(),
+                    title: lead_title(
+                        lead,
+                        title(
+                            words::say(&name).into_owned(),
+                            called,
+                            mono,
+                            hover,
+                            artoo_shell_api::issues::in_name(cx, &name)
+                                .into_iter()
+                                .next(),
+                            // The request's own page: its number opens in the browser with ⌘, its menu on a right click.
+                            match page {
+                                Some(Page::Request(iid)) => Some((cx.weak_entity(), iid)),
+                                _ => None,
+                            },
+                        ),
                     ),
-                ),
-                count,
+                    count,
+                    room: self.bar_room.clone(),
+                },
+                host.clone(),
+                cx,
+            )
+        });
+        let view = (self.view_of(space, page.as_ref(), cx))
+            .or(parts.view.take())
+            .filter(|_| !lacking && !written);
+        // A page with no tabs and no actions has no header of its own: its path says it all.
+        if view.is_none() && actions.is_empty() && !more_shown {
+            return (path, None);
+        }
+        let bar = bar::page_bar(
+            bar::PageBar {
                 lead: Vec::new(),
-                view: (self.view_of(space, page.as_ref(), cx))
-                    .or(parts.view.take())
-                    .filter(|_| !lacking && !written)
-                    // A hairline before the tabs, as the design's `hd-view` has it.
-                    .map(|v| {
-                        div()
-                            .pl(px(12.))
-                            .border_l_1()
-                            .border_color(theme::island_border())
-                            .child(v)
-                            .into_any_element()
-                    }),
+                view,
                 actions,
                 more_shown,
                 more,
@@ -216,7 +226,43 @@ impl Workspace {
             },
             host,
             cx,
-        ))
+        );
+        (path, Some(bar))
+    }
+
+    /// Settings' path in the window's header: Settings, then the section open (Design round 66, A4).
+    pub(super) fn settings_path(&self, cx: &mut Context<Self>) -> AnyElement {
+        let section = (artoo_shell_api::settings_sections(cx).iter())
+            .find(|s| s.id == self.settings_section)
+            .map_or("", |s| s.title)
+            .to_owned();
+        bar::page_path(
+            bar::BarPath {
+                from: None,
+                back: None,
+                mark: None,
+                up: false,
+                crumbs: vec![bar::Crumb {
+                    label: "Settings".to_owned(),
+                    mono: false,
+                    link: false,
+                    folder: false,
+                    open: false,
+                    noted: false,
+                    list: None,
+                }],
+                title: div()
+                    .flex_none()
+                    .text_color(theme::text())
+                    .child(section.clone())
+                    .into_any_element(),
+                title_text: section,
+                count: None,
+                room: self.bar_room.clone(),
+            },
+            Rc::new(Still),
+            cx,
+        )
     }
 
     /// What a space's pages put in the bar for the page on screen (`Pages::bar`): a plugin's, the tab's own having none.
@@ -968,6 +1014,25 @@ fn on_tab(
     let tab = tab.clone();
     move |_, cx| {
         tab.update(cx, |this, cx| act(this, cx)).ok();
+    }
+}
+
+/// A path no part of which goes anywhere: Settings'.
+struct Still;
+
+impl bar::BarHost for Still {
+    fn back(&self, _: &mut Window, _: &mut App) {}
+    fn up(&self, _: &mut Window, _: &mut App) {}
+    fn up_to(&self, _: usize, _: &mut Window, _: &mut App) {}
+    fn folder(&self, _: usize, _: &mut Window, _: &mut App) {}
+    fn folder_menu(&self, _: usize, _: gpui::Point<gpui::Pixels>, _: &mut Window, _: &mut App) {}
+    fn menu(
+        &self,
+        _: gpui::Point<gpui::Pixels>,
+        _: Vec<Vec<MenuItem>>,
+        _: &mut Window,
+        _: &mut App,
+    ) {
     }
 }
 

@@ -1,10 +1,10 @@
-//! The page bar (#71) drawn: one 44 px line over every page — the path ending in the item's id, each part above it a
-//! way up; "‹ Inbox" while a page reached from another space is on screen; the page's view switch; its actions. A
-//! request's bar carries the public orange along its top. What the path is and what a click does are the tab's
-//! (`artoo_shell_api::bar`, its contract).
+//! The two headers drawn (Design round 66, A1): the path, where you are, in the window's header — ending in the item's
+//! id, each part above it a way up, "‹ Inbox" while a page reached from another space is on screen — and the page's
+//! own 44 px header over the page, its view switch and its actions. A request's header carries the public orange
+//! along its top. What the path is and what a click does are the tab's (`artoo_shell_api::bar`, its contract).
 
 use artoo_shell_api::MenuItem;
-use artoo_shell_api::bar::{BarAction, BarHost, BarRenderer, BarRoom, PageBar};
+use artoo_shell_api::bar::{BarAction, BarHost, BarPath, BarRenderer, BarRoom, PageBar};
 use artoo_ui_kit::hover::{self, Hover, Tip};
 use artoo_ui_kit::{ISLAND_RADIUS, ROW_RADIUS, flat, icons, island, px, theme, words};
 use gpui::{
@@ -12,16 +12,13 @@ use gpui::{
 };
 use std::rc::Rc;
 
-/// The room kept for the bar's left — the path cut to it — before an action folds; less when the left is shorter
-/// whole, `‹ !398` (#186).
-const LEFT: f32 = 140.;
 /// `⋯`'s width, and the gap between actions.
 const MORE: f32 = 28.;
 const ACTIONS_GAP: f32 = 8.;
 
 /// Whether `actions` are drawn short, and which fold into `⋯`, by the widths the bar was last drawn at: labels
 /// shorten first (#187), then they fold by their `order`, the last first among the same (#186, #188), until what
-/// stays fits beside the left and the view. The first `lead` are drawn after the title. Nothing shortens or folds
+/// stays fits beside the view. The first `lead` are drawn before the view. Nothing shortens or folds
 /// before the bar was measured.
 fn folded(actions: &[BarAction], lead: usize, room: &BarRoom) -> (bool, Vec<bool>) {
     let mut folded = vec![false; actions.len()];
@@ -31,10 +28,8 @@ fn folded(actions: &[BarAction], lead: usize, room: &BarRoom) -> (bool, Vec<bool
     }
     let (widths, shorts) = (room.actions.borrow(), room.shorts.borrow());
     let unknown = f32::from(px(100.));
-    let left = f32::from(px(LEFT));
-    let left = room.left_whole.get().map_or(left, |whole| whole.min(left));
-    // The island's padding (14 + 8) and its gaps around the left, the view, the spacer and the actions.
-    let room_left = width - f32::from(px(22. + 12. * 3.)) - left - room.view.get();
+    // The island's padding (8 + 8) and its gaps around the view, the spacer and the actions.
+    let room_left = width - f32::from(px(16. + 12. * 2.)) - room.view.get();
     // A short form not measured yet is taken as wide as the whole.
     let wide = |a: &BarAction, short: bool| {
         let whole = widths.get(a.id).copied().unwrap_or(unknown);
@@ -60,7 +55,7 @@ fn folded(actions: &[BarAction], lead: usize, room: &BarRoom) -> (bool, Vec<bool
         } else {
             0.
         };
-        // The lead's group stands apart from the left by the island's gap.
+        // The lead's group stands apart from the view by the island's gap.
         let gap = if on_left.is_empty() { 0. } else { 12. };
         sum(&on_left) + gap + sum(&on_right) + more
     };
@@ -111,8 +106,8 @@ struct Sized {
     dot: bool,
 }
 
-/// A canvas over the left that sets how many of the `foldable` crumbs fold into `…`: the fewest with which the path,
-/// the title and the count fit the room the left may take (`BarRoom::avail`, as last drawn); with every one folded
+/// A canvas over the path that sets how many of the `foldable` crumbs fold into `…`: the fewest with which the path,
+/// the title and the count fit the room the path has (`BarRoom::avail`, as last drawn); with every one folded
 /// and still no room, the count gives way (`BarRoom::count_gone`) before the title is cut. The bar is drawn again on
 /// the next frame when either changed. It draws nothing and takes no pointer.
 fn fit(
@@ -147,7 +142,7 @@ fn fit(
                         .width,
                 )
             };
-            // Each crumb: its words, a note's dot, the gap, `›`, and the left's gap after it.
+            // Each crumb: its words, a note's dot, the gap, `›`, and the path's gap after it.
             let sep = width("›", false, false, size) + 12.;
             let own = |c: &Sized| {
                 width(&c.text, c.mono, false, size) + if c.dot { 10. } else { 0. } + sep
@@ -191,10 +186,15 @@ impl BarRenderer for Renderer {
     fn render(&self, bar: PageBar, host: Rc<dyn BarHost>) -> AnyElement {
         page_bar(bar, host)
     }
+
+    fn path(&self, path: BarPath, host: Rc<dyn BarHost>) -> AnyElement {
+        page_path(path, host)
+    }
 }
 
-/// The bar.
-fn page_bar(bar: PageBar, host: Rc<dyn BarHost>) -> AnyElement {
+/// The path, in the window's header: it takes the room it is given there, its middle folders folding into `…` and
+/// its words cut to it.
+fn page_path(bar: BarPath, host: Rc<dyn BarHost>) -> AnyElement {
     // The folders between the repository and the last folder fold into one `…` as the bar narrows, before any name is
     // cut (#16); `fit` decides how many from the widths.
     let last_folder = bar.crumbs.iter().rposition(|c| c.folder);
@@ -331,7 +331,110 @@ fn page_bar(bar: PageBar, host: Rc<dyn BarHost>) -> AnyElement {
                 .child(div().flex_none().text_color(theme::faint()).child("›")),
         )
     });
-    let (back, up, more) = (host.clone(), host.clone(), host.clone());
+    let (going_back, up) = (host.clone(), host.clone());
+    let room = bar.room.clone();
+    // clip: the header's room; its folders fold into `…` and its crumbs cut with an ellipsis (#184), so nothing reaches
+    // its edge.
+    div()
+        .id("page-path")
+        .flex_1()
+        .min_w_0()
+        .h_full()
+        .flex()
+        .items_center()
+        .gap(px(12.))
+        .overflow_hidden()
+        .whitespace_nowrap()
+        // A page's own way back (#260): `‹` at the start, its words and keys in the tooltip.
+        .children(bar.back.map(|back| {
+            let run = back.run.clone();
+            div()
+                .id("bar-back")
+                .flex_none()
+                .ml(px(-6.))
+                .size(px(24.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(ROW_RADIUS))
+                .cursor_pointer()
+                .hover(|s| s.bg(theme::hover()))
+                .child(
+                    icons::icon("chevron-left")
+                        .size(px(14.))
+                        .text_color(theme::muted()),
+                )
+                .tip_two(back.tip, back.keys)
+                .on_click(move |_: &ClickEvent, window, cx| run(window, cx))
+        }))
+        .children(bar.from.map(|from| {
+            div()
+                .id("bar-from")
+                .flex_none()
+                .px(px(8.))
+                .rounded_full()
+                .bg(theme::hover())
+                .text_size(px(11.))
+                .text_color(theme::muted())
+                .cursor_pointer()
+                .hover(|s| s.text_color(theme::text()))
+                .child(format!("‹ {}", words::say(from)))
+                .tooltip_show_delay(hover::LONG)
+                .tooltip(|_, cx| cx.new(|_| Tip("Back where you came from  ⌘[")).into())
+                .on_click(move |_: &ClickEvent, window, cx| going_back.back(window, cx))
+        }))
+        // A pinned page of another project shown where you are: its project's mark starts the path.
+        .children(bar.mark.map(|(mark, tip)| {
+            div()
+                .id("bar-mark")
+                .flex_none()
+                .mr(px(-8.))
+                .child(mark)
+                .tip(tip)
+        }))
+        .child(
+            div()
+                .relative()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .overflow_hidden()
+                .text_color(theme::muted())
+                // The room it has: the folders folded into `…` are fitted to it.
+                .child(measure(move |w| room.avail.replace(w) != w))
+                .child(fit)
+                .children(bar.up.then(|| {
+                    div()
+                        .id("crumb-up")
+                        .flex_none()
+                        .px(px(4.))
+                        .rounded(px(ROW_RADIUS))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(theme::hover()).text_color(theme::text()))
+                        .child("‹")
+                        .tooltip_show_delay(hover::LONG)
+                        .tooltip(|_, cx| cx.new(|_| Tip("Up a level  esc")).into())
+                        .on_click(move |_: &ClickEvent, window, cx| up.up(window, cx))
+                }))
+                .children(crumbs)
+                .child(bar.title)
+                .children(bar.count.filter(|_| !count_gone).map(|n| {
+                    div()
+                        .flex_none()
+                        .ml(px(4.))
+                        .text_size(px(12.))
+                        .text_color(theme::faint())
+                        .child(n)
+                })),
+        )
+        .into_any_element()
+}
+
+/// The page's own header: its tabs at the start, its actions at the end, what has no room folding into `⋯`.
+fn page_bar(bar: PageBar, host: Rc<dyn BarHost>) -> AnyElement {
+    let more = host;
     // What the bar has no room for folds into ⋯, the last first, never clipped (#186).
     let room = bar.room.clone();
     if bar.view.is_none() {
@@ -412,8 +515,8 @@ fn page_bar(bar: PageBar, host: Rc<dyn BarHost>) -> AnyElement {
                 more.menu(e.position(), groups.clone(), window, cx)
             })
     });
-    let (whole, view, left, spare) = (room.clone(), room.clone(), room.clone(), room.clone());
-    // clip: the bar's edge; its crumbs cut with an ellipsis and its actions fold into ⋯ (#186), so nothing reaches it.
+    let (whole, view) = (room.clone(), room.clone());
+    // clip: the bar's edge; its actions fold into ⋯ (#186), so nothing reaches it.
     let island = island()
         .relative()
         .overflow_hidden()
@@ -422,94 +525,8 @@ fn page_bar(bar: PageBar, host: Rc<dyn BarHost>) -> AnyElement {
         .h(px(44.))
         .items_center()
         .gap(px(12.))
-        .pl(px(14.))
-        .pr(px(8.))
+        .px(px(8.))
         .whitespace_nowrap()
-        // A page's own way back (#260): `‹` at the start, its words and keys in the tooltip.
-        .children(bar.back.map(|back| {
-            let run = back.run.clone();
-            div()
-                .id("bar-back")
-                .flex_none()
-                .ml(px(-6.))
-                .size(px(24.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(ROW_RADIUS))
-                .cursor_pointer()
-                .hover(|s| s.bg(theme::hover()))
-                .child(
-                    icons::icon("chevron-left")
-                        .size(px(14.))
-                        .text_color(theme::muted()),
-                )
-                .tip_two(back.tip, back.keys)
-                .on_click(move |_: &ClickEvent, window, cx| run(window, cx))
-        }))
-        .children(bar.from.map(|from| {
-            div()
-                .id("bar-from")
-                .flex_none()
-                .px(px(8.))
-                .rounded_full()
-                .bg(theme::hover())
-                .text_size(px(11.))
-                .text_color(theme::muted())
-                .cursor_pointer()
-                .hover(|s| s.text_color(theme::text()))
-                .child(format!("‹ {}", words::say(from)))
-                .tooltip_show_delay(hover::LONG)
-                .tooltip(|_, cx| cx.new(|_| Tip("Back where you came from  ⌘[")).into())
-                .on_click(move |_: &ClickEvent, window, cx| back.back(window, cx))
-        }))
-        // A pinned page of another project shown where you are: its project's mark starts the path.
-        .children(bar.mark.map(|(mark, tip)| {
-            div()
-                .id("bar-mark")
-                .flex_none()
-                .mr(px(-8.))
-                .child(mark)
-                .tip(tip)
-        }))
-        .child(
-            div()
-                .relative()
-                .min_w_0()
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .overflow_hidden()
-                .text_color(theme::muted())
-                .child(measure(move |w| {
-                    left.left.set(w);
-                    false
-                }))
-                .child(fit)
-                .children(bar.up.then(|| {
-                    div()
-                        .id("crumb-up")
-                        .flex_none()
-                        .px(px(4.))
-                        .rounded(px(ROW_RADIUS))
-                        .cursor_pointer()
-                        .hover(|s| s.bg(theme::hover()).text_color(theme::text()))
-                        .child("‹")
-                        .tooltip_show_delay(hover::LONG)
-                        .tooltip(|_, cx| cx.new(|_| Tip("Up a level  esc")).into())
-                        .on_click(move |_: &ClickEvent, window, cx| up.up(window, cx))
-                }))
-                .children(crumbs)
-                .child(bar.title)
-                .children(bar.count.filter(|_| !count_gone).map(|n| {
-                    div()
-                        .flex_none()
-                        .ml(px(4.))
-                        .text_size(px(12.))
-                        .text_color(theme::faint())
-                        .child(n)
-                })),
-        )
         .when(!leading.is_empty(), |s| {
             s.child(
                 div()
@@ -527,12 +544,7 @@ fn page_bar(bar: PageBar, host: Rc<dyn BarHost>) -> AnyElement {
                 .child(v)
                 .child(measure(move |w| view.view.replace(w) != w))
         }))
-        // Room to spare: the left is whole, as wide as it was just drawn (its measure comes first).
-        .child(div().relative().flex_1().min_w_0().child(measure(move |w| {
-            spare.avail.set(spare.left.get() + w);
-            let whole = Some(spare.left.get());
-            w > 0. && spare.left_whole.replace(whole) != whole
-        })))
+        .child(div().flex_1().min_w_0())
         .child(
             div()
                 .flex_none()

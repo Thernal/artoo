@@ -8,9 +8,10 @@ use artoo_shell_api::Slot;
 use gpui::{AnyElement, Context, div, prelude::*};
 
 impl Workspace {
-    /// The page, `foot` over its bottom left (where a ⌘-marked link goes).
+    /// The page under its own header `bar`, `foot` over its bottom left (where a ⌘-marked link goes).
     pub(super) fn render_space(
         &self,
+        bar: Option<AnyElement>,
         foot: Option<AnyElement>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -32,8 +33,25 @@ impl Workspace {
             .min_h_0()
             .flex()
             .flex_col()
-            // One bar over every page; zen has its own line instead.
-            .children(self.render_page_bar(cx).map(|bar| {
+            // Where the panel begins: the path in the window's header starts over it.
+            .child({
+                let left = self.page_left.clone();
+                gpui::canvas(
+                    move |bounds, window, _| {
+                        let x = f32::from(bounds.origin.x);
+                        if left.replace(x) != x {
+                            window.request_animation_frame();
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+            })
+            // The page's own header, its tabs and actions; zen has its own line instead.
+            .children(bar.map(|bar| {
                 self.zen_strip(
                     "bar-zen",
                     self.zen.is_none(),

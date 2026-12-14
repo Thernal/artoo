@@ -25,6 +25,9 @@ for someone using the app, not for someone reading the code; the commits follow 
   request form opens on it; a commit not pushed yet says so.
 - **Branches has Local and Remote tabs.** The local branches and the working tree on one, each remote's branches on
   the other, open; the counts are the tabs', and the filter finds within the tab shown.
+- **Two headers.** The window's header says where you are — the page's path, starting over the page — with the
+  fetch and search at its end; the page's own header keeps its tabs and actions, and a page with neither has none.
+  With Settings open the header is Settings and its section alone.
 - **An issue key has its tracker's mark.** Wherever a text names a key (a description, a comment, Refs in a commit),
   a small square before it shows where it is kept, as its card does: the Tasks glyph, or the tracker's letters. A
   copy leaves the mark out.

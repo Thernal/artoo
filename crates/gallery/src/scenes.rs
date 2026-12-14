@@ -133,7 +133,7 @@ pub fn all() -> Vec<Scene> {
             "Request 398's Commits, its versions with the commits each came with (Design round 87, C1).",
             |c| {
                 c.set("ARTOO_SNAPSHOT_MR", "398");
-                c.set("ARTOO_SNAPSHOT_CLICK", "532,59");
+                c.set("ARTOO_SNAPSHOT_CLICK", "386,59");
             },
         ),
         Scene::new(
@@ -141,7 +141,7 @@ pub fn all() -> Vec<Scene> {
             "Request 398's Commits listed oldest first, from the order's menu at its head (Design round 87, C1).",
             |c| {
                 c.set("ARTOO_SNAPSHOT_MR", "398");
-                c.set("ARTOO_SNAPSHOT_CLICK", "532,59;1353,112;1282,158");
+                c.set("ARTOO_SNAPSHOT_CLICK", "386,59;1353,112;1282,158");
             },
         ),
         Scene::new(
@@ -149,7 +149,7 @@ pub fn all() -> Vec<Scene> {
             "Request 398's Commits with v2, a replaced version, unfolded at its chevron: its commit read from its tip (Design round 87, C1).",
             |c| {
                 c.set("ARTOO_SNAPSHOT_MR", "398");
-                c.set("ARTOO_SNAPSHOT_CLICK", "532,59;400,230");
+                c.set("ARTOO_SNAPSHOT_CLICK", "386,59;400,230");
             },
         ),
         Scene::new(
@@ -161,7 +161,7 @@ pub fn all() -> Vec<Scene> {
                     "reviewed.txt",
                     "{repo}/|mr:398\tapp/src/main/kotlin/com/acme/payments/login/LoginViewModel.kt\t1\t100\t{push:398:2}\n",
                 );
-                c.set("ARTOO_SNAPSHOT_CLICK", "613,59;730,155");
+                c.set("ARTOO_SNAPSHOT_CLICK", "467,59;730,155");
             },
         ),
         Scene::new(
@@ -178,9 +178,9 @@ pub fn all() -> Vec<Scene> {
         )
         .cross(
             Axis::new("compare")
-                .value("menu", |c| c.set("ARTOO_SNAPSHOT_CLICK", "613,59;905,155"))
+                .value("menu", |c| c.set("ARTOO_SNAPSHOT_CLICK", "467,59;905,155"))
                 .value("picked", |c| {
-                    c.set("ARTOO_SNAPSHOT_CLICK", "613,59;905,155;965,238")
+                    c.set("ARTOO_SNAPSHOT_CLICK", "467,59;905,155;965,238")
                 }),
         ),
         Scene::new(
@@ -332,7 +332,7 @@ pub fn all() -> Vec<Scene> {
             |c| {
                 c.world = World::typical().with_merged_mine();
                 c.view("merged-requests");
-                c.set("ARTOO_SNAPSHOT_CLICK", "548,59");
+                c.set("ARTOO_SNAPSHOT_CLICK", "423,59");
             },
         ),
         Scene::new(
@@ -407,7 +407,7 @@ pub fn all() -> Vec<Scene> {
                         "ARTOO_SNAPSHOT_COMMIT",
                         "{sha:Round a refund once, on the total}",
                     );
-                    c.set("ARTOO_SNAPSHOT_CLICK", "590,58");
+                    c.set("ARTOO_SNAPSHOT_CLICK", "309,59");
                     c.set("ARTOO_SNAPSHOT_HOVER", "653,251");
                 }),
         ),
@@ -483,7 +483,7 @@ pub fn all() -> Vec<Scene> {
                     "ARTOO_SNAPSHOT_COMMIT",
                     "{sha:Retry transient network failures}",
                 );
-                c.set("ARTOO_SNAPSHOT_CLICK", "590,58");
+                c.set("ARTOO_SNAPSHOT_CLICK", "309,59");
             },
         ),
         Scene::new(
@@ -499,9 +499,9 @@ pub fn all() -> Vec<Scene> {
         )
         .cross(
             Axis::new("open")
-                .value("more", |c| c.set("ARTOO_SNAPSHOT_CLICK", "590,58;1405,59"))
+                .value("more", |c| c.set("ARTOO_SNAPSHOT_CLICK", "309,59;1405,59"))
                 .value("cherry-pick", |c| {
-                    c.set("ARTOO_SNAPSHOT_CLICK", "590,58;1223,59")
+                    c.set("ARTOO_SNAPSHOT_CLICK", "309,59;1223,59")
                 }),
         ),
         Scene::new(
@@ -523,7 +523,7 @@ pub fn all() -> Vec<Scene> {
         .cross(
             Axis::new("tab")
                 .value("local", |_| {})
-                .value("remote", |c| c.set("ARTOO_SNAPSHOT_CLICK", "457,59")),
+                .value("remote", |c| c.set("ARTOO_SNAPSHOT_CLICK", "366,59")),
         ),
         Scene::new(
             "settings/notifications",
@@ -776,7 +776,7 @@ pub fn all() -> Vec<Scene> {
                 .value("folder-note", |c| {
                     crate::seeds::folder_note(c);
                     code(c, "app/src/main/kotlin/com/acme/payments/network/Retry.kt");
-                    c.set("ARTOO_SNAPSHOT_CLICK", "785,59;831,137");
+                    c.set("ARTOO_SNAPSHOT_CLICK", "792,18;838,96");
                 }),
         ),
         Scene::new(
