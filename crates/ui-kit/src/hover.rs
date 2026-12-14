@@ -567,8 +567,8 @@ pub struct IssueCard {
     /// Where it is kept: `Jira`, and its host under it as the tooltip of the source's mark.
     pub source: String,
     pub host: String,
-    /// The glyph of the tab its issues open in (Tasks' `list-checks`), drawn as the source's mark; none draws the
-    /// source's letters (the owner, 2026-11-26: a tab's icon, not a letter box).
+    /// The glyph of the tab its issues open in (Tasks' `list-checks`). No longer drawn: the source's mark is its
+    /// letter, Design's (the owner, 2026-12-14, over 2026-11-26's tab icon); kept for plugins built on an earlier SDK.
     pub space_icon: Option<&'static str>,
     /// Its state in the tracker's words, and whether it is a done one (drawn in the added colour).
     pub state: Option<(String, bool)>,
@@ -604,18 +604,14 @@ pub fn issue_card(card: &IssueCard, actions: Option<gpui::Div>) -> gpui::Div {
             )
             .child(div().flex_1().min_w_0().child(value.to_owned()))
     };
-    let mark = match card.space_icon {
-        Some(glyph) => crate::icons::icon(glyph)
-            .size(px(14.))
-            .text_color(theme::muted())
-            .into_any_element(),
-        None => crate::monogram::monogram(
-            &crate::monogram::initials(&card.source),
-            crate::monogram::hue(&card.source),
-            16.,
-        )
-        .into_any_element(),
-    };
+    // The source's first letter on its hue, 14 px, as a key's mark in a line of text (Design's `pmark('J', 'Jira')`,
+    // rounds 85, 89; the owner, 2026-12-14).
+    let letter: String = (card.source.chars().next())
+        .map(|c| c.to_uppercase().collect())
+        .unwrap_or_default();
+    let mark = crate::monogram::monogram(&letter, crate::monogram::hue(&card.source), 14.)
+        .text_size(px(9.))
+        .into_any_element();
     card_frame()
         .child(
             div()
