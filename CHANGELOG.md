@@ -25,6 +25,9 @@ for someone using the app, not for someone reading the code; the commits follow 
   request form opens on it; a commit not pushed yet says so.
 - **Branches has Local and Remote tabs.** The local branches and the working tree on one, each remote's branches on
   the other, open; the counts are the tabs', and the filter finds within the tab shown.
+- **An issue key has its tracker's mark.** Wherever a text names a key (a description, a comment, Refs in a commit),
+  a small square before it shows where it is kept, as its card does: the Tasks glyph, or the tracker's letters. A
+  copy leaves the mark out.
 - **One height for each kind of row.** Rows, bars' controls and small buttons are 28, a tab or a control inside a row
   24, a form's field 32, as Design's system says: no more 26 or 30 here and there (Code's tree, the outline, the
   Changes, menus, the search in the title, the pipelines, the agent's form, Settings).

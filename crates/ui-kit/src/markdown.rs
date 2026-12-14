@@ -62,7 +62,7 @@ impl TextSel {
                 t.get(range)
             })
             .collect();
-        Some(parts.join("\n"))
+        Some(parts.join("\n").replace(MARK_PAD, ""))
     }
 }
 
@@ -114,6 +114,24 @@ pub type OnImage = Rc<dyn Fn(&str, &mut gpui::Window, &mut App)>;
 /// in order and apart. The tab gives its features' (`artoo_shell_api::links`, #171).
 pub type FindLinks = Rc<dyn Fn(&str, &App) -> Vec<(Range<usize>, String)>>;
 
+/// A mark drawn in the text before a found link (Design round 85: an issue key's tracker), as the link's card draws
+/// its source: the glyph of the tab it opens in, or the source's letters in its hue.
+#[derive(Clone, Debug, PartialEq)]
+pub enum LinkMark {
+    Glyph(&'static str),
+    Letters(String, gpui::Rgba),
+}
+
+/// The mark a found link has, by its address; none draws the link alone.
+pub type MarkOf = Rc<dyn Fn(&str, &App) -> Option<LinkMark>>;
+
+/// The room a link's mark takes in its text: narrow no-break spaces, so the mark stays on its link's line. A copy
+/// leaves it out (`TextSel::text`).
+pub const MARK_PAD: &str = "\u{202f}\u{202f}\u{202f}\u{202f}\u{202f}\u{202f}\u{202f}";
+
+/// A mark's side, Design's 14.
+const MARK_SIDE: f32 = 14.;
+
 /// Selecting in comments: the selection now, and where presses go.
 #[derive(Clone)]
 pub struct Selecting {
@@ -128,6 +146,8 @@ pub struct Selecting {
     pub mention: OnMention,
     /// The links found in its text, drawn and followed as the written ones are.
     pub find: FindLinks,
+    /// The mark before a found link, by its address (an issue key's tracker); none draws links alone.
+    pub mark: Option<MarkOf>,
     /// Where a picture's click goes, when its page opens it whole (#211); none, its address opens.
     pub image: Option<OnImage>,
     /// The picture open whole now, by its address as written: drawn marked where it stands.
@@ -875,8 +895,66 @@ fn inline(i: &Inline, ctx: &mut Ctx) -> AnyElement {
     inline_drawn(i, true, ctx)
 }
 
-/// Inline `i`, its mentions on their tint when `mentions` (a text as written has none).
+/// Inline `i`, its mentions on their tint when `mentions` (a text as written has none); a found link with a mark
+/// has it before it (`Selecting::mark`).
 fn inline_drawn(i: &Inline, mentions: bool, ctx: &mut Ctx) -> AnyElement {
+    match with_marks(i, ctx) {
+        Some((roomy, marks)) => inline_marked(&roomy, mentions, marks, ctx),
+        None => inline_marked(i, mentions, Vec::new(), ctx),
+    }
+}
+
+/// `i` with `MARK_PAD` before each found link that has a mark, its spans and marks moved to match, and where each
+/// mark's room starts in it; none when no link has one.
+fn with_marks(i: &Inline, ctx: &Ctx) -> Option<(Inline, Vec<(usize, LinkMark)>)> {
+    let mark_of = ctx.sel.as_ref()?.mark.clone()?;
+    let taken: Vec<_> = (i.spans.iter().map(|s| s.range.clone()))
+        .chain(i.marks.iter().map(|(r, _)| r.clone()))
+        .collect();
+    let mut at: Vec<(usize, LinkMark)> = (found(&i.text, &taken, ctx).into_iter())
+        .filter_map(|(r, url)| Some((r.start, mark_of(&url, ctx.app)?)))
+        .collect();
+    if at.is_empty() {
+        return None;
+    }
+    at.sort_by_key(|(start, _)| *start);
+    let n = MARK_PAD.len();
+    // A range's start at a room moves past it, onto its link; an end there stays before it.
+    let start = |x: usize| x + n * at.iter().filter(|(p, _)| *p <= x).count();
+    let end = |x: usize| x + n * at.iter().filter(|(p, _)| *p < x).count();
+    let mut text = String::with_capacity(i.text.len() + n * at.len());
+    let mut from = 0;
+    for (p, _) in &at {
+        text.push_str(&i.text[from..*p]);
+        text.push_str(MARK_PAD);
+        from = *p;
+    }
+    text.push_str(&i.text[from..]);
+    let roomy = Inline {
+        text,
+        spans: (i.spans.iter())
+            .map(|s| markdown::Span {
+                range: start(s.range.start)..end(s.range.end),
+                ..s.clone()
+            })
+            .collect(),
+        marks: (i.marks.iter())
+            .map(|(r, m)| (start(r.start)..end(r.end), *m))
+            .collect(),
+    };
+    let marks = (at.into_iter().enumerate())
+        .map(|(k, (p, mark))| (p + n * k, mark))
+        .collect();
+    Some((roomy, marks))
+}
+
+/// `inline_drawn`'s work, `marks` drawn in the rooms at their bytes.
+fn inline_marked(
+    i: &Inline,
+    mentions: bool,
+    marks: Vec<(usize, LinkMark)>,
+    ctx: &mut Ctx,
+) -> AnyElement {
     let code_bg: gpui::Hsla = theme::hover().into();
     let accent: gpui::Hsla = theme::accent().into();
     let highlights: Vec<_> = i
@@ -1118,6 +1196,7 @@ fn inline_drawn(i: &Inline, mentions: bool, ctx: &mut Ctx) -> AnyElement {
                 });
             card(hit, cx);
         });
+    let link_marks = Rc::new(marks);
     // A link right-clicked: its menu; any other right click goes on to what is behind the text.
     let selecting = ctx.sel.is_some();
     let with_menu = move |text: AnyElement| -> AnyElement {
@@ -1132,17 +1211,21 @@ fn inline_drawn(i: &Inline, mentions: bool, ctx: &mut Ctx) -> AnyElement {
         let (over, moved) = (at.clone(), at.clone());
         let marks = spots.clone();
         let urls = menu_urls.clone();
+        let sources = link_marks.clone();
         div()
             .relative()
-            // Behind the words: the tint of the link ⌘ held marks.
+            // Behind the words: the tint of the link ⌘ held marks, and each link's mark in its room.
             .child(
                 gpui::canvas(
                     |_, _, _| (),
-                    move |_, _, window, _| {
+                    move |_, _, window, cx| {
                         for (r, spot, _) in &marks {
                             if crate::marked::is(spot) {
                                 paint_mark(&under, r.clone(), window);
                             }
+                        }
+                        for (room, mark) in sources.iter() {
+                            paint_link_mark(&under, *room, mark, window, cx);
                         }
                     },
                 )
@@ -1275,6 +1358,84 @@ fn mention_spot(layout: &gpui::TextLayout, r: &Range<usize>) -> Option<gpui::Bou
     ))
 }
 
+/// A link's mark in its room at byte `room` (`MARK_PAD`), 4 before the link: a square of a faint tint, its glyph
+/// or its letters in the middle (Design's `.pm`, 14 in a line of text).
+fn paint_link_mark(
+    layout: &TextLayout,
+    room: usize,
+    mark: &LinkMark,
+    window: &mut gpui::Window,
+    cx: &mut App,
+) {
+    use gpui::{Bounds, point, size};
+    let (Some(start), Some(end)) = (
+        layout.position_for_index(room),
+        layout.position_for_index(room + MARK_PAD.len()),
+    ) else {
+        return;
+    };
+    let side = px(MARK_SIDE);
+    let height = layout.line_height();
+    // The room and its link are one word: they wrap together, so both ends are on one line.
+    let left = if end.y == start.y {
+        (end.x - px(4.) - side).max(start.x)
+    } else {
+        start.x
+    };
+    let square = Bounds::new(
+        point(left, start.y + (height - side) / 2.),
+        size(side, side),
+    );
+    let (tint, ink) = match mark {
+        LinkMark::Glyph(_) => (theme::hover(), theme::muted()),
+        LinkMark::Letters(_, hue) => (gpui::Rgba { a: 0.16, ..*hue }, *hue),
+    };
+    window.paint_quad(gpui::fill(square, tint).corner_radii(px(crate::tokens::RADIUS_XS)));
+    match mark {
+        LinkMark::Glyph(glyph) => {
+            let inner = px(10.);
+            let at = Bounds::new(
+                point(
+                    left + (side - inner) / 2.,
+                    square.top() + (side - inner) / 2.,
+                ),
+                size(inner, inner),
+            );
+            // A glyph that fails to draw leaves its square empty.
+            let _ = window.paint_svg(
+                at,
+                format!("icons/{glyph}.svg").into(),
+                None,
+                gpui::TransformationMatrix::unit(),
+                ink.into(),
+                cx,
+            );
+        }
+        LinkMark::Letters(letters, _) => {
+            let font = gpui::Font {
+                weight: FontWeight::SEMIBOLD,
+                ..gpui::font(theme::ui_font())
+            };
+            let run = gpui::TextRun {
+                len: letters.len(),
+                font,
+                color: ink.into(),
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            let line = window.text_system().shape_line(
+                SharedString::from(letters.clone()),
+                px(9.),
+                &[run],
+                None,
+            );
+            let origin = point(left + (side - line.width) / 2., square.top());
+            let _ = line.paint(origin, side, gpui::TextAlign::Left, None, window, cx);
+        }
+    }
+}
+
 /// The tint behind the link at `range` while ⌘ marks it, a line at a time.
 fn paint_mark(layout: &TextLayout, range: Range<usize>, window: &mut gpui::Window) {
     use gpui::{Bounds, point};
@@ -1403,6 +1564,18 @@ mod tests {
         );
         assert_eq!(sel((1, 0), (1, 6)).text().as_deref(), Some("second"));
         assert_eq!(sel((1, 4), (1, 4)).text(), None);
+    }
+
+    #[test]
+    fn a_copy_leaves_a_marks_room_out() {
+        let text = format!("Refs {MARK_PAD}PAY-412 and more");
+        let s = TextSel {
+            note: "n".into(),
+            anchor: (0, 0),
+            head: (0, text.len()),
+            texts: Rc::new(RefCell::new(vec![text])),
+        };
+        assert_eq!(s.text().as_deref(), Some("Refs PAY-412 and more"));
     }
 
     #[test]
