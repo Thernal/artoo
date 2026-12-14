@@ -79,6 +79,17 @@ fn terminal(c: &mut Case) {
     keys(c, "wait wait wait");
 }
 
+/// A server's last lines as Terminal keeps them at a quit, its colours as escapes: the command, Gradle's tasks, a log.
+const SERVER_LINES: &str = "\x1b[32mpayments-service\x1b[0m % ./gradlew :api:run\r
+\x1b[2m> Task :core:money:compileKotlin UP-TO-DATE\x1b[0m\r
+\x1b[2m> Task :api:run\x1b[0m\r
+10:39:00.871 \x1b[34mINFO\x1b[0m  Config   Profile local, database payments_dev on localhost:5432\r
+10:39:00.982 \x1b[34mINFO\x1b[0m  Flyway   Schema up to date at version 41\r
+10:39:01.284 \x1b[34mINFO\x1b[0m  Server   Listening on http://localhost:8080\r
+10:41:07.669 \x1b[33mWARN\x1b[0m  Ledger   Retry 1 of 3 for capture cap_8Lm4 (timeout)\r
+10:47:11.903 \x1b[31mERROR\x1b[0m Refunds  Partial refund of 9.99 rounds to 10.00 on a split capture\r
+10:47:12.552 \x1b[34mINFO\x1b[0m  Http     GET /health 200 1ms";
+
 /// The Tasks plugin loaded on a copy of its fixture.
 fn tasks(c: &mut Case) {
     c.plugin = Some("tasks");
@@ -922,7 +933,7 @@ pub fn all() -> Vec<Scene> {
         Scene::new(
             "plugin/tasks",
             "The Tasks plugin on its fixture (an invented Jira and Trello, `../Tasks/fixtures`): the space (the open work \
-             on every board), the boards, a board, its columns, an issue, its workflow, the drafts, the connect card, \
+             on every board, as a list and as a board), the boards, a board, its columns, an issue, its workflow, the drafts, the connect card, \
              the tracker's own search.",
             tasks,
         )
@@ -931,6 +942,8 @@ pub fn all() -> Vec<Scene> {
                 "page",
                 &[
                     "tasks:",
+                    "tasks:own=columns",
+                    "tasks:own=columns+state",
                     "tasks:boards",
                     "tasks:new",
                     "tasks:board",
@@ -968,7 +981,8 @@ pub fn all() -> Vec<Scene> {
             "plugin/terminal",
             "The Terminal plugin in the project's folder, zsh as \"you\" in the case's own home: a shell at its prompt, a \
              command's output, find in it, the list of terminals, saving a command, a comment on its output, closing \
-             one that runs, a page of three terminals as its tabs, closing a page of two.",
+             one that runs, a page of three terminals as its tabs, closing a page of two, one brought back after a restart, a \
+             path under ⌘, lines picked and their menu.",
             terminal,
         )
         .cross({
@@ -989,6 +1003,34 @@ pub fn all() -> Vec<Scene> {
                 })
                 .value("close-page", |c| {
                     c.view("terminal:new=sleep+600&tab=git+status&close")
+                })
+                // After a restart (Design round 82, A5): a server kept from the last run as Artoo quit while it ran,
+                // the space bringing it back — its last lines over the band of what stopped, Run again, the new
+                // shell.
+                .value("restored", |c| {
+                    c.data(
+                        "plugins/artoo-terminal/terminals.json",
+                        r#"{"next": 2, "terminals": [{"id": 1, "page": 1, "root": "{repo}", "name": "server",
+                            "folder": "{repo}", "opened": 1797000000, "stopped": "./gradlew :api:run",
+                            "quit": 1797040920}]}"#,
+                    );
+                    c.data("plugins/artoo-terminal/lines/1.txt", SERVER_LINES);
+                    c.view("terminal:");
+                })
+                // ⌘ over a path:line (B1): underlined, where it goes in its tooltip.
+                .value("link", |c| {
+                    c.view(
+                        "terminal:new=echo+at+app/src/main/kotlin/com/acme/payments/login/LoginViewModel.kt:58",
+                    );
+                    c.set("ARTOO_SNAPSHOT_HOVER", "cmd:460,168");
+                })
+                // Lines picked and the menu a right click opens on them (B2): Copy, Paste, Select all, Find…, Clear.
+                .value("select", |c| {
+                    c.view(LOG);
+                    c.set(
+                        "ARTOO_SNAPSHOT_STEPS",
+                        "wait; drag:292,168>640,208; wait; right:520,190; wait",
+                    );
                 })
         }),
         Scene::new(
