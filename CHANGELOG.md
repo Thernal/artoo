@@ -25,6 +25,9 @@ for someone using the app, not for someone reading the code; the commits follow 
   request form opens on it; a commit not pushed yet says so.
 - **Branches has Local and Remote tabs.** The local branches and the working tree on one, each remote's branches on
   the other, open; the counts are the tabs', and the filter finds within the tab shown.
+- **⌘K as Design draws it.** The window dims under it (not under the themes, which you try on it), it stands 96 from
+  the top on the floating surface, its rows 40 high, its field's words larger; a file's folder is in the code's font,
+  cut in its middle so its last folders stay.
 - **Two headers.** The window's header says where you are — the page's path, starting over the page — with the
   fetch and search at its end; the page's own header keeps its tabs and actions, and a page with neither has none.
   With Settings open the header is Settings and its section alone.

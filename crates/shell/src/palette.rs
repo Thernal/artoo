@@ -77,7 +77,12 @@ fn rows(
                             .child(counts[ix].to_string()),
                     )
                     .into_any_element(),
-                false => heading.pt(px(8.)).pb(px(2.)).into_any_element(),
+                // A group's head as Design's ⌘K has it, 28 high (`ui.css` `.cmdk .om-h`).
+                false => heading
+                    .h(px(artoo_ui_kit::height::ROW))
+                    .flex()
+                    .items_center()
+                    .into_any_element(),
             });
         }
         let selected = ix == at;
@@ -89,9 +94,14 @@ fn rows(
         rows.push(
             row(("palette-item", ix), selected)
                 .when(!item.wear.tip.is_empty(), |s| s.tip(item.wear.tip.clone()))
-                .h(px(if dropped { 22. } else { 32. }))
+                .h(px(if dropped { 22. } else { 40. }))
                 .when(dropped, |s| s.px(px(6.)).gap(px(8.)).text_size(px(13.)))
-                .when(!dropped, |s| s.gap_3())
+                // Over the window, Design's large rows (`ui.css` `.om-i.lg`): 40 high, 10 in and apart, rounder.
+                .when(!dropped, |s| {
+                    s.px(px(10.))
+                        .gap(px(10.))
+                        .rounded(px(artoo_ui_kit::tokens::RADIUS_MD))
+                })
                 .children(item.swatch.map(|c| controls::swatch(c, true)))
                 .children(item.icon.map(|p| icons::file_icon(&p, 16.)))
                 .children(
@@ -122,13 +132,20 @@ fn rows(
                     .when(item.file, |s| s.flex_none().max_w(px(320.))),
                 )
                 .child(
-                    // A file's folder gives way first; a command's key never does.
+                    // A file's folder gives way first, cut in its middle so its last folders stay, in the code's font
+                    // (Design round 93, A3); a command's key never does.
                     if item.file {
-                        hover::cut("detail", item.detail).flex_1()
+                        hover::name("detail", item.detail)
+                            .flex_1()
+                            .font_family(theme::code_font())
+                            .text_size(px(12.))
                     } else {
-                        div().id("detail").flex_none().child(item.detail)
+                        div()
+                            .id("detail")
+                            .flex_none()
+                            .text_size(px(11.))
+                            .child(item.detail)
                     }
-                    .text_size(px(11.))
                     .text_color(theme::muted()),
                 )
                 .children((!item.wear.value.is_empty()).then(|| {
@@ -222,6 +239,8 @@ fn palette(view: PaletteView, host: Rc<dyn PaletteHost>) -> AnyElement {
         .filter(|v| !v.is_empty())
         .unwrap_or("open");
     let words: Vec<String> = view.query.split_whitespace().map(str::to_owned).collect();
+    // A list whose rows are tried on the window as the keys move over them (the themes): the window stays undimmed.
+    let tried = view.rows.iter().any(|r| r.swatch.is_some());
     let (rows, picked) = rows(view.rows, view.at, dropped, &words, &host);
     let (scroll, follow) = view.scroll;
     if follow && let Some(picked) = picked {
@@ -314,11 +333,13 @@ fn palette(view: PaletteView, host: Rc<dyn PaletteHost>) -> AnyElement {
             ))
             .into_any_element();
     }
+    // Over the window: the window dimmed under it, the dialog 96 from the top (Design round 91, D1: `.cmdk`).
     backdrop
+        .when(!tried, |s| s.bg(theme::scrim()))
         .flex()
         .justify_center()
         .items_start()
-        .pt(px(72.))
+        .pt(px(96.))
         // It fades in as it grows from 98 % (#56, 6).
         .child(motion::appear(
             div()
@@ -328,23 +349,24 @@ fn palette(view: PaletteView, host: Rc<dyn PaletteHost>) -> AnyElement {
                 .rounded(px(ISLAND_RADIUS))
                 .border_1()
                 .border_color(theme::island_border())
-                .bg(theme::panel())
+                .bg(theme::floating())
                 .shadow_lg()
                 .overflow_hidden()
                 .children(view.title.map(island_label))
                 // The field on top, as Design's ⌘K (round 91, D1), its scope tabs under it (the owner, 2026-12-13).
                 .child(
                     div()
-                        .h(px(48.))
-                        .px(px(14.))
+                        .h(px(52.))
+                        .px(px(16.))
                         .flex()
                         .items_center()
-                        .gap_2()
+                        .gap(px(10.))
+                        .text_size(px(artoo_ui_kit::tokens::FONT_SIZE_LEAD))
                         // The search's glyph before its words, as the design draws ⌘K (the owner, 2026-11-26).
                         .when(!view.actions, |d| {
                             d.child(
                                 icons::icon("search")
-                                    .size(px(14.))
+                                    .size(px(16.))
                                     .text_color(theme::faint()),
                             )
                         })
