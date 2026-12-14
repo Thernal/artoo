@@ -160,7 +160,8 @@ pub fn all() -> Vec<Scene> {
         .cross(data()),
         Scene::new(
             "focus/keys",
-            "The row the keys moved to, ringed inside its edge until the pointer moves (Design's system, Focus).",
+            "The row the keys moved to, ringed inside its edge until the pointer moves (Design's system, Focus); with \
+             macOS's Keyboard navigation on, a button ⇥ went on to.",
             |_| {},
         )
         .cross(
@@ -173,7 +174,14 @@ pub fn all() -> Vec<Scene> {
                     c.view("inbox");
                     keys(c, "wait j");
                 })
-                .value("branches", |c| keys(c, "ctrl-cmd-3 wait j j")),
+                .value("branches", |c| keys(c, "ctrl-cmd-3 wait j j"))
+                // macOS's Keyboard navigation on: ⇥ past the list goes on to the buttons, each ringed 2 px outside
+                // (the owner, 2026-12-14).
+                .value("control", |c| {
+                    c.view("requests");
+                    c.set("ARTOO_SNAPSHOT_KEYBOARD_NAVIGATION", "1");
+                    keys(c, "wait tab tab");
+                }),
         ),
         Scene::new(
             "requests/states",

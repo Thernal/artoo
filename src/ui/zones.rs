@@ -9,7 +9,7 @@ use super::px;
 use super::{Workspace, theme};
 use artoo_review_api::ItemKey;
 use artoo_shell_api::ListKey;
-use gpui::{App, Context, Rgba};
+use gpui::{App, Context, Rgba, Window};
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub enum Zone {
@@ -111,9 +111,65 @@ impl Workspace {
         }
     }
 
-    pub(super) fn step_zone(&mut self, forward: bool, cx: &mut Context<Self>) {
+    /// macOS's Keyboard navigation read again, as the window comes to the front (System Settings' switch, turned
+    /// while Artoo was away): off the main thread, the window drawn again when it changed. A snapshot has it from
+    /// `ARTOO_SNAPSHOT_KEYBOARD_NAVIGATION` alone, never from the machine it runs on.
+    pub(super) fn read_keyboard_navigation(window: &mut Window, cx: &mut Context<Self>) {
+        use artoo_ui_kit::focus;
+        if cfg!(feature = "snapshot") && std::env::var_os("ARTOO_SNAPSHOT").is_some() {
+            let on = std::env::var_os("ARTOO_SNAPSHOT_KEYBOARD_NAVIGATION").is_some();
+            if focus::set_full_keyboard(on) {
+                window.refresh();
+            }
+            return;
+        }
+        let read = gpui::AppContext::background_spawn(cx, async { focus::read_full_keyboard() });
+        cx.spawn_in(window, async move |_, cx| {
+            let on = read.await;
+            cx.update(|window, _| {
+                if focus::set_full_keyboard(on) {
+                    window.refresh();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// ⇥ and ⇧⇥. While macOS's Keyboard navigation is on (the owner, 2026-12-14) the walk goes on past the last list
+    /// to the buttons and switches in the window's order (`focus::stop`), and past the last of them back to the
+    /// first list: the root has the keyboard while a list does.
+    pub(super) fn step_zone(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
         artoo_ui_kit::focus::keys_moved();
         let zones = self.zones(cx);
+        if artoo_ui_kit::focus::full_keyboard() {
+            let at = zones.iter().position(|z| *z == self.zone);
+            let on_control = !self.focus.is_focused(window);
+            let past = match (at, forward) {
+                (Some(i), true) => i + 1 == zones.len(),
+                (Some(i), false) => i == 0,
+                (None, _) => true,
+            };
+            if on_control || past {
+                if forward {
+                    window.focus_next(cx);
+                } else {
+                    window.focus_prev(cx);
+                }
+                cx.notify();
+                if !self.focus.is_focused(window) {
+                    return;
+                }
+                // Back on the root from a control: the walk came round to the lists.
+                if on_control {
+                    if let Some(zone) = if forward { zones.first() } else { zones.last() } {
+                        self.set_zone(*zone, cx);
+                    }
+                    return;
+                }
+                // Still on the root, no control to go to: the lists' walk wraps as before.
+            }
+        }
         if zones.is_empty() {
             return;
         }

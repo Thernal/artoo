@@ -2232,11 +2232,13 @@ impl Workspace {
             }
             if window.is_window_active() {
                 this.window_activated(cx);
+                Self::read_keyboard_navigation(window, cx);
             } else {
                 this.window_deactivated();
             }
         })
         .detach();
+        Self::read_keyboard_navigation(window, cx);
         // The whole text open at a row hears every key first (#184).
         let tab = cx.weak_entity();
         // So does Settings, walked by keys (#203): what a row does with one is done outside the tab, which it acts on.

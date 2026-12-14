@@ -94,6 +94,10 @@ fn menus(cx: &App) -> Vec<gpui::Menu> {
 
 /// ⌘K's place for the `n`th of Artoo's own commands there. A feature's command that was one keeps its place: the
 /// Agents window's 100 (`at(10)`), the Discussions window's 150.
+/// ↵ and Space on the page, not while a button or a switch has the keyboard (macOS's Keyboard navigation): there they
+/// press it (`artoo_ui_kit::focus::CONTROL`).
+const OFF_CONTROLS: &str = "Workspace && !Typing && !Control";
+
 const fn at(n: u16) -> u16 {
     n * 10
 }
@@ -467,15 +471,15 @@ pub(super) fn own() -> Vec<Action> {
         Action::new("shell.previous-zone", PreviousZone)
             .heading(Heading::Move)
             .key("shift-tab", NOT_TYPING),
-        Action::new("shell.activate", Activate).key("enter", NOT_TYPING),
+        Action::new("shell.activate", Activate).key("enter", OFF_CONTROLS),
         Action::new("shell.page-down", PageDown)
             .heading(Heading::Move)
             .key("pagedown", NOT_TYPING)
-            .key("space", NOT_TYPING),
+            .key("space", OFF_CONTROLS),
         Action::new("shell.page-up", PageUp)
             .heading(Heading::Move)
             .key("pageup", NOT_TYPING)
-            .key("shift-space", NOT_TYPING),
+            .key("shift-space", OFF_CONTROLS),
         Action::new("review.start", DiffStart)
             .heading(Heading::Move)
             .key("home", NOT_TYPING),

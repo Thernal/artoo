@@ -6,6 +6,10 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **Tab reaches buttons when macOS's Keyboard navigation is on.** With System Settings → Keyboard → Keyboard
+  navigation on, Tab goes on past the last list to the buttons, switches, tabs and pickers, each ringed as it gets
+  the keyboard; Return or Space presses it, and Tab past the last comes back to the lists. With it off, Tab
+  walks the lists as before. A click does not move the keyboard, as in other Mac apps.
 - **Stage, commit and stash in the working tree.** A file's box in the working tree's Changes stages it, or takes it
   back out; what is not staged is listed first, what is staged under it, and the files on the right follow the same
   order. At the panel's foot: Say what changed…, Commit (⌘↵ in the field) and how many of the files are staged —

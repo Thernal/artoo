@@ -620,7 +620,14 @@ formed from the app; when the owner asks for a change the design does not draw, 
   system, Focus: `artoo_ui_kit::focus` — the tab says which zone has the keyboard as it draws, `focus_zone`; a list's
   row asks `focus::ringed(zone)` and draws `components::focus_ring`). Tab / ⇧Tab or ⌃2…4 move between them (⌃1 is the branch quick switch); ↑ ↓ (j k) act in the zone, ← → (h l) step files (in the file
   tree they close and open folders), ↵ goes one step in, Space / PageUp / PageDown / Home / End move the diff. A new
-  list needs its zone arm in `zone_vertical`, and an island border from `zone_border`.
+  list needs its zone arm in `zone_vertical`, and an island border from `zone_border`. While macOS's Keyboard navigation
+  is on (System Settings → Keyboard, `AppleKeyboardUIMode`, read as the window comes to the front:
+  `focus::full_keyboard`; the owner, 2026-12-14) ⇥ goes on past the last zone to the buttons, switches, tabs, segments
+  and selects in the window's order and past the last of them back to the first zone (`step_zone`; the root is a stop
+  then, and has the keyboard while a zone does): each is the kit's `focus::stop` — a GPUI tab stop, its ring 2 px out
+  with its corner (`focus::ring`), ↵ and Space pressing it (the page's ↵ and Space bind `!Control`), a click leaving
+  the keyboard where it was, as on macOS. Off, nothing of it: ⇥ walks the zones alone. A new control is built on the
+  kit's components to be a stop; a snapshot has it from `ARTOO_SNAPSHOT_KEYBOARD_NAVIGATION` alone.
 - **Which input types** (#168, `ui/typing.rs`): open is not focused. One input at a time has the keyboard
   (`typing()`, an `Input`); the key context (`frame.rs`, which also says the space on screen, `space == tasks`, so a
   plugin's bare keys hold in its own space alone) and the router (`find_key`) follow it, not which inputs are

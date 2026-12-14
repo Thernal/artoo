@@ -7,7 +7,7 @@
 //! chosen keeps its own fill. A switch shows its result at once, with no pressed look. Off is `STATE_OFF_OPACITY`, and
 //! the pointer passes it: an off control is drawn by `*_off`, with no hover and no press.
 
-use crate::{icons, theme, tokens, words};
+use crate::{focus, icons, theme, tokens, words};
 use gpui::prelude::FluentBuilder;
 use gpui::{
     Div, ElementId, FontWeight, InteractiveElement, ParentElement, Rgba, SharedString, Stateful,
@@ -152,21 +152,23 @@ fn pressed(kind: Kind, frame: Stateful<Div>) -> Stateful<Div> {
 
 /// A filled button in a colour of its own (a source's, a tone's): a filled one's look and states on `fill`.
 pub fn button_fill(id: impl Into<ElementId>, fill: Rgba, size: Size) -> Stateful<Div> {
-    look(Kind::Primary, size)
-        .bg(fill)
-        .hover(move |s| s.bg(brightness(fill, tokens::STATE_FILL_HOVER)))
-        .cursor_pointer()
-        .id(id)
-        .active(move |s| s.bg(brightness(fill, tokens::STATE_FILL_PRESS)))
+    focus::stop(
+        look(Kind::Primary, size)
+            .bg(fill)
+            .hover(move |s| s.bg(brightness(fill, tokens::STATE_FILL_HOVER)))
+            .cursor_pointer()
+            .id(id)
+            .active(move |s| s.bg(brightness(fill, tokens::STATE_FILL_PRESS))),
+    )
 }
 
 /// A button's frame, of its kind and height, with its states: the caller adds its glyph and words (`button_with`) and
-/// what a click does.
+/// what a click does. ⇥ reaches it while macOS's Keyboard navigation is on (`focus::stop`).
 pub fn button(id: impl Into<ElementId>, kind: Kind, size: Size) -> Stateful<Div> {
-    pressed(
+    focus::stop(pressed(
         kind,
         hovered(kind, look(kind, size)).cursor_pointer().id(id),
-    )
+    ))
 }
 
 /// A button with no id: under the pointer only, never pressed (a part of a row that the row's click takes).
@@ -290,10 +292,12 @@ fn switch_ground(on: bool) -> Rgba {
 /// An on/off switch: it lightens under the pointer and has no pressed look.
 pub fn switch(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
     let ground = switch_ground(on);
-    switch_look(on)
-        .cursor_pointer()
-        .hover(move |s| s.bg(brightness(ground, tokens::STATE_SWITCH_HOVER)))
-        .id(id)
+    focus::stop(
+        switch_look(on)
+            .cursor_pointer()
+            .hover(move |s| s.bg(brightness(ground, tokens::STATE_SWITCH_HOVER)))
+            .id(id),
+    )
 }
 
 /// `switch` that cannot be turned now: at 45 %, the pointer passing it.
@@ -400,8 +404,7 @@ pub fn tabs() -> Div {
 /// A view's tab: 24, small type; chosen, a fill and an edge; else its words brighten on the faintest fill under the
 /// pointer. A tab shows its result at once: no pressed look.
 pub fn tab(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
-    let frame = div()
-        .id(id)
+    let frame = focus::stop(div().id(id))
         .flex_none()
         .h(px(tokens::CONTROL_HEIGHT_SM))
         .px(px(tokens::SPACE_8))
@@ -466,7 +469,7 @@ pub fn segment_look(on: bool) -> Div {
 
 /// One segment of `segments`, 24 high: in its 1 px frame the switch is a bar's 28.
 pub fn segment(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
-    segment_look(on).h(px(tokens::CONTROL_HEIGHT_SM)).id(id)
+    focus::stop(segment_look(on).h(px(tokens::CONTROL_HEIGHT_SM)).id(id))
 }
 
 /// A segment that is a glyph alone (round 76 B, DESIGN-RULES 2.2): the app's own words of a view switch (Split,
@@ -511,8 +514,7 @@ pub fn rendered_source(
 
 /// A select: its value and a chevron, an edge on a faint fill, 28; under the pointer a step brighter.
 pub fn select(id: impl Into<ElementId>, value: impl Into<SharedString>) -> Stateful<Div> {
-    div()
-        .id(id)
+    focus::stop(div().id(id))
         .flex_none()
         .h(px(tokens::CONTROL_HEIGHT))
         .pl(px(tokens::SPACE_10))

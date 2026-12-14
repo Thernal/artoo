@@ -219,7 +219,15 @@ impl Render for Workspace {
             artoo_ui_kit::controls::settings_look_off();
         }
         // Which list has the keyboard, for the focus ring of the row the keys are on (Design's system, Focus).
-        artoo_ui_kit::focus::set_zone(self.focus_zone(cx));
+        // None while a button has it (macOS's Keyboard navigation): no row is ringed beside its ring.
+        let on_control = artoo_ui_kit::focus::full_keyboard()
+            && !self.focus.is_focused(window)
+            && self.focus.contains_focused(window, cx);
+        artoo_ui_kit::focus::set_zone(if on_control {
+            None
+        } else {
+            self.focus_zone(cx)
+        });
         debug_assert_eq!(
             self.rv().app_settings(cx),
             self.settings,
@@ -357,8 +365,14 @@ impl Render for Workspace {
         .unwrap_or_default();
         // The space on screen, so a plugin's bare keys hold in its own space alone (`when::space`).
         context.set("space", self.nav.space.0);
+        // While macOS's Keyboard navigation is on the root is a stop of ⇥ too: the lists' (`zones::step_zone`).
         root.key_context(context)
-            .track_focus(&self.focus)
+            .track_focus(
+                &self
+                    .focus
+                    .clone()
+                    .tab_stop(artoo_ui_kit::focus::full_keyboard()),
+            )
             .on_action(cx.listener(Self::open))
             .on_action(cx.listener(Self::refresh))
             .on_action(cx.listener(Self::previous_commit))
@@ -522,8 +536,12 @@ impl Render for Workspace {
                 cx,
             ))
             .on_action(cx.listener(|this, _: &FoldMenu, _, cx| this.toggle_menu(cx)))
-            .on_action(cx.listener(|this, _: &NextZone, _, cx| this.step_zone(true, cx)))
-            .on_action(cx.listener(|this, _: &PreviousZone, _, cx| this.step_zone(false, cx)))
+            .on_action(
+                cx.listener(|this, _: &NextZone, window, cx| this.step_zone(true, window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &PreviousZone, window, cx| this.step_zone(false, window, cx)),
+            )
             .on_action(cx.listener(|this, _: &Activate, _, cx| this.activate(cx)))
             .on_action(cx.listener(|this, _: &PageDown, _, cx| this.page(true, cx)))
             .on_action(cx.listener(|this, _: &PageUp, _, cx| this.page(false, cx)))
