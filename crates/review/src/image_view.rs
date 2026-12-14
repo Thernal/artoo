@@ -7,7 +7,9 @@ use crate::review::{FileEvent, Host, PaneEvent, Review};
 use artoo_core::git::{ChangeKind, FileDiff, ImageKind, ImageSide};
 use artoo_images_api::{Image as ViewedImage, Picture, Viewer as ImageViewer};
 use artoo_review_api::viewers::{Drawing, Viewer};
+use artoo_ui_kit::components;
 use artoo_ui_kit::controls::{chip, group};
+use artoo_ui_kit::hover::Hover as _;
 use artoo_ui_kit::{px, theme};
 use gpui::{
     AnyElement, App, Bounds, ClickEvent, FontWeight, ImageFormat, MouseButton, ObjectFit, Pixels,
@@ -349,13 +351,16 @@ impl Review {
             .border_color(theme::island_border())
             .child(modes)
             .children(is_svg(file).then(|| {
-                group()
+                // Image · Source as glyphs, each named in its tooltip (Design: a view switch is glyphs).
+                components::segments()
                     .child(
-                        chip("svg-image", "Image", true)
+                        components::segment_glyph("svg-image", "image", true)
+                            .tip("Image")
                             .on_click(event(PaneEvent::SvgSource(false))),
                     )
                     .child(
-                        chip("svg-source", "Source", false)
+                        components::segment_glyph("svg-source", "code", false)
+                            .tip("Source")
                             .on_click(event(PaneEvent::SvgSource(true))),
                     )
             }))

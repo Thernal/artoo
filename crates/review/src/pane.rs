@@ -10,7 +10,7 @@ use crate::reviewed::State;
 use crate::toolbar::ToolRoom;
 use artoo_review_api::viewers::Drawing;
 use artoo_review_api::{SinceRead, ToolbarFold};
-use artoo_ui_kit::controls::{chip, group};
+use artoo_ui_kit::components;
 use artoo_ui_kit::format::plural;
 use artoo_ui_kit::hover::Hover;
 use artoo_ui_kit::{ISLAND_RADIUS, ROW_RADIUS, hover, island, keys, px, theme};
@@ -224,13 +224,16 @@ impl Review {
                     .children(
                         (self.page.is_source(f.path()) && crate::image_view::is_svg(f)).then(
                             || {
-                                group()
+                                // Image · Source as glyphs, each named in its tooltip.
+                                components::segments()
                                     .child(
-                                        chip("svg-image", "Image", false)
+                                        components::segment_glyph("svg-image", "image", false)
+                                            .tip("Image")
                                             .on_click(event(|| PaneEvent::SvgSource(false))),
                                     )
                                     .child(
-                                        chip("svg-source", "Source", true)
+                                        components::segment_glyph("svg-source", "code", true)
+                                            .tip("Source")
                                             .on_click(event(|| PaneEvent::SvgSource(true))),
                                     )
                             },
