@@ -8,7 +8,7 @@ use crate::requests::Requests;
 use artoo_hosts_api::{Host, Job, Run, RunAct, Starter};
 use artoo_requests_api::{PIPELINES, RunsHost};
 use artoo_shell_api::Tool;
-use artoo_ui_kit::controls::{glyph_button, row_button, row_icon_button};
+use artoo_ui_kit::controls::{self, glyph_button, row_button, row_icon_button};
 use artoo_ui_kit::hover::{self, Hover};
 use artoo_ui_kit::{format, icons, px, row, theme};
 use gpui::{App, ClickEvent, Context, Entity, Rgba, SharedString, Task, Window, div, prelude::*};
@@ -287,43 +287,7 @@ impl Pipelines {
 
     fn header(&self, cx: &mut Context<Self>) -> gpui::Div {
         let branch = self.branch.clone().unwrap_or_default();
-        let busy = self.doing.is_some();
-        let starters = match &self.starters {
-            Some(Ok(s)) => s.clone(),
-            _ => Vec::new(),
-        };
-        let buttons =
-            match starters.as_slice() {
-                // GitLab's one kind: a filled Run.
-                [one] if one.id.is_none() => {
-                    let one = one.clone();
-                    vec![
-                        glyph_button("pipelines-start", "play", "Run pipeline", false)
-                            .when(!busy, |b| {
-                                b.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                    this.start(&one, cx)
-                                }))
-                            })
-                            .when(busy, |b| b.opacity(0.5))
-                            .tip(format!("Starts a pipeline on {branch}"))
-                            .into_any_element(),
-                    ]
-                }
-                many => (many.iter().enumerate())
-                    .map(|(n, starter)| {
-                        let starter = starter.clone();
-                        row_button(("pipelines-start", n), format!("▶ {}", starter.name))
-                            .when(!busy, |b| {
-                                let starter = starter.clone();
-                                b.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                    this.start(&starter, cx)
-                                }))
-                            })
-                            .tip(format!("Runs {} on {branch}", starter.name))
-                            .into_any_element()
-                    })
-                    .collect(),
-            };
+        let buttons = self.starter_buttons(false, cx);
         let none = matches!(&self.starters, Some(Ok(s)) if s.is_empty());
         div()
             .flex()
@@ -332,19 +296,7 @@ impl Pipelines {
             .px(px(8.))
             .pt(px(4.))
             .pb(px(8.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .text_size(px(12.))
-                    .child(
-                        icons::icon("branch")
-                            .size(px(13.))
-                            .text_color(theme::muted()),
-                    )
-                    .child(hover::cut("pipelines-branch", branch).font_family(theme::code_font())),
-            )
+            .child(self.branch_line(&branch))
             .child(div().flex().flex_wrap().gap(px(6.)).children(buttons))
             .when(none, |s| {
                 s.child(
@@ -354,22 +306,124 @@ impl Pipelines {
                         .child("No workflow here may be started by hand (workflow_dispatch)."),
                 )
             })
-            .children(self.doing.as_ref().map(|what| {
+            .children(self.progress())
+    }
+
+    /// The branch the pipelines are of, its glyph before it, in the code font.
+    fn branch_line(&self, branch: &str) -> gpui::Div {
+        div()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .min_w_0()
+            .max_w_full()
+            .text_size(px(12.))
+            .text_color(theme::muted())
+            .child(
+                icons::icon("branch")
+                    .size(px(13.))
+                    .text_color(theme::muted()),
+            )
+            .child(
+                hover::cut("pipelines-branch", branch.to_owned()).font_family(theme::code_font()),
+            )
+    }
+
+    /// No pipeline on the branch yet (Design round 68, B3): the tool's glyph on its tile, `No pipeline yet`, the branch,
+    /// how one comes, and the ways to start one filled; how one comes alone where none may be started by hand.
+    fn no_runs(&self, branch: &str, cx: &mut Context<Self>) -> gpui::Div {
+        let buttons = self.starter_buttons(true, cx);
+        let how = if buttons.is_empty() {
+            "One runs when you push to it."
+        } else {
+            "One runs when you push to it; or start one now."
+        };
+        let mut under = vec![
+            self.branch_line(branch).into_any_element(),
+            controls::empty_line(how).into_any_element(),
+        ];
+        if !buttons.is_empty() {
+            under.push(
                 div()
-                    .text_size(px(11.))
-                    .text_color(theme::muted())
-                    .child(format!("{what}…"))
-            }))
-            .children(self.said.as_ref().map(|(what, wrong)| {
-                div()
-                    .text_size(px(11.))
-                    .text_color(if *wrong {
-                        theme::removed()
-                    } else {
-                        theme::muted()
-                    })
-                    .child(what.clone())
-            }))
+                    .flex()
+                    .flex_wrap()
+                    .justify_center()
+                    .gap(px(6.))
+                    .children(buttons)
+                    .into_any_element(),
+            );
+        }
+        under.extend(
+            self.progress()
+                .into_iter()
+                .map(IntoElement::into_any_element),
+        );
+        controls::tool_empty("workflow", "No pipeline yet", under)
+    }
+
+    /// What is being done, and what came of the last start.
+    fn progress(&self) -> Vec<gpui::Div> {
+        let doing = self.doing.as_ref().map(|what| {
+            div()
+                .text_size(px(11.))
+                .text_color(theme::muted())
+                .child(format!("{what}…"))
+        });
+        let said = self.said.as_ref().map(|(what, wrong)| {
+            div()
+                .text_size(px(11.))
+                .text_color(if *wrong {
+                    theme::removed()
+                } else {
+                    theme::muted()
+                })
+                .child(what.clone())
+        });
+        doing.into_iter().chain(said).collect()
+    }
+
+    /// The ways to start a pipeline on the branch: GitLab's one Run, or each workflow GitHub lets be started by hand;
+    /// `filled` where they are the page's way on (no pipeline yet).
+    fn starter_buttons(&self, filled: bool, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
+        let branch = self.branch.clone().unwrap_or_default();
+        let busy = self.doing.is_some();
+        let starters = match &self.starters {
+            Some(Ok(s)) => s.clone(),
+            _ => Vec::new(),
+        };
+        match starters.as_slice() {
+            // GitLab's one kind: a Run.
+            [one] if one.id.is_none() => {
+                let one = one.clone();
+                vec![
+                    glyph_button("pipelines-start", "play", "Run pipeline", filled)
+                        .when(!busy, |b| {
+                            b.on_click(
+                                cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                    this.start(&one, cx)
+                                }),
+                            )
+                        })
+                        .when(busy, |b| b.opacity(0.5))
+                        .tip(format!("Starts a pipeline on {branch}"))
+                        .into_any_element(),
+                ]
+            }
+            many => (many.iter().enumerate())
+                .map(|(n, starter)| {
+                    let starter = starter.clone();
+                    row_button(("pipelines-start", n), format!("▶ {}", starter.name))
+                        .when(!busy, |b| {
+                            let starter = starter.clone();
+                            b.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.start(&starter, cx)
+                            }))
+                        })
+                        .tip(format!("Runs {} on {branch}", starter.name))
+                        .into_any_element()
+                })
+                .collect(),
+        }
     }
 
     fn run_row(&self, run: &Run, cx: &mut Context<Self>) -> gpui::AnyElement {
@@ -608,13 +662,14 @@ impl Render for Pipelines {
                 "Open a branch or a merge request to see its pipelines.".into(),
             ));
         };
+        // No pipeline yet: the window is its empty state, the branch and the way to start one in it.
+        if matches!(&self.runs, Some(Ok(runs)) if runs.is_empty()) {
+            return body.child(self.no_runs(&branch, cx));
+        }
         let body = body.child(self.header(cx));
         let runs = match &self.runs {
             None => return body.child(note("Reading the pipelines…".into())),
             Some(Err(e)) => return body.child(note(e.clone().into())),
-            Some(Ok(runs)) if runs.is_empty() => {
-                return body.child(note(format!("No pipeline has run on {branch}.").into()));
-            }
             Some(Ok(runs)) => runs.clone(),
         };
         let mut rows = Vec::new();

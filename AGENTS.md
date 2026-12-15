@@ -487,7 +487,7 @@ formed from the app; when the owner asks for a change the design does not draw, 
   Branches and Merge requests on a page, ⌘K "Show or hide the Pipelines window" — lists the branch's runs on screen,
   a request's source branch or a branch's own (`RunsHost`, `Workspace::runs_branch`), newest first, the newest open to
   its jobs by stage, with Run pipeline (GitHub: each workflow whose file takes `workflow_dispatch`), retry, cancel, a
-  manual job's play and Open in the browser for its log and what it built; read through `artoo_hosts_api::Pipelines`,
+  manual job's play and Open in the browser for its log and what it built; with none run yet the window is the kit's `tool_empty` (Design round 68, B3) — the tool's glyph on its tile, `No pipeline yet`, the branch, how one comes, Run pipeline filled; read through `artoo_hosts_api::Pipelines`,
   GitLab's words for GitHub's states, again every 10 s while one is not done; a fixture's `runs-<branch>.json` and
   `jobs-<id>.json`), ⇧⌘↵ in Submit review's tooltip. No line of identity over Commits and
   Changes, no file row while the diff is a stack: the active card's header carries `1 change ↑ ↓ · Open in Zed · Mark

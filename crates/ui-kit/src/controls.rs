@@ -718,20 +718,7 @@ pub fn empty_state(
         .justify_center()
         .gap(px(8.))
         .px(px(24.))
-        // The glyph on a tile of its own, as Linear's empty states have it (Design rounds 80 C1 and 82 A2).
-        .child(
-            div()
-                .size(px(44.))
-                .mb(px(4.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(crate::tokens::RADIUS_XL))
-                .bg(theme::overlay(4))
-                .border_1()
-                .border_color(theme::border())
-                .child(icons::icon(icon).size(px(20.)).text_color(theme::muted())),
-        )
+        .child(empty_tile(icon))
         .child(
             div()
                 .text_size(px(15.))
@@ -754,6 +741,59 @@ pub fn empty_state(
             )
         })
         .children(action.map(|a| div().pt(px(6.)).child(a)))
+}
+
+/// The glyph on a tile of its own, as Linear's empty states have it (Design rounds 80 C1 and 82 A2).
+fn empty_tile(icon: &'static str) -> Div {
+    div()
+        .size(px(44.))
+        .mb(px(4.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(crate::tokens::RADIUS_XL))
+        .bg(theme::overlay(4))
+        .border_1()
+        .border_color(theme::border())
+        .child(icons::icon(icon).size(px(20.)).text_color(theme::muted()))
+}
+
+/// A tool window's empty state (Design round 68, B3: Pipelines with none run): `empty_state`'s tile, its title a step
+/// smaller, then what the case needs under it — the branch, a line, the way on (`empty_line`) —, all a little over the
+/// middle.
+pub fn tool_empty(
+    icon: &'static str,
+    title: impl Into<SharedString>,
+    under: impl IntoIterator<Item = AnyElement>,
+) -> Div {
+    div()
+        .flex_1()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap(px(8.))
+        .px(px(24.))
+        .pb(px(60.))
+        .text_center()
+        .child(empty_tile(icon))
+        .child(
+            div()
+                .text_size(px(14.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(theme::text())
+                .child(title.into()),
+        )
+        .children(under)
+}
+
+/// A line in `tool_empty`: how the case changes, quiet.
+pub fn empty_line(text: impl Into<SharedString>) -> Div {
+    div()
+        .mb(px(6.))
+        .text_size(px(12.5))
+        .text_color(theme::faint())
+        .child(text.into())
 }
 
 /// A small rounded label in a preview's head: the pipeline, the approvals.

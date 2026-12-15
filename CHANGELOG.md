@@ -6,6 +6,7 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **Pipelines on a branch with none run** show it plainly: No pipeline yet, the branch, and Run pipeline to start one.
 - **Tab reaches buttons when macOS's Keyboard navigation is on.** With System Settings → Keyboard → Keyboard
   navigation on, Tab goes on past the last list to the buttons, switches, tabs and pickers, each ringed as it gets
   the keyboard; Return or Space presses it, and Tab past the last comes back to the lists. With it off, Tab
