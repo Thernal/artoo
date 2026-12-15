@@ -122,7 +122,7 @@ impl InboxPage {
                 Some(base) => self.notices.update(cx, |ns, _| ns.archived(&base).to_vec()),
                 None => Vec::new(),
             };
-            return done_list(done, &on);
+            return done_list(done, crate::parts_done::all(cx), &on);
         }
         // The list's handle first: the tab draws it in its own update.
         let handle = (!host.narrow(cx)).then(|| self.frame.list_handle(cx));
@@ -481,10 +481,14 @@ impl InboxPage {
 
 /// Done (the owner, 2026-12-03): the notices marked done in this project, newest first — what happened, the request,
 /// when —; a click opens the request.
-fn done_list(done: Vec<Notice>, on: &OnInbox) -> AnyElement {
+fn done_list(
+    done: Vec<Notice>,
+    parts: Vec<crate::parts_done::DonePart>,
+    on: &OnInbox,
+) -> AnyElement {
     use artoo_ui_kit::{ROW_RADIUS, controls, format, icons};
     use gpui::{ClickEvent, FontWeight};
-    if done.is_empty() {
+    if done.is_empty() && parts.is_empty() {
         return island()
             .flex_1()
             .bg(theme::editor())
@@ -559,6 +563,57 @@ fn done_list(done: Vec<Notice>, on: &OnInbox) -> AnyElement {
                 on(artoo_requests_api::InboxEvent::OpenRequest(iid), cx)
             })
     });
+    // A plugin's rows done (#263), each as its own row says it, opened by its plugin while it still lists it.
+    let parts = parts.into_iter().rev().enumerate().map(|(n, d)| {
+        let on = on.clone();
+        let id = artoo_shell_api::notices::row_id(&d.key);
+        div()
+            .id(("inbox-done-part", n))
+            .mx(px(6.))
+            .px(px(10.))
+            .py(px(8.))
+            .flex()
+            .items_start()
+            .gap(px(10.))
+            .rounded(px(ROW_RADIUS))
+            .cursor_pointer()
+            .hover(|s| s.bg(theme::hover()))
+            .child(
+                icons::icon("circle-check")
+                    .mt(px(2.))
+                    .size(px(15.))
+                    .text_color(theme::added()),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .child(
+                        artoo_ui_kit::hover::cut(("inbox-done-part-about", n), d.about)
+                            .min_w_0()
+                            .font_weight(FontWeight::MEDIUM),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme::muted())
+                            .child(d.says),
+                    ),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .text_size(px(11.))
+                    .text_color(theme::faint())
+                    .child(format::short_ago(d.done)),
+            )
+            .on_click(move |_: &ClickEvent, _, cx| {
+                on(artoo_requests_api::InboxEvent::OpenPart(id), cx)
+            })
+    });
     island()
         .flex_1()
         .bg(theme::editor())
@@ -571,7 +626,8 @@ fn done_list(done: Vec<Notice>, on: &OnInbox) -> AnyElement {
                 .py(px(6.))
                 .flex()
                 .flex_col()
-                .children(rows),
+                .children(rows)
+                .children(parts),
         )
         .into_any_element()
 }

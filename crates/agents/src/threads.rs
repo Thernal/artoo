@@ -380,9 +380,9 @@ fn card(c: &Comment, group: Group, look: &Rc<Look>, cx: &App) -> AnyElement {
                         .text_color(theme::warning()),
                 )
                 .child(if gist.is_empty() {
-                    "Your answer, not sent yet".to_owned()
+                    "Your answer, a draft".to_owned()
                 } else {
-                    format!("Your answer, not sent yet: {gist}")
+                    format!("Your draft answer: {gist}")
                 })
         });
     let rail = match group {

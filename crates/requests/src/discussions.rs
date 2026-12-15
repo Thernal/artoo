@@ -727,7 +727,7 @@ impl Requests {
                     ("comment-draft-note", ix),
                     me.unwrap_or("You"),
                     true,
-                    Some(when("Not sent".to_owned())),
+                    Some(when("Draft".to_owned())),
                     words,
                     2,
                     false,

@@ -1047,6 +1047,16 @@ pub trait Requests {
     /// `e`: done with notice `ix`, gone at once; once nothing can undo it, a to-do is marked done on the host
     /// (refused, it comes back and the tab hears why), a comment read from now on.
     fn dismiss_notice(&self, ix: usize, cx: &mut App) -> Option<Dismissed>;
+    /// `e` on a plugin's row keyed `key` (what happened `says`, what about `about`): kept done for the whole app, so
+    /// no list shows it again whatever its plugin reads next, and the Inbox's Done lists it (#263). `undo` lists it
+    /// again.
+    fn dismiss_part(
+        &self,
+        key: String,
+        says: String,
+        about: String,
+        cx: &mut App,
+    ) -> Option<Dismissed>;
     /// Everything listed read, and `others` (the agents' answers' keys) with it; key `key` read.
     fn read_all_notices(&self, others: Vec<String>, cx: &mut App);
     fn mark_read(&self, key: String, cx: &mut App);

@@ -27,6 +27,7 @@ mod numbers;
 mod outdated;
 mod page;
 mod pagefresh;
+mod parts_done;
 mod pieces;
 mod pipelines;
 mod reactions;
@@ -171,6 +172,8 @@ fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts {
     });
     services.set(requests.clone());
     let notices = cx.new(|_| notices::Notices::default());
+    // The plugins' rows done in the Inbox, kept for the app (#263).
+    parts_done::load(cx);
     services.set(notices.clone());
     services.set(cx.new(|_| inbox::InboxView::default()));
     // What this tab lists for the other projects' All projects.
@@ -183,7 +186,10 @@ fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts {
             let answers = (services.get::<Rc<dyn artoo_agents_api::tab::Agents>>())
                 .map(|a| a.inbox_answers(cx))
                 .unwrap_or_default();
-            let parts = artoo_shell_api::notices::Listers::of(&services).rows(cx);
+            let parts = parts_done::not_done(
+                artoo_shell_api::notices::Listers::of(&services).rows(cx),
+                cx,
+            );
             inbox::listed_for(project, tab, notices.read(cx), &answers, &parts, cx)
         },
     )));

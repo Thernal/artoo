@@ -471,6 +471,7 @@ impl Handle {
     fn parts(&self, cx: &App) -> Vec<artoo_shell_api::notices::Listed> {
         (self.1.upgrade())
             .map(|s| artoo_shell_api::notices::Listers::of(&s).rows(cx))
+            .map(|rows| crate::parts_done::not_done(rows, cx))
             .unwrap_or_default()
     }
 
@@ -1363,6 +1364,26 @@ impl artoo_requests_api::Requests for Handle {
         let notices = self.notices()?;
         self.update(cx, |rq, cx| rq.dismiss_notice(notices, ix, cx))
             .flatten()
+    }
+
+    fn dismiss_part(
+        &self,
+        key: String,
+        says: String,
+        about: String,
+        cx: &mut App,
+    ) -> Option<artoo_requests_api::Dismissed> {
+        let row = crate::parts_done::DonePart {
+            key: key.clone(),
+            says,
+            about: about.clone(),
+            done: artoo_core::clock::now(),
+        };
+        crate::parts_done::done(row, cx);
+        Some(artoo_requests_api::Dismissed {
+            about,
+            undo: Rc::new(move |cx| crate::parts_done::undone(&key, artoo_core::clock::now(), cx)),
+        })
     }
 
     fn read_all_notices(&self, others: Vec<String>, cx: &mut App) {

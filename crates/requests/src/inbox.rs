@@ -141,7 +141,8 @@ pub fn shown_parts(services: &artoo_shell_api::Services, all: bool, cx: &App) ->
             artoo_shell_api::notices::is_on(cx, r.kind, artoo_shell_api::notices::Channel::Inbox)
         }));
     }
-    parts
+    // Those done here are under Done alone, whatever their plugin reads next (#263).
+    crate::parts_done::not_done(parts, cx)
 }
 
 /// The requests' own source of notices (`crate::notices::source`).

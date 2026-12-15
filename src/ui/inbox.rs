@@ -104,6 +104,28 @@ impl Workspace {
         cx.notify();
     }
 
+    /// A plugin's row `id` done (E): the selection on to the next, the row kept done for the whole app so no read of its
+    /// plugin lists it again and the Inbox's Done does, Undo in the toast (#263); done at its source too where its part
+    /// says how.
+    fn done_part(&mut self, id: u64, cx: &mut Context<Self>) {
+        let Some((lister, row)) = self.inbox_part(id, cx) else {
+            return self.inbox_step(true, cx);
+        };
+        self.inbox_step(true, cx);
+        if let Some(done) = lister.done {
+            done(&row.key, cx);
+        }
+        let dismissed = self
+            .requests_api()
+            .and_then(|r| r.dismiss_part(row.key, row.says, row.about, cx));
+        if let Some(done) = dismissed {
+            let words = artoo_ui_kit::toast::Words::new("Done").about(done.about);
+            self.toasts
+                .update(cx, |t, cx| t.show_with(words, "Undo", done.undo, cx));
+        }
+        cx.notify();
+    }
+
     /// A part's row `id` (a plugin's, #196), with what lists it, while it is listed.
     fn inbox_part(
         &self,
@@ -219,15 +241,7 @@ impl Workspace {
                 self.inbox_step(true, cx);
             }
             Some(InboxRow::Notice(ix)) => self.dismiss_notice(ix, cx),
-            // Done at its source too, where its part says how; read already.
-            Some(InboxRow::Part(id)) => {
-                if let Some((lister, row)) = self.inbox_part(id, cx)
-                    && let Some(done) = lister.done
-                {
-                    done(&row.key, cx);
-                }
-                self.inbox_step(true, cx);
-            }
+            Some(InboxRow::Part(id)) => self.done_part(id, cx),
             None => {}
         }
     }
@@ -340,14 +354,7 @@ impl Workspace {
                 self.inbox_select(InboxRow::Part(id), cx)
             }
             InboxEvent::OpenPart(id) => self.open_inbox_part(id, cx),
-            InboxEvent::DonePart(id) => {
-                if let Some((lister, row)) = self.inbox_part(id, cx)
-                    && let Some(done) = lister.done
-                {
-                    done(&row.key, cx);
-                }
-                self.inbox_step(true, cx);
-            }
+            InboxEvent::DonePart(id) => self.done_part(id, cx),
             InboxEvent::Reply => self.reply_in_inbox(cx),
             InboxEvent::Resolve { iid, id, resolved } => self.inbox_resolve(iid, id, resolved, cx),
             InboxEvent::Menu { iid, at } => self.request_context(iid, at, cx),

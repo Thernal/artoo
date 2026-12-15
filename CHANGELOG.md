@@ -6,6 +6,9 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **A plugin's row in the Inbox can be done.** E on a Jira row moves it under Done, with Undo in its toast, and it
+  stays there after a restart, whatever the plugin reads next. Your answer or comment not sent yet is a draft
+  wherever the app names it.
 - **Plugins in ⌘K come first**, each with its stars, and a private one's lock says it is your team's and who made it.
   A team's host whose token was refused, or that can't be reached, is said in a line over Discover's list, with
   Accounts to sign in again; the bar asking to restart for a plugin is the same kind of line. Sources' menu lists

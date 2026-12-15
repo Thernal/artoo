@@ -664,7 +664,7 @@ impl AgentsWindow {
                     .flex()
                     .items_center()
                     .child(icons::icon("info").size(px(13.)).text_color(theme::faint()))
-                    .tip("Not sent: the next agent session takes them"),
+                    .tip("Drafts: the next agent session takes them"),
             )
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 if !this.flipped.remove(&Group::Drafts) {

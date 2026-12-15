@@ -199,7 +199,9 @@ formed from the app; when the owner asks for a change the design does not draw, 
   say, a plugin's words after its name; the Inbox lists and counts a kind while its Inbox is on, and a part's own rows
   (`notices::Listers` in the tab's services, `InboxRow::Part`) beside the notices and the agents' answers, each under
   its source and what happened (#197); such a row's preview says its item's id and where it is beside its source, its
-  facts labelled and what Open opens (`Listed::tag`, `place`, `facts`, `open`), and Done E (`InboxEvent::DonePart`).
+  facts labelled and what Open opens (`Listed::tag`, `place`, `facts`, `open`), and Done E (`InboxEvent::DonePart`):
+  kept done for the whole app (`crates/requests/src/parts_done.rs`, `inbox-parts-done.json`; `Requests::dismiss_part`),
+  so no read of its plugin lists it again, under the Inbox's Done, Undo in its toast (#263).
   `crates/images` (`artoo-images`, #211): the one viewer for any image, over the window — the page's images handed to
   it in their order, ← → through them, Download ⌘S, Open in its source ⌥⌘J, esc; its `install` alone is shown —, and
   `crates/images-api` (`artoo-images-api`) its contract: `Image`, `Picture` and `Viewer`, offered in the tab's services

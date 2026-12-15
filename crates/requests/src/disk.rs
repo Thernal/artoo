@@ -12,6 +12,8 @@ pub const LIST_FILE: &str = "requests-open.json";
 pub const NOTICES_FILE: &str = "notices-kept.json";
 /// The notices done, by the host's base address: the Inbox's Done.
 pub const DONE_FILE: &str = "notices-done.json";
+/// The plugins' rows done in the Inbox, for the whole app (`parts_done`).
+pub const PARTS_DONE_FILE: &str = "inbox-parts-done.json";
 /// Projects kept in a file; the one read longest ago goes first.
 const MOST_PROJECTS: usize = 20;
 /// Rows kept per project; the newest (the last) stay.
