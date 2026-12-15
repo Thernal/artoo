@@ -21,6 +21,8 @@ pub struct Fact {
     /// What it is counted against (the main line, or its upstream for the main line itself) and
     /// how far apart: (name, ahead, behind).
     pub against: Option<(String, usize, usize)>,
+    /// How many commits it holds, for the default branch (Design round 72 A1: "128 · the default branch").
+    pub commits: Option<usize>,
 }
 
 /// A file of the working tree, for its row and preview.
@@ -53,9 +55,58 @@ pub struct Roots {
     /// The working tree's files as last read, with the fingerprint they were read at.
     pub tree: Option<(u64, Vec<TreeFile>)>,
     tree_task: Option<Task<()>>,
+    /// A new branch being named in the preview (Design round 72 A1, New branch from here).
+    pub naming: Option<Naming>,
+}
+
+/// The name typed for a new branch from branch `from`'s tip; `said` is why the last one was refused.
+pub struct Naming {
+    pub from: usize,
+    pub text: String,
+    pub area: artoo_ui_kit::input::Area,
+    pub said: Option<String>,
 }
 
 impl History {
+    /// Starts naming a new branch from branch `from`'s tip.
+    pub fn start_naming(&mut self, from: usize) {
+        self.roots.naming = Some(Naming {
+            from,
+            text: String::new(),
+            area: artoo_ui_kit::input::Area::default(),
+            said: None,
+        });
+    }
+
+    /// The name typed for it, made a branch: none checked out, the list re-read and the new one picked. A name taken
+    /// or refused stays in the field with git's reason under it.
+    pub fn create_named(&mut self, cx: &mut Context<Self>) -> bool {
+        let (Some(n), Some(root)) = (self.roots.naming.as_mut(), self.root.clone()) else {
+            return false;
+        };
+        let name = n.text.trim().to_owned();
+        let Some(tip) = self.branches.get(n.from).map(|b| b.tip) else {
+            return false;
+        };
+        if name.is_empty() {
+            return false;
+        }
+        let made = Repo::open(&root).and_then(|repo| repo.create_branch(&name, tip));
+        match made {
+            Ok(()) => {
+                self.roots.naming = None;
+                self.made = Some(name);
+                self.reload(cx);
+                true
+            }
+            Err(e) => {
+                n.said = Some(format!("{e:#}"));
+                cx.notify();
+                false
+            }
+        }
+    }
+
     /// The kept drafts of new requests, read from their store (#222).
     pub fn read_drafts(&mut self) {
         let Some(root) = self.root.as_deref() else {
@@ -98,11 +149,16 @@ impl History {
                                     .map(|(ahead, behind)| (m.clone(), ahead, behind)),
                                 _ => None,
                             };
+                            let default = b.kind == RefKind::Local
+                                && main.as_deref() == Some(b.name.as_str());
                             let fact = Fact {
                                 time: commit.time,
                                 summary: commit.summary,
                                 author: commit.author,
                                 against,
+                                commits: default
+                                    .then(|| repo.commit_count(b.tip, 100_000))
+                                    .flatten(),
                             };
                             Some((b.refname.clone(), fact))
                         })
@@ -227,15 +283,24 @@ impl History {
             );
             return out;
         }
-        let mut out = vec![BranchRow::WorkingTree];
-        out.extend((0..self.roots.drafts.len()).map(BranchRow::Draft));
-        out.extend(
-            self.branches
-                .iter()
-                .enumerate()
-                .filter(|(_, b)| b.kind == RefKind::Local)
-                .map(|(ix, _)| BranchRow::Branch(ix)),
-        );
+        // A group folded (Design round 72 A1) leaves its rows out of the keys' walk too.
+        let open = |key: &str| !self.roots.shut_remotes.contains(key);
+        let mut out = Vec::new();
+        if open(crate::list::TREE) {
+            out.push(BranchRow::WorkingTree);
+        }
+        if open(crate::list::DRAFTS) {
+            out.extend((0..self.roots.drafts.len()).map(BranchRow::Draft));
+        }
+        if open(crate::list::LOCAL) {
+            out.extend(
+                self.branches
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, b)| b.kind == RefKind::Local)
+                    .map(|(ix, _)| BranchRow::Branch(ix)),
+            );
+        }
         out
     }
 
@@ -272,6 +337,74 @@ impl History {
             .position(|b| b.is_head)
             .or(self.branch)
             .map(BranchRow::Branch)
+    }
+}
+
+/// The new branch's name field (Design round 72 A1) as one of the tab's inputs.
+pub const NAME_INPUT: &str = "branches.new-branch";
+
+/// The new branch's name field as one of the tab's inputs: ↵ makes the branch, esc lets the name go.
+pub fn name_input(history: gpui::Entity<History>) -> artoo_shell_api::Input {
+    use artoo_shell_api::Typed;
+    use artoo_ui_kit::input::{self, Edit};
+    use std::rc::Rc;
+    let (open, key, left, selected) = (
+        history.downgrade(),
+        history.downgrade(),
+        history.downgrade(),
+        history.downgrade(),
+    );
+    artoo_shell_api::Input {
+        id: NAME_INPUT,
+        open: Rc::new(move |cx| {
+            open.upgrade()
+                .is_some_and(|h| h.read(cx).roots.naming.is_some())
+        }),
+        key: Rc::new(move |event, _, cx| {
+            key.update(cx, |h, cx| {
+                let Some(n) = h.roots.naming.as_mut() else {
+                    return Typed::Leave;
+                };
+                match input::edit(&mut n.text, &mut n.area.edit, &event.keystroke, cx) {
+                    Edit::Enter { .. } => {
+                        if h.create_named(cx) {
+                            return Typed::Leave;
+                        }
+                    }
+                    Edit::Escape => {
+                        h.roots.naming = None;
+                        cx.notify();
+                        return Typed::Leave;
+                    }
+                    Edit::Changed => n.said = None,
+                    Edit::Selected | Edit::Ignored => {}
+                }
+                cx.notify();
+                Typed::Kept
+            })
+            .unwrap_or(Typed::Leave)
+        }),
+        left: Rc::new(move |cx| {
+            left.update(cx, |h, cx| {
+                if h.roots.naming.as_ref().is_some_and(|n| n.text.is_empty()) {
+                    h.roots.naming = None;
+                    cx.notify();
+                }
+            })
+            .ok();
+        }),
+        selected: Rc::new(move |cx| {
+            let h = selected.upgrade()?;
+            let h = h.read(cx);
+            h.roots
+                .naming
+                .as_ref()?
+                .area
+                .edit
+                .selected_text()
+                .map(str::to_owned)
+        }),
+        caret: Rc::new(|_| true),
     }
 }
 

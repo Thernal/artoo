@@ -344,6 +344,23 @@ impl Repo {
         commits.into_iter().find(|c| c.id == id)
     }
 
+    /// A new local branch `name` at `tip`, not checked out (Branches' New branch from here, Design round 72 A1). Refused
+    /// when the name is taken or not a branch's.
+    pub fn create_branch(&self, name: &str, tip: Oid) -> Result<()> {
+        let commit = self.inner.find_commit(tip)?;
+        self.inner
+            .branch(name, &commit, false)
+            .with_context(|| format!("No branch {name}"))?;
+        Ok(())
+    }
+
+    /// How many commits `tip` reaches, counted up to `most`: a branch's Commits (Design round 72 A1).
+    pub fn commit_count(&self, tip: Oid, most: usize) -> Option<usize> {
+        let mut walk = self.inner.revwalk().ok()?;
+        walk.push(tip).ok()?;
+        Some(walk.take(most).count())
+    }
+
     /// The newest commit reachable from `rev` that touched `path`: the one whose version of the file differs from
     /// each of its parents' (the first commit, or a merge that brought it unlike every side, counts). `None` when
     /// `rev` has no such file, or none of the newest [`LAST_COMMIT_WALK`] commits touched it (the bar then keeps the

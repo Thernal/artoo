@@ -79,6 +79,13 @@ pub fn token_source(remote: &WebRemote, run: bool) -> Option<(String, &'static s
             ));
         }
     }
+    // The project's own token before its account's (Design round 74 A2); a disabled account's none.
+    if let Some(t) = crate::own_token::of(&remote.base, run) {
+        return Some((t, "the project's own token"));
+    }
+    if crate::connect::note(&format!("https://{}", host(remote))).disabled {
+        return None;
+    }
     if let Some(t) = crate::tokens::saved(&format!("https://{}", host(remote))).and_then(clean) {
         return Some((t, "Settings"));
     }

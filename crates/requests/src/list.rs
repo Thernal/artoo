@@ -13,12 +13,13 @@ use artoo_core::git::{DiffSettings, Repo};
 use artoo_core::{markdown, rank, storage};
 use artoo_hosts_api::{Approvals, Host, Mr, MrState, Pipeline, Thread};
 use artoo_review_api::Seen;
+use artoo_ui_kit::components;
 use artoo_ui_kit::controls::{empty_state, outline_button, primary_button, unread_dot};
 use artoo_ui_kit::format::{self, plural};
 use artoo_ui_kit::hover::{self, Hover, RowTip};
 use artoo_ui_kit::marked::{self, Marked};
 use artoo_ui_kit::room::Widths;
-use artoo_ui_kit::{ISLAND_RADIUS, ROW_RADIUS, discussion, flat, icons, motion, px, theme, words};
+use artoo_ui_kit::{ISLAND_RADIUS, discussion, flat, icons, motion, px, theme, words};
 use gpui::{AnyElement, ClickEvent, Context, Div, FontWeight, SharedString, Task, div, prelude::*};
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -34,7 +35,7 @@ use std::time::{Duration, Instant};
 const LIST_FILE: &str = "requests-list.txt";
 
 /// The height of a group's band in the requests list.
-pub const BAND: f32 = 32.;
+pub const BAND: f32 = 36.;
 
 pub use artoo_hosts_api::Size;
 
@@ -1211,13 +1212,12 @@ fn band(
     let corner = if flat() { 0. } else { ISLAND_RADIUS - 1. };
     let foldable = !look.filtering();
     let acts = acts.clone();
-    // It says it folds: a chevron before its name, which points down open and right shut, a darker band and its
-    // name in the muted ink, lit under the pointer (the owner, 2026-12-03: like Jira's, it did not look foldable).
-    let chevron = foldable.then(|| {
-        icons::icon(if shut { "chevron-right" } else { "chevron" })
-            .size(px(12.))
-            .text_color(theme::muted())
-    });
+    // Design's approved list (round 66): a chevron, down open and right shut, the name and its count faint — no band.
+    let head = components::fold_head(
+        g.heading(),
+        Some(count.to_string()),
+        foldable.then_some(shut),
+    );
     div()
         .id(SharedString::from(format!(
             "{}-{}",
@@ -1229,44 +1229,11 @@ fn band(
         .flex()
         .items_center()
         .gap(px(8.))
-        .px(px(16.))
-        .pt(px(12.))
-        .pb(px(4.))
+        .px(px(components::LIST_SIDE))
+        .pt(px(2.))
         .bg(theme::panel())
         .when(top, |s| s.rounded_t(px(corner)))
-        .text_size(px(12.))
-        .line_height(px(16.))
-        .text_color(theme::faint())
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .h(px(24.))
-                .mx(px(-8.))
-                .px(px(8.))
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .rounded(px(ROW_RADIUS))
-                .bg(theme::base())
-                .when(foldable, |s| s.hover(|s| s.bg(theme::hover())))
-                .children(chevron)
-                .child(
-                    hover::cut("heading", g.heading())
-                        .min_w_0()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(theme::muted()),
-                )
-                .child(
-                    div()
-                        .flex_none()
-                        .px(px(6.))
-                        .rounded_full()
-                        .bg(theme::hover())
-                        .text_size(px(11.))
-                        .child(count.to_string()),
-                ),
-        )
+        .child(head.flex_1().min_w_0())
         .when(foldable, |s| {
             s.cursor_pointer().on_click(
                 // A double click folds or opens it once, as one click does.
@@ -1445,170 +1412,170 @@ fn row(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> impl IntoElement 
     let compact = look.compact;
     let (context, acts) = (acts.clone(), acts.clone());
     let web = rq.web.clone();
-    div().px(px(6.)).py(px(1.)).child(
-        div()
-            .id(("mr-row", iid))
-            .on_mouse_down(
-                gpui::MouseButton::Right,
-                move |e: &gpui::MouseDownEvent, _, cx| {
-                    context(
-                        Act::RequestContext {
-                            iid,
-                            at: e.position,
-                        },
-                        cx,
-                    )
-                },
-            )
-            .px(px(10.))
-            .py(px(8.))
-            .flex()
-            .items_start()
-            .gap(px(10.))
-            .rounded(px(ROW_RADIUS))
-            .cursor_pointer()
-            .when(picked, |s| s.bg(theme::selected()))
-            // The keys on it: Design's focus ring inside its edge, until the pointer moves.
-            .when(
-                picked && artoo_ui_kit::focus::ringed(artoo_ui_kit::focus::LIST),
-                artoo_ui_kit::components::focus_ring,
-            )
-            .when(!picked, |s| s.hover(|s| s.bg(theme::hover())))
-            .child(unread_dot(unread))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap(px(3.))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(marked(words::number(iid), look.filter)),
-                            )
-                            .child(
-                                hover::cut_in_row(
-                                    m.title.clone(),
-                                    marked(m.title.clone(), look.filter),
-                                    &title_cut,
+    div()
+        .px(px(components::LIST_SIDE))
+        .pb(px(components::LIST_ITEM_GAP))
+        .child(
+            div()
+                .id(("mr-row", iid))
+                .on_mouse_down(
+                    gpui::MouseButton::Right,
+                    move |e: &gpui::MouseDownEvent, _, cx| {
+                        context(
+                            Act::RequestContext {
+                                iid,
+                                at: e.position,
+                            },
+                            cx,
+                        )
+                    },
+                )
+                // An item of the list (Design's approved list, round 66).
+                .map(|s| components::list_item(s, picked))
+                .flex()
+                .items_start()
+                .gap(px(10.))
+                .cursor_pointer()
+                // The keys on it: Design's focus ring inside its edge, until the pointer moves.
+                .when(
+                    picked && artoo_ui_kit::focus::ringed(artoo_ui_kit::focus::LIST),
+                    artoo_ui_kit::components::focus_ring,
+                )
+                .child(unread_dot(unread))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(px(3.))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .child(
+                                    div()
+                                        .flex_none()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(marked(words::number(iid), look.filter)),
                                 )
-                                // Quieter by colour, not by opacity (the design's contrast check).
-                                .when(m.draft || !open, |s| s.text_color(theme::muted())),
-                            )
-                            .when(m.draft, |s| s.child(tag("Draft", theme::muted())))
-                            .child(div().flex_1())
-                            .children(room.second().then(|| {
-                                format::time_cell(when_time)
-                                    .text_size(px(11.))
-                                    .text_color(theme::faint())
-                            })),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .h(px(16.))
-                            .text_size(px(12.))
-                            .text_color(theme::muted())
-                            .child(
-                                hover::cut_with(
-                                    ("mr-author", iid),
-                                    author.to_owned(),
-                                    marked(author.to_owned(), look.filter),
-                                )
-                                .flex_1(),
-                            )
-                            .when(m.conflicts, |s| {
-                                s.child(glyph(
-                                    "mr-conflicts",
-                                    "triangle-alert",
-                                    theme::warning(),
-                                    "Conflicts with its target".to_owned(),
-                                ))
-                            })
-                            .when(!by_mine && open_threads > 0, |s| {
-                                s.child(counted(
-                                    ("mr-threads", iid),
-                                    "message",
-                                    theme::muted(),
-                                    open_threads.to_string(),
-                                    thread_words(open_threads),
-                                ))
-                            })
-                            .when(waiting > 0, |s| {
-                                s.child(
-                                    counted(
-                                        ("mr-waiting", iid),
-                                        "reply",
-                                        theme::warning(),
-                                        waiting.to_string(),
-                                        waiting_words(waiting),
+                                .child(
+                                    hover::cut_in_row(
+                                        m.title.clone(),
+                                        marked(m.title.clone(), look.filter),
+                                        &title_cut,
                                     )
-                                    .text_color(theme::warning()),
+                                    // Quieter by colour, not by opacity (the design's contrast check).
+                                    .when(m.draft || !open, |s| s.text_color(theme::muted())),
                                 )
-                            })
-                            .when(merged, |s| {
-                                s.child(glyph(
-                                    "mr-merged",
-                                    "merge",
-                                    theme::accent(),
-                                    "Merged".to_owned(),
-                                ))
-                            })
-                            .when(m.state == MrState::Closed && rq.every, |s| {
-                                s.child(glyph(
-                                    "mr-closed",
-                                    "x",
-                                    theme::removed(),
-                                    "Closed".to_owned(),
-                                ))
-                            })
-                            .children(approved.map(|(count, said)| {
-                                counted(
-                                    ("mr-approvals", iid),
-                                    "circle-check",
-                                    theme::muted(),
-                                    count,
-                                    format!("{said} approvals"),
+                                .when(m.draft, |s| s.child(tag("Draft", theme::muted())))
+                                .child(div().flex_1())
+                                .children(room.second().then(|| {
+                                    format::time_cell(when_time)
+                                        .text_size(px(11.))
+                                        .text_color(theme::faint())
+                                })),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .h(px(16.))
+                                .text_size(px(12.))
+                                .text_color(theme::muted())
+                                .child(
+                                    hover::cut_with(
+                                        ("mr-author", iid),
+                                        author.to_owned(),
+                                        marked(author.to_owned(), look.filter),
+                                    )
+                                    .flex_1(),
                                 )
-                            }))
-                            .children(pipeline.map(|p| {
-                                let (name, color) = crate::bar::pipeline_icon(p);
-                                glyph(
-                                    "mr-pipeline",
-                                    name,
-                                    color,
-                                    format!("Pipeline {}", crate::bar::pipeline_word(p).1),
-                                )
-                            })),
-                    ),
-            )
-            .row_tip_cut(picked, lines)
-            .link_row(format!("mr-row-{iid}"), marked::request(iid))
-            .on_click(move |event: &ClickEvent, _, cx| {
-                // ⌘ (Ctrl elsewhere): the request in the browser.
-                if event.modifiers().secondary()
-                    && let Some(web) = &web
-                {
-                    return cx.open_url(&web.request(iid));
-                }
-                // A second click on the picked one opens it, as ↵ does; with no preview beside the
-                // list, the first (#80).
-                if (picked && event.click_count() > 1) || compact {
-                    acts(Act::OpenRequest { iid, note: None }, cx)
-                } else {
-                    acts(Act::PickRequest(iid), cx)
-                }
-            }),
-    )
+                                .when(m.conflicts, |s| {
+                                    s.child(glyph(
+                                        "mr-conflicts",
+                                        "triangle-alert",
+                                        theme::warning(),
+                                        "Conflicts with its target".to_owned(),
+                                    ))
+                                })
+                                .when(!by_mine && open_threads > 0, |s| {
+                                    s.child(counted(
+                                        ("mr-threads", iid),
+                                        "message",
+                                        theme::muted(),
+                                        open_threads.to_string(),
+                                        thread_words(open_threads),
+                                    ))
+                                })
+                                .when(waiting > 0, |s| {
+                                    s.child(
+                                        counted(
+                                            ("mr-waiting", iid),
+                                            "reply",
+                                            theme::warning(),
+                                            waiting.to_string(),
+                                            waiting_words(waiting),
+                                        )
+                                        .text_color(theme::warning()),
+                                    )
+                                })
+                                .when(merged, |s| {
+                                    s.child(glyph(
+                                        "mr-merged",
+                                        "merge",
+                                        theme::accent(),
+                                        "Merged".to_owned(),
+                                    ))
+                                })
+                                .when(m.state == MrState::Closed && rq.every, |s| {
+                                    s.child(glyph(
+                                        "mr-closed",
+                                        "x",
+                                        theme::removed(),
+                                        "Closed".to_owned(),
+                                    ))
+                                })
+                                .children(approved.map(|(count, said)| {
+                                    counted(
+                                        ("mr-approvals", iid),
+                                        "circle-check",
+                                        theme::muted(),
+                                        count,
+                                        format!("{said} approvals"),
+                                    )
+                                }))
+                                .children(pipeline.map(|p| {
+                                    let (name, color) = crate::bar::pipeline_icon(p);
+                                    glyph(
+                                        "mr-pipeline",
+                                        name,
+                                        color,
+                                        format!("Pipeline {}", crate::bar::pipeline_word(p).1),
+                                    )
+                                })),
+                        ),
+                )
+                .row_tip_cut(picked, lines)
+                .link_row(format!("mr-row-{iid}"), marked::request(iid))
+                .on_click(move |event: &ClickEvent, _, cx| {
+                    // ⌘ (Ctrl elsewhere): the request in the browser.
+                    if event.modifiers().secondary()
+                        && let Some(web) = &web
+                    {
+                        return cx.open_url(&web.request(iid));
+                    }
+                    // A second click on the picked one opens it, as ↵ does; with no preview beside the
+                    // list, the first (#80).
+                    if (picked && event.click_count() > 1) || compact {
+                        acts(Act::OpenRequest { iid, note: None }, cx)
+                    } else {
+                        acts(Act::PickRequest(iid), cx)
+                    }
+                }),
+        )
 }
 
 /// `1 discussion open`, `2 discussions open`.
@@ -2325,7 +2292,7 @@ mod tests {
         assert_eq!(held_band(&[0., 200., 300.], 0.), None);
         assert_eq!(held_band(&[0., 200., 300.], 100.), Some((0, 0.)));
         // The next band 10 px below the top: the held one goes up by what it covers.
-        assert_eq!(held_band(&[0., 200., 300.], 190.), Some((0, -22.)));
+        assert_eq!(held_band(&[0., 200., 300.], 190.), Some((0, 10. - BAND)));
         assert_eq!(held_band(&[0., 200., 300.], 250.), Some((1, 0.)));
         assert_eq!(held_band(&[0., 200., 300.], 900.), Some((2, 0.)));
     }

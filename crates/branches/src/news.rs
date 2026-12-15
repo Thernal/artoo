@@ -57,7 +57,13 @@ impl History {
                 let reloaded = match loaded {
                     Ok((branches, refname, open, decor)) => {
                         h.decor = decor;
-                        h.reloaded(branches, refname, open)
+                        let made = h.made.is_some();
+                        let reloaded = h.reloaded(branches, refname, open);
+                        // A branch made from the preview: its row's facts read with the rest.
+                        if made {
+                            h.read_facts(cx);
+                        }
+                        reloaded
                     }
                     // Mid-rebase the repository can be unreadable for a moment; the next change retries.
                     Err(_) => Reloaded::Unreadable,
@@ -77,6 +83,13 @@ impl History {
         open: Option<(String, Vec<Version>, Vec<CommitInfo>)>,
     ) -> Reloaded {
         self.branches = Arc::new(branches);
+        // A branch made from the preview: picked in the list (Design round 72 A1).
+        if let Some(made) = self.made.take()
+            && let Some(ix) = (self.branches.iter())
+                .position(|b| b.kind == artoo_core::git::RefKind::Local && b.name == made)
+        {
+            self.roots.picked = Some(crate::roots::BranchRow::Branch(ix));
+        }
         let Some(refname) = refname else {
             return Reloaded::Listed;
         };

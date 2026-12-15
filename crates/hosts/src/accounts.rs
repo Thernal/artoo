@@ -4,17 +4,15 @@
 
 use crate::git::{Repo, WebRemote};
 use crate::panel::{self, Fields, NO_TOKEN, Panel};
-use artoo_hosts_api::Host;
 use artoo_hosts_api::connect::Here;
-use artoo_shell_api::Frame;
-use artoo_shell_api::MenuItem;
+use artoo_shell_api::{Frame, MenuItem, Typed};
 use artoo_ui_kit::hover::Hover as _;
+use artoo_ui_kit::input::{self, Area, Edit, Look};
 use artoo_ui_kit::{components, hover, icons, px, theme, tokens};
 use gpui::{AnyElement, App, AppContext, ClickEvent, Context, Entity, Window, div, prelude::*};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::Arc;
 
 /// A project's repository on a host.
 struct Used {
@@ -88,6 +86,62 @@ fn handle(who: &str) -> &str {
         .unwrap_or(who)
 }
 
+/// The account's own remote: its host with no project, so a project's own token never stands for it.
+fn account_web(row: &Account) -> WebRemote {
+    WebRemote {
+        base: format!("{}/-", row.key),
+        github: row.web.github,
+    }
+}
+
+/// Accounts' field: the host and the token of Add an account, a project's own token.
+pub(crate) const INPUT: &str = "hosts.account";
+
+/// The accounts added in Settings, by `https://host`: listed though no project uses them.
+const ADDED: &str = "accounts-added.json";
+
+fn added() -> Vec<String> {
+    serde_json::from_str(&crate::storage::read(ADDED)).unwrap_or_default()
+}
+
+fn set_added(all: &[String]) {
+    if let Ok(body) = serde_json::to_string_pretty(all) {
+        crate::storage::save(ADDED, body);
+    }
+}
+
+/// What the field is typing.
+#[derive(Clone)]
+enum Form {
+    /// Add an account: its host first.
+    Host,
+    /// The token of an account: one being added, or one no project uses.
+    Token(WebRemote),
+    /// The open project's own token.
+    Own(WebRemote),
+}
+
+struct Typing {
+    form: Form,
+    text: String,
+    area: Area,
+    said: Option<String>,
+    busy: bool,
+}
+
+/// The host typed (`gitlab.example.com`, `https://gitlab.example.com/`) as an account's remote.
+fn typed_host(text: &str) -> Option<WebRemote> {
+    let text = text.trim().trim_end_matches('/');
+    let host = text.split_once("://").map_or(text, |(_, rest)| rest);
+    let host = host.split('/').next()?.trim();
+    (!host.is_empty() && host.contains('.') && !host.contains(char::is_whitespace)).then(|| {
+        WebRemote {
+            base: format!("https://{host}/-"),
+            github: host == "github.com",
+        }
+    })
+}
+
 /// A tab's Settings → Accounts.
 pub(crate) struct Accounts {
     frame: Rc<dyn Frame>,
@@ -102,8 +156,14 @@ pub(crate) struct Accounts {
     /// The hosts whose token has been looked at, and who each said it is.
     looked: HashSet<String>,
     users: HashMap<String, String>,
-    /// What Test said of a host.
-    tested: HashMap<String, Result<String, String>>,
+    /// The field's form, while one is open.
+    typing: Option<Typing>,
+    /// The account whose Remove… asks first.
+    removing: Option<String>,
+    /// What Remove did, said under the accounts.
+    removed: Option<String>,
+    /// The open project and its remote: what "<project> uses" is about.
+    here: Option<(String, WebRemote)>,
     /// What Sign out did for a host (#262): forgot, revoked, or where a token it only borrows lives.
     signed_out: HashMap<String, String>,
     open: Option<String>,
@@ -121,7 +181,10 @@ impl Accounts {
             loaded: false,
             looked: HashSet::new(),
             users: HashMap::new(),
-            tested: HashMap::new(),
+            typing: None,
+            removing: None,
+            removed: None,
+            here: None,
             signed_out: HashMap::new(),
             open: None,
             panels: HashMap::new(),
@@ -131,7 +194,6 @@ impl Accounts {
     /// The section opened: the hosts and their tokens are read anew when drawn.
     pub(crate) fn read_again(&mut self, cx: &mut Context<Self>) {
         self.read = None;
-        self.tested.clear();
         cx.notify();
     }
 
@@ -143,7 +205,8 @@ impl Accounts {
         cx.defer(move |cx| {
             this.update(cx, |this, cx| {
                 let paths = this.paths(cx);
-                this.show(listed(paths.clone()), cx);
+                let here = here_of(this.frame.places(cx).root);
+                this.show(listed(paths.clone()), here, cx);
                 this.read = Some(paths);
                 let Some(key) = this.rows.first().map(|r| r.key.clone()) else {
                     return;
@@ -169,7 +232,27 @@ impl Accounts {
         root.iter().cloned().chain(before).collect()
     }
 
-    fn show(&mut self, rows: Vec<Account>, cx: &mut Context<Self>) {
+    fn show(
+        &mut self,
+        mut rows: Vec<Account>,
+        here: Option<(String, WebRemote)>,
+        cx: &mut Context<Self>,
+    ) {
+        for key in added() {
+            if !rows.iter().any(|r| r.key == key) {
+                let github = key.ends_with("://github.com");
+                rows.push(Account {
+                    web: WebRemote {
+                        base: format!("{key}/-"),
+                        github,
+                    },
+                    key,
+                    root: PathBuf::new(),
+                    projects: Vec::new(),
+                });
+            }
+        }
+        self.here = here;
         for row in &rows {
             self.look_at(row, cx);
         }
@@ -181,25 +264,35 @@ impl Accounts {
     /// Reads the hosts of `paths`, then each host's token and whose it is, off the window's thread.
     fn read(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
         self.read = Some(paths.clone());
+        let root = self.frame.places(cx).root;
         cx.spawn(async move |this, cx| {
-            let rows = cx
+            let (rows, here) = cx
                 .background_executor()
-                .spawn(async move { listed(paths) })
+                .spawn(async move {
+                    let here = here_of(root);
+                    // The project's own token read here, off the window's thread: the Keychain may ask first.
+                    if let Some((_, web)) = &here {
+                        crate::own_token::get(&web.base);
+                    }
+                    (listed(paths), here)
+                })
                 .await;
-            this.update(cx, |this, cx| this.show(rows, cx)).ok();
+            this.update(cx, |this, cx| this.show(rows, here, cx)).ok();
         })
         .detach();
     }
 
     /// The row's token read — the way picked may borrow one, a process — and the host asked whose it is.
     fn look_at(&mut self, row: &Account, cx: &mut Context<Self>) {
-        let (key, web, root) = (row.key.clone(), row.web.clone(), row.root.clone());
+        let (key, web, root) = (row.key.clone(), account_web(row), row.root.clone());
         cx.spawn(async move |this, cx| {
             let who = cx
                 .background_executor()
                 .spawn(async move {
-                    let url = Repo::open(&root).ok().and_then(|r| r.web_remote_url());
-                    crate::connect::borrow(&root, &url.unwrap_or_default(), &web);
+                    if !root.as_os_str().is_empty() {
+                        let url = Repo::open(&root).ok().and_then(|r| r.web_remote_url());
+                        crate::connect::borrow(&root, &url.unwrap_or_default(), &web);
+                    }
                     let host = crate::hosts::of(&web);
                     host.token()?;
                     host.me().ok()
@@ -217,32 +310,23 @@ impl Accounts {
         .detach();
     }
 
-    /// Test: asks the host who the token belongs to.
-    fn test(&mut self, key: String, host: Arc<dyn Host>, cx: &mut Context<Self>) {
-        self.tested.remove(&key);
-        cx.spawn(async move |this, cx| {
-            let said = cx
-                .background_executor()
-                .spawn(async move { host.me() })
-                .await;
-            this.update(cx, |this, cx| {
-                if let Ok(who) = &said {
-                    this.users.insert(key.clone(), who.clone());
-                }
-                this.tested.insert(key, said.map_err(|e| format!("{e:#}")));
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
-    }
-
     /// Opens the row of `key` — the only one open — or closes it.
     fn toggle(&mut self, key: &str, cx: &mut Context<Self>) {
         let open = self.open.as_deref() != Some(key);
         self.open = open.then(|| key.to_owned());
         *self.fields.open.borrow_mut() = None;
-        self.tested.clear();
+        if open
+            && let Some(row) = self
+                .rows
+                .iter()
+                .find(|r| r.key == key && r.projects.is_empty())
+                .cloned()
+        {
+            // An account no project uses has no repository to look for ways in: its token is pasted.
+            self.open = None;
+            self.start(Form::Token(account_web(&row)), cx);
+            return;
+        }
         if open && let Some(row) = self.rows.iter().find(|r| r.key == key).cloned() {
             let panel = self.panel_of(key, cx);
             let here = Here {
@@ -303,40 +387,298 @@ impl Accounts {
         })
     }
 
-    /// An account's ⋯: change its token (its ways in, open under it), test it, sign out.
+    /// An account's ⋯ (Design round 74 A2): Change the token (its ways in, open under it), Sign out; Disable or Enable,
+    /// Remove… (asks first).
     fn account_menu(&mut self, key: &str, at: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
         let this = cx.entity().downgrade();
-        let (change, test, out) = (this.clone(), this.clone(), this);
-        let (k1, k2, k3) = (key.to_owned(), key.to_owned(), key.to_owned());
+        let (change, out, off, remove) = (this.clone(), this.clone(), this.clone(), this);
+        let (k1, k2, k3, k4) = (
+            key.to_owned(),
+            key.to_owned(),
+            key.to_owned(),
+            key.to_owned(),
+        );
+        let disabled = crate::connect::note(key).disabled;
         let items = vec![
             vec![
                 MenuItem::new("Change the token", move |_, cx| {
-                    change.update(cx, |a, cx| a.toggle(&k1, cx)).ok();
+                    change
+                        .update(cx, |a, cx| {
+                            a.open = None;
+                            a.toggle(&k1, cx);
+                        })
+                        .ok();
                 })
                 .icon("key"),
-                MenuItem::new("Test the token", move |_, cx| {
-                    test.update(cx, |a, cx| {
-                        let host = a
-                            .rows
-                            .iter()
-                            .find(|r| r.key == k2)
-                            .map(|r| crate::hosts::of(&r.web));
-                        if let Some(host) = host {
-                            a.test(k2.clone(), host, cx);
-                        }
-                    })
-                    .ok();
+                MenuItem::new("Sign out", move |_, cx| {
+                    out.update(cx, |a, cx| a.sign_out(&k2, cx)).ok();
                 })
-                .icon("activity"),
+                .icon("log-out"),
             ],
             vec![
-                MenuItem::new("Sign out", move |_, cx| {
-                    out.update(cx, |a, cx| a.sign_out(&k3, cx)).ok();
+                MenuItem::new(if disabled { "Enable" } else { "Disable" }, move |_, cx| {
+                    off.update(cx, |a, cx| a.set_disabled(&k3, !disabled, cx))
+                        .ok();
                 })
-                .icon("x"),
+                .icon(if disabled {
+                    "circle-check"
+                } else {
+                    "circle-slash"
+                }),
+                MenuItem::new("Remove…", move |_, cx| {
+                    remove
+                        .update(cx, |a, cx| {
+                            a.removing = Some(k4.clone());
+                            cx.notify();
+                        })
+                        .ok();
+                })
+                .icon("trash"),
             ],
         ];
         self.frame.menu(at, items, cx);
+    }
+
+    /// Disables account `key` — its token not used, the projects fall back to their own or to none; it stays listed,
+    /// dimmed, with Enable — or enables it again.
+    fn set_disabled(&mut self, key: &str, disabled: bool, cx: &mut Context<Self>) {
+        crate::connect::set_note(key, |n| n.disabled = disabled);
+        crate::kept::forget();
+        if disabled {
+            self.users.remove(key);
+        }
+        self.reread_tab(key, cx);
+        self.read = None;
+        cx.notify();
+    }
+
+    /// Removes account `key`, asked first (Design round 74 A2): its token forgotten — revoked on the host first when
+    /// Artoo made it — and everything kept of the host with it (the way, the IDE, Disabled); one added here leaves the
+    /// list, one a project uses stays as No token. A CLI's or git's token is not deleted where it lives.
+    fn remove(&mut self, key: &str, cx: &mut Context<Self>) {
+        self.removing = None;
+        let Some(row) = self.rows.iter().find(|r| r.key == key) else {
+            return;
+        };
+        let host = crate::hosts::of(&account_web(row));
+        let name = host.host();
+        let kept = host.token_source().filter(|(_, from)| *from == "Settings");
+        let had = kept.is_some();
+        let made = kept
+            .is_some_and(|(token, _)| crate::connect::note(key).made.is_some_and(|m| m.is(&token)));
+        crate::connect::set_note(key, |n| *n = crate::connect::HostNote::default());
+        set_added(&added().into_iter().filter(|k| k != key).collect::<Vec<_>>());
+        self.users.remove(key);
+        self.signed_out.remove(key);
+        let key = key.to_owned();
+        cx.spawn(async move |this, cx| {
+            let revoked = cx
+                .background_executor()
+                .spawn(async move {
+                    let revoked = made.then(|| host.revoke_token());
+                    if had {
+                        host.forget_token();
+                    }
+                    crate::kept::forget();
+                    revoked
+                })
+                .await;
+            this.update(cx, |a, cx| {
+                a.removed = Some(match revoked {
+                    Some(Ok(())) => format!("Removed {name} · its token revoked on the host"),
+                    Some(Err(e)) => {
+                        format!("Removed {name} · the host did not revoke its token ({e:#})")
+                    }
+                    None if had => format!("Removed {name} · its token is forgotten"),
+                    None => format!("Removed {name}"),
+                });
+                a.reread_tab(&key, cx);
+                a.read = None;
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Opens the field on `form`, with the keyboard.
+    fn start(&mut self, form: Form, cx: &mut Context<Self>) {
+        self.typing = Some(Typing {
+            form,
+            text: String::new(),
+            area: Area::default(),
+            said: None,
+            busy: false,
+        });
+        self.frame.take_keyboard(INPUT, cx);
+        cx.notify();
+    }
+
+    /// Whether the field is open.
+    pub(crate) fn is_typing(&self) -> bool {
+        self.typing.is_some()
+    }
+
+    /// A key while the field has the keyboard: ↵ goes on, esc closes it.
+    pub(crate) fn key(&mut self, key: &gpui::Keystroke, cx: &mut Context<Self>) -> Typed {
+        let Some(t) = self.typing.as_mut() else {
+            return Typed::Leave;
+        };
+        match input::edit(&mut t.text, &mut t.area.edit, key, cx) {
+            Edit::Escape => {
+                self.typing = None;
+                cx.notify();
+                return Typed::Leave;
+            }
+            Edit::Enter { .. } => self.submit(cx),
+            Edit::Changed | Edit::Selected | Edit::Ignored => {}
+        }
+        cx.notify();
+        Typed::Kept
+    }
+
+    /// The field left with nothing typed: it closes.
+    pub(crate) fn left(&mut self, cx: &mut Context<Self>) {
+        if self
+            .typing
+            .as_ref()
+            .is_some_and(|t| t.text.trim().is_empty() && !t.busy)
+        {
+            self.typing = None;
+            cx.notify();
+        }
+    }
+
+    /// ↵: the host goes on to its token; a token is asked of the host, then kept.
+    fn submit(&mut self, cx: &mut Context<Self>) {
+        let Some(t) = self.typing.as_mut() else {
+            return;
+        };
+        if t.busy {
+            return;
+        }
+        let text = t.text.trim().to_owned();
+        let web = match t.form.clone() {
+            Form::Host => {
+                match typed_host(&text) {
+                    Some(web) => {
+                        t.form = Form::Token(web);
+                        t.text.clear();
+                        t.area = Area::default();
+                        t.said = None;
+                    }
+                    None => t.said = Some("Type the host, as gitlab.example.com".to_owned()),
+                }
+                return cx.notify();
+            }
+            Form::Token(web) | Form::Own(web) => web,
+        };
+        if text.len() < 8 || text.contains(char::is_whitespace) {
+            t.said = Some("That does not look like a token.".to_owned());
+            return cx.notify();
+        }
+        let own = matches!(t.form, Form::Own(_));
+        t.busy = true;
+        t.said = None;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let host = crate::hosts::of(&web);
+            let (check, base) = (host.clone(), web.base.clone());
+            let token = text.clone();
+            let done = cx
+                .background_executor()
+                .spawn(async move {
+                    let (_, user) = check.whois_with(&token).map_err(|e| format!("{e:#}"))?;
+                    if own {
+                        crate::own_token::set(&base, &token).map_err(|e| format!("{e:#}"))?;
+                    } else {
+                        check.save_token(&token).map_err(|e| format!("{e:#}"))?;
+                        crate::connect::set_note(&check.api_host(), |n| {
+                            n.way = Some("pasted".to_owned());
+                            n.disabled = false;
+                        });
+                    }
+                    Ok::<String, String>(user)
+                })
+                .await;
+            this.update(cx, |a, cx| {
+                match done {
+                    Ok(user) => {
+                        let key = host.api_host();
+                        if !own {
+                            let mut all = added();
+                            if !all.contains(&key)
+                                && !a
+                                    .rows
+                                    .iter()
+                                    .any(|r| r.key == key && !r.projects.is_empty())
+                            {
+                                all.push(key.clone());
+                                set_added(&all);
+                            }
+                            a.users.insert(key.clone(), format!("@{user}"));
+                            a.signed_out.remove(&key);
+                        }
+                        a.typing = None;
+                        a.reread_tab(&key, cx);
+                        a.read = None;
+                    }
+                    Err(why) => {
+                        if let Some(t) = a.typing.as_mut() {
+                            t.busy = false;
+                            t.said = Some(why);
+                        }
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// The field for `form`'s kind, under what it is about: its words, ↵ to go on, what went wrong under it.
+    fn field(&self, placeholder: &str, mask: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let active = self.frame.typing(cx) == Some(INPUT);
+        let t = self.typing.as_ref()?;
+        let look = Look {
+            mask,
+            ..Default::default()
+        };
+        let el = components::field_frame("account-field", active, 32.)
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.frame.take_keyboard(INPUT, cx);
+                cx.notify();
+            }))
+            .child(t.area.field_look_of(
+                &t.text,
+                active,
+                placeholder,
+                look,
+                |a: &mut Accounts| a.typing.as_mut().map(|t| &mut t.area),
+                cx.entity().downgrade(),
+            ))
+            .children(t.busy.then(|| {
+                div()
+                    .flex_none()
+                    .text_size(px(12.))
+                    .text_color(theme::muted())
+                    .child("Checking…")
+            }));
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .child(artoo_shell_api::input_box(el, INPUT, &self.frame))
+                .children(t.said.clone().map(|why| {
+                    div()
+                        .text_size(px(12.))
+                        .text_color(theme::removed())
+                        .child(why)
+                }))
+                .into_any_element(),
+        )
     }
 
     /// Signs out of account `key` (#262). A token Artoo keeps is forgotten — revoked on the host first when Artoo made
@@ -347,7 +689,7 @@ impl Accounts {
         let Some(row) = self.rows.iter().find(|r| r.key == key) else {
             return;
         };
-        let host = crate::hosts::of(&row.web);
+        let host = crate::hosts::of(&account_web(row));
         let (api_host, name) = (host.api_host(), host.host());
         let Some((token, from)) = host.token_source() else {
             return;
@@ -409,7 +751,6 @@ impl Accounts {
         self.reread_tab(key, cx);
         self.signed_out.insert(key.to_owned(), said);
         self.users.remove(key);
-        self.tested.remove(key);
         self.read = None;
         cx.notify();
     }
@@ -426,19 +767,42 @@ impl Accounts {
 
     fn row(&mut self, i: usize, current: Option<&str>, cx: &mut Context<Self>) -> AnyElement {
         let row = self.rows[i].clone();
-        let host = crate::hosts::of(&row.web);
+        let host = crate::hosts::of(&account_web(&row));
         let open = self.open.as_deref() == Some(row.key.as_str());
+        let disabled = crate::connect::note(&row.key).disabled;
         let source = host.token_source().map(|(_, from)| from);
-        let who = self.users.get(&row.key).cloned();
+        let who = (!disabled)
+            .then(|| self.users.get(&row.key).cloned())
+            .flatten();
         let here = current.is_some_and(|p| row.projects.iter().any(|n| n == p));
         let all = row.projects.join(", ");
-        let none = source.is_none() && self.looked.contains(&row.key);
-        let said = self.tested.get(&row.key).cloned();
+        let none = !disabled && source.is_none() && self.looked.contains(&row.key);
         let signed_out = self.signed_out.get(&row.key).cloned();
         let (key, menu_key, count) = (row.key.clone(), row.key.clone(), row.projects.len());
+        let typing_here = self.typing.as_ref().is_some_and(
+            |t| matches!(&t.form, Form::Token(web) if web.base == account_web(&row).base),
+        );
+        let removing = self.removing.as_deref() == Some(row.key.as_str());
         // The account as one line (Design round 74 A2): its glyph, the host and who, its state; what uses it a folder
-        // and its count, the names on hover; Sign in, or ⋯ with the rest.
-        let state = if none {
+        // and its count, the names on hover; its one action (Sign in, Enable) and ⋯ with the rest.
+        let state = if disabled {
+            Some(
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .text_size(px(12.))
+                    .text_color(theme::faint())
+                    .child(
+                        icons::icon("circle-slash")
+                            .size(px(12.))
+                            .text_color(theme::faint()),
+                    )
+                    .child("Disabled")
+                    .into_any_element(),
+            )
+        } else if none {
             // Not said before the token has been looked for.
             Some(
                 panel::tipped(
@@ -491,8 +855,11 @@ impl Accounts {
             None
         };
         // Design's account row (`ac2`), the kit's.
+        let off = |el: gpui::Div| if disabled { components::off(el) } else { el };
         let head = artoo_ui_kit::controls::account_look(div())
-            .child(artoo_ui_kit::controls::account_tile("pull-request"))
+            .child(off(div()
+                .flex_none()
+                .child(artoo_ui_kit::controls::account_tile("pull-request"))))
             .child(
                 div()
                     .flex_1()
@@ -500,7 +867,9 @@ impl Accounts {
                     .flex()
                     .items_center()
                     .gap(px(6.))
-                    .child(hover::name(("account-host", i), host.host()).text_size(px(13.)))
+                    .child(off(div().min_w_0().flex().child(
+                        hover::name(("account-host", i), host.host()).text_size(px(13.)),
+                    )))
                     .children(who.map(|w| {
                         div()
                             .flex_none()
@@ -510,76 +879,127 @@ impl Accounts {
                     }))
                     .children(state.map(|st| div().flex_none().ml(px(4.)).child(st))),
             )
-            .child(panel::tipped(
-                div()
-                    .id(("account-projects", i))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(px(4.))
-                    .text_size(px(12.))
-                    .text_color(theme::faint())
-                    .child(
-                        icons::icon("folder")
-                            .size(px(13.))
-                            .text_color(theme::faint()),
+            .children((count > 0).then(|| {
+                panel::tipped(
+                    div()
+                        .id(("account-projects", i))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .text_size(px(12.))
+                        .text_color(theme::faint())
+                        .child(
+                            icons::icon("folder")
+                                .size(px(13.))
+                                .text_color(theme::faint()),
+                        )
+                        .child(count.to_string()),
+                    if here {
+                        format!("This repository uses it · {all}")
+                    } else {
+                        all
+                    },
+                )
+            }))
+            .children(if disabled {
+                let key = key.clone();
+                Some(
+                    components::button_with(
+                        ("account-enable", i),
+                        components::Kind::Outlined,
+                        components::Size::Row,
+                        None,
+                        "Enable",
                     )
-                    .child(count.to_string()),
-                if here {
-                    format!("This repository uses it · {all}")
-                } else {
-                    all
-                },
-            ))
-            .child(if none && !open {
-                components::button_with(
-                    ("account-open", i),
-                    components::Kind::Primary,
-                    components::Size::Row,
-                    None,
-                    "Sign in",
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.set_disabled(&key, false, cx);
+                    }))
+                    .into_any_element(),
                 )
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.toggle(&key, cx);
-                }))
-                .into_any_element()
+            } else if none && !open {
+                let key = key.clone();
+                Some(
+                    components::button_with(
+                        ("account-open", i),
+                        components::Kind::Primary,
+                        components::Size::Row,
+                        None,
+                        "Sign in",
+                    )
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.toggle(&key, cx);
+                    }))
+                    .into_any_element(),
+                )
             } else if open {
-                components::button_with(
-                    ("account-open", i),
-                    components::Kind::Quiet,
-                    components::Size::Row,
-                    None,
-                    "Close",
+                Some(
+                    components::button_with(
+                        ("account-open", i),
+                        components::Kind::Quiet,
+                        components::Size::Row,
+                        None,
+                        "Close",
+                    )
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.toggle(&key, cx);
+                    }))
+                    .into_any_element(),
                 )
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.toggle(&key, cx);
-                }))
-                .into_any_element()
             } else {
+                None
+            })
+            // ⋯ on every account (Design round 74 A2).
+            .child(
                 components::icon_button(("account-more", i), "ellipsis", components::Size::Row)
                     .tip("More")
                     .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
                         this.account_menu(&menu_key, e.position(), cx);
-                    }))
-                    .into_any_element()
-            });
+                    })),
+            );
         let ways = open.then(|| self.ways(&row, cx)).flatten();
+        let field = typing_here
+            .then(|| self.field("Paste the token here", true, cx))
+            .flatten();
+        let ask = removing.then(|| {
+            let (yes, no) = (row.key.clone(), row.key.clone());
+            div()
+                .px(px(16.))
+                .pb(px(10.))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_size(px(12.))
+                        .text_color(theme::muted())
+                        .child(format!(
+                            "Remove {}? Its token is forgotten here, and revoked on the host when Artoo made it.",
+                            host.host()
+                        )),
+                )
+                .child(
+                    components::button_with(("account-remove-no", i), components::Kind::Quiet, components::Size::Row, None, "Cancel")
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            if this.removing.as_deref() == Some(no.as_str()) {
+                                this.removing = None;
+                                cx.notify();
+                            }
+                        })),
+                )
+                .child(
+                    components::button_with(("account-remove-yes", i), components::Kind::Destroys, components::Size::Row, None, "Remove")
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.remove(&yes, cx))),
+                )
+        });
         div()
             .flex()
             .flex_col()
             .child(head)
-            .children(said.map(|said| {
-                let (text, color) = match said {
-                    Ok(who) => (format!("Connected as {who}"), theme::added()),
-                    Err(why) => (why, theme::removed()),
-                };
-                div()
-                    .px(px(16.))
-                    .pb(px(8.))
-                    .text_size(px(12.))
-                    .text_color(color)
-                    .child(text)
-            }))
+            .children(ask)
+            .children(field.map(|f| div().px(px(16.)).pb(px(12.)).child(f)))
             .children(signed_out.map(|text| {
                 div()
                     .px(px(16.))
@@ -610,35 +1030,213 @@ impl Render for Accounts {
                 .text_color(theme::muted())
                 .child("No project here has a GitLab or GitHub remote, so there are no merge requests to set up.")
         });
-        let rows: Vec<AnyElement> = (0..self.rows.len())
+        let mut rows: Vec<AnyElement> = (0..self.rows.len())
             .map(|i| self.row(i, current.as_deref(), cx))
             .collect();
+        rows.push(self.add_row(cx));
         let last = rows.len().saturating_sub(1);
+        let uses = self.uses(cx);
         div()
             .w_full()
             .flex()
             .flex_col()
             .children(empty)
-            // The accounts in one card, a hairline between them (Design round 74 A2).
-            .when(!rows.is_empty(), |d| {
-                d.child(
+            // The accounts in one card, a hairline between them, Add an account the last line (Design round 74 A2).
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .rounded(px(tokens::RADIUS_MD))
+                    .border_1()
+                    .border_color(theme::island_border())
+                    .bg(theme::panel())
+                    .children(rows.into_iter().enumerate().map(|(i, row)| {
+                        div()
+                            .when(i < last, |d| {
+                                d.border_b_1().border_color(theme::island_border())
+                            })
+                            .child(row)
+                    })),
+            )
+            .children(self.removed.clone().map(|text| {
+                div()
+                    .pt(px(8.))
+                    .text_size(px(12.))
+                    .text_color(theme::muted())
+                    .child(text)
+            }))
+            .children(uses)
+    }
+}
+
+impl Accounts {
+    /// Add an account: the card's last line, quiet, a plus before it; pressed, the host's field, then its token's.
+    fn add_row(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let adding = self.typing.as_ref().map(|t| t.form.clone());
+        let field = match &adding {
+            Some(Form::Host) => self.field("The host, as gitlab.example.com", false, cx),
+            Some(Form::Token(web))
+                if !self.rows.iter().any(|r| account_web(r).base == web.base) =>
+            {
+                self.field(
+                    &format!("Paste a token for {}", crate::hosts::of(web).host()),
+                    true,
+                    cx,
+                )
+            }
+            _ => None,
+        };
+        div()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .id("account-add")
+                    .h(px(36.))
+                    .px(px(16.))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .text_size(px(12.))
+                    .text_color(theme::muted())
+                    .cursor_pointer()
+                    .hover(|s| s.bg(theme::hover()).text_color(theme::text()))
+                    .child(icons::icon("plus").size(px(14.)).text_color(theme::faint()))
+                    .child("Add an account")
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.removed = None;
+                        this.start(Form::Host, cx);
+                    })),
+            )
+            .children(field.map(|f| div().px(px(16.)).pb(px(12.)).child(f)))
+            .into_any_element()
+    }
+
+    /// What the open project uses (Design round 74 A2): its account, a menu of the accounts on its host; its own
+    /// token, used before the account's, with Add a token or Remove.
+    fn uses(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (project, web) = self.here.clone()?;
+        let key = crate::hosts::of(&web).api_host();
+        let account = self.rows.iter().find(|r| r.key == key).cloned()?;
+        let name = crate::hosts::of(&account_web(&account)).host();
+        let who = self.users.get(&key).map(|w| handle(w).to_owned());
+        let own = crate::own_token::now(&web.base).is_some();
+        let typing = self
+            .typing
+            .as_ref()
+            .is_some_and(|t| matches!(&t.form, Form::Own(w) if w.base == web.base));
+        let line =
+            |title: &'static str, under: Option<String>, control: AnyElement| {
+                div()
+                    .min_h(px(44.))
+                    .px(px(16.))
+                    .py(px(8.))
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.))
+                            .child(
+                                div()
+                                    .text_size(px(13.))
+                                    .text_color(theme::text())
+                                    .child(title),
+                            )
+                            .children(under.map(|u| {
+                                div().text_size(px(12.)).text_color(theme::muted()).child(u)
+                            })),
+                    )
+                    .child(control)
+            };
+        let (menu_name, menu_who, menu_key) = (name.clone(), who.clone(), key.clone());
+        let select = components::select("uses-account", name.clone())
+            .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
+                // One account a host for now: it, ticked; Add an account under it.
+                let mut item = MenuItem::new(menu_name.clone(), |_, _| {})
+                    .checked(true)
+                    .icon("pull-request");
+                if let Some(w) = &menu_who {
+                    item = item.quiet(w.clone());
+                }
+                let add = cx.entity().downgrade();
+                let _ = &menu_key;
+                let more = MenuItem::new("Add an account", move |_, cx| {
+                    add.update(cx, |a, cx| a.start(Form::Host, cx)).ok();
+                })
+                .icon("plus");
+                this.frame
+                    .menu(e.position(), vec![vec![item], vec![more]], cx);
+            }))
+            .into_any_element();
+        let token_button = if own {
+            let (web, key) = (web.clone(), key.clone());
+            components::button_with(
+                "uses-own",
+                components::Kind::Outlined,
+                components::Size::Row,
+                None,
+                "Remove",
+            )
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                crate::own_token::forget(&web.base);
+                this.reread_tab(&key, cx);
+                cx.notify();
+            }))
+            .into_any_element()
+        } else {
+            let web = web.clone();
+            components::button_with(
+                "uses-own",
+                components::Kind::Outlined,
+                components::Size::Row,
+                None,
+                "Add a token",
+            )
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.start(Form::Own(web.clone()), cx);
+            }))
+            .into_any_element()
+        };
+        let field = typing
+            .then(|| self.field("Paste this project's token here", true, cx))
+            .flatten();
+        let kept = crate::own_token::kept_in();
+        Some(
+            div()
+                .pt(px(24.))
+                .flex()
+                .flex_col()
+                .gap(px(8.))
+                .child(components::section_head(format!("{project} uses")))
+                .child(artoo_ui_kit::controls::settings_card([
+                    line("Account", None, select).into_any_element(),
                     div()
                         .flex()
                         .flex_col()
-                        .rounded(px(tokens::RADIUS_MD))
-                        .border_1()
-                        .border_color(theme::island_border())
-                        .bg(theme::panel())
-                        .children(rows.into_iter().enumerate().map(|(i, row)| {
-                            div()
-                                .when(i < last, |d| {
-                                    d.border_b_1().border_color(theme::island_border())
-                                })
-                                .child(row)
-                        })),
-                )
-            })
+                        .child(line(
+                            "Its own token",
+                            Some(format!("Used before the account's; {kept}.")),
+                            token_button,
+                        ))
+                        .children(field.map(|f| div().px(px(16.)).pb(px(12.)).child(f)))
+                        .into_any_element(),
+                ]))
+                .into_any_element(),
+        )
     }
+}
+
+/// The open project's name and remote, read from its repository: off the window's thread.
+fn here_of(root: Option<PathBuf>) -> Option<(String, WebRemote)> {
+    let root = root?;
+    let repo = Repo::open(&root).ok()?;
+    let web = repo.web_remote()?;
+    Some((project_name(&repo.main_root()), web))
 }
 
 #[cfg(test)]

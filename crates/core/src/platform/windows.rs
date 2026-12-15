@@ -151,3 +151,9 @@ pub fn keychain_has(_service: &str) -> bool {
 pub fn keychain_read(_service: &str) -> Option<String> {
     None
 }
+
+pub fn keychain_write(_service: &str, _secret: &str) -> bool {
+    false
+}
+
+pub fn keychain_delete(_service: &str) {}

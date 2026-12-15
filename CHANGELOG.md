@@ -6,6 +6,15 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **Settings → Accounts as it was designed.** Each account's ⋯ holds Change the token, Sign out, Disable and
+  Remove…; + Add an account takes a host and its token; and a project can keep a token of its own, in the keychain on
+  macOS, used before the account's.
+- **Lists as items.** The merge requests' and the branches' rows are framed items under group heads with no band.
+  Working tree, drafts and Local fold like a remote, and a branch's preview has its name to copy, its menu, the
+  default branch's commits and New branch from here.
+- **Merge opens a menu under it.** Merge ▾ shows what holds it, the route, Squash and Delete, the message and Merge
+  as its last row, where a card opened over the page before.
+- **Copy link works on another project's pinned page** while that project is open in the window.
 - **A plugin's row in the Inbox can be done.** E on a Jira row moves it under Done, with Undo in its toast, and it
   stays there after a restart, whatever the plugin reads next. Your answer or comment not sent yet is a draft
   wherever the app names it.

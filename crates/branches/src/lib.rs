@@ -98,7 +98,10 @@ fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts {
     services.set(commits_page::view(history.clone(), &frame, cx));
     services.set(overview::view(history.clone(), &frame, cx));
     Parts {
-        inputs: vec![find::input(history.clone())],
+        inputs: vec![
+            find::input(history.clone()),
+            roots::name_input(history.clone()),
+        ],
         // A branch's line before the head, which any diff has.
         pieces: vec![
             facts::line(history.clone(), services.clone()),

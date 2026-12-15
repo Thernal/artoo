@@ -97,6 +97,15 @@ const ICONS: &[(&str, &str)] = &[
             r#"<circle cx="5" cy="12" r="1"/>"#
         ),
     ),
+    // Sign out (Design round 74 A2).
+    (
+        "log-out",
+        lucide!(
+            r#"<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>"#
+            r#"<path d="m16 17 5-5-5-5"/>"#
+            r#"<path d="M21 12H9"/>"#
+        ),
+    ),
     (
         "update",
         lucide!(

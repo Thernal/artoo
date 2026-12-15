@@ -313,6 +313,10 @@ pub struct HostNote {
     /// IDE accounts (their ids) found signed in with OAuth: listed with why, never read again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub oauth: Vec<String>,
+    /// The account is disabled (Design round 74 A2): its token is not used, the projects fall back to their own
+    /// token or to none; it stays listed, with Enable.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub disabled: bool,
 }
 
 /// The token Artoo made for a host, so it is renewed only while it is the one in use.

@@ -1829,6 +1829,25 @@ fn input(fields: &Fields) -> Input {
     }
 }
 
+/// Settings → Accounts' field (Add an account, a project's own token) as the tab's input.
+fn account_input(accounts: gpui::WeakEntity<Accounts>) -> Input {
+    let (open, key, left) = (accounts.clone(), accounts.clone(), accounts);
+    Input {
+        id: crate::accounts::INPUT,
+        open: Rc::new(move |cx| open.upgrade().is_some_and(|a| a.read(cx).is_typing())),
+        key: Rc::new(move |event, _, cx| {
+            key.update(cx, |a, cx| a.key(&event.keystroke, cx))
+                .unwrap_or(Typed::Leave)
+        }),
+        left: Rc::new(move |cx| {
+            left.update(cx, |a, cx| a.left(cx)).ok();
+        }),
+        // A token is not copied out of its field.
+        selected: Rc::new(|_| None),
+        caret: Rc::new(|_| true),
+    }
+}
+
 /// A tab's panel: its service, its field, Settings → Accounts, and what a snapshot opens of them — a token made
 /// over SSH (`ARTOO_SSH_FIXTURE`), the tab's host open in Settings, the SSH key picked there.
 pub(crate) fn parts(frame: Rc<dyn Frame>, cx: &mut App) -> artoo_shell_api::Parts {
@@ -1846,6 +1865,7 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, cx: &mut App) -> artoo_shell_api::Part
         .set::<Rc<dyn Connect>>(Rc::new(Handle(panel.clone(), fields.clone())));
     let accounts = cx.new(|_| Accounts::new(frame.clone(), panel.clone(), fields.clone()));
     let make = panel.downgrade();
+    let typed = accounts.downgrade();
     let (open, pick, read) = (
         accounts.downgrade(),
         accounts.downgrade(),
@@ -1865,7 +1885,7 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, cx: &mut App) -> artoo_shell_api::Part
                 read.update(cx, |a, cx| a.read_again(cx)).ok();
             }),
         ],
-        inputs: vec![input(&fields)],
+        inputs: vec![input(&fields), account_input(typed)],
         snapshots: vec![
             (
                 "ssh-make",

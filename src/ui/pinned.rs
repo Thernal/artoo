@@ -675,18 +675,35 @@ impl Workspace {
                 .icon("pin-off"),
             self.pinned_move_to_entry(super::groups::Unit::Page(key.clone()), cx),
         ];
-        // Its link on the host (Design round 77, A3), for a page of this project; another's is read in its own tab.
-        let here = (of(cx).pin(key).cloned())
-            .filter(|p| self.root.as_deref() == Some(p.project.as_path()));
-        let copy = match here {
-            Some(pin) => {
+        // Its link on the host (Design round 77, A3): a page of this project's read here, another's in its project's tab
+        // while that is open.
+        let pin = of(cx).pin(key).cloned();
+        let here = pin
+            .as_ref()
+            .is_some_and(|p| self.root.as_deref() == Some(p.project.as_path()));
+        let away = pin
+            .as_ref()
+            .filter(|_| !here)
+            .and_then(|p| self.tab_of_project(&p.project, &[cx.entity_id()], cx));
+        let copy = match (pin, here, away) {
+            (Some(pin), true, _) => {
                 let item = pin.item;
                 Entry::new(
                     "Copy link",
                     Act::new(move |this, _, cx| this.copy_pinned_link(item.clone(), cx)),
                 )
             }
-            None => Entry::off("Copy link"),
+            (Some(pin), false, Some(tab)) => {
+                let (item, tab) = (pin.item, tab.downgrade());
+                Entry::new(
+                    "Copy link",
+                    Act::new(move |_, _, cx| {
+                        tab.update(cx, |tab, cx| tab.copy_pinned_link(item.clone(), cx))
+                            .ok();
+                    }),
+                )
+            }
+            _ => Entry::off("Copy link"),
         }
         .icon("link");
         let second = vec![

@@ -10,7 +10,7 @@ use artoo_ui_kit::format::{self, plural};
 use artoo_ui_kit::hover::{self, CutInTip, Hover, RowTip};
 use artoo_ui_kit::marked::{self, Marked};
 use artoo_ui_kit::room::Room;
-use artoo_ui_kit::{ROW_RADIUS, discussion, icons, motion, px, theme, tokens, words};
+use artoo_ui_kit::{components, discussion, icons, motion, px, theme, tokens, words};
 use gpui::{
     AnyElement, AnyView, App, ClickEvent, Div, FontWeight, MouseButton, MouseDownEvent, Rgba,
     SharedString, Window, div, prelude::*,
@@ -44,12 +44,29 @@ pub struct ListLook<'a> {
     pub editor: Option<&'a str>,
     /// What other features know of branch `ix`.
     pub beside: &'a dyn Fn(usize) -> Beside,
+    /// For the preview: the new branch's name field (Design round 72 A1, New branch from here).
+    pub naming: Option<NameField<'a>>,
+}
+
+/// What the preview's New branch from here needs: whether its field has the keyboard, the history its text is in,
+/// the frame that gives the keyboard.
+pub struct NameField<'a> {
+    pub active: bool,
+    pub this: gpui::WeakEntity<History>,
+    pub frame: &'a std::rc::Rc<dyn artoo_shell_api::Frame>,
 }
 
 /// One line of the list, as the virtual list holds it: what is drawn is only the lines on screen (report 8).
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Item {
-    Heading(String),
+    /// A group of the Local tab that folds (Design round 72 A1): the Working tree, the request drafts, Local; `key`
+    /// what keeps it shut (`TREE`, `DRAFTS`, `LOCAL`).
+    Group {
+        key: &'static str,
+        name: &'static str,
+        count: Option<usize>,
+        open: bool,
+    },
     Row {
         row: BranchRow,
         flat: bool,
@@ -73,6 +90,11 @@ pub enum Item {
     /// The room under the last row.
     Tail,
 }
+
+/// What keeps the Local tab's groups shut, beside the remotes' names (no remote's name starts with `@`).
+pub const TREE: &str = "@working-tree";
+pub const DRAFTS: &str = "@drafts";
+pub const LOCAL: &str = "@local";
 
 /// The list's lines, `rows` in the order it shows them: under a filter the matching branches, else the working
 /// tree, the local branches and each remote under its name. Built from the data, not drawn: a remote's branches
@@ -112,27 +134,44 @@ pub fn items(h: &History, rows: &[BranchRow], filter: &str) -> Vec<Item> {
         list.push(Item::Tail);
         return list;
     }
-    list.push(Item::Heading("Working tree".to_owned()));
-    list.push(row(BranchRow::WorkingTree, false));
+    // Each group under its fold head, its rows while it is open (Design round 72 A1).
+    let group =
+        |list: &mut Vec<Item>, key: &'static str, name: &'static str, count: Option<usize>| {
+            let open = !h.roots.shut_remotes.contains(key);
+            list.push(Item::Group {
+                key,
+                name,
+                count,
+                open,
+            });
+            open
+        };
+    if group(&mut list, TREE, "Working tree", None) {
+        list.push(row(BranchRow::WorkingTree, false));
+    }
     // The new requests kept as drafts: a group of their own between the working tree and the branches (#222).
-    if !h.roots.drafts.is_empty() {
-        list.push(Item::Heading(format!(
-            "Request drafts {}",
-            h.roots.drafts.len()
-        )));
+    if !h.roots.drafts.is_empty()
+        && group(
+            &mut list,
+            DRAFTS,
+            "Request drafts",
+            Some(h.roots.drafts.len()),
+        )
+    {
         list.extend((0..h.roots.drafts.len()).map(|ix| row(BranchRow::Draft(ix), false)));
     }
     let local = h.branches.iter().filter(|b| b.kind == RefKind::Local);
-    list.push(Item::Heading(format!("Local {}", local.clone().count())));
-    list.extend(
-        h.branches
-            .iter()
-            .enumerate()
-            .filter(|(_, b)| b.kind == RefKind::Local)
-            .map(|(ix, _)| row(BranchRow::Branch(ix), false)),
-    );
-    if let (Some(only), 1) = (local.clone().next(), local.count()) {
-        list.push(Item::OnlyOne(only.name.clone()));
+    if group(&mut list, LOCAL, "Local", Some(local.clone().count())) {
+        list.extend(
+            h.branches
+                .iter()
+                .enumerate()
+                .filter(|(_, b)| b.kind == RefKind::Local)
+                .map(|(ix, _)| row(BranchRow::Branch(ix), false)),
+        );
+        if let (Some(only), 1) = (local.clone().next(), local.count()) {
+            list.push(Item::OnlyOne(only.name.clone()));
+        }
     }
     list.push(Item::Tail);
     list
@@ -157,7 +196,26 @@ pub fn draw(h: &History, item: &Item, look: &ListLook, acts: &Acts) -> AnyElemen
         branch_row(h, look, row, look.picked == Some(row), flat, acts).into_any_element()
     };
     match item {
-        Item::Heading(text) => heading(text.clone()).into_any_element(),
+        Item::Group {
+            key,
+            name,
+            count,
+            open,
+        } => {
+            let (key, acts) = (*key, acts.clone());
+            let chevron = icons::icon(if *open { "chevron" } else { "chevron-right" })
+                .size(px(12.))
+                .text_color(theme::faint());
+            group_band(chevron, (*name).to_owned(), count.map(|n| n.to_string()))
+                .id(SharedString::from(format!("branches-group{key}")))
+                .cursor_pointer()
+                .on_click(move |e: &ClickEvent, _, cx| {
+                    if e.click_count() < 2 {
+                        acts(Act::ToggleRemote(key.to_owned()), cx)
+                    }
+                })
+                .into_any_element()
+        }
         Item::Row { row: r, flat } => row(*r, *flat),
         Item::NoMatch(filter) => div()
             .px(px(16.))
@@ -274,10 +332,25 @@ pub fn preview(h: &History, look: &ListLook, acts: &Acts) -> AnyElement {
         Some(BranchRow::WorkingTree) => {
             tree_preview(h, look.changes, look.editor, acts).into_any_element()
         }
-        Some(BranchRow::Branch(ix)) => branch_preview(h, ix, (look.beside)(ix).request, acts),
+        Some(BranchRow::Branch(ix)) => {
+            branch_preview(h, ix, (look.beside)(ix).request, look.naming.as_ref(), acts)
+        }
         Some(BranchRow::Draft(ix)) => draft_preview(h, ix, acts),
         None => div().into_any_element(),
     }
+}
+
+/// `n` with its thousands parted by commas: 12,480.
+fn grouped(n: usize) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// What follows a path's last `/`.
@@ -618,60 +691,62 @@ fn branch_row(
         tip.join("\n")
     });
     let (menu, pick) = (acts.clone(), acts.clone());
-    div().px(px(6.)).py(px(1.)).child(
-        div()
-            .id(id)
-            .px(px(10.))
-            .py(px(7.))
-            .flex()
-            .items_start()
-            .gap(px(10.))
-            .rounded(px(ROW_RADIUS))
-            .cursor_pointer()
-            .when(picked, |s| s.bg(theme::selected()))
-            // The keys on it: Design's focus ring inside its edge, until the pointer moves.
-            .when(
-                picked && artoo_ui_kit::focus::ringed(artoo_ui_kit::focus::LIST),
-                artoo_ui_kit::components::focus_ring,
-            )
-            .when(!picked, |s| s.hover(|s| s.bg(theme::hover())))
-            .child(icons::icon(icon).mt(px(2.)).size(px(15.)).text_color(glyph))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap(px(3.))
-                    .child(line1)
-                    .children(
-                        line2.map(|l| div().text_size(px(12.)).text_color(theme::muted()).child(l)),
-                    ),
-            )
-            .when_some(card, |s, card| s.card(card))
-            .when_some(tree_tip, |s, tip| s.row_tip(picked, tip))
-            .when_some(
-                match row {
-                    BranchRow::Branch(ix) => Some(ix),
-                    BranchRow::WorkingTree | BranchRow::Draft(_) => None,
-                },
-                |s, ix| {
-                    s.on_mouse_down(MouseButton::Right, move |event: &MouseDownEvent, _, cx| {
-                        menu(
-                            Act::BranchMenu {
-                                ix,
-                                at: event.position,
-                            },
-                            cx,
-                        )
-                    })
-                },
-            )
-            .on_click(move |event: &ClickEvent, _, cx| {
-                let clicks = event.click_count();
-                pick(Act::PickRow { row, clicks }, cx)
-            }),
-    )
+    div()
+        .px(px(components::LIST_SIDE))
+        .pb(px(components::LIST_ITEM_GAP))
+        .child(
+            div()
+                .id(id)
+                // An item of the list, as the requests' (Design round 72 A1).
+                .map(|s| components::list_item(s, picked))
+                .flex()
+                .items_start()
+                .gap(px(10.))
+                .cursor_pointer()
+                // The keys on it: Design's focus ring inside its edge, until the pointer moves.
+                .when(
+                    picked && artoo_ui_kit::focus::ringed(artoo_ui_kit::focus::LIST),
+                    artoo_ui_kit::components::focus_ring,
+                )
+                .child(icons::icon(icon).mt(px(2.)).size(px(15.)).text_color(glyph))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(px(3.))
+                        .child(line1)
+                        .children(
+                            line2.map(|l| {
+                                div().text_size(px(12.)).text_color(theme::muted()).child(l)
+                            }),
+                        ),
+                )
+                .when_some(card, |s, card| s.card(card))
+                .when_some(tree_tip, |s, tip| s.row_tip(picked, tip))
+                .when_some(
+                    match row {
+                        BranchRow::Branch(ix) => Some(ix),
+                        BranchRow::WorkingTree | BranchRow::Draft(_) => None,
+                    },
+                    |s, ix| {
+                        s.on_mouse_down(MouseButton::Right, move |event: &MouseDownEvent, _, cx| {
+                            menu(
+                                Act::BranchMenu {
+                                    ix,
+                                    at: event.position,
+                                },
+                                cx,
+                            )
+                        })
+                    },
+                )
+                .on_click(move |event: &ClickEvent, _, cx| {
+                    let clicks = event.click_count();
+                    pick(Act::PickRow { row, clicks }, cx)
+                }),
+        )
 }
 
 /// The working tree picked, its `changes`: what is not committed, read only, and the way to its diff.
@@ -807,6 +882,7 @@ fn branch_preview(
     h: &History,
     ix: usize,
     request: Option<(u64, String)>,
+    naming: Option<&NameField>,
     acts: &Acts,
 ) -> AnyElement {
     let Some(b) = h.branches.get(ix) else {
@@ -831,6 +907,30 @@ fn branch_preview(
             RefKind::Local => "Local branch".to_owned(),
             RefKind::Remote => "Remote branch".to_owned(),
             RefKind::Request => "A merge request's head".to_owned(),
+        })
+        // Its name copied, its menu (Design round 72 A1).
+        .child(div().flex_1())
+        .child({
+            let name = b.name.clone();
+            components::icon_button("branch-copy", "copy", components::Size::Inner)
+                .tip("Copy branch name")
+                .on_click(move |_: &ClickEvent, _, cx| {
+                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(name.clone()))
+                })
+        })
+        .child({
+            let acts = acts.clone();
+            components::icon_button("branch-more", "ellipsis", components::Size::Inner)
+                .tip("More")
+                .on_click(move |e: &ClickEvent, _, cx| {
+                    acts(
+                        Act::BranchMenu {
+                            ix,
+                            at: e.position(),
+                        },
+                        cx,
+                    )
+                })
         });
     // Its glyph in a tile of its colour, then its name (round 72 A1).
     let title = div()
@@ -961,12 +1061,102 @@ fn branch_preview(
                 .into_any_element(),
         ));
     }
+    // The default branch's commits (Design round 72 A1: "128 · the default branch").
+    if let Some(n) = fact.and_then(|f| f.commits) {
+        rows.push(fact_row(
+            "Commits",
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(if n >= 100_000 {
+                    "100,000+".to_owned()
+                } else {
+                    grouped(n)
+                })
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(theme::faint())
+                        .child("the default branch"),
+                )
+                .into_any_element(),
+        ));
+    }
     let open = acts.clone();
     let mut actions: Vec<AnyElement> = vec![
         primary_button("branch-open", "Open", "↵")
             .on_click(move |_: &ClickEvent, _, cx| open(Act::OpenRow(BranchRow::Branch(ix)), cx))
             .into_any_element(),
     ];
+    // A new branch from its tip, named where it stands (Design round 72 A1).
+    let typing = naming.and(h.roots.naming.as_ref()).filter(|n| n.from == ix);
+    if let Some(field) = naming.filter(|_| typing.is_none() && b.kind != RefKind::Request) {
+        let (this, frame) = (field.this.clone(), field.frame.clone());
+        actions.push(
+            components::button_with(
+                "branch-new",
+                components::Kind::Outlined,
+                components::Size::Row,
+                Some("plus"),
+                "New branch from here",
+            )
+            .on_click(move |_: &ClickEvent, _, cx| {
+                this.update(cx, |h, cx| {
+                    h.start_naming(ix);
+                    cx.notify();
+                })
+                .ok();
+                frame.take_keyboard(crate::roots::NAME_INPUT, cx);
+            })
+            .into_any_element(),
+        );
+    }
+    let name_field = naming.zip(typing).map(|(field, n)| {
+        let input = components::field_frame("branch-name", field.active, artoo_ui_kit::height::ROW)
+            .w(px(320.))
+            .child(
+                icons::icon("branch")
+                    .flex_none()
+                    .size(px(14.))
+                    .text_color(theme::faint()),
+            )
+            .child(n.area.field_of(
+                &n.text,
+                field.active,
+                &format!("New branch from {}", b.name),
+                false,
+                |h: &mut History| h.roots.naming.as_mut().map(|n| &mut n.area),
+                field.this.clone(),
+            ));
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .child(artoo_shell_api::input_box(
+                        input,
+                        crate::roots::NAME_INPUT,
+                        field.frame,
+                    ))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme::faint())
+                            .child("↵ creates it · esc"),
+                    ),
+            )
+            .children(n.said.clone().map(|said| {
+                div()
+                    .text_size(px(12.))
+                    .text_color(theme::removed())
+                    .child(said)
+            }))
+    });
     if let Some((iid, _)) = &request {
         let (iid, acts, menu) = (*iid, acts.clone(), acts.clone());
         actions.push(
@@ -1018,6 +1208,7 @@ fn branch_preview(
                 .children(rows),
         )
         .child(div().flex().items_center().gap(px(10.)).children(actions))
+        .children(name_field)
         .into_any_element()
 }
 
@@ -1125,52 +1316,32 @@ fn draft_preview(h: &History, ix: usize, acts: &Acts) -> AnyElement {
         .into_any_element()
 }
 
-/// A group's heading in the list (round 72 A1), as the requests' groups have it: a band with its name and its count,
-/// "Local 7".
-fn heading(text: String) -> Div {
-    let (name, count) = match text.rsplit_once(' ') {
-        Some((name, n)) if n.parse::<usize>().is_ok() => (name.to_owned(), Some(n.to_owned())),
-        _ => (text, None),
-    };
-    group_band(div(), name, count)
-}
-
-/// A group's band: `lead` (a chevron, or nothing), then its name and its count in a pill.
+/// A group's fold head (Design's approved list, round 72 A1): `lead` (its chevron), then its name in body type and
+/// medium weight and its count faint, no fill.
 fn group_band(lead: impl IntoElement, name: String, count: Option<String>) -> Div {
-    div()
-        .px(px(16.))
-        .pt(px(12.))
-        .pb(px(4.))
-        .text_size(px(12.))
-        .line_height(px(16.))
-        .text_color(theme::faint())
-        .child(
-            div()
-                .h(px(24.))
-                .mx(px(-8.))
-                .px(px(8.))
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .rounded(px(ROW_RADIUS))
-                .bg(theme::base())
-                .child(lead)
-                .child(
-                    div()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(theme::muted())
-                        .child(name),
-                )
-                .children(count.map(|n| {
-                    div()
-                        .flex_none()
-                        .px(px(6.))
-                        .rounded_full()
-                        .bg(theme::hover())
-                        .text_size(px(11.))
-                        .child(n)
-                })),
-        )
+    div().px(px(components::LIST_SIDE)).child(
+        div()
+            .h(px(34.))
+            .px(px(6.))
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .child(lead)
+            .child(
+                hover::cut(SharedString::from(format!("group-{name}")), name)
+                    .min_w_0()
+                    .text_size(px(tokens::FONT_SIZE_BODY))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(theme::body()),
+            )
+            .children(count.map(|n| {
+                div()
+                    .flex_none()
+                    .text_size(px(tokens::FONT_SIZE_SMALL))
+                    .text_color(theme::faint())
+                    .child(n)
+            })),
+    )
 }
 
 fn change_letter(change: ChangeKind) -> (&'static str, Rgba) {
@@ -1212,10 +1383,29 @@ mod tests {
     }
 
     #[test]
+    fn a_count_is_parted_by_thousands() {
+        assert_eq!(super::grouped(128), "128");
+        assert_eq!(super::grouped(12480), "12,480");
+        assert_eq!(super::grouped(1_000_000), "1,000,000");
+    }
+
+    #[test]
+    fn a_shut_group_leaves_its_rows_out_of_the_list_and_the_keys() {
+        let mut h = history(3, 0);
+        h.roots.shut_remotes.insert(super::LOCAL.to_owned());
+        let items = items(&h, &h.rows(""), "");
+        // Working tree (its head, a row), Local (its head alone), the tail.
+        assert_eq!(items.len(), 2 + 1 + 1);
+        assert_eq!(h.rows(""), [BranchRow::WorkingTree]);
+        h.roots.shut_remotes.insert(super::TREE.to_owned());
+        assert!(h.rows("").is_empty());
+    }
+
+    #[test]
     fn two_thousand_branches_are_lines_made_once_and_none_of_them_is_drawn_here() {
         let mut h = history(200, 1800);
         let items = items(&h, &h.rows(""), "");
-        // Local: Working tree (heading, row), Local (heading, 200), the tail.
+        // Local: Working tree (its head, a row), Local (its head, 200), the tail.
         assert_eq!(items.len(), 2 + 1 + 200 + 1);
         assert_eq!(items.last(), Some(&Item::Tail));
         // Remote: origin (header, 1800), the tail; folded, its header alone.

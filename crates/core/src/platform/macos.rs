@@ -304,6 +304,86 @@ unsafe extern "C" {
         attributes: *mut std::ffi::c_void,
         data: *mut std::ffi::c_void,
     ) -> i32;
+    fn SecKeychainAddGenericPassword(
+        keychain: *const std::ffi::c_void,
+        service_length: u32,
+        service: *const std::ffi::c_char,
+        account_length: u32,
+        account: *const std::ffi::c_char,
+        password_length: u32,
+        password: *const std::ffi::c_void,
+        item: *mut *mut std::ffi::c_void,
+    ) -> i32;
+    fn SecKeychainItemModifyAttributesAndData(
+        item: *mut std::ffi::c_void,
+        attributes: *const std::ffi::c_void,
+        length: u32,
+        data: *const std::ffi::c_void,
+    ) -> i32;
+    fn SecKeychainItemDelete(item: *mut std::ffi::c_void) -> i32;
+}
+
+/// The item of `service`, found without its secret; the caller releases it.
+fn keychain_item(service: &str) -> Option<*mut std::ffi::c_void> {
+    let mut item = std::ptr::null_mut();
+    // SAFETY: the service's bytes outlive the call; no secret asked.
+    let status = unsafe {
+        SecKeychainFindGenericPassword(
+            std::ptr::null(),
+            service.len() as u32,
+            service.as_ptr().cast(),
+            0,
+            std::ptr::null(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut item,
+        )
+    };
+    (status == 0 && !item.is_null()).then_some(item)
+}
+
+/// Keeps `secret` as `service`'s item, replacing the one there; whether it was kept.
+pub fn keychain_write(service: &str, secret: &str) -> bool {
+    if let Some(item) = keychain_item(service) {
+        // SAFETY: the item found above, its secret's bytes outliving the call; released once.
+        let status = unsafe {
+            let status = SecKeychainItemModifyAttributesAndData(
+                item,
+                std::ptr::null(),
+                secret.len() as u32,
+                secret.as_ptr().cast(),
+            );
+            CFRelease(item);
+            status
+        };
+        return status == 0;
+    }
+    let account = "Artoo";
+    // SAFETY: every buffer outlives the call; the item is not asked back.
+    let status = unsafe {
+        SecKeychainAddGenericPassword(
+            std::ptr::null(),
+            service.len() as u32,
+            service.as_ptr().cast(),
+            account.len() as u32,
+            account.as_ptr().cast(),
+            secret.len() as u32,
+            secret.as_ptr().cast(),
+            std::ptr::null_mut(),
+        )
+    };
+    status == 0
+}
+
+/// Takes `service`'s item out of the Keychain, when there is one.
+pub fn keychain_delete(service: &str) {
+    if let Some(item) = keychain_item(service) {
+        // SAFETY: the item found above, deleted and released once.
+        unsafe {
+            SecKeychainItemDelete(item);
+            CFRelease(item);
+        }
+    }
 }
 
 #[link(name = "CoreFoundation", kind = "framework")]

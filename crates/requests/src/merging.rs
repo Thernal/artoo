@@ -12,7 +12,7 @@ use artoo_ui_kit::format::plural;
 use artoo_ui_kit::hover::Hover;
 use artoo_ui_kit::input::Area;
 use artoo_ui_kit::input::{self, Edit};
-use artoo_ui_kit::{ISLAND_RADIUS, ROW_RADIUS, icons, keys, px, theme};
+use artoo_ui_kit::{ROW_RADIUS, icons, keys, px, theme, tokens};
 use gpui::{
     ClickEvent, Context, FontWeight, KeyDownEvent, MouseButton, SharedString, div, prelude::*,
 };
@@ -33,6 +33,10 @@ pub struct MergeCard {
 }
 
 pub use artoo_requests_api::CardLook;
+
+/// Where Merge's menu stands: under the bar, its right edge at Merge ▾'s.
+const MENU_TOP: f32 = 84.;
+const MENU_RIGHT: f32 = 96.;
 
 /// A request's number as its host writes it: `!12` on GitLab, `#12` on GitHub.
 pub fn reference(iid: u64, github: bool) -> String {
@@ -164,7 +168,6 @@ impl Requests {
         let m = self.find(iid)?;
         let host = self.merge.clone().unwrap_or_default();
         let merge = &card.merge;
-        let reference = reference(iid, look.github);
         let version = self
             .versions
             .as_ref()
@@ -172,37 +175,39 @@ impl Requests {
             .and_then(|(_, v)| v.iter().find(|v| v.tip.to_string() == m.head))
             .map(|v| format!("v{}", v.number));
         let commits = look.commits;
+        // Its menu's head (Design round 86 C1): nothing in the way, a tick; or that it waits for the pipeline.
+        let waits = merge.when_pipeline_succeeds;
         let head = div()
             .flex()
             .items_center()
             .gap(px(8.))
-            .px(px(16.))
-            .py(px(12.))
-            .border_b_1()
-            .border_color(theme::island_border())
-            .child(icons::icon("merge").size(px(16.)).text_color(theme::text()))
-            .child(
+            .px(px(12.))
+            .pt(px(10.))
+            .pb(px(2.))
+            .text_size(px(12.))
+            .text_color(theme::muted())
+            .child(if waits {
+                icons::icon("clock")
+                    .size(px(14.))
+                    .text_color(theme::added())
+                    .into_any_element()
+            } else {
                 div()
-                    .flex_1()
-                    .text_size(px(15.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(if merge.when_pipeline_succeeds {
-                        format!("Merge {reference} when the pipeline succeeds")
-                    } else {
-                        format!("Merge {reference}")
-                    }),
-            )
-            .child(
-                artoo_ui_kit::components::icon_button(
-                    "merge-close",
-                    "x",
-                    artoo_ui_kit::components::Size::Row,
-                )
-                // Every icon-only button is named (#202).
-                .tooltip_show_delay(artoo_ui_kit::hover::LONG)
-                .tooltip(|_, cx| cx.new(|_| artoo_ui_kit::hover::Tip("Cancel  esc")).into())
-                .on_click(cx.listener(|rq, _: &ClickEvent, _, cx| rq.close_merge(cx))),
-            );
+                    .flex_none()
+                    .size(px(16.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    .bg(theme::added())
+                    .child(icons::icon("check").size(px(11.)).text_color(theme::base()))
+                    .into_any_element()
+            })
+            .child(if waits {
+                "It merges when the pipeline succeeds"
+            } else {
+                "Nothing holds it"
+            });
         // The route, then its two facts as glyphs with their sentences in tooltips (Design M2).
         let fact = |id: &'static str, icon: &'static str, text: String, tip: String| {
             div()
@@ -217,22 +222,47 @@ impl Requests {
                 .child(text)
                 .tip(tip)
         };
+        // Each branch in its chip, as the page's are (Design round 86 C1).
+        let chip = |name: &str, branch: bool| {
+            div()
+                .flex_none()
+                .min_w_0()
+                .h(px(22.))
+                .px(px(6.))
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .rounded(px(tokens::RADIUS_XS))
+                .bg(theme::overlay(6))
+                .when(branch, |s| {
+                    s.child(
+                        icons::icon("branch")
+                            .size(px(12.))
+                            .text_color(theme::faint()),
+                    )
+                })
+                .child(
+                    artoo_ui_kit::hover::cut(
+                        SharedString::from(format!("merge-chip-{name}")),
+                        name.to_owned(),
+                    )
+                    .min_w_0()
+                    .font_family(theme::code_font())
+                    .text_size(px(12.)),
+                )
+        };
         let route = div()
             .flex()
             .items_center()
             .gap(px(6.))
+            .child(chip(&m.source, true))
             .child(
-                icons::icon("branch")
-                    .size(px(14.))
+                icons::icon("arrow-right")
+                    .flex_none()
+                    .size(px(13.))
                     .text_color(theme::faint()),
             )
-            .child(mono(&m.source).text_color(theme::accent_text()))
-            .child(
-                icons::icon("forward")
-                    .size(px(14.))
-                    .text_color(theme::faint()),
-            )
-            .child(mono(&m.target))
+            .child(chip(&m.target, false))
             .child(div().flex_1())
             .child(fact(
                 "merge-commits",
@@ -385,9 +415,11 @@ impl Requests {
         }
         if !checks.is_empty() {
             options.push(
-                field_row()
-                    .child(label(if host.github { "" } else { "Options" }))
-                    .child(div().flex().flex_col().gap(px(8.)).children(checks))
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .children(checks)
                     .into_any_element(),
             );
         }
@@ -434,10 +466,12 @@ impl Requests {
         let body = div()
             .flex()
             .flex_col()
-            .gap(px(14.))
-            .px(px(16.))
-            .py(px(14.))
+            .gap(px(12.))
+            .px(px(12.))
+            .pt(px(6.))
+            .pb(px(12.))
             .child(route)
+            .child(div().h(px(1.)).mx(px(-12.)).bg(theme::island_border()))
             .children(options)
             .child(message)
             .children(card.error.clone().map(|e| {
@@ -479,56 +513,54 @@ impl Requests {
             "Merges {after} into {}\nEveryone sees it, and it cannot be undone.\nA push after {after} makes it refuse.",
             m.target
         );
+        // Merge is its menu's last row, what it does in its tooltip (Design round 86 C1).
         let foot = div()
-            .flex()
-            .items_center()
-            .justify_end()
-            .gap(px(8.))
-            .px(px(16.))
-            .py(px(12.))
+            .p(px(4.))
             .border_t_1()
             .border_color(theme::island_border())
             .child(
-                button("merge-cancel", "Cancel", Some("esc"), Kind::Quiet)
-                    .on_click(cx.listener(|rq, _: &ClickEvent, _, cx| rq.close_merge(cx))),
-            )
-            .child(
-                button(
-                    "merge-go",
-                    go,
-                    (!card.busy).then_some("⌘↵"),
-                    Kind::Primary(theme::accent()),
-                )
-                .when(card.busy, |s| s.opacity(FADED))
-                .tip(into)
-                .on_click(move |_: &ClickEvent, _, cx| acts(Act::RunMerge, cx)),
+                div()
+                    .id("merge-go")
+                    .h(px(32.))
+                    .px(px(8.))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .rounded(px(ROW_RADIUS))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(theme::hover()))
+                    .when(card.busy, |s| s.opacity(FADED))
+                    .child(
+                        icons::icon("merge")
+                            .size(px(14.))
+                            .text_color(theme::added()),
+                    )
+                    .child(div().flex_1().text_color(theme::text()).child(go))
+                    .children((!card.busy).then(|| keys::caps("⌘↵", keys::On::Plain)))
+                    .tip(into)
+                    .on_click(move |_: &ClickEvent, _, cx| acts(Act::RunMerge, cx)),
             );
         Some(
+            // A menu under the bar's Merge ▾ (Design round 86 C1); a press beside it closes it.
             div()
                 .id("merge-backdrop")
                 .absolute()
                 .size_full()
-                .flex()
-                .justify_center()
-                .items_start()
-                .pt(px(72.))
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|rq, _, _, cx| rq.close_merge(cx)),
                 )
                 .child(
-                    div()
+                    artoo_ui_kit::components::floating_card()
                         .id("merge-card")
                         .occlude()
-                        .w(px(560.))
+                        .absolute()
+                        .top(px(MENU_TOP))
+                        .right(px(MENU_RIGHT))
+                        .w(px(372.))
                         .max_h(gpui::relative(0.86))
                         .flex()
                         .flex_col()
-                        .rounded(px(ISLAND_RADIUS))
-                        .border_1()
-                        .border_color(theme::island_border())
-                        .bg(theme::panel())
-                        .shadow_lg()
                         .text_size(px(13.))
                         .child(head)
                         .child(
@@ -592,13 +624,6 @@ fn check(
             )
             .tip(tip)
         })
-}
-
-fn mono(text: &str) -> gpui::Div {
-    div()
-        .font_family(theme::code_font())
-        .text_size(px(12.))
-        .child(text.to_owned())
 }
 
 /// Where the options each project last merged with are kept.

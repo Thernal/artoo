@@ -168,6 +168,7 @@ impl RootPage {
         let services = self.frame.services();
         let filter = self.frame.filter(cx);
         let acts = services.get::<Acts>().unwrap_or_else(|| Rc::new(|_, _| {}));
+        let naming = self.frame.typing(cx) == Some(crate::roots::NAME_INPUT);
         let h = self.history.read(cx);
         let rows = h.rows(&filter);
         let picked = h
@@ -190,6 +191,11 @@ impl RootPage {
                 picked,
                 editor: editor.as_deref(),
                 beside: &beside,
+                naming: Some(list::NameField {
+                    active: naming,
+                    this: self.history.downgrade(),
+                    frame: &self.frame,
+                }),
             };
             list::preview(h, &look, &acts)
         };
@@ -232,6 +238,7 @@ impl RootPage {
                 picked,
                 editor: editor.as_deref(),
                 beside: &beside,
+                naming: None,
             };
             list::draw(h, item, &look, &draw_acts)
         })

@@ -83,6 +83,8 @@ pub struct History {
     pub stats_task: Option<Task<()>>,
     /// The repository read again after it changed (`reload`).
     pub reload: Option<Task<()>>,
+    /// The branch just made from the preview, picked once the list is read again.
+    pub made: Option<String>,
     /// The commit the Commits page has picked (#73), and with shift the other end of a run of them
     /// (`commits_page`).
     pub pick: Option<git2::Oid>,
@@ -216,6 +218,7 @@ impl Default for History {
             stats: Default::default(),
             stats_task: None,
             reload: None,
+            made: None,
             pick: None,
             pick_to: None,
             oldest_first: false,

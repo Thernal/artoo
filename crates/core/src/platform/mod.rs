@@ -226,6 +226,20 @@ pub fn keychain_read(service: &str) -> Option<String> {
     os::keychain_read(service)
 }
 
+/// Keeps `secret` as `service`'s item in the password store, replacing the one there: macOS's Keychain; `false`
+/// where there is none here, for the caller to keep it its own way.
+pub fn keychain_write(service: &str, secret: &str) -> bool {
+    os::keychain_write(service, secret)
+}
+
+/// Takes `service`'s item out of the password store, when there is one.
+pub fn keychain_delete(service: &str) {
+    os::keychain_delete(service)
+}
+
+/// Whether the password store keeps secrets here (`keychain_write` does): macOS's Keychain.
+pub const KEYCHAIN: bool = cfg!(target_os = "macos");
+
 /// Where Preview is: images and PDFs open there (#78); None off macOS.
 pub fn preview() -> Option<PathBuf> {
     os::preview()

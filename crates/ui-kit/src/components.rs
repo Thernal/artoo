@@ -603,6 +603,65 @@ pub fn off<E: Styled>(el: E) -> E {
     el.opacity(tokens::STATE_OFF_OPACITY)
 }
 
+/// A list's row as an item (Design's `.lrow`, the approved Linear list, rounds 66 and 72 A1): a hairline round it, the
+/// md corner, the card's fill, padded 9 12 9 14; the picked one on overlay 06 with the control's edge, another a step
+/// lighter under the pointer (rows: 04). Its rows stand 6 apart (`LIST_ITEM_GAP`), 10 in from the list's sides.
+pub fn list_item(row: Stateful<Div>, picked: bool) -> Stateful<Div> {
+    let row = row
+        .pl(px(14.))
+        .pr(px(12.))
+        .py(px(9.))
+        .rounded(px(tokens::RADIUS_MD))
+        .border_1();
+    if picked {
+        row.bg(theme::overlay(6)).border_color(theme::border())
+    } else {
+        row.bg(theme::card())
+            .border_color(theme::island_border())
+            .hover(|s| s.bg(theme::overlay(4)))
+    }
+}
+
+/// The room between a list's items (`list_item`).
+pub const LIST_ITEM_GAP: f32 = 6.;
+
+/// A list's sides: its items 10 in.
+pub const LIST_SIDE: f32 = 10.;
+
+/// A list's group head (Design's `.lgh` in the approved list): 34 high, no fill — its chevron while it folds (`shut`:
+/// down open, right shut), its name as `group_head` says it, its count faint after it.
+pub fn fold_head(name: impl Into<SharedString>, count: Option<String>, shut: Option<bool>) -> Div {
+    let name: SharedString = name.into();
+    let id = SharedString::from(format!("fold-head-{name}"));
+    div()
+        .h(px(34.))
+        .px(px(6.))
+        .flex()
+        .items_center()
+        .gap(px(tokens::SPACE_6))
+        .children(shut.map(|shut| {
+            icons::icon(if shut { "chevron-right" } else { "chevron" })
+                .flex_none()
+                .size(px(12.))
+                .text_color(theme::faint())
+        }))
+        // Cut, a long name is whole in its tooltip.
+        .child(
+            crate::hover::cut(id, name)
+                .min_w_0()
+                .text_size(px(tokens::FONT_SIZE_BODY))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme::body()),
+        )
+        .children(count.map(|n| {
+            div()
+                .flex_none()
+                .text_size(px(tokens::FONT_SIZE_SMALL))
+                .text_color(theme::faint())
+                .child(n)
+        }))
+}
+
 /// A group's head in a list (Design's `.lgh`, round 69): what the rows under it share, said once, in sentence case,
 /// body type at medium weight. Its fold, count and tools are the caller's children.
 pub fn group_head(text: impl Into<SharedString>) -> Div {

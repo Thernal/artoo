@@ -248,11 +248,11 @@ formed from the app; when the owner asks for a change the design does not draw, 
   and the Inbox's state (`notices`, `inbox`). Its views draw
   from it, a click asking the tab a `requests::Act`: the request's bar pieces (`bar`), Overview and the line over
   Commits and Changes (`page`), the Discussions window (`discussions`: their own tool window, in a request's page, what
-  it is drawn with the tab's `DiscussionsHost`, ↑ ↓ `Act::StepThread`), Merge's card (`merging`), Submit review
+  it is drawn with the tab's `DiscussionsHost`, ↑ ↓ `Act::StepThread`), Merge's card (`merging`: Merge ▾'s menu under the bar, Design round 86 C1), Submit review
   (`submit`), the New merge request form (`create`), who and which emoji a token completes to (`complete`), the
   list (`list`: its groups and folds, the picked one's preview read, the rows, bands, preview, why none is listed,
   the banner while it cannot be read); a card's text keeps its own caret (`area`). The tab gives each what it
-  knows (a `…Look`) and puts it in its frame. `crates/branches` (`artoo-branches`, #165 stage 4; a part, `install`; its state made by its parts): the repository's branches, an entity
+  knows (a `…Look`) and puts it in its frame. `crates/branches` (`artoo-branches`, #165 stage 4; a part, `install`; its state made by its parts): the repository's branches (its list's groups fold, `list::{TREE, DRAFTS, LOCAL}` kept beside the remotes in `shut_remotes`; New branch from here names one in the preview, input `branches.new-branch`, `Repo::create_branch`), an entity
   (`History`) whose reads, of the repository it keeps (`root`), are each its own task (`reading`) — the branch open,
   a merge request on it (waiting for it to be read, or open: `RequestSides`, its commits and the host's versions of
   it listed), a page waiting for them (`waiting`: a commit, a run, versions, shown once they are in), its versions
@@ -283,7 +283,7 @@ formed from the app; when the owner asks for a change the design does not draw, 
   other remote), connecting a host and its panel (`panel.rs`, a part of every tab), Settings → Accounts' row a host (`accounts.rs`), merging, pictures — one crate while
   they share helpers (#165 stage 3); `install` offers the two kinds, `hosts()` gives them to a mode without a window — both give `git::fetch::set_tokens` the
   host's token, so a fetch whose own way in is refused is made again over HTTPS with it, passed to that one command and never written to the repository; refused still,
-  `fetch` names the SSH key and what fixes it (#261). Sign out in Accounts forgets a token Artoo keeps (revoked first when Artoo made it) and the kept way; a CLI's
+  `fetch` names the SSH key and what fixes it (#261). Sign out in Accounts forgets a token Artoo keeps (revoked first when Artoo made it) and the kept way; Accounts is Design round 74 A2 — an account's ⋯ Change the token, Sign out, Disable (`HostNote::disabled`: no token given) and Remove…, + Add an account (its host, then its token, typed in the tab's input `hosts.account`; kept in `accounts-added.json`), and the project's own token (`own_token.rs`: the macOS Keychain, `platform::keychain_write`, else an owner-only file; read before the account's); a CLI's
   or git's token is only no longer used, a variable's or `~/.config/gitlab-token`'s said where to remove (#262); a test's fixture reaches another crate's tests through
   `test_fixture` (its `sandbox`). `crates/agents` (`artoo-agents`): the MCP
   server, `agent-watch`, comments sent to a chat and their answers, notes, the kinds of agent it offers (#171 phase 5:
@@ -373,7 +373,7 @@ formed from the app; when the owner asks for a change the design does not draw, 
   outlined, quiet, go, agent, destroys; `Size` 28 · 24 · 22; `button_with`, `icon_button`, `split_end`, `button_off`),
   checkbox, radio, switch, keycap, tag (a label: its dot in its name's hue), dot (`dot_in` a colour: a state's, a
   call's; the unread dot is `controls::unread_dot`), count, `fact` (a labelled row, Design's `h.fact`), tabs and tab, segments and
-  segment (`segment_glyph`: a view switch's words are its glyph, named in the tooltip, round 76 B), select, `field_frame`, `focused_row`, `group_head` (a list's group: body type, medium) and `section_head`
+  segment (`segment_glyph`: a view switch's words are its glyph, named in the tooltip, round 76 B), select, `field_frame`, `focused_row`, `group_head` (a list's group: body type, medium), `fold_head` and `list_item` (the approved list's group head, no band, and its row as an item: hairline, md corner, the card's fill — every list's) and `section_head`
   (a pane's or a form's part: small, secondary; neither in capitals), `tooltip_box` and `floating_card` (a toast);
   `controls`' `badge` (a word on a head, tinted in its colour or quiet; `tag` is its look), `band` (a warning's or a
   note's line over a list, `Tone`, its link `band_link`) and `tool_empty` (a tool window with nothing yet);

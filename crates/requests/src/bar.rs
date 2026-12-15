@@ -366,17 +366,29 @@ impl Requests {
                     Stand::Running if !compact => "Merge when the pipeline succeeds…",
                     _ => "Merge…",
                 };
-                // Merge is filled in the success green (Design round 69 B1).
-                artoo_ui_kit::components::button_with(
-                    "bar-merge",
-                    artoo_ui_kit::components::Kind::Go,
-                    artoo_ui_kit::components::Size::Bar,
-                    Some("merge"),
-                    label,
-                )
-                .min_w(px(MERGE_BOX))
-                    .justify_center()
-                    .on_click(move |_: &ClickEvent, _, cx| acts(Act::OpenMerge, cx))
+                // Merge is filled in the success green (Design round 69 B1), its ▾ beside it: both open its menu
+                // under them (Design round 86 C1).
+                use artoo_ui_kit::components::{Kind, Size, button_with};
+                let ways = acts.clone();
+                row()
+                    .gap(px(1.))
+                    .child(
+                        button_with("bar-merge", Kind::Go, Size::Bar, Some("merge"), label)
+                            .min_w(px(MERGE_BOX - Size::Bar.height() - 1.))
+                            .justify_center()
+                            .rounded_r(px(0.))
+                            .on_click(move |_: &ClickEvent, _, cx| acts(Act::OpenMerge, cx)),
+                    )
+                    .child(
+                        button_with("bar-merge-ways", Kind::Go, Size::Bar, Some("chevron"), "")
+                            .w(px(Size::Bar.height()))
+                            .px(px(0.))
+                            .justify_center()
+                            .rounded_l(px(0.))
+                            .tooltip_show_delay(hover::LONG)
+                            .tooltip(|_, cx| cx.new(|_| TipOwned("Merge options".into())).into())
+                            .on_click(move |_: &ClickEvent, _, cx| ways(Act::OpenMerge, cx)),
+                    )
                     .into_any_element()
             }
         })

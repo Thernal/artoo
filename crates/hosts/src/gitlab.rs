@@ -49,6 +49,13 @@ fn source(remote: &WebRemote, run: bool) -> Option<(String, &'static str)> {
     if let Some(t) = std::env::var("GITLAB_TOKEN").ok().and_then(clean) {
         return Some((t, "the GITLAB_TOKEN variable"));
     }
+    // The project's own token before its account's (Design round 74 A2); a disabled account's none.
+    if let Some(t) = crate::own_token::of(&remote.base, run) {
+        return Some((t, "the project's own token"));
+    }
+    if crate::connect::note(&api_host(remote)).disabled {
+        return None;
+    }
     let home = crate::tokens::home()?;
     if let Ok((host, _)) = api(remote)
         && let Some(t) = crate::tokens::saved(&host).and_then(clean)
