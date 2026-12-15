@@ -2,7 +2,7 @@
 //! pointer passing over) — the whole of cut text, the date behind a relative time, what a short form
 //! stands for. A card (a commit, a person, a branch) is its feature's, shown with `Hover::card`.
 
-use super::{ROW_RADIUS, format, keys, motion, px, theme};
+use super::{format, keys, motion, px, theme};
 use gpui::{
     AnyView, App, Bounds, Context, ElementId, Global, IntoElement, Pixels, Render, Rgba,
     SharedString, StatefulInteractiveElement, Window, WindowId, canvas, div, prelude::*,
@@ -280,14 +280,65 @@ pub fn name_with(
     cut_shown(id, shown, text.clone(), text, 1, CutAt::Middle)
 }
 
-/// A request's branches, `source → target`: the source cut in its middle (`name`), so two that start alike
-/// keep their endings, and the target whole (#184).
-pub fn branches(id: impl Into<ElementId>, source: &str, target: &str) -> gpui::Div {
+/// A branch or a ref in a chip (Design's `h.bch`): the code font, a ref chip's corner, 22 high; `filled` on the
+/// overlay (a request's source), else inside the edge (its target); `icon` before it; the name cut in its middle.
+pub fn ref_chip(
+    id: impl Into<ElementId>,
+    icon: Option<&'static str>,
+    name: impl Into<SharedString>,
+    filled: bool,
+) -> gpui::Div {
     div()
         .flex()
+        .items_center()
+        .gap(px(5.))
         .min_w_0()
-        .child(name(id, source.to_owned()))
-        .child(div().flex_none().child(format!(" → {target}")))
+        .h(px(22.))
+        .px(px(7.))
+        .rounded(px(crate::tokens::RADIUS_XS))
+        .border_1()
+        .map(|s| match filled {
+            true => s
+                .bg(theme::overlay(7))
+                .border_color(gpui::transparent_black()),
+            false => s.border_color(theme::border()),
+        })
+        .text_size(px(crate::tokens::FONT_SIZE_SMALL))
+        .text_color(theme::body())
+        .children(icon.map(|g| {
+            crate::icons::icon(g)
+                .flex_none()
+                .size(px(12.))
+                .text_color(theme::muted())
+        }))
+        .child(
+            self::name(id, name.into())
+                .min_w_0()
+                .font_family(theme::code_font()),
+        )
+}
+
+/// A request's branches as Design's chips (round 69, A1): the source filled with the branch glyph, an arrow, the
+/// target outlined; the source cut first.
+pub fn ref_pair(id: &'static str, source: &str, target: &str) -> gpui::Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .min_w_0()
+        .child(ref_chip(
+            (id, 0usize),
+            Some("branch"),
+            source.to_owned(),
+            true,
+        ))
+        .child(
+            crate::icons::icon("arrow-right")
+                .flex_none()
+                .size(px(13.))
+                .text_color(theme::muted()),
+        )
+        .child(ref_chip((id, 1usize), None, target.to_owned(), false).flex_none())
 }
 
 /// A file's path cut to its room at its front, so its file name stays:
@@ -749,22 +800,7 @@ pub fn card_action(
     icon: &'static str,
     tip: impl Into<SharedString>,
 ) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
-        .flex_none()
-        .size(px(24.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(ROW_RADIUS))
-        .cursor_pointer()
-        .hover(|s| s.bg(theme::hover()))
-        .child(
-            crate::icons::icon(icon)
-                .size(px(14.))
-                .text_color(theme::muted()),
-        )
-        .tip(tip)
+    crate::components::icon_button(id, icon, crate::components::Size::Row).tip(tip)
 }
 
 /// A tooltip: a small panel with a line of text.

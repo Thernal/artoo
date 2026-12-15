@@ -493,9 +493,17 @@ fn branch_row(
                     )
                     .children((room.third() && beside.reviewed).then(|| {
                         div()
+                            .flex()
+                            .items_center()
+                            .gap(px(3.))
                             .text_size(px(11.))
                             .text_color(theme::added())
-                            .child("✓ reviewed")
+                            .child(
+                                icons::icon("check")
+                                    .size(px(11.))
+                                    .text_color(theme::added()),
+                            )
+                            .child("reviewed")
                     }))
                     .children(fact.filter(|_| room.second()).map(|f| {
                         format::time_cell(f.time)

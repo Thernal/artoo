@@ -238,13 +238,7 @@ impl Workspace {
             .hover(|s| s.bg(theme::hover()))
             .tooltip_show_delay(super::hover::LONG)
             .tooltip(move |_, cx| cx.new(|_| super::TipOwned(tip.clone())).into())
-            .children(failed.map(|_| {
-                div()
-                    .flex_none()
-                    .size(px(7.))
-                    .rounded_full()
-                    .bg(theme::warning())
-            }))
+            .children(failed.map(|_| artoo_ui_kit::components::dot_in(theme::warning())))
             .child(div().min_w_0().cut_in_tip().child(text))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.fetch_now(cx)))
             // Where fetching annoys you, it stops (#205).

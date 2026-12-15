@@ -630,40 +630,13 @@ fn watch_more(scroll: ScrollHandle, more: Rc<Cell<bool>>) -> impl IntoElement {
 
 /// A button of the card, as the naming card's.
 fn button(id: &'static str, label: &'static str, primary: bool) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
-        .h(px(artoo_ui_kit::height::ROW))
-        .px(px(12.))
-        .flex()
-        .items_center()
-        .gap(px(6.))
-        .rounded(px(6.))
-        .text_size(px(12.))
-        .cursor_pointer()
-        .when(primary, |s| {
-            s.bg(theme::accent())
-                .text_color(theme::base())
-                .font_weight(FontWeight::SEMIBOLD)
-        })
-        .when(!primary, |s| {
-            s.text_color(theme::muted())
-                .hover(|s| s.bg(theme::hover()).text_color(theme::text()))
-        })
-        .child(label)
+    use artoo_ui_kit::components::{self, Kind, Size};
+    let kind = if primary { Kind::Primary } else { Kind::Quiet };
+    components::button_with(id, kind, Size::Row, None, label)
 }
 
 /// A quiet word that acts, in a settings line.
 fn text_button(id: &'static str, label: &'static str) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
-        .flex_none()
-        .px(px(8.))
-        .h(px(24.))
-        .flex()
-        .items_center()
-        .rounded(px(ROW_RADIUS))
-        .text_color(theme::accent_text())
-        .cursor_pointer()
-        .hover(|s| s.bg(theme::hover()))
-        .child(label)
+    use artoo_ui_kit::components::{self, Kind, Size};
+    components::button_with(id, Kind::Quiet, Size::Row, None, label).text_color(theme::link())
 }

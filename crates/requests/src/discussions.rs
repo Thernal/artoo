@@ -981,7 +981,7 @@ impl Requests {
         });
         if let Some((word, dot)) = became {
             end.push(
-                line_chip(("comment-old-line", ix), word.to_owned(), dot)
+                artoo_ui_kit::controls::badge(("comment-old-line", ix), word.to_owned(), dot)
                     .tip(self.since_comment(ix).unwrap_or_default())
                     .into_any_element(),
             );
@@ -1087,51 +1087,13 @@ fn note_count(ix: usize, n: usize) -> Option<AnyElement> {
     })
 }
 
-/// A small chip on an outdated card's place line, as the design's (`d44-line`): what became of its line, in `dot`'s
-/// colour on that colour's faint ground (Changed), else quiet (Line gone).
-fn line_chip(
-    id: (&'static str, usize),
-    word: String,
-    dot: Option<gpui::Rgba>,
-) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
-        .flex_none()
-        .h(px(18.))
-        .px(px(6.))
-        .flex()
-        .items_center()
-        .gap(px(4.))
-        .rounded(px(4.))
-        .text_size(px(11.))
-        .map(|s| match dot {
-            Some(color) => s.bg(artoo_ui_kit::monogram::tint(color)).text_color(color),
-            None => s.bg(theme::selected()).text_color(theme::muted()),
-        })
-        .child(word)
-}
-
 /// A small bordered button in the window: Reply…, Resolve, Comment on the request.
 pub(crate) fn small_button(
     id: impl Into<gpui::ElementId>,
     label: &'static str,
 ) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
-        .flex_none()
-        .px(px(8.))
-        .h(px(22.))
-        .flex()
-        .items_center()
-        .rounded(px(ROW_RADIUS))
-        .border_1()
-        .border_color(theme::island_border())
-        .bg(theme::panel())
-        .text_size(px(12.))
-        .text_color(theme::text())
-        .cursor_pointer()
-        .hover(|s| s.bg(theme::hover()))
-        .child(label)
+    use artoo_ui_kit::components::{self, Kind, Size};
+    components::button_with(id, Kind::Outlined, Size::Inner, None, label)
 }
 
 /// A pending comment in one line, an agent's after its name (#150).

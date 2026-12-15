@@ -12,25 +12,11 @@ use gpui::{AnyElement, App, FontWeight, Rgba, div, prelude::*};
 /// What a note is drawn with and a click on it asks, the contract's.
 pub use artoo_agents_api::view::{NoteEvent, NoteLook, OnNote};
 
-/// A chat's mark: its letter in its hue on its tint (`monogram::tint`), hollow when it is gone.
+/// A chat's face: the agent's round face in the chat's hue (`discussion::agent_disc`: the owner, 2026-12-15, "an
+/// avatar's container with the agent's glyph inside"), hollow when it is gone. `letter` names it where words do.
 pub fn chat_badge(letter: char, hue: Rgba, gone: bool) -> gpui::Div {
-    div()
-        .flex_none()
-        .size(px(18.))
-        .rounded_full()
-        .flex()
-        .items_center()
-        .justify_center()
-        .text_size(px(10.))
-        .font_weight(FontWeight::BOLD)
-        .border_1()
-        .border_color(hue)
-        .text_color(hue)
-        .when(!gone, |s| {
-            s.bg(artoo_ui_kit::monogram::tint(hue))
-                .border_color(gpui::transparent_black())
-        })
-        .child(letter.to_string())
+    let _ = letter;
+    artoo_ui_kit::discussion::agent_disc(hue, 18., gone)
 }
 
 /// What agent `agent` (a chat's) cannot do here, when it says (`Provider::limits`).

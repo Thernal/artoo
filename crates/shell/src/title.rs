@@ -160,20 +160,13 @@ fn neighbours(projects: &[TabInfo], at: usize) -> impl IntoElement + use<> {
                         .then(|| icons::icon(way).size(px(12.)).text_color(theme::faint())),
                 )
         }));
-    let said = div()
+    // A tooltip's box, the kit's (Design round 67, 85).
+    let said = artoo_ui_kit::components::tooltip_box()
         .mt(px(4. + lit as f32 * ROW + 2.))
-        .h(px(24.))
-        .px(px(8.))
         .flex()
         .items_center()
         .gap(px(6.))
-        .rounded(px(ROW_RADIUS))
-        .border_1()
-        .border_color(theme::island_border())
-        .bg(theme::floating())
-        .shadow_lg()
-        .text_size(px(12.))
-        .text_color(theme::muted())
+        .text_color(theme::secondary())
         .font_weight(FontWeight::NORMAL)
         .whitespace_nowrap()
         .child(keys::cap_one("⌃"))

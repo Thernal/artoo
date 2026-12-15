@@ -540,27 +540,17 @@ impl Workspace {
                 ),
             )
             .child(
-                // The diff toolbar's 28 px icon square (`review::toolbar::square`, private to that crate).
-                div()
-                    .id("binary-reveal")
-                    .size(px(28.))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(artoo_ui_kit::ROW_RADIUS))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(theme::hover()))
-                    .child(
-                        icons::icon("folder-search")
-                            .size(px(14.))
-                            .text_color(theme::muted()),
-                    )
-                    .tip(format!(
-                        "{REVEAL}  {}",
-                        artoo_ui_kit::keys::text("\u{2325}\u{2318}R")
-                    ))
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.reveal_target(cx))),
+                // The diff toolbar's 28 px icon square.
+                artoo_ui_kit::components::icon_button(
+                    "binary-reveal",
+                    "folder-search",
+                    artoo_ui_kit::components::Size::Bar,
+                )
+                .tip(format!(
+                    "{REVEAL}  {}",
+                    artoo_ui_kit::keys::text("\u{2325}\u{2318}R")
+                ))
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.reveal_target(cx))),
             );
         controls::empty_state(
             "file",

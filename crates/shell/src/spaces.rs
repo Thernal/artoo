@@ -752,12 +752,8 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                 ))
                 // What an agent put under it, folded away: the dot on the space (#160).
                 .children(call.filter(|_| !folded).map(|what| {
-                    div()
+                    artoo_ui_kit::components::dot_in(theme::warning())
                         .id((id.clone(), 7usize))
-                        .flex_none()
-                        .size(px(7.))
-                        .rounded_full()
-                        .bg(theme::warning())
                         .tip(what)
                 }))
                 // The count is the badge's once the menu folds.
@@ -910,12 +906,8 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                 let (pick, close, menu_row, rename) =
                     (host.clone(), host.clone(), host.clone(), host.clone());
                 let dot = |color: gpui::Rgba, tip: &'static str| {
-                    div()
+                    artoo_ui_kit::components::dot_in(color)
                         .id(SharedString::from(format!("{row}-dot-{tip}")))
-                        .flex_none()
-                        .size(px(7.))
-                        .rounded_full()
-                        .bg(color)
                         .tooltip_show_delay(hover::LONG)
                         .tooltip(move |_, cx| cx.new(|_| Tip(tip)).into())
                 };
@@ -1050,12 +1042,8 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                             })
                     }))
                     .children(open.call.map(|what| {
-                        let dot = div()
-                            .id(SharedString::from(format!("{row}-call")))
-                            .flex_none()
-                            .size(px(7.))
-                            .rounded_full()
-                            .bg(theme::warning());
+                        let dot = artoo_ui_kit::components::dot_in(theme::warning())
+                            .id(SharedString::from(format!("{row}-call")));
                         match open.call_line {
                             Some(line) => dot.tip_two(what, line),
                             None => dot.tip(what),

@@ -1,9 +1,8 @@
 //! A monogram: up to two letters of a name on a tint of a colour of its own, in a rounded square (a repository's
 //! in the rail).
 
-use crate::hover::Hover as _;
 use crate::{icons, px, theme};
-use gpui::{ElementId, FontWeight, Rgba, div, prelude::*};
+use gpui::{FontWeight, Rgba, div, prelude::*};
 
 /// Up to two letters for a name: the first of its first two words.
 pub fn initials(name: &str) -> String {
@@ -55,36 +54,11 @@ pub fn letter_size(size: f32, letters: usize) -> f32 {
     }
 }
 
-/// Source `name`'s small mark at the end of an Inbox row, before its time: `mark`'s letters, or its glyph, on a tint
-/// of `hue`; the tooltip says `From <name>`.
-pub fn source_badge(
-    id: impl Into<ElementId>,
-    mark: &str,
-    glyph: Option<&'static str>,
-    hue: Rgba,
-    name: &str,
-) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
-        .size(px(14.))
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(5.))
-        .bg(tint(hue))
-        .text_color(hue)
-        .text_size(px(8.))
-        .line_height(px(14.))
-        .font_weight(FontWeight::BOLD)
-        .map(|badge| match glyph {
-            Some(glyph) => badge.child(icons::icon(glyph).size(px(9.)).text_color(hue)),
-            None => badge.child(mark.to_owned()),
-        })
-        .tip(format!("From {name}"))
-}
+/// The mark's sizes (Design's `--mk`: 14 · 16 · 18 · 20 · 28); a place picks one, the type and the corner follow.
+pub const SIZES: [f32; 5] = [14., 16., 18., 20., 28.];
 
-/// The rounded square with `mark`'s letters in `hue` on its tint: a project's, a plugin's, a tracker's mark.
+/// The rounded square with `mark`'s letters in `hue` on its tint: a project's, a plugin's, a tracker's mark — one mark
+/// for every source (Design's `h.pmark`, the components review 2026-12-10), its corner a quarter of its size.
 pub fn monogram(mark: &str, hue: Rgba, size: f32) -> gpui::Div {
     div()
         .size(px(size))
@@ -100,20 +74,24 @@ pub fn monogram(mark: &str, hue: Rgba, size: f32) -> gpui::Div {
         .child(mark.to_owned())
 }
 
-/// A chat's letter in its hue on its tint (the `To:` chip, its list, #200): a rounded square.
-pub fn letter(letter: char, hue: Rgba, size: f32) -> gpui::Div {
+/// `monogram` with a glyph for its letters (Design's `h.pmark` with an icon: a plugin's own, an agent's bot): the glyph
+/// at six tenths of the mark, on an even pixel.
+pub fn monogram_glyph(icon: &'static str, hue: Rgba, size: f32) -> gpui::Div {
+    let glyph = (size * 0.6 / 2.).round() * 2.;
     div()
-        .flex_none()
         .size(px(size))
-        .rounded(px(size / 4.))
-        .bg(tint(hue))
+        .flex_none()
         .flex()
         .items_center()
         .justify_center()
-        .text_size(px(letter_size(size, 1)))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(hue)
-        .child(letter.to_string())
+        .rounded(px(size / 4.))
+        .bg(tint(hue))
+        .child(icons::icon(icon).size(px(glyph)).text_color(hue))
+}
+
+/// A chat's letter in its hue on its tint (the `To:` chip, its list, #200): its `monogram`.
+pub fn letter(letter: char, hue: Rgba, size: f32) -> gpui::Div {
+    monogram(&letter.to_string(), hue, size)
 }
 
 #[cfg(test)]

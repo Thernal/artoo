@@ -737,20 +737,14 @@ fn mark_slot(words: &Words, tone: Tone, id: u64, still: bool) -> gpui::Div {
         .text_color(ink)
         .text_size(px(12.))
         .font_weight(gpui::FontWeight::SEMIBOLD);
-    // A source's letter sits on a faint disc of its colour (the mark); a chat its agent's glyph (Design round 68, C2);
+    // A source's letter sits on its mark; a chat is the agent's round face (Design round 68, C2; the owner, 2026-12-15);
     // a tone is its glyph alone, 16 (`.tg`).
     let slot = match inside {
         Some(_) if words.flat.is_some() => {
-            slot.rounded(px(6.)).bg(crate::monogram::tint(ink)).child(
-                icons::icon("bot")
-                    .size(px(crate::tokens::ICON_SIZE))
-                    .text_color(ink),
-            )
+            // The agent's round face, as everywhere (the owner, 2026-12-15).
+            slot.child(crate::discussion::agent_face_in(ink, MARK))
         }
-        Some(letter) => slot
-            .rounded(px(6.))
-            .bg(crate::monogram::tint(ink))
-            .child(letter),
+        Some(letter) => slot.child(crate::monogram::monogram(&letter, ink, MARK)),
         // Work under way: a ring turning, a second a turn; still where motion is reduced.
         None if words.working => {
             let ring = icons::icon("loader")
@@ -811,27 +805,9 @@ fn mark_slot(words: &Words, tone: Tone, id: u64, still: bool) -> gpui::Div {
 /// A branch the toast is about, a chip (round 68, C2): its glyph and its name in the code face, a long one cut in its
 /// middle.
 fn branch_chip(id: (&'static str, usize), name: SharedString) -> gpui::Div {
-    div().flex().child(
-        div()
-            .flex()
-            .items_center()
-            .gap(px(4.))
-            .min_w_0()
-            .px(px(6.))
-            .h(px(20.))
-            .rounded(px(4.))
-            .bg(theme::chip())
-            .border_1()
-            .border_color(theme::island_border())
-            .text_size(px(crate::tokens::FONT_SIZE_SMALL))
-            .text_color(theme::secondary())
-            .child(icons::icon("branch").flex_none().size(px(12.)))
-            .child(
-                hover::name(id, name)
-                    .min_w_0()
-                    .font_family(theme::code_font()),
-            ),
-    )
+    div()
+        .flex()
+        .child(hover::ref_chip(id, Some("branch"), name, true))
 }
 
 /// Where a toast's actions stand (Design round 68): one alone on the words' row; two under the words, the main one

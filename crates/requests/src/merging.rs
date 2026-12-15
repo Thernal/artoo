@@ -193,20 +193,15 @@ impl Requests {
                     }),
             )
             .child(
-                div()
-                    .id("merge-close")
-                    .size(px(24.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(ROW_RADIUS))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(theme::hover()))
-                    .child(icons::icon("x").size(px(14.)).text_color(theme::muted()))
-                    // Every icon-only button is named (#202).
-                    .tooltip_show_delay(artoo_ui_kit::hover::LONG)
-                    .tooltip(|_, cx| cx.new(|_| artoo_ui_kit::hover::Tip("Cancel  esc")).into())
-                    .on_click(cx.listener(|rq, _: &ClickEvent, _, cx| rq.close_merge(cx))),
+                artoo_ui_kit::components::icon_button(
+                    "merge-close",
+                    "x",
+                    artoo_ui_kit::components::Size::Row,
+                )
+                // Every icon-only button is named (#202).
+                .tooltip_show_delay(artoo_ui_kit::hover::LONG)
+                .tooltip(|_, cx| cx.new(|_| artoo_ui_kit::hover::Tip("Cancel  esc")).into())
+                .on_click(cx.listener(|rq, _: &ClickEvent, _, cx| rq.close_merge(cx))),
             );
         // The route, then its two facts as glyphs with their sentences in tooltips (Design M2).
         let fact = |id: &'static str, icon: &'static str, text: String, tip: String| {

@@ -112,26 +112,15 @@ fn button(b: Button, toggle: OnTool) -> impl IntoElement {
 
 /// Tool window `view` at its place; `close` hides it (its ✕).
 fn window(view: ToolView, place: Place, close: OnClose) -> impl IntoElement {
-    let close = div()
-        .id("tool-close")
-        .size(px(26.))
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .rounded(px(ROW_RADIUS))
-        .group("tool-close")
-        .cursor_pointer()
-        .hover(|s| s.bg(theme::hover()))
-        .child(
-            icons::icon("x")
-                .size(px(15.))
-                .text_color(theme::muted())
-                .group_hover("tool-close", |s| s.text_color(theme::text())),
-        )
-        .tooltip_show_delay(hover::LONG)
-        .tooltip(|_, cx| cx.new(|_| Tip("Hide  esc")).into())
-        .on_click(move |_: &ClickEvent, window, cx| close(window, cx));
+    // A head's icon button, 28 (Design's `twh`: its ✕ an `ibtn`).
+    let close = artoo_ui_kit::components::icon_button(
+        "tool-close",
+        "x",
+        artoo_ui_kit::components::Size::Bar,
+    )
+    .tooltip_show_delay(hover::LONG)
+    .tooltip(|_, cx| cx.new(|_| Tip("Hide  esc")).into())
+    .on_click(move |_: &ClickEvent, window, cx| close(window, cx));
     let over = place.over;
     let room = place.width + place.handle_width;
     let pane = div()

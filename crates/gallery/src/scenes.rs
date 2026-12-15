@@ -105,6 +105,29 @@ fn tasks(c: &mut Case) {
 /// A window as tall as a laptop's screen lets it be, to see more of a long page.
 const TALL: (u32, u32) = (1480, 1080);
 
+/// The team's hosts as the hosts' fixture answers them (`team.json`, `crates/hosts/src/team.rs`): GitHub with a
+/// private plugin, a GitLab whose token was refused.
+const TEAM_HOSTS: &str = r#"{"hosts": [
+  {"host": "github.com", "who": "you", "repos": [
+    {"full_name": "acme/artoo-acme-jira", "name": "artoo-acme-jira", "owner": "platform",
+     "description": "Jira with our own fields and ticket rules", "stars": 0, "private": true,
+     "url": "https://github.com/acme/artoo-acme-jira", "license": "MIT", "pushed": 1763000000}
+  ]},
+  {"host": "gitlab.payments-platform-eng.example.com", "who": "you", "refused": "401: the token was refused"}
+]}"#;
+
+/// Two drafts as the Tasks plugin keeps them (`kept.json`, `../Tasks/src/keep.rs`): a task an hour old, a story of
+/// yesterday.
+const KEPT_DRAFTS: &str = r#"{"drafts": [
+  {"id": 1, "site": "acme.atlassian.net", "project": "PAY Payments", "kind_id": "10002", "kind": "Task",
+   "summary": "Refund the remainder to the card it came from",
+   "description": "After a partial refund the remainder stays on the payment; send it back to the card it came from once the capture settles.",
+   "fields": {"epic": "PAY-300"}, "words": "", "said": {"epic": "Refunds that add up"}, "at": 1795163400, "by": ""},
+  {"id": 2, "site": "acme.atlassian.net", "project": "LED Ledger", "kind_id": "10001", "kind": "Story",
+   "summary": "Ledger: read-your-writes after a refund", "description": "",
+   "fields": {}, "words": "", "said": {}, "at": 1795080600, "by": ""}
+]}"#;
+
 pub fn all() -> Vec<Scene> {
     vec![
         Scene::new("welcome", "No repository open: the welcome.", |c| {
@@ -533,6 +556,9 @@ pub fn all() -> Vec<Scene> {
                 "settings-repository",
                 "appearance",
                 "keyboard",
+                // The account rows (Design's `ac2`): the agents', and a host's as Settings' search finds it.
+                "agents",
+                "settings-find=github",
             ],
         )),
         Scene::new(
@@ -955,7 +981,13 @@ pub fn all() -> Vec<Scene> {
             "query",
             "ARTOO_SNAPSHOT_PALETTE",
             &[("empty", ""), ("login", "login"), ("compare", "compare:main")],
-        )),
+        )
+        // A plugin's name typed: Plugins first, a star count or a lock at a row's end (Design round 91, C1).
+        .value("plugins", |c| {
+            c.files.push(("fixture/team.json".into(), TEAM_HOSTS.into()));
+            c.view("plugins:team");
+            c.set("ARTOO_SNAPSHOT_PALETTE", "jira");
+        })),
         Scene::new(
             "cards",
             "The cards over the window: an update, a plugin that crashed, an image whole, the agent to send to.",
@@ -996,6 +1028,24 @@ pub fn all() -> Vec<Scene> {
             ],
         )),
         Scene::new(
+            "plugins/sources",
+            "The plugins' Discover with a team's hosts (Design round 91): a host whose token was refused, a band over \
+             the list (C3); Sources' menu, each host with a switch (C2).",
+            |c| {
+                c.files.push(("fixture/team.json".into(), TEAM_HOSTS.into()));
+                c.view("plugins:team");
+            },
+        )
+        .cross(
+            Axis::new("open")
+                .value("miss", |_| {})
+                // Sources' glyph clicked: its menu (C2), a red bin in each host's switch's place.
+                .value("menu", |c| {
+                    c.set("ARTOO_SNAPSHOT_CLICK", "524,60");
+                    c.set("ARTOO_SNAPSHOT_HOVER", "-100,-100");
+                }),
+        ),
+        Scene::new(
             "welcome/more",
             "The welcome's own pages: clone a repository, connect a host.",
             |c| c.repo = Repo::None,
@@ -1026,6 +1076,11 @@ pub fn all() -> Vec<Scene> {
                 ],
             )
             // The connect card shows on a project that reads no tracker yet.
+            // Two drafts, the first picked: a row a draft under Drafts, its preview (Design round 78, C2).
+            .value("tasks:drafts-kept", |c| {
+                c.data("plugins/artoo-tasks/kept.json", KEPT_DRAFTS);
+                c.view("tasks:drafts");
+            })
             .value("tasks:connect", |c| {
                 c.files.clear();
                 c.view("tasks:connect");

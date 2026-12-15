@@ -6,6 +6,16 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **Plugins in ⌘K come first**, each with its stars, and a private one's lock says it is your team's and who made it.
+  A team's host whose token was refused, or that can't be reached, is said in a line over Discover's list, with
+  Accounts to sign in again; the bar asking to restart for a plugin is the same kind of line. Sources' menu lists
+  each host you signed in to with a red bin that takes it out of the search; Search it again brings it back.
+- **One look for the same thing everywhere.** A request's branches are two chips, the source filled and the target
+  outlined; a source's mark is the same rounded square in the Inbox, a toast, Accounts and Tasks; the small words on
+  a head (`latest`, `new`, `dev`, `To your agent`, a line `Changed`) are one badge; status dots are one size; a
+  request's facts and an Inbox notice's are the same labelled rows; buttons and icon buttons take Design's three
+  heights everywhere (a plugin's Update outlined, Install quiet). An agent's face is its round avatar with the
+  agent's glyph, in a chat's list, a thread and a toast; an account's row is one look in Accounts and Settings → Agents.
 - **Pipelines on a branch with none run** show it plainly: No pipeline yet, the branch, and Run pipeline to start one.
 - **Tab reaches buttons when macOS's Keyboard navigation is on.** With System Settings → Keyboard → Keyboard
   navigation on, Tab goes on past the last list to the buttons, switches, tabs and pickers, each ringed as it gets

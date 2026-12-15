@@ -1321,23 +1321,12 @@ pub(super) fn bar_icon(
     tip: String,
 ) -> gpui::Stateful<gpui::Div> {
     use super::hover::Hover;
-    div()
-        .id(id)
-        .flex_none()
-        .size(px(28.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(super::ROW_RADIUS))
-        .border_1()
-        .border_color(theme::island_border())
-        .cursor_pointer()
-        .hover(|s| s.bg(theme::hover()))
-        .child(
-            super::icons::icon(icon)
-                .size(px(15.))
-                .text_color(theme::muted()),
-        )
+    use artoo_ui_kit::components::{self, Kind, Size};
+    // An icon button in a row of buttons is their square, with their edge (Design 2.6).
+    components::button(id, Kind::Outlined, Size::Bar)
+        .w(px(Size::Bar.height()))
+        .px(px(0.))
+        .child(components::glyph(icon, Kind::Outlined))
         .tip(tip)
 }
 

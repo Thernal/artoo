@@ -5,7 +5,7 @@
 use artoo_images_api::{Image, Picture, Viewer};
 use artoo_shell_api::{Frame, Overlay, Parts, Snap, Toast};
 use artoo_ui_kit::hover::Hover;
-use artoo_ui_kit::{ROW_RADIUS, format, hover, icons, px, theme, ui_zoom};
+use artoo_ui_kit::{format, hover, icons, px, theme, ui_zoom};
 use gpui::{
     App, AppContext, ClickEvent, Context, Entity, FontWeight, IntoElement, KeyDownEvent,
     MouseButton, Render, Rgba, SharedString, Window, div, img, prelude::*,
@@ -287,24 +287,8 @@ fn head_button(
     label: String,
     tip: String,
 ) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
-        .flex_none()
-        .h(px(28.))
-        .px(px(10.))
-        .flex()
-        .items_center()
-        .gap(px(6.))
-        .rounded(px(ROW_RADIUS))
-        .border_1()
-        .border_color(theme::island_border())
-        .cursor_pointer()
-        .text_size(px(13.))
-        .text_color(theme::text())
-        .hover(|s| s.bg(theme::hover()))
-        .children(icon.map(|i| icons::icon(i).size(px(14.)).text_color(theme::muted())))
-        .child(label)
-        .tip(tip)
+    use artoo_ui_kit::components::{self, Kind, Size};
+    components::button_with(id, Kind::Outlined, Size::Bar, icon, &label).tip(tip)
 }
 
 /// A round step button beside the image; none while the page has one image.
@@ -415,19 +399,13 @@ impl Render for State {
                 .on_click(cx.listener(|s, _: &ClickEvent, _, cx| s.open_source(cx)))
             }))
             .child(
-                div()
-                    .id("image-viewer-close")
-                    .flex_none()
-                    .size(px(28.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(ROW_RADIUS))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(theme::hover()))
-                    .child(icons::icon("x").size(px(16.)).text_color(theme::muted()))
-                    .tip("Close  esc")
-                    .on_click(cx.listener(|s, _: &ClickEvent, _, cx| s.hide(cx))),
+                artoo_ui_kit::components::icon_button(
+                    "image-viewer-close",
+                    "x",
+                    artoo_ui_kit::components::Size::Bar,
+                )
+                .tip("Close  esc")
+                .on_click(cx.listener(|s, _: &ClickEvent, _, cx| s.hide(cx))),
             );
 
         let picture: gpui::AnyElement = match shown {

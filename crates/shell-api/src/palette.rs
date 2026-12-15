@@ -48,6 +48,9 @@ pub struct Wear {
     pub tip: String,
     /// What ↵ does on it, as the foot says it (`install`); empty: `open`.
     pub verb: &'static str,
+    /// Its detail says what it does: right after its name, in the text's face, cut first (a plugin's, Design round 91
+    /// C1).
+    pub about: bool,
 }
 
 /// A row's state: a glyph by the kit's name, an optional number, and the sentence that says it.

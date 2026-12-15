@@ -26,12 +26,8 @@ fn dot(n: usize, dot: Dot) -> impl IntoElement {
         Dot::Drafts => (theme::agent(), "Unsent drafts"),
         Dot::News => (theme::accent(), "New activity"),
     };
-    div()
+    artoo_ui_kit::components::dot_in(color)
         .id(("palette-dot", n))
-        .flex_none()
-        .size(px(7.))
-        .rounded_full()
-        .bg(color)
         .tooltip_show_delay(hover::LONG)
         .tooltip(move |_, cx| cx.new(|_| hover::Tip(tip)).into())
 }
@@ -91,6 +87,8 @@ fn rows(
         }
         let (run, aside) = (host.clone(), host.clone());
         let (number, title) = request_number(&item.label);
+        // What it does after its name (a plugin's): the name bold, its words in the text's face (Design round 91, C1).
+        let about = item.wear.about;
         rows.push(
             row(("palette-item", ix), selected)
                 .when(!item.wear.tip.is_empty(), |s| s.tip(item.wear.tip.clone()))
@@ -128,8 +126,9 @@ fn rows(
                     )
                     // A face is drawn in itself (#24).
                     .when_some(item.face, |s, face| s.font_family(face))
-                    .when(!item.file, |s| s.flex_1())
-                    .when(item.file, |s| s.flex_none().max_w(px(320.))),
+                    .when(!item.file && !about, |s| s.flex_1())
+                    .when(item.file || about, |s| s.flex_none().max_w(px(320.)))
+                    .when(about, |s| s.font_weight(gpui::FontWeight::SEMIBOLD)),
                 )
                 .child(
                     // A file's folder gives way first, cut in its middle so its last folders stay, in the code's font
@@ -139,6 +138,8 @@ fn rows(
                             .flex_1()
                             .font_family(theme::code_font())
                             .text_size(px(12.))
+                    } else if about {
+                        hover::cut("detail", item.detail).flex_1()
                     } else {
                         div()
                             .id("detail")

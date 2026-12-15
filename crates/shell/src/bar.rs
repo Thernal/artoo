@@ -348,24 +348,14 @@ fn page_path(bar: BarPath, host: Rc<dyn BarHost>) -> AnyElement {
         // A page's own way back (#260): `‹` at the start, its words and keys in the tooltip.
         .children(bar.back.map(|back| {
             let run = back.run.clone();
-            div()
-                .id("bar-back")
-                .flex_none()
-                .ml(px(-6.))
-                .size(px(24.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(ROW_RADIUS))
-                .cursor_pointer()
-                .hover(|s| s.bg(theme::hover()))
-                .child(
-                    icons::icon("chevron-left")
-                        .size(px(14.))
-                        .text_color(theme::muted()),
-                )
-                .tip_two(back.tip, back.keys)
-                .on_click(move |_: &ClickEvent, window, cx| run(window, cx))
+            artoo_ui_kit::components::icon_button(
+                "bar-back",
+                "chevron-left",
+                artoo_ui_kit::components::Size::Row,
+            )
+            .ml(px(-6.))
+            .tip_two(back.tip, back.keys)
+            .on_click(move |_: &ClickEvent, window, cx| run(window, cx))
         }))
         .children(bar.from.map(|from| {
             div()

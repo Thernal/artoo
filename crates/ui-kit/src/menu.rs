@@ -255,13 +255,18 @@ fn end<A>(entry: &Entry<A>) -> impl IntoElement {
                 .map(|on| crate::controls::switch("menu-switch", on)),
         )
         .child(match entry.note.clone() {
+            // A bin is red: the row removes what it names (a source, Design round 91 C2: "a red bin in the switch's place").
             Some((icon, tip)) => div()
                 .id("note")
                 .flex_none()
                 .child(
                     crate::icons::icon(icon)
                         .size(px(14.))
-                        .text_color(theme::faint()),
+                        .text_color(if icon == "trash" {
+                            theme::removed()
+                        } else {
+                            theme::faint()
+                        }),
                 )
                 .tip(tip)
                 .into_any_element(),

@@ -591,20 +591,15 @@ impl Compose {
         };
         let tool = |h: Helper, act: ComposeActs| {
             let (icon, tip) = markdown::helper_look(h);
-            div()
-                .id(("md-tool", h as usize))
-                .size(px(26.))
-                .flex()
-                .flex_none()
-                .items_center()
-                .justify_center()
-                .rounded(px(6.))
-                .cursor_pointer()
-                .hover(|s| s.bg(theme::hover()))
-                .child(icons::icon(icon).size(px(15.)).text_color(theme::muted()))
-                .tooltip_show_delay(hover::LONG)
-                .tooltip(move |_, cx| cx.new(|_| hover::Tip(tip)).into())
-                .on_click(move |_, _, cx| act(ComposeAct::Helper(h), cx))
+            // A composer's tool, 24 (Design: a row's own tools).
+            crate::components::icon_button(
+                ("md-tool", h as usize),
+                icon,
+                crate::components::Size::Row,
+            )
+            .tooltip_show_delay(hover::LONG)
+            .tooltip(move |_, cx| cx.new(|_| hover::Tip(tip)).into())
+            .on_click(move |_, _, cx| act(ComposeAct::Helper(h), cx))
         };
         // ☺ after List (#240): the reactions' picker, over its button — at S over T, which holds the key's row.
         let mut popup = compose.emoji.as_ref().map(|picker| {
@@ -896,20 +891,14 @@ impl Compose {
             let button =
                 |key: &'static str, icon: &'static str, tip: &'static str, what: ComposeAct| {
                     let act = act.clone();
-                    div()
-                        .id((key, id as usize))
-                        .size(px(22.))
-                        .flex()
-                        .flex_none()
-                        .items_center()
-                        .justify_center()
-                        .rounded(px(5.))
-                        .cursor_pointer()
-                        .hover(|s| s.bg(theme::hover()))
-                        .child(icons::icon(icon).size(px(13.)).text_color(theme::muted()))
-                        .tooltip_show_delay(hover::LONG)
-                        .tooltip(move |_, cx| cx.new(|_| hover::Tip(tip)).into())
-                        .on_click(move |_, _, cx| act(what.clone(), cx))
+                    crate::components::icon_button(
+                        (key, id as usize),
+                        icon,
+                        crate::components::Size::Inner,
+                    )
+                    .tooltip_show_delay(hover::LONG)
+                    .tooltip(move |_, cx| cx.new(|_| hover::Tip(tip)).into())
+                    .on_click(move |_, _, cx| act(what.clone(), cx))
                 };
             div()
                 .flex()

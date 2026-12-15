@@ -409,27 +409,9 @@ impl Accounts {
         } else {
             None
         };
-        let head = div()
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .min_h(px(48.))
-            .px(px(16.))
-            .child(
-                div()
-                    .flex_none()
-                    .size(px(24.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(tokens::RADIUS_SM))
-                    .bg(theme::hover())
-                    .child(
-                        icons::icon("pull-request")
-                            .size(px(13.))
-                            .text_color(theme::muted()),
-                    ),
-            )
+        // Design's account row (`ac2`), the kit's.
+        let head = artoo_ui_kit::controls::account_look(div())
+            .child(artoo_ui_kit::controls::account_tile("pull-request"))
             .child(
                 div()
                     .flex_1()

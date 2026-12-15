@@ -8,7 +8,8 @@ use crate::requests::Requests;
 use artoo_hosts_api::{Host, Job, Run, RunAct, Starter};
 use artoo_requests_api::{PIPELINES, RunsHost};
 use artoo_shell_api::Tool;
-use artoo_ui_kit::controls::{self, glyph_button, row_button, row_icon_button};
+use artoo_ui_kit::components::{self, Kind, Size};
+use artoo_ui_kit::controls::{self, glyph_button, row_icon_button};
 use artoo_ui_kit::hover::{self, Hover};
 use artoo_ui_kit::{format, icons, px, row, theme};
 use gpui::{App, ClickEvent, Context, Entity, Rgba, SharedString, Task, Window, div, prelude::*};
@@ -409,10 +410,17 @@ impl Pipelines {
                         .into_any_element(),
                 ]
             }
-            many => (many.iter().enumerate())
-                .map(|(n, starter)| {
-                    let starter = starter.clone();
-                    row_button(("pipelines-start", n), format!("▶ {}", starter.name))
+            many => {
+                (many.iter().enumerate())
+                    .map(|(n, starter)| {
+                        let starter = starter.clone();
+                        components::button_with(
+                            ("pipelines-start", n),
+                            Kind::Outlined,
+                            Size::Row,
+                            Some("play"),
+                            &starter.name,
+                        )
                         .when(!busy, |b| {
                             let starter = starter.clone();
                             b.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
@@ -421,8 +429,9 @@ impl Pipelines {
                         })
                         .tip(format!("Runs {} on {branch}", starter.name))
                         .into_any_element()
-                })
-                .collect(),
+                    })
+                    .collect()
+            }
         }
     }
 

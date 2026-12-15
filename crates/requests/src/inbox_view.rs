@@ -185,39 +185,29 @@ fn done_switch(view: &Entity<InboxView>, on: bool) -> Stateful<Div> {
 /// The switch of the list's head: every project's rows, each naming its project, or this project's alone.
 fn all_projects(view: &Entity<InboxView>, on: bool) -> Stateful<Div> {
     let view = view.clone();
-    div()
-        .id("inbox-all-projects")
-        .flex_none()
-        .size(px(28.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(ROW_RADIUS))
-        .cursor_pointer()
-        .hover(|s| s.bg(theme::hover()))
-        .when(on, |s| s.bg(theme::selected()))
-        .child(icons::icon("layers").size(px(16.)).text_color(if on {
-            theme::text()
-        } else {
-            theme::muted()
-        }))
-        .tooltip_show_delay(artoo_ui_kit::hover::LONG)
-        .tooltip(move |_, cx| {
-            cx.new(|_| {
-                Tip(if on {
-                    "All projects: on"
-                } else {
-                    "All projects: off"
-                })
-            })
-            .into()
-        })
-        .on_click(move |_: &ClickEvent, _, cx| {
-            view.update(cx, |v, cx| {
-                v.all = !v.all;
-                cx.notify();
+    artoo_ui_kit::components::icon_button(
+        "inbox-all-projects",
+        "layers",
+        artoo_ui_kit::components::Size::Bar,
+    )
+    .when(on, |s| s.bg(theme::selected()))
+    .tooltip_show_delay(artoo_ui_kit::hover::LONG)
+    .tooltip(move |_, cx| {
+        cx.new(|_| {
+            Tip(if on {
+                "All projects: on"
+            } else {
+                "All projects: off"
             })
         })
+        .into()
+    })
+    .on_click(move |_: &ClickEvent, _, cx| {
+        view.update(cx, |v, cx| {
+            v.all = !v.all;
+            cx.notify();
+        })
+    })
 }
 
 /// Filter's menu opened, its field with the keyboard; again, it closes.
@@ -715,35 +705,11 @@ pub fn lead(face: Face, badge: Option<&'static str>, size: f32) -> Div {
                     .size(px((size_px * 0.5).round()))
                     .text_color(color),
             ),
+        // A source's face is the kit's one mark, square (Design's `h.pmark`; the components review, 2026-12-10).
         Face::Mark(_, name, Some(icon)) => {
-            let hue = monogram::hue(&name);
-            div()
-                .size(px(size_px))
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded_full()
-                .bg(monogram::tint(hue))
-                .child(icons::icon(icon).size(px(size_px * 0.6)).text_color(hue))
+            monogram::monogram_glyph(icon, monogram::hue(&name), size_px)
         }
-        Face::Mark(mark, name, None) => {
-            let hue = monogram::hue(&name);
-            div()
-                .size(px(size_px))
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded_full()
-                .bg(monogram::tint(hue))
-                .text_color(hue)
-                .text_size(px((size_px
-                    * if mark.chars().count() > 1 { 0.36 } else { 0.42 })
-                .round()))
-                .font_weight(FontWeight::BOLD)
-                .child(mark)
-        }
+        Face::Mark(mark, name, None) => monogram::monogram(&mark, monogram::hue(&name), size_px),
     };
     div()
         .relative()
@@ -1745,28 +1711,11 @@ fn what_happened(n: &Notice, thread: Option<&Thread>) -> Div {
 /// A labelled row of facts under a notice or a part (`The request`, `The issue`): the label faint in its column, the
 /// value after it.
 fn fact_row(label: impl Into<SharedString>, value: Div) -> Div {
-    let label: SharedString = label.into();
-    div()
-        .flex()
-        .items_center()
+    // A notice's facts (Design `.ip-facts`): the kit's fact, 38 high with a rule under it, a 130 key.
+    artoo_ui_kit::components::fact(label, 130., value.flex().items_center().gap(px(6.)))
         .min_h(px(38.))
         .border_b_1()
         .border_color(theme::island_border())
-        .text_size(px(13.))
-        .child(
-            div()
-                .w(px(130.))
-                .flex_none()
-                .text_color(theme::faint())
-                .child(label),
-        )
-        .child(
-            value
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .text_color(theme::body()),
-        )
 }
 
 /// The request's facts under the notice, a labelled row each: its state and author, then the pipeline, the approvals
@@ -1783,7 +1732,7 @@ fn request_facts(m: &Mr, facts: Option<&crate::list::Facts>) -> Div {
         row(
             "State",
             div()
-                .child(div().size(px(8.)).rounded_full().bg(color))
+                .child(artoo_ui_kit::components::dot_in(color))
                 .child(state),
         ),
         row(

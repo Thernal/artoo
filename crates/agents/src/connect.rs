@@ -229,36 +229,36 @@ impl Render for AgentsSettings {
         let row = |id: String, name: String, facts: String, end: Vec<gpui::AnyElement>| {
             let named = SharedString::from(name.clone());
             let why = controls::found_by(&name, &format!("{name} {facts}"));
-            controls::setting_frame(&named, div().id(SharedString::from(id)))
-                .mx(px(0.))
-                .px(px(16.))
-                .flex()
-                .items_center()
-                .gap_3()
-                .min_h(px(44.))
-                .py(px(5.))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .child(div().child(controls::found_marked(name)))
-                        .children(why.map(|word| {
-                            div()
-                                .text_size(px(11.))
-                                .text_color(theme::faint())
-                                .child(controls::found_marked(word))
-                        })),
-                )
-                .child(
-                    div()
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .gap(px(8.))
-                        .children(end),
-                )
+            // An account's row (Design's `ac2`), led by the agent's round face (the owner, 2026-12-15).
+            controls::account_look(controls::setting_frame(
+                &named,
+                div().id(SharedString::from(id)),
+            ))
+            .mx(px(0.))
+            .py(px(5.))
+            .child(artoo_ui_kit::discussion::agent_face(26.))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .child(div().child(controls::found_marked(name)))
+                    .children(why.map(|word| {
+                        div()
+                            .text_size(px(11.))
+                            .text_color(theme::faint())
+                            .child(controls::found_marked(word))
+                    })),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .children(end),
+            )
         };
         // A card an agent (Design round 92, A2): its row, its profiles, what was said, its commands by hand. One agent
         // alone is a hit of Settings' search, which frames it.
@@ -618,19 +618,11 @@ pub(crate) fn icon_button(
     glyph: &'static str,
     tip: &'static str,
 ) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id.into())
-        .flex_none()
-        .size(px(24.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(ROW_RADIUS))
-        .border_1()
-        .border_color(theme::island_border())
-        .bg(theme::hover())
-        .cursor_pointer()
-        .child(icons::icon(glyph).size(px(13.)).text_color(theme::muted()))
+    use artoo_ui_kit::components::{self, Kind, Size};
+    components::button(id.into(), Kind::Outlined, Size::Row)
+        .w(px(Size::Row.height()))
+        .px(px(0.))
+        .child(components::glyph(glyph, Kind::Outlined))
         .tip(tip)
 }
 
@@ -639,20 +631,8 @@ pub(crate) fn text_button(
     id: impl Into<SharedString>,
     label: &'static str,
 ) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id.into())
-        .flex_none()
-        .h(px(24.))
-        .px(px(8.))
-        .flex()
-        .items_center()
-        .rounded(px(ROW_RADIUS))
-        .border_1()
-        .border_color(theme::island_border())
-        .bg(theme::hover())
-        .text_size(px(12.))
-        .cursor_pointer()
-        .child(label)
+    use artoo_ui_kit::components::{self, Kind, Size};
+    components::button_with(id.into(), Kind::Outlined, Size::Row, None, label)
 }
 
 #[cfg(test)]

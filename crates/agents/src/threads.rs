@@ -254,9 +254,9 @@ fn said(look: &Look, verb: &'static str, body: AnyElement) -> gpui::Div {
         .child(div().min_w_0().text_size(px(13.)).child(body))
 }
 
-/// The agent's face: its chat's letter on its tint.
+/// The agent's face: the round face with its glyph, in its chat's hue (the owner, 2026-12-15).
 fn agent_face(look: &Look) -> gpui::Div {
-    crate::view::chat_badge(look.mark.0, look.mark.1, false)
+    artoo_ui_kit::discussion::agent_face_in(look.mark.1, 18.)
 }
 
 /// A quiet line under an earlier question: what it was answered with.
@@ -487,18 +487,21 @@ fn glyph(
     } else {
         theme::muted()
     };
-    div()
-        .id((id.0, id.1 as usize))
-        .size(px(26.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(ROW_RADIUS))
-        .cursor_pointer()
-        .when(danger, |d| d.bg(theme::danger_bg()))
-        .hover(|d| d.bg(theme::hover()))
-        .child(icons::icon(name).size(px(14.)).text_color(ink))
-        .tip(tip)
+    // A note's action, 24 (Design: a row's own tools).
+    artoo_ui_kit::components::button(
+        (id.0, id.1 as usize),
+        artoo_ui_kit::components::Kind::Quiet,
+        artoo_ui_kit::components::Size::Row,
+    )
+    .w(px(artoo_ui_kit::components::Size::Row.height()))
+    .px(px(0.))
+    .when(danger, |d| d.bg(theme::danger_bg()))
+    .child(
+        icons::icon(name)
+            .size(px(artoo_ui_kit::tokens::ICON_SIZE))
+            .text_color(ink),
+    )
+    .tip(tip)
 }
 
 /// A card's foot by its group: a draft's Edit, Delete and a send of its own; Close or Reopen what the agent did; take

@@ -148,7 +148,10 @@ formed from the app; when the owner asks for a change the design does not draw, 
   before it loads (`plugins-starting.txt`). Its Discover tab finds plugins (`market.rs`: one search of GitHub's
   topic `artoo-plugin` a session; a repository's releases and README read when it is selected or installed; the
   installed ones' updates read at the start and daily; a release's asset `<id>-sdk<N>-<target>.zip` for every Artoo whose plugin SDK is `N`, else
-  `<id>-<artoo-version>-<target>.zip` for this Artoo; an author asked about once, `plugins-trusted.txt`), and what is installed, updated or removed is staged in
+  `<id>-<artoo-version>-<target>.zip` for this Artoo; an author asked about once, `plugins-trusted.txt`; a team's host it could not search — its token refused, or not
+  reached — is a warning `band` over the list with Accounts, Design round 91 C3; Sources' menu, C2, lists the hosts searched,
+  each with a red bin that turns it off, `market::set_team`, kept in the sources-off file, and `Search <host> again`; in ⌘K's All, Plugins come first,
+  C1), and what is installed, updated or removed is staged in
   `plugins-staged/` and applied at the next start. Its Local tab is for a plugin being written: `plugins-local.txt` lists a library, a folder of them or
   a plugin's project (the newest of what it built under `target/`), read at the start beside `ARTOO_PLUGIN_DEV`; each turns on and off as an installed one does, by its id in `plugins.txt` (#273).
   `Artoo sdk-build` prints the identity a plugin built against this app must name (`ARTOO_SDK_BUILD`). The SDK has a
@@ -363,9 +366,17 @@ formed from the app; when the owner asks for a change the design does not draw, 
   (`motion::spring(duration, opening)`: spatial for `BASE`, effects for `FAST`). Design's components are
   `artoo_ui_kit::components`, one source each, with their states (#277, #278, round 94): a button (`Kind` primary,
   outlined, quiet, go, agent, destroys; `Size` 28 · 24 · 22; `button_with`, `icon_button`, `split_end`, `button_off`),
-  checkbox, radio, switch, keycap, tag (a label: its dot in its name's hue), dot, count, tabs and tab, segments and
+  checkbox, radio, switch, keycap, tag (a label: its dot in its name's hue), dot (`dot_in` a colour: a state's, a
+  call's; the unread dot is `controls::unread_dot`), count, `fact` (a labelled row, Design's `h.fact`), tabs and tab, segments and
   segment (`segment_glyph`: a view switch's words are its glyph, named in the tooltip, round 76 B), select, `field_frame`, `focused_row`, `group_head` (a list's group: body type, medium) and `section_head`
   (a pane's or a form's part: small, secondary; neither in capitals), `tooltip_box` and `floating_card` (a toast);
+  `controls`' `badge` (a word on a head, tinted in its colour or quiet; `tag` is its look), `band` (a warning's or a
+  note's line over a list, `Tone`, its link `band_link`) and `tool_empty` (a tool window with nothing yet);
+  `hover::ref_chip` and `ref_pair` (a branch or a request's two, Design's `h.bch`); `monogram` and `monogram_glyph`
+  (a source's mark, sizes `monogram::SIZES`); an agent's face is round, a person's container with the agent's glyph
+  in it, in its chat's hue (`discussion::agent_face`, `agent_face_in`, `agent_disc` hollow when the chat is gone; the
+  owner, 2026-12-15), never Design's square mark; an account's row is `controls::account_look` with `account_tile` (Design's `ac2`: a
+  host's, a tracker site's, an agent's in Settings);
   a page places them and never draws one of its own, and `controls`'
   helpers (`bar_button`, `chip`, `group`, `switch`, …) call them. Under the pointer a control lifts one step of the
   overlay scale and one more pressed, a filled one lightens (`STATE_FILL_HOVER`) and darkens; a switch or a tab has no
@@ -404,7 +415,7 @@ formed from the app; when the owner asks for a change the design does not draw, 
   `cut_with` for text drawn its own way, `shortened` for one shortened by hand). Where it is cut follows what it is:
   a path with `hover::path`, at its front so the file name stays (a name too long alone cut in its middle); a branch
   or a file's name with `hover::name`, in its middle, so names that start alike keep their endings; a request's
-  pair with `hover::branches`. An element whose own long hover already holds the whole (a row's tooltip, a card)
+  pair as Design's chips with `hover::ref_pair` (round 69 A1; a ref alone `hover::ref_chip`). An element whose own long hover already holds the whole (a row's tooltip, a card)
   cuts with `CutInTip` instead (`cut_in_tip`, `name_in_tip`, `path_in_tip`, `clamp_in_tip`): an inner tooltip, even
   an empty one, hides the outer. A row that can be picked gives its tooltip with `RowTip::row_tip(picked, …)`
   (`row_whole` beside a card), so F1 and ⌘K's `Show the whole text` open it at the row picked last, `⌘C` copying it.

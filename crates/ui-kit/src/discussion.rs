@@ -505,8 +505,19 @@ pub fn your_note(body: AnyElement) -> Div {
         )
 }
 
-/// The agent's face: its glyph in its colour on a faint disc of it, round as a person's (the owner, 2026-11-27).
+/// The agent's face: its glyph in its colour on a faint disc of it, round as a person's (the owner, 2026-11-27; and
+/// 2026-12-15: "an avatar's container with the agent's glyph inside", not Design's square mark).
 pub fn agent_face(size: f32) -> Div {
+    agent_face_in(theme::agent(), size)
+}
+
+/// `agent_face` in a chat's own hue (which of several chats it is); `ring` alone, hollow, for a chat that is gone.
+pub fn agent_face_in(hue: Rgba, size: f32) -> Div {
+    agent_disc(hue, size, false)
+}
+
+/// The agent's round face, hollow (a ring of `hue`) when its chat is gone.
+pub fn agent_disc(hue: Rgba, size: f32, gone: bool) -> Div {
     div()
         .flex_none()
         .size(px(size))
@@ -514,11 +525,14 @@ pub fn agent_face(size: f32) -> Div {
         .flex()
         .items_center()
         .justify_center()
-        .bg(crate::monogram::tint(theme::agent()))
+        .map(|s| match gone {
+            true => s.border_1().border_color(hue),
+            false => s.bg(crate::monogram::tint(hue)),
+        })
         .child(
             crate::icons::icon("bot")
-                .size(px((size * 0.6).round()))
-                .text_color(theme::agent()),
+                .size(px(((size * 0.6) / 2.).round() * 2.))
+                .text_color(hue),
         )
 }
 

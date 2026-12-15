@@ -352,18 +352,8 @@ impl Requests {
                     .items_center()
                     .gap(px(6.))
                     .min_w_0()
-                    .text_size(px(12.))
-                    .text_color(theme::accent_text())
-                    .child(
-                        icons::icon("branch")
-                            .size(px(14.))
-                            .text_color(theme::muted()),
-                    )
-                    .child(
-                        hover::branches("overview-branches", &m.source, &m.target)
-                            .min_w_0()
-                            .font_family(theme::code_font()),
-                    ),
+                    // As chips, the source filled, the target outlined (Design round 69, A1).
+                    .child(hover::ref_pair("overview-branches", &m.source, &m.target)),
             )
             // Merged: into what, by whom, when and its commit.
             .children((m.state == MrState::Merged).then(|| crate::list::merged_line(m, mine)))
@@ -621,25 +611,15 @@ fn title_row(m: &Mr, title: Title, edit: Option<Acts>) -> Div {
             }
         }))
         .child(
-            div()
-                .id("overview-title-edit")
-                .flex_none()
-                .size(px(24.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(4.))
-                .cursor_pointer()
-                .invisible()
-                .group_hover("overview-title-row", |s| s.visible())
-                .hover(|s| s.bg(theme::hover()))
-                .child(
-                    icons::icon("pencil")
-                        .size(px(14.))
-                        .text_color(theme::muted()),
-                )
-                .tip("Edit the title  ·  double-click")
-                .on_click(move |_: &ClickEvent, _, cx| pencil(Act::EditTitle, cx)),
+            artoo_ui_kit::components::icon_button(
+                "overview-title-edit",
+                "pencil",
+                artoo_ui_kit::components::Size::Row,
+            )
+            .invisible()
+            .group_hover("overview-title-row", |s| s.visible())
+            .tip("Edit the title  ·  double-click")
+            .on_click(move |_: &ClickEvent, _, cx| pencil(Act::EditTitle, cx)),
         )
         .child(
             state_chip(m)

@@ -1743,18 +1743,8 @@ fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
         .items_center()
         .gap(px(6.))
         .min_w_0()
-        .text_size(px(12.))
-        .text_color(theme::muted())
-        .child(
-            icons::icon("branch")
-                .size(px(14.))
-                .text_color(theme::muted()),
-        )
-        .child(
-            hover::branches("preview-branches", &m.source, &m.target)
-                .min_w_0()
-                .font_family(theme::code_font()),
-        )
+        // As chips, the source filled, the target outlined (Design round 69, A1).
+        .child(hover::ref_pair("preview-branches", &m.source, &m.target))
         .tip(format!("{} into {}", m.source, m.target));
     let waiting = if open && mine {
         rq.waiting_for_me(threads)
@@ -1763,31 +1753,11 @@ fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
     };
     // The facts, each a labelled row (A1): the pipeline, the approvals, the changes, the files reviewed, the
     // discussions; one not known yet is left out.
+    // Each a labelled row, the kit's (Design's `h.fact`).
     let fact = |label: &'static str, value: AnyElement| {
-        div()
-            .flex()
-            .items_center()
-            .gap(px(12.))
-            .min_h(px(24.))
-            .text_size(px(12.))
-            .child(
-                div()
-                    .w(px(112.))
-                    .flex_none()
-                    .text_color(theme::muted())
-                    .child(label),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .text_color(theme::body())
-                    .child(value),
-            )
+        artoo_ui_kit::components::fact(label, artoo_ui_kit::components::FACT_KEY, value)
     };
+
     let text = |words: String| div().child(words).into_any_element();
     let mut facts_rows: Vec<Div> = Vec::new();
     if let Some(p) = pipeline {

@@ -18,7 +18,8 @@ use artoo_shell_api::{
     BarParts, Frame, Input, Link, ListKeys, MenuItem, Pages, Parts, Screen, Snap, Typed, input_box,
 };
 use artoo_ui_kit::controls::{
-    bar_button, danger_button, empty_state, outline_button, skeleton, switch, tag,
+    Tone, band, band_link, bar_button, danger_button, empty_state, outline_button, skeleton,
+    switch, tag,
 };
 use artoo_ui_kit::hover::{self, Hover};
 use artoo_ui_kit::input::{self, Area, Edit};
@@ -132,11 +133,11 @@ fn source_heading(text: &'static str, lock: bool) -> AnyElement {
 }
 
 /// Why a host was not searched, in a word and in a sentence: a refused token says so.
-fn not_searched_words(why: &str, host: &str) -> (&'static str, String) {
+fn not_searched_words(why: &str, host: &str) -> String {
     if why.contains("refused") {
-        ("token refused", format!("{host} refused its token"))
+        "Not searched: its token was refused".to_owned()
     } else {
-        ("not reached", format!("{host} can't be reached: {why}"))
+        format!("Not searched: {host} can't be reached ({why})")
     }
 }
 
@@ -892,25 +893,12 @@ fn small_button(
     label: &str,
     accent: bool,
 ) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
-        .w(px(72.))
-        .h(px(22.))
-        .flex()
-        .items_center()
+    // Update outlined, Install and Try again quiet, as Design's plugin rows (`out sm`, `gh sm`).
+    use components::{Kind, Size};
+    let kind = if accent { Kind::Outlined } else { Kind::Quiet };
+    components::button_with(id, kind, Size::Row, None, label)
+        .min_w(px(72.))
         .justify_center()
-        .rounded(px(ROW_RADIUS))
-        .border_1()
-        .border_color(theme::island_border())
-        .text_size(px(12.))
-        .text_color(if accent {
-            theme::accent()
-        } else {
-            theme::text()
-        })
-        .cursor_pointer()
-        .hover(|s| s.bg(theme::hover()))
-        .child(label.to_owned())
 }
 
 impl Page {
@@ -1259,8 +1247,8 @@ impl Page {
             _ => {
                 let picked = self.picked_of(list).map(|i| i.key.clone());
                 let team_row = |i: &Item| i.offer.as_ref().is_some_and(|o| !o.host.is_empty());
-                // Discover with a team's host: its rows first under `From your team`, a host not searched said there,
-                // then GitHub's under `From GitHub` (Sources, #179).
+                // Discover with a team's host: its rows first under `From your team`, then GitHub's under `From
+                // GitHub` (Sources, #179); a host not searched is a band over the list (Design round 91, C3).
                 let grouped = discover && cx.global::<Market>().team.iter().any(|s| s.on);
                 let mut rows: Vec<AnyElement> = Vec::new();
                 let mut was: Option<bool> = None;
@@ -1269,22 +1257,12 @@ impl Page {
                     if grouped && was != Some(team) {
                         if team {
                             rows.push(source_heading("From your team", true));
-                            rows.extend(self.not_searched(cx));
                         } else {
                             rows.push(source_heading("From GitHub", false));
                         }
                     }
                     was = Some(team);
                     rows.push(self.row(n, item, picked.as_ref() == Some(&item.key), cx));
-                }
-                if grouped && was != Some(true) {
-                    // Nothing found on the team's hosts: the heading still says why not.
-                    let said = self.not_searched(cx);
-                    if !said.is_empty() {
-                        let mut head = vec![source_heading("From your team", true)];
-                        head.extend(said);
-                        rows.splice(0..0, head);
-                    }
                 }
                 div()
                     .id("plugins-rows")
@@ -1300,20 +1278,27 @@ impl Page {
                     .into_any_element()
             }
         };
+        let mut bands: Vec<AnyElement> = self.restart_bar(cx).into_iter().collect();
+        if discover {
+            bands.extend(self.not_searched(cx));
+        }
         div()
             .flex_1()
             .min_h_0()
             .flex()
             .flex_col()
-            // At the list's top, as Design draws it (round 91, C4).
-            .children(self.restart_bar(cx))
+            // At the list's top, as Design draws them (round 91): Restart Artoo (C4), then Discover's hosts not
+            // searched (C3), over the field; each band keeps 8 under it, the first 8 over it.
+            .when(!bands.is_empty(), |s| {
+                s.child(div().pt(px(8.)).flex().flex_col().children(bands))
+            })
             .child(self.field(cx))
             .child(body)
             .into_any_element()
     }
 
-    /// A line for each host that is on and could not be searched: its name, why in a word and `Accounts…`, the
-    /// sentence in a tooltip (Sources, #179).
+    /// A band over the list for each host that is on and could not be searched (Design round 91, C3): the amber
+    /// glyph, the host in the code font cut in its middle, why under it, and Accounts.
     fn not_searched(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let failed: Vec<(String, String)> = (cx.global::<Market>().team.iter())
             .filter(|s| s.on)
@@ -1324,47 +1309,36 @@ impl Page {
             .collect();
         (failed.into_iter().enumerate())
             .map(|(n, (host, why))| {
-                let (word, sentence) = not_searched_words(&why, &host);
                 let frame = self.frame.clone();
-                div()
-                    .id(("plugins-not-searched", n))
-                    .mx(px(8.))
-                    .mb(px(4.))
-                    .px(px(8.))
-                    .h(px(artoo_ui_kit::height::ROW))
+                let words = div()
                     .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .rounded(px(ROW_RADIUS))
-                    .bg(theme::warning_bg())
-                    .text_size(px(12.))
+                    .flex_col()
+                    .gap(px(3.))
+                    .min_w_0()
                     .child(
-                        icons::icon("circle-x")
-                            .size(px(12.))
-                            .text_color(theme::warning()),
+                        hover::name(("plugins-not-searched-host", n), host.clone())
+                            .font_family(theme::code_font())
+                            .text_size(px(12.)),
                     )
-                    .child(
-                        hover::cut(("plugins-not-searched-host", n), host)
-                            .flex_1()
-                            .min_w_0()
-                            .text_color(theme::text()),
-                    )
-                    .child(div().flex_none().text_color(theme::warning()).child(word))
                     .child(
                         div()
-                            .id(("plugins-accounts", n))
-                            .flex_none()
-                            .cursor_pointer()
-                            .text_color(theme::accent_text())
-                            .hover(|s| s.underline())
-                            .child("Accounts…")
-                            .on_click(move |_: &ClickEvent, _, cx| {
-                                cx.stop_propagation();
-                                frame.open_settings(artoo_hosts_api::connect::SETTINGS, cx)
-                            }),
-                    )
-                    .tip_two("Not searched", sentence)
-                    .into_any_element()
+                            .text_size(px(12.))
+                            .child(not_searched_words(&why, &host)),
+                    );
+                let accounts = band_link(("plugins-accounts", n), "Accounts")
+                    .on_click(move |_: &ClickEvent, _, cx| {
+                        cx.stop_propagation();
+                        frame.open_settings(artoo_hosts_api::connect::SETTINGS, cx)
+                    })
+                    .into_any_element();
+                band(
+                    ("plugins-not-searched", n),
+                    Tone::Warning,
+                    "triangle-alert",
+                    words,
+                    Some(accounts),
+                )
+                .into_any_element()
             })
             .collect()
     }
@@ -1372,38 +1346,72 @@ impl Page {
     /// Sources' menu under its button: GitHub's public search, always on, and each host with a token, switched on or
     /// off; `Sign in to another host…` is Settings → Accounts.
     fn sources_menu(&mut self, at: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
+        /// A host longer than `most` letters, cut in its middle so its start and its domain stay (Design: a long host
+        /// cut in its middle); its whole is in the bin's tooltip.
+        fn middle(host: &str, most: usize) -> String {
+            let letters: Vec<char> = host.chars().collect();
+            if letters.len() <= most {
+                return host.to_owned();
+            }
+            // The domain's last two parts whole (`example.com`) when they fit in half of it.
+            let domain = host.rsplitn(3, '.').take(2).map(str::len).sum::<usize>() + 1;
+            let tail = if domain <= most / 2 {
+                domain
+            } else {
+                most * 2 / 5
+            };
+            let head = most - tail - 1;
+            let start: String = letters[..head].iter().collect();
+            let end: String = letters[letters.len() - tail..].iter().collect();
+            format!("{start}…{end}")
+        }
         let market = cx.global::<Market>();
+        // Design round 91 C2: one line a source; GitHub's public repositories always, ticked; a host you signed in to
+        // with a red bin in its switch's place, which takes it out of Sources (kept off; Search it again brings it back).
         let mut items = vec![
-            MenuItem::off("Search for plugins on"),
-            MenuItem::new("GitHub", |_, _| {})
-                .under("Public repositories")
+            MenuItem::new("Public on GitHub", |_, _| {})
+                .icon("globe")
                 .note("check", "Always searched")
                 .tip_two("Always searched", "Public repositories need no account"),
         ];
-        items.extend(market.team.iter().map(|s| {
+        items.extend(market.team.iter().filter(|s| s.on).map(|s| {
             let host = s.host.clone();
-            let item = MenuItem::new(s.host.clone(), move |_, cx| {
-                let on = (cx.global::<Market>().team.iter())
-                    .find(|s| s.host == host)
-                    .is_some_and(|s| !s.on);
-                market::set_team(&host, on, cx)
+            MenuItem::new(middle(&s.host, 26), move |_, cx| {
+                market::set_team(&host, false, cx)
             })
-            .under(s.holds.clone())
-            .switch(s.on);
-            if s.who.is_empty() {
-                item
-            } else {
-                item.quiet(format!("@{}", s.who))
-            }
+            .icon("pull-request")
+            .note("trash", format!("Remove {} from Sources", s.host))
+            // What it holds and as whom, on the row's hover.
+            .tip_two(
+                s.host.clone(),
+                match s.who.is_empty() {
+                    true => s.holds.clone(),
+                    false => format!("{} · as @{}", s.holds, s.who),
+                },
+            )
         }));
+        let gone: Vec<MenuItem> = (market.team.iter().filter(|s| !s.on))
+            .map(|s| {
+                let host = s.host.clone();
+                MenuItem::new(format!("Search {} again", s.host), move |_, cx| {
+                    market::set_team(&host, true, cx)
+                })
+                .icon("plus")
+            })
+            .collect();
         let frame = self.frame.clone();
-        let accounts = vec![
+        let mut accounts = gone;
+        accounts.push(
             MenuItem::new("Sign in to another host…", move |_, cx| {
                 frame.open_settings(artoo_hosts_api::connect::SETTINGS, cx)
             })
-            .icon("settings"),
-        ];
-        self.frame.menu(at, vec![items, accounts], cx);
+            .icon("plus"),
+        );
+        self.frame.titled_menu(
+            at,
+            vec![(Some("Search for plugins on"), items), (None, accounts)],
+            cx,
+        );
     }
 
     /// One fact of a plugin's page: its glyph and its value, in one row with the others; what it is, in its tooltip
@@ -1927,42 +1935,30 @@ impl Page {
             ),
         };
         let words = div()
-            .flex_1()
-            .min_w_0()
             .flex()
             .flex_wrap()
             .gap(px(4.))
-            .text_size(px(13.))
-            .text_color(theme::text())
             .when(!names.is_empty(), |s| {
-                s.child(div().font_weight(gpui::FontWeight::SEMIBOLD).child(names))
+                s.child(
+                    div()
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .text_color(theme::text())
+                        .child(names),
+                )
             })
             .child(rest);
+        let restart = bar_button("plugins-restart-now", "Restart Artoo", "", true)
+            .on_click(|_: &ClickEvent, _, cx| cx.restart())
+            .into_any_element();
         Some(
-            div()
-                .flex_none()
-                .mx(px(6.))
-                .mt(px(6.))
-                .px(px(10.))
-                .py(px(6.))
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .rounded(px(8.))
-                .border_1()
-                .border_color(theme::island_border())
-                .bg(theme::info_bg())
-                .child(
-                    icons::icon("refresh-cw")
-                        .size(px(14.))
-                        .text_color(theme::accent()),
-                )
-                .child(words)
-                .child(
-                    bar_button("plugins-restart-now", "Restart Artoo", "", true)
-                        .on_click(|_: &ClickEvent, _, cx| cx.restart()),
-                )
-                .into_any_element(),
+            band(
+                "plugins-restart",
+                Tone::Info,
+                "refresh-cw",
+                words,
+                Some(restart),
+            )
+            .into_any_element(),
         )
     }
 }
@@ -2130,9 +2126,10 @@ fn scope(page: Entity<Page>, frame: Rc<dyn Frame>) -> Search {
         placeholder: "Search plugins",
         go: GO,
         order: 70,
+        // In All, first: a plugin named is what the words were for (Design round 91, C1).
         all: AllOf {
             few: 3,
-            order: 70,
+            order: 1,
             prefix: None,
             alone: false,
         },
@@ -2157,6 +2154,10 @@ fn scope(page: Entity<Page>, frame: Rc<dyn Frame>) -> Search {
                 };
                 let stars = item.stars;
                 let lock = item.offer.as_ref().is_some_and(|o| o.private);
+                let private = match item.author.is_empty() {
+                    true => "Private: from your team's repository".to_owned(),
+                    false => format!("Private: from your team's repository, by {}", item.author),
+                };
                 let mark = item
                     .name
                     .chars()
@@ -2192,13 +2193,9 @@ fn scope(page: Entity<Page>, frame: Rc<dyn Frame>) -> Search {
                     .mark(mark, hue)
                     .verb(verb)
                     .tip(by)
-                    .in_folder();
+                    .about();
                 found.push(match stars {
-                    None if lock => find.badge(
-                        "lock",
-                        None,
-                        "Private: from your team's repository, no stars",
-                    ),
+                    None if lock => find.badge("lock", None, private),
                     Some(n) => find.badge_text(
                         "star",
                         short_count(n),

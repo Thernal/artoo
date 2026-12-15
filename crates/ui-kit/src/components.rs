@@ -10,8 +10,8 @@
 use crate::{focus, icons, theme, tokens, words};
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    Div, ElementId, FontWeight, InteractiveElement, ParentElement, Rgba, SharedString, Stateful,
-    StatefulInteractiveElement, Styled, div, px,
+    Div, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, Rgba, SharedString,
+    Stateful, StatefulInteractiveElement, Styled, div, px,
 };
 
 /// A button's kind (Design's `.btn.pri`, `.out`, `.gh`, `.go`, `.agentb`, `.bad`).
@@ -371,11 +371,17 @@ pub fn tag(name: impl Into<SharedString>) -> Div {
 
 /// A colour's dot alone: 8, the hue of `name`.
 pub fn dot(name: &str) -> Div {
+    dot_in(theme::identity(name).0)
+}
+
+/// A colour's dot alone, 8, in `color`: a state's, a call's, a status's (Design's `h.dot`, merged from the 7, 8 and 9 px
+/// dots). The unread dot is its own (`controls::unread_dot`).
+pub fn dot_in(color: impl Into<gpui::Hsla>) -> Div {
     div()
         .flex_none()
         .size(px(8.))
         .rounded_full()
-        .bg(theme::identity(name).0)
+        .bg(color.into())
 }
 
 /// A count: caption type, medium, its figures even, on a round faint fill at least 18 wide.
@@ -609,6 +615,37 @@ pub fn group_head(text: impl Into<SharedString>) -> Div {
         .text_color(theme::body())
         .child(text.into())
 }
+
+/// A fact as a labelled row (Design's `h.fact`, round 69 A1): its name in the third text, `key` wide, its value in
+/// body text after it, at least 32 high, body type. A notice's facts (`.ip-facts`) are 38 with a rule under each and
+/// a 130 key: the caller adds the rule and the height.
+pub fn fact(label: impl Into<SharedString>, key: f32, value: impl IntoElement) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .min_h(px(32.))
+        .text_size(px(tokens::FONT_SIZE_BODY))
+        .child(
+            div()
+                .w(px(key))
+                .flex_none()
+                .text_color(theme::faint())
+                .child(label.into()),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .items_center()
+                .gap(px(tokens::SPACE_6))
+                .text_color(theme::body())
+                .child(value),
+        )
+}
+
+/// A fact's key, as Design draws it in a preview: 120.
+pub const FACT_KEY: f32 = 120.;
 
 /// A section's quiet name (Design's `.sh`): a pane's, a page's part, Recent, Pinned; small type in the secondary
 /// text, sentence case.

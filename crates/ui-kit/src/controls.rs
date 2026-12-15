@@ -743,6 +743,75 @@ pub fn empty_state(
         .children(action.map(|a| div().pt(px(6.)).child(a)))
 }
 
+/// What a `band` says: a fact to act on (the accent), or something left undone (amber).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Tone {
+    Info,
+    Warning,
+}
+
+/// A band over a list, about the whole of it (Design's `pz-band` and `pz-miss`, round 91: Restart Artoo, a host not
+/// searched): its glyph in its tone at the start, centred on its words, the words, and the way on at its end; the
+/// tone's 08 tint inside a ring of its 22–24, a card's corner, 12 px in from the list's sides.
+pub fn band(
+    id: impl Into<gpui::ElementId>,
+    tone: Tone,
+    icon: &'static str,
+    words: impl IntoElement,
+    end: Option<AnyElement>,
+) -> gpui::Stateful<Div> {
+    let (hue, ring, glyph, ink) = match tone {
+        Tone::Info => (
+            theme::tint(theme::T::Accent, 8),
+            theme::tint(theme::T::Accent, 24),
+            theme::link(),
+            theme::text(),
+        ),
+        Tone::Warning => (
+            theme::tint(theme::T::Warning, 8),
+            theme::tint(theme::T::Warning, 22),
+            theme::attention_text(),
+            theme::attention_text(),
+        ),
+    };
+    div()
+        .id(id)
+        .flex_none()
+        .mx(px(12.))
+        .mb(px(8.))
+        .pl(px(10.))
+        .pr(px(8.))
+        .py(px(7.))
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .rounded(px(crate::tokens::RADIUS_MD))
+        .bg(hue)
+        .border_1()
+        .border_color(ring)
+        .text_size(px(12.5))
+        .text_color(ink)
+        .child(
+            icons::icon(icon)
+                .flex_none()
+                .size(px(14.))
+                .text_color(glyph),
+        )
+        .child(div().flex_1().min_w_0().child(words))
+        .children(end)
+}
+
+/// A band's way on: a link (`Accounts`).
+pub fn band_link(id: impl Into<gpui::ElementId>, label: &'static str) -> gpui::Stateful<Div> {
+    div()
+        .id(id)
+        .flex_none()
+        .cursor_pointer()
+        .text_color(theme::link())
+        .hover(|s| s.underline())
+        .child(label)
+}
+
 /// The glyph on a tile of its own, as Linear's empty states have it (Design rounds 80 C1 and 82 A2).
 fn empty_tile(icon: &'static str) -> Div {
     div()
@@ -796,17 +865,75 @@ pub fn empty_line(text: impl Into<SharedString>) -> Div {
         .child(text.into())
 }
 
+/// An account's row look (Design's `ac2`, drawn in five places, one look now): its lead (`account_tile`, or an agent's
+/// round face), its name with who after it quiet, then its state and buttons at the end; at least 48 high, 16 in, 10
+/// between. A Settings row's frame takes it as well (`account_look(setting_frame(…))`).
+pub fn account_look<E: Styled>(row: E) -> E {
+    row.flex()
+        .items_center()
+        .gap(px(10.))
+        .min_h(px(48.))
+        .px(px(16.))
+}
+
+/// An account's tile (Design's `ac-g`): its glyph, 14, on the faint fill, 26 square with a 7 corner (a host, a
+/// tracker's site).
+pub fn account_tile(icon: &'static str) -> Div {
+    div()
+        .flex_none()
+        .size(px(26.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(7.))
+        .bg(theme::hover())
+        .child(
+            crate::icons::icon(icon)
+                .size(px(crate::tokens::ICON_SIZE))
+                .text_color(theme::muted()),
+        )
+}
+
+/// A badge on a head (Design's `bdg`: `To your agent`, a line `Changed`): its words in `color` on the colour's faint
+/// ground inside a ring of it, or, with no colour, quiet inside the edge (`Draft`, `Line gone`); 18 high, a badge's
+/// corner.
+pub fn badge(
+    id: impl Into<gpui::ElementId>,
+    words: impl Into<SharedString>,
+    color: Option<Rgba>,
+) -> gpui::Stateful<Div> {
+    badge_look(words, color).id(id)
+}
+
+/// `badge`'s look, with no id: a word on a row or a head that nothing hovers (`latest`, `new`, `dev`).
+pub fn badge_look(words: impl Into<SharedString>, color: Option<Rgba>) -> Div {
+    div()
+        .flex_none()
+        .h(px(18.))
+        .px(px(6.))
+        .flex()
+        .items_center()
+        .gap(px(4.))
+        .rounded(px(crate::tokens::RADIUS_XS))
+        .border_1()
+        .text_size(px(11.))
+        .font_weight(FontWeight::MEDIUM)
+        .map(|s| match color {
+            Some(color) => s
+                .bg(Rgba { a: 0.10, ..color })
+                .border_color(Rgba { a: 0.30, ..color })
+                .text_color(color),
+            None => s.border_color(theme::border()).text_color(theme::muted()),
+        })
+        .child(words.into())
+}
+
 /// A small rounded label in a preview's head: the pipeline, the approvals.
 /// A small label in a thin ring of `color`, beside a row's title: a version's role, a commit's ref, a state.
+/// A status word in `color` (`latest`, `you viewed`, `dev`): the badge's look (`badge_look`), one drawing for every
+/// word on a row or a head.
 pub fn tag(text: impl Into<SharedString>, color: Rgba) -> Div {
-    div()
-        .px(px(6.))
-        .rounded_full()
-        .border_1()
-        .border_color(color)
-        .text_size(px(10.))
-        .text_color(color)
-        .child(text.into())
+    badge_look(text, Some(color))
 }
 
 pub fn pill(text: String, color: Rgba) -> Div {

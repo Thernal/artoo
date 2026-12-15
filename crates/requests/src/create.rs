@@ -2671,19 +2671,12 @@ fn menu_row(
     on: bool,
     at: bool,
 ) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
-        .h(px(28.))
-        .px(px(8.))
-        .flex()
-        .items_center()
+    // A menu's row (the kit's `row`, as `menu` draws its entries): the one the keys are at is lit.
+    artoo_ui_kit::row(id, at)
+        .h(px(artoo_ui_kit::height::ROW))
         .gap(px(8.))
-        .rounded(px(tokens::RADIUS_SM))
-        .cursor_pointer()
         .text_size(px(tokens::FONT_SIZE_BODY))
         .text_color(theme::text())
-        .when(at, |s| s.bg(theme::overlay(5)))
-        .hover(|s| s.bg(theme::overlay(4)))
         .child(
             div()
                 .flex_none()

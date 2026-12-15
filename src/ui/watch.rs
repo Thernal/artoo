@@ -270,7 +270,7 @@ impl Workspace {
                 .text_color(theme::muted())
                 .cursor_pointer()
                 .hover(|s| s.bg(theme::hover()).text_color(theme::text()))
-                .child(div().size(px(7.)).rounded_full().bg(status.color()))
+                .child(artoo_ui_kit::components::dot_in(status.color()))
                 .child(status.label())
                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                     this.refresh(&super::Refresh, window, cx)

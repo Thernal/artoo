@@ -706,26 +706,12 @@ pub(super) enum Erase {
     Archive,
 }
 
-/// A tag on a note's head (Design round 70 C1): `To your agent` in the agent's colour on its tint, or `Draft`
-/// outlined.
-fn note_tag(words: impl Into<gpui::SharedString>, agent: bool) -> gpui::Div {
-    let frame = div()
-        .flex_none()
-        .h(px(18.))
-        .px(px(6.))
-        .flex()
-        .items_center()
-        .rounded(px(4.))
-        .text_size(px(11.))
-        .font_weight(gpui::FontWeight::MEDIUM)
-        .child(words.into());
-    match agent {
-        true => frame
-            .bg(artoo_ui_kit::monogram::tint(theme::agent()))
-            .text_color(theme::agent()),
-        false => frame
-            .border_1()
-            .border_color(theme::border())
-            .text_color(theme::muted()),
-    }
+/// A badge on a note's head (Design round 70 C1): `To your agent` in the agent's colour, or `Draft` quiet.
+fn note_tag(words: impl Into<gpui::SharedString>, agent: bool) -> gpui::Stateful<gpui::Div> {
+    let words = words.into();
+    artoo_ui_kit::controls::badge(
+        gpui::SharedString::from(format!("note-tag-{words}")),
+        words,
+        agent.then(theme::agent),
+    )
 }

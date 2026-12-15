@@ -272,30 +272,20 @@ impl Requests {
         } = card;
         let fold = {
             let (acts, key) = (acts.clone(), key.clone());
-            div()
-                .id((id.0, id.1 * 2 + 1))
-                .flex_none()
-                .size(px(20.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(4.))
-                .cursor_pointer()
-                .hover(|s| s.bg(theme::hover()))
-                .child(
-                    icons::icon(if folded {
-                        "chevron-right"
-                    } else {
-                        "chevron-down"
-                    })
-                    .size(px(14.))
-                    .text_color(theme::faint()),
-                )
-                .tip(if folded { "Unfold" } else { "Fold" })
-                .on_click(move |_: &ClickEvent, _, cx| {
-                    cx.stop_propagation();
-                    acts(Act::FoldCard(key.clone()), cx)
-                })
+            artoo_ui_kit::components::icon_button(
+                (id.0, id.1 * 2 + 1),
+                if folded {
+                    "chevron-right"
+                } else {
+                    "chevron-down"
+                },
+                artoo_ui_kit::components::Size::Inner,
+            )
+            .tip(if folded { "Unfold" } else { "Fold" })
+            .on_click(move |_: &ClickEvent, _, cx| {
+                cx.stop_propagation();
+                acts(Act::FoldCard(key.clone()), cx)
+            })
         };
         // Who and when, the card's chevron after the time, its place in both states.
         let who = |(name, mine, when, _): &(String, bool, Option<i64>, String),

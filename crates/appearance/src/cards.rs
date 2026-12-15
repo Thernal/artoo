@@ -381,22 +381,8 @@ pub fn small_button(
     id: impl Into<gpui::ElementId>,
     label: impl Into<gpui::SharedString>,
 ) -> gpui::Stateful<Div> {
-    div()
-        .id(id)
-        .flex_none()
-        .px(px(10.))
-        .h(px(artoo_ui_kit::height::ROW))
-        .flex()
-        .items_center()
-        .gap(px(6.))
-        .rounded(px(ROW_RADIUS))
-        .border_1()
-        .border_color(theme::island_border())
-        .bg(theme::panel())
-        .text_size(px(12.))
-        .cursor_pointer()
-        .hover(|s| s.bg(theme::hover()))
-        .child(label.into())
+    use artoo_ui_kit::components::{self, Kind, Size};
+    components::button(id, Kind::Outlined, Size::Row).child(label.into())
 }
 
 /// A theme as Set up's Look offers it: the window in small — its tabs down the left, the first picked, and a few

@@ -198,6 +198,12 @@ impl Find {
     }
 
     /// What ↵ does here, said in the foot: `install`.
+    /// Its detail is what it does, said after its name in the text's face (a plugin's).
+    pub fn about(mut self) -> Self {
+        self.wear.about = true;
+        self
+    }
+
     pub fn verb(mut self, verb: &'static str) -> Self {
         self.wear.verb = verb;
         self
