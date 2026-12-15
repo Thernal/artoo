@@ -175,7 +175,6 @@ impl Review {
             .min_w_0()
             // Never taller than the window: a page scrolls inside it (#11).
             .min_h_0()
-            .bg(theme::editor())
             .border_2()
             .border_color(border)
             .on_mouse_down(MouseButton::Left, move |_, _, cx| {

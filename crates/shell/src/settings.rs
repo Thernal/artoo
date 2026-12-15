@@ -5,7 +5,7 @@
 use artoo_shell_api::settings::{Page, SettingsHost, SettingsRenderer};
 use artoo_ui_kit::hover::Hover as _;
 use artoo_ui_kit::{
-    GAP, ROW_RADIUS, height, icons, island, keys, motion, px, theme, tokens, words,
+    GAP, ROW_RADIUS, height, icons, island_frame, keys, motion, px, theme, tokens, words,
 };
 use gpui::{AnyElement, ClickEvent, FontWeight, SharedString, div, prelude::*};
 use std::rc::Rc;
@@ -118,7 +118,7 @@ fn page(page: Page, host: Rc<dyn SettingsHost>) -> AnyElement {
         .px(px(GAP))
         .pb(px(GAP))
         .child(
-            island()
+            island_frame()
                 .flex_1()
                 .flex_row()
                 .bg(theme::editor())

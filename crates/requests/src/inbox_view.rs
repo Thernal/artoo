@@ -20,7 +20,7 @@ use artoo_ui_kit::marked::{self, Marked};
 use artoo_ui_kit::motion;
 use artoo_ui_kit::room::Heights;
 use artoo_ui_kit::{
-    ROW_RADIUS, components, format, fresh, gap, icons, island, monogram, px, theme, tokens, words,
+    ROW_RADIUS, components, format, fresh, icons, island, monogram, px, theme, tokens, words,
 };
 use format::plural;
 use gpui::{
@@ -490,7 +490,6 @@ pub fn loading(width: f32) -> AnyElement {
     div()
         .size_full()
         .flex()
-        .gap(px(gap()))
         .child(
             island()
                 .w(px(width))
@@ -498,13 +497,8 @@ pub fn loading(width: f32) -> AnyElement {
                 .child(head_box().child(tint(34., 8., 16.)))
                 .children(rows.map(|(title, gist)| skeleton_row(title, gist))),
         )
-        .child(
-            island()
-                .flex_1()
-                .min_w_0()
-                .bg(theme::editor())
-                .child(skeleton_preview()),
-        )
+        .child(artoo_ui_kit::pane_rule(true))
+        .child(island().flex_1().min_w_0().child(skeleton_preview()))
         .into_any_element()
 }
 
@@ -591,7 +585,6 @@ fn skeleton_preview() -> Div {
 pub fn failed(what: &str, why: String) -> AnyElement {
     island()
         .flex_1()
-        .bg(theme::editor())
         .child(controls::empty_state(
             "inbox",
             words::say(what).into_owned(),
@@ -647,7 +640,6 @@ pub fn empty(
     });
     island()
         .flex_1()
-        .bg(theme::editor())
         // Its button's room kept when there is none, so switching the filter moves nothing.
         .child(controls::empty_state(
             "inbox",
@@ -903,83 +895,81 @@ fn draw_row(row: RowDraw) -> Stateful<Div> {
         cut.push((Some(gist_cut.clone()), gist.clone().into()));
     }
     cut.push((None, tip.into()));
-    // Apart from the list's edges and rounded, as the requests' rows are (Design round 73 A1).
-    div()
-        .id(id)
-        .mx(px(6.))
-        .my(px(1.))
-        .px(px(10.))
-        .py(px(8.))
-        .flex()
-        .items_center()
-        .gap(px(10.))
-        .rounded(px(ROW_RADIUS))
-        .cursor_pointer()
-        .when(on, |s| s.bg(theme::selected()))
-        .when(!on, |s| s.hover(|s| s.bg(theme::hover())))
-        // The keys on it: Design's focus ring inside its edge, until the pointer moves.
-        .when(
-            on && artoo_ui_kit::focus::ringed(artoo_ui_kit::focus::LIST),
-            artoo_ui_kit::components::focus_ring,
-        )
-        // Read where it is: the dot fades and the title's weight goes regular (round 41).
-        .child(motion::toward(
-            div()
-                .flex_none()
-                .size(px(7.))
-                .rounded_full()
-                .bg(theme::accent()),
-            SharedString::from(format!("inbox-dot-{key}")),
-            fresh,
-            false,
-            motion::FAST,
-            |dot, v| dot.opacity(v),
-        ))
-        .child(lead)
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .gap(px(2.))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .line_height(px(20.))
-                        .child(motion::toward(
-                            hover::cut_in_row(title.clone(), title, &title_cut).flex_1(),
-                            SharedString::from(format!("inbox-title-{key}")),
-                            fresh,
-                            false,
-                            motion::FAST,
-                            discussion::unread_title,
-                        ))
-                        .children((!project.is_empty()).then(|| {
-                            hover::cut_in_row(project.to_owned(), project.to_owned(), &project_cut)
-                                .flex_none()
-                                .max_w(px(110.))
-                                .text_size(px(11.))
-                                .text_color(theme::muted())
-                        }))
-                        .children(source)
-                        .child(
-                            format::time_cell(at)
-                                .text_size(px(11.))
-                                .text_color(theme::faint()),
-                        ),
-                )
-                .children(gist.map(|gist| {
-                    hover::cut_in_row(gist.clone(), gist, &gist_cut)
-                        .h(px(16.))
-                        .text_size(px(12.))
-                        .line_height(px(16.))
-                        .text_color(theme::muted())
-                })),
-        )
-        .row_tip_cut(on, cut)
+    // An item of its own, apart from the next, as the lists' rows are (Design round 73, the Inbox's items apart).
+    components::list_item(
+        div()
+            .id(id)
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .cursor_pointer(),
+        on,
+    )
+    .mx(px(components::LIST_SIDE))
+    .mb(px(components::LIST_ITEM_GAP))
+    // The keys on it: Design's focus ring inside its edge, until the pointer moves.
+    .when(
+        on && artoo_ui_kit::focus::ringed(artoo_ui_kit::focus::LIST),
+        artoo_ui_kit::components::focus_ring,
+    )
+    // Read where it is: the dot fades and the title's weight goes regular (round 41).
+    .child(motion::toward(
+        div()
+            .flex_none()
+            .size(px(7.))
+            .rounded_full()
+            .bg(theme::accent()),
+        SharedString::from(format!("inbox-dot-{key}")),
+        fresh,
+        false,
+        motion::FAST,
+        |dot, v| dot.opacity(v),
+    ))
+    .child(lead)
+    .child(
+        div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .line_height(px(20.))
+                    .child(motion::toward(
+                        hover::cut_in_row(title.clone(), title, &title_cut).flex_1(),
+                        SharedString::from(format!("inbox-title-{key}")),
+                        fresh,
+                        false,
+                        motion::FAST,
+                        discussion::unread_title,
+                    ))
+                    .children((!project.is_empty()).then(|| {
+                        hover::cut_in_row(project.to_owned(), project.to_owned(), &project_cut)
+                            .flex_none()
+                            .max_w(px(110.))
+                            .text_size(px(11.))
+                            .text_color(theme::muted())
+                    }))
+                    .children(source)
+                    .child(
+                        format::time_cell(at)
+                            .text_size(px(11.))
+                            .text_color(theme::faint()),
+                    ),
+            )
+            .children(gist.map(|gist| {
+                hover::cut_in_row(gist.clone(), gist, &gist_cut)
+                    .h(px(16.))
+                    .text_size(px(12.))
+                    .line_height(px(16.))
+                    .text_color(theme::muted())
+            })),
+    )
+    .row_tip_cut(on, cut)
 }
 
 /// The face of notice `n`: who it came from, or what happened when nobody is named.
@@ -1556,9 +1546,10 @@ pub fn notice_head(n: &Notice, ix: usize, on: &OnInbox) -> AnyElement {
     let (open, done) = (on.clone(), on.clone());
     div()
         .flex_none()
-        .h(px(48.))
-        .pl(px(20.))
-        .pr(px(12.))
+        // As tall as the list's head, on its line (Design round 73, the Inbox's bars lined up).
+        .h(px(44.))
+        .pl(px(24.))
+        .pr(px(14.))
         .flex()
         .items_center()
         .gap(px(8.))

@@ -1193,10 +1193,14 @@ impl Workspace {
                         .collect();
                     this.open_menu(e.position(), vec![order], cx);
                 }));
+        // The list's second bar (Design round 69 A4, `.lbar2`): 40 tall, 12 in from the pane's edges.
         let menus = div()
+            .flex_none()
+            .h(artoo_ui_kit::px(40.))
+            .px(artoo_ui_kit::px(12.))
             .flex()
             .items_center()
-            .gap_2()
+            .gap(artoo_ui_kit::px(6.))
             .child(states)
             .children((!past).then_some(grouping))
             .children((!past).then_some(sorting))

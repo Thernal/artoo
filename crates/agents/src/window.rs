@@ -25,7 +25,7 @@ use artoo_ui_kit::input::{self, Area};
 use artoo_ui_kit::{ROW_RADIUS, icons, px, theme};
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, FontWeight, KeyDownEvent, MouseButton, Render,
-    Window, div, prelude::*,
+    WeakEntity, Window, div, prelude::*,
 };
 use std::cell::Cell;
 use std::rc::Rc;
@@ -155,7 +155,12 @@ pub fn tool(
             find_area: Area::default(),
         }
     });
-    let (opened, keys, typed) = (window.clone(), window.clone(), window.clone());
+    let (opened, keys, typed, headed) = (
+        window.clone(),
+        window.clone(),
+        window.clone(),
+        window.downgrade(),
+    );
     let typing = window.read(cx).typing.clone();
     Tool {
         id: WINDOW,
@@ -187,6 +192,10 @@ pub fn tool(
         })),
         level: None,
         actions: None,
+        head: Some(Rc::new(move |cx| {
+            let window = headed.upgrade()?;
+            window.read(cx).head(headed.clone(), cx)
+        })),
     }
 }
 
@@ -325,6 +334,9 @@ impl AgentsWindow {
 
     /// ↑ ↓ pick a session in the list, ↵ opens it.
     fn list_key(&mut self, key: ListKey, cx: &mut Context<Self>) -> bool {
+        if key == ListKey::Done {
+            return self.done_first(cx);
+        }
         let all = self.sessions(cx);
         if self.open_session(&all).is_some() || all.is_empty() {
             return false;
@@ -350,9 +362,37 @@ impl AgentsWindow {
                 let Some(i) = at else { return false };
                 self.level = Level::Chat(list[i].chat.session.clone());
             }
-            ListKey::Delete => return false,
+            ListKey::Delete | ListKey::Done => return false,
         }
         cx.notify();
+        true
+    }
+
+    /// E in the open chat (Design round 75 D3, "Done  E"): the first thing it says it did, under Needs you, closed.
+    fn done_first(&mut self, cx: &mut Context<Self>) -> bool {
+        let list = self.sessions(cx);
+        let Some(chat) = self.open_session(&list).map(|s| s.chat.clone()) else {
+            return false;
+        };
+        let first = {
+            let chats = self.chats.read(cx);
+            let listening = chats.listening();
+            let comments = self.comments.read(cx).list.clone();
+            threads::grouped(&comments, &chat, &chats.list, &|x: &str| {
+                listening.contains(x)
+            })
+            .into_iter()
+            .find(|(g, _)| *g == Group::NeedsYou)
+            .and_then(|(_, l)| {
+                l.into_iter()
+                    .find(|c| c.state == State::Addressed)
+                    .map(|c| c.id)
+            })
+        };
+        let Some(id) = first else {
+            return false;
+        };
+        self.own(Own::Close(id), cx);
         true
     }
 
@@ -1197,15 +1237,27 @@ impl AgentsWindow {
             .into_any_element()
     }
 
-    /// A session: its head, then its discussions (`threads`) — what needs you first —, and while there are drafts the
-    /// field for a message to go with them and Send all at the foot, as a request's Discussions window has Submit
-    /// review (the owner, 2026-11-27: no chat).
-    fn session_view(
+    /// The open chat's row as the window's head (Design round 75 D1): its face, the agent, its title and ▾ to the chats'
+    /// list, the other chats waiting for you counted after it, its ⋯; the shell puts it before ×. None with no chat
+    /// open: the window's own title then.
+    pub(crate) fn head(&self, this: WeakEntity<Self>, cx: &App) -> Option<AnyElement> {
+        let list = self.sessions(cx);
+        let s = self.open_session(&list)?;
+        let total = list.len();
+        let others_wait = list
+            .iter()
+            .filter(|o| o.waits() && o.chat.session != s.chat.session)
+            .count();
+        Some(self.chat_head(s, total, others_wait, this, cx))
+    }
+
+    fn chat_head(
         &self,
         s: &Session,
         total: usize,
         others_wait: usize,
-        cx: &mut Context<Self>,
+        this: WeakEntity<Self>,
+        cx: &App,
     ) -> AnyElement {
         // What it is doing, then the chats it leads to.
         let back_tip: gpui::SharedString = if others_wait > 0 {
@@ -1263,24 +1315,31 @@ impl AgentsWindow {
                     .text_color(theme::warning())
                     .child(others_wait.to_string())
             }))
-            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                this.level = Level::List;
-                cx.notify();
-            }));
+            .on_click({
+                let this = this.clone();
+                move |_: &ClickEvent, _, cx| {
+                    this.update(cx, |w, cx| {
+                        w.level = Level::List;
+                        cx.notify();
+                    })
+                    .ok();
+                }
+            });
         let (session, agent) = (s.chat.session.clone(), s.chat.agent.clone());
+        let (host, frame) = (self.host(), self.frame.clone());
         let more = artoo_ui_kit::components::icon_button(
             "agents-chat-more",
             "ellipsis",
             artoo_ui_kit::components::Size::Row,
         )
         .tip("More: Rename, Archive, Delete…")
-        .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
+        .on_click(move |e: &ClickEvent, _, cx| {
             let at = e.position();
-            let w = cx.entity().downgrade();
+            let w = this.clone();
             let (rename, archive, delete) = (session.clone(), session.clone(), session.clone());
-            let (agent, host) = (agent.clone(), this.host());
+            let (agent, host, frame) = (agent.clone(), host.clone(), frame.clone());
             let (w1, w2) = (w.clone(), w);
-            this.frame.menu(
+            frame.menu(
                 at,
                 vec![
                     vec![
@@ -1314,18 +1373,22 @@ impl AgentsWindow {
                 ],
                 cx,
             );
-        }));
-        let head = div()
-            .flex_none()
-            .px(px(6.))
-            .py(px(4.))
+        });
+        div()
+            .flex_1()
+            .min_w_0()
             .flex()
             .items_center()
             .gap(px(4.))
-            .border_b_1()
-            .border_color(theme::island_border())
             .child(pick)
-            .child(more);
+            .child(more)
+            .into_any_element()
+    }
+
+    /// A session: its head, then its discussions (`threads`) — what needs you first —, and while there are drafts the
+    /// field for a message to go with them and Send all at the foot, as a request's Discussions window has Submit
+    /// review (the owner, 2026-11-27: no chat).
+    fn session_view(&self, s: &Session, cx: &mut Context<Self>) -> AnyElement {
         let chats = self.chats.read(cx);
         let listening = chats.listening();
         let mark = chats.mark(&s.chat.session);
@@ -1455,7 +1518,6 @@ impl AgentsWindow {
             .min_h_0()
             .flex()
             .flex_col()
-            .child(head)
             .child(body)
             .children(foot)
             .into_any_element()
@@ -1578,11 +1640,7 @@ impl Render for AgentsWindow {
                 None => self.empty(),
             }
         } else if let Some(open) = self.open_session(&list) {
-            let others = list
-                .iter()
-                .filter(|s| s.waits() && s.chat.session != open.chat.session)
-                .count();
-            self.session_view(open, list.len(), others, cx)
+            self.session_view(open, cx)
         } else {
             self.list(&list, cx)
         };

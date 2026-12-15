@@ -1820,10 +1820,23 @@ fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
         .flex()
         .flex_col()
         .gap(px(14.))
-        .px(px(28.))
-        .py(px(22.))
+        .px(px(24.))
+        .pb(px(20.))
         .max_w(px(820.))
-        .child(head.child(more).child(open_button))
+        // Its first row a bar as tall as the list's head, on its line, its rule going on from the list's (Design round
+        // 72 A2); the text keeps the preview's 24 on the left.
+        .child(
+            head.child(more)
+                .child(open_button)
+                .flex_none()
+                .h(px(44.))
+                .mx(px(-24.))
+                .mb(px(6.))
+                .pl(px(24.))
+                .pr(px(14.))
+                .border_b_1()
+                .border_color(theme::island_border()),
+        )
         .child(title)
         .children((m.state == MrState::Merged).then(|| merged_line(m, mine)))
         .child(branches)

@@ -3,13 +3,50 @@
 //! request's page — each its feature's pages (`render_pages`).
 //! Code is the project's tree beside its folder page or a file's tabs (`code.rs`, #75).
 
-use super::{Workspace, gap, px};
+use super::Workspace;
 use artoo_shell_api::Slot;
+use artoo_ui_kit::{island_frame, pane_rule};
 use gpui::{AnyElement, Context, div, prelude::*};
 
 impl Workspace {
-    /// The page under its own header `bar`, `foot` over its bottom left (where a ⌘-marked link goes).
-    pub(super) fn render_space(
+    /// The page's panel and the tool window beside it (Design round 67: the tool window a panel of its own, from the
+    /// top), measured as drawn: the diff's room is what it leaves (#195). It does not change as the side panel folds
+    /// or the tool window floats, so the room it gives settles.
+    pub(super) fn render_page_row(
+        &self,
+        bar: Option<AnyElement>,
+        foot: Option<AnyElement>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let measured = self.pages_width.clone();
+        let measure = gpui::canvas(
+            move |bounds, window, _| {
+                let width = f32::from(bounds.size.width) / super::ui_zoom();
+                if (measured.replace(width) - width).abs() > 0.5 {
+                    window.request_animation_frame();
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full();
+        div()
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .flex()
+            .child(measure)
+            .child(self.render_space(bar, foot, cx))
+            .children(self.render_tool(cx))
+            .into_any_element()
+    }
+
+    /// The page in one panel (Design's `.main`, round 67): its own header `bar` and, under a rule, its panes; `foot`
+    /// over its bottom left (where a ⌘-marked link goes).
+    fn render_space(
         &self,
         bar: Option<AnyElement>,
         foot: Option<AnyElement>,
@@ -26,13 +63,37 @@ impl Workspace {
             // A space whose pages nobody draws in this tab (Code without the host it needs): nothing.
             _ => div().flex_1(),
         };
-        div()
+        // The lists take the header as their pane's (`list_page`, `Frame::list_head`). One left untaken once the
+        // frame is drawn (a page of the space that draws no list) is drawn over the page from the next frame, until a
+        // list takes one again.
+        let menus = self.list_menus(cx);
+        let (bar, menus) = if self.head_in_list() {
+            let head = div()
+                .flex_none()
+                .flex()
+                .flex_col()
+                .children(bar.map(|bar| div().flex().flex_col().child(bar).child(pane_rule(false))))
+                .children(menus);
+            *self.list_head.borrow_mut() = Some(head.into_any_element());
+            let tab = cx.weak_entity();
+            cx.defer(move |cx| {
+                tab.update(cx, |this, cx| {
+                    if this.list_head.borrow_mut().take().is_some() {
+                        this.list_head_untaken.set(true);
+                        cx.notify();
+                    }
+                })
+                .ok();
+            });
+            (None, None)
+        } else {
+            (bar, menus)
+        };
+        island_frame()
             .relative()
             .flex_1()
             .min_w_0()
             .min_h_0()
-            .flex()
-            .flex_col()
             // Where the panel begins: the path in the window's header starts over it.
             .child({
                 let left = self.page_left.clone();
@@ -55,8 +116,8 @@ impl Workspace {
                 self.zen_strip(
                     "bar-zen",
                     self.zen.is_none(),
-                    44. + gap(),
-                    div().flex().flex_col().child(bar).child(div().h(px(gap()))),
+                    44. + 1.,
+                    div().flex().flex_col().child(bar).child(pane_rule(false)),
                     cx,
                 )
             }))
@@ -68,7 +129,7 @@ impl Workspace {
                         self.zen_strip(
                             "zen-head",
                             self.zen.is_some(),
-                            36. + gap(),
+                            36. + 1.,
                             div()
                                 .flex()
                                 .flex_col()
@@ -77,17 +138,40 @@ impl Workspace {
                                     self.zen_one,
                                     cx,
                                 ))
-                                .child(div().h(px(gap()))),
+                                .child(pane_rule(false)),
                             cx,
                         )
                     }),
             )
-            .children(self.list_menus(cx))
+            .children(menus)
             .child(self.swipe_frame(body.into_any_element(), cx))
             // Customize bar's sheet, under the bar (Design round 67, D1).
             .children(self.render_bar_sheet(cx))
             .children(foot)
             .into_any_element()
+    }
+
+    /// The Inbox's, Branches' and Merge requests' lists beside their preview: the page's header is the list pane's
+    /// head, the preview's own head on its line (Design round 72 A2).
+    pub(super) fn head_in_list(&self) -> bool {
+        self.zen.is_none()
+            && !self.compact()
+            && ((self.at_root_list()
+                && matches!(
+                    self.nav.space,
+                    super::spaces::BRANCHES | super::spaces::REQUESTS
+                ))
+                || self.at_inbox())
+            && !self.list_head_untaken.get()
+    }
+
+    /// The page's header for the list drawn now (`head_in_list`), taken once; a list drawing again after its header
+    /// was drawn over the page asks for it back from the next frame.
+    pub(super) fn take_list_head(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.list_head_untaken.replace(false) {
+            cx.notify();
+        }
+        self.list_head.borrow_mut().take()
     }
 
     /// The requests list's menus under its tabs (Design round 69 A4): State, Group and Sort, each saying what it sets.
@@ -100,8 +184,10 @@ impl Workspace {
         Some(
             div()
                 .flex_none()
-                .pb(px(gap()))
+                .flex()
+                .flex_col()
                 .child(menus)
+                .child(pane_rule(false))
                 .into_any_element(),
         )
     }
@@ -129,7 +215,7 @@ impl Workspace {
                     .flex()
                     .flex_col()
                     .child(identity)
-                    .child(div().h(px(gap()))),
+                    .child(pane_rule(false)),
                 cx,
             ),
         )

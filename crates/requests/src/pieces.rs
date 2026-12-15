@@ -13,7 +13,7 @@ use artoo_requests_api::{
 use artoo_review_api::{Review, Seen};
 use artoo_shell_api::{Frame, Piece, Services, Slot, input_box};
 use artoo_ui_kit::done::{DoneEvent, DoneLook, render_done_card};
-use artoo_ui_kit::{island, theme};
+use artoo_ui_kit::island;
 use gpui::{App, Entity, prelude::*};
 use std::rc::Rc;
 
@@ -70,7 +70,6 @@ pub fn create_form(requests: Entity<Requests>, frame: Rc<dyn Frame>) -> Piece {
                 island()
                     .flex_1()
                     .min_w_0()
-                    .bg(theme::editor())
                     .children(switch)
                     .child(form)
                     .into_any_element(),

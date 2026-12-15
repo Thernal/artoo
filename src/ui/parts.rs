@@ -240,6 +240,13 @@ impl Frame for TabFrame {
             .unwrap_or_else(|_| div().into_any_element())
     }
 
+    fn list_head(&self, cx: &mut App) -> Option<AnyElement> {
+        self.0
+            .update(cx, |this, cx| this.take_list_head(cx))
+            .ok()
+            .flatten()
+    }
+
     fn identity(&self, cx: &mut App) -> Option<AnyElement> {
         self.0
             .update(cx, |this, cx| this.render_identity(cx))
@@ -404,33 +411,18 @@ impl Workspace {
                 .into_any_element(),
             None => pages.view.clone().into_any_element(),
         };
-        // The area measured as it is drawn: the diff's room is what it leaves (#195). It does not change as the side
-        // panel folds or the tool window floats, so the room it gives settles.
-        let measured = self.pages_width.clone();
-        let measure = gpui::canvas(
-            move |bounds, window, _| {
-                let width = f32::from(bounds.size.width) / super::ui_zoom();
-                if (measured.replace(width) - width).abs() > 0.5 {
-                    window.request_animation_frame();
-                }
-            },
-            |_, _, _, _| {},
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full();
+        // The tool window is beside the page's panel, not in it (`render_page_row`).
         div()
             .relative()
             .flex_1()
             .min_h_0()
             .flex()
-            .child(measure)
             .children(
                 side.filter(|_| beside)
                     .and_then(|side| side(route.as_ref(), width, cx))
                     .map(|side| {
-                        let room = width + artoo_shell_api::frame::handle_width();
+                        let room =
+                            width + artoo_shell_api::frame::handle_width(super::Split::Sidebar);
                         motion::toward(
                             div()
                                 .flex()
@@ -447,7 +439,6 @@ impl Workspace {
                     }),
             )
             .child(view)
-            .children(self.render_tool(cx))
             .children(
                 side.filter(|_| self.side_drawer())
                     .and_then(|side| side(route.as_ref(), width, cx))

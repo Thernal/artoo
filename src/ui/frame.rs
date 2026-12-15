@@ -44,6 +44,7 @@ impl Workspace {
             Split::Sidebar => &mut self.layout.sidebar,
             Split::Tool => &mut self.layout.tool_width,
             Split::List => &mut self.layout.list,
+            Split::Preview => &mut self.layout.preview,
         }
     }
 
@@ -60,6 +61,7 @@ impl Workspace {
                 Split::Sidebar => Layout::default().sidebar,
                 Split::Tool => Layout::default().tool_width,
                 Split::List => Layout::default().list,
+                Split::Preview => Layout::default().preview,
             };
             self.save_layout();
             cx.notify();
@@ -473,6 +475,13 @@ impl Render for Workspace {
                 }
             }))
             .on_action(cx.listener(|this, _: &EditComment, _, cx| {
+                // The tool window with the keyboard takes e first: the Agents window's Done (Design round 75 D3).
+                if this.zone == zones::Zone::Tool
+                    && let Some(id) = this.tool()
+                    && this.part_list_key(id, artoo_shell_api::ListKey::Done, cx)
+                {
+                    return;
+                }
                 // In the Inbox, e is done with the selected notice (an agent's: later, or resolved).
                 if this.inbox && this.zone != zones::Zone::Tool {
                     this.inbox_done(cx)
@@ -791,7 +800,7 @@ impl Render for Workspace {
                         },
                         page: {
                             let foot = self.render_link_foot(window, cx);
-                            self.render_space(page_bar, foot, cx)
+                            self.render_page_row(page_bar, foot, cx)
                         },
                         stripe_gap: self.stripe_gap().map(IntoElement::into_any_element),
                         stripe: self.render_stripe(cx).map(IntoElement::into_any_element),

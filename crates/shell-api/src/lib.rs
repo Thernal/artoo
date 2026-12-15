@@ -416,6 +416,11 @@ pub trait Frame {
     /// narrows the list, a double click setting it back. Asked from a page's own drawing.
     fn list_handle(&self, cx: &mut App) -> AnyElement;
 
+    /// The page's header as the head of a list a page draws itself (`list_page` puts it there for its own): its
+    /// tabs and actions over the list, the preview's own head on its line (Design round 72 A2). None when the
+    /// header is over the page; asked once, from a page's own drawing.
+    fn list_head(&self, cx: &mut App) -> Option<AnyElement>;
+
     /// What the route on screen is of, a part's piece (`Slot::Identity`), folding away in zen; none while no diff
     /// is shown. Asked from a page's own drawing.
     fn identity(&self, cx: &mut App) -> Option<AnyElement>;
@@ -857,7 +862,13 @@ pub struct Tool {
     pub level: Option<OnLevel>,
     /// What its head holds before the close button, asked as the window is drawn (Design round 68, A1: New report).
     pub actions: Option<OnActions>,
+    /// Its own head in place of the title, the count and a level, asked as the window is drawn: the Agents window's
+    /// open chat — its agent, its title and ▾, its ⋯ (Design round 75 D1). None, the title.
+    pub head: Option<OnHead>,
 }
+
+/// A tool window's own head (`Tool::head`), asked as it is drawn: it reads its own state, never the tab.
+pub type OnHead = Rc<dyn Fn(&App) -> Option<AnyElement>>;
 
 /// A tool window's head's actions (`Tool::actions`), asked as it is drawn: it reads its own state, never the tab.
 pub type OnActions = Rc<dyn Fn(&App) -> Vec<AnyElement>>;
@@ -906,6 +917,9 @@ pub enum ListKey {
     Enter,
     /// ⌫: the row picked deleted.
     Delete,
+    /// E, while the tool window has the keyboard: what it shows as done marked so (the Agents window's "Done  E",
+    /// Design round 75 D3). Elsewhere E is the page's.
+    Done,
 }
 
 /// A key a tool window that lists takes; whether it took it.

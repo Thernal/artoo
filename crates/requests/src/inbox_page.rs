@@ -126,6 +126,10 @@ impl InboxPage {
         }
         // The list's handle first: the tab draws it in its own update.
         let handle = (!host.narrow(cx)).then(|| self.frame.list_handle(cx));
+        // The page's header as the list's head (Design round 72 A2); a state with no list has it over itself.
+        let mut list_head = (!host.narrow(cx))
+            .then(|| self.frame.list_head(cx))
+            .flatten();
         let cx: &App = cx;
         let answers = (services.get::<Rc<dyn Agents>>())
             .map(|a| a.inbox_answers(cx))
@@ -158,7 +162,19 @@ impl InboxPage {
                 .map(|s| crate::inbox::source_name(&s, self.host(cx)));
             inbox_view::empty(view.filter, source.as_deref(), &query, others, &on)
         } else {
-            self.panes(&rows, &answers, &parts, &host, &on, handle, cx)
+            let head = list_head.take();
+            self.panes(&rows, &answers, &parts, &host, &on, handle, head, cx)
+        };
+        let body = match list_head {
+            Some(head) => div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .child(head)
+                .child(body)
+                .into_any_element(),
+            None => body,
         };
         // The first read's tints, over the panes' places; a plugin's rows already there stay in sight.
         let now = Instant::now();
@@ -264,6 +280,7 @@ impl InboxPage {
         host: &Rc<dyn InboxHost>,
         on: &OnInbox,
         handle: Option<AnyElement>,
+        list_head: Option<AnyElement>,
         cx: &App,
     ) -> AnyElement {
         let (notices, view) = (self.notices.read(cx), self.view.read(cx));
@@ -447,6 +464,7 @@ impl InboxPage {
                 }
                 .relative()
                 .child(self.widths.measure("inbox"))
+                .children(list_head)
                 .child(
                     div()
                         .id("inbox-list")
@@ -461,19 +479,14 @@ impl InboxPage {
             // the list, kept for every list page (the developer, 2026-10-23); a double click sets it back.
             .children(handle)
             .children((!narrow).then(|| {
-                island()
-                    .flex_1()
-                    .min_w_0()
-                    .bg(theme::editor())
-                    .children(head)
-                    .child(
-                        div()
-                            .id("inbox-preview")
-                            .flex_1()
-                            .min_h_0()
-                            .overflow_y_scroll()
-                            .child(preview),
-                    )
+                island().flex_1().min_w_0().children(head).child(
+                    div()
+                        .id("inbox-preview")
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .child(preview),
+                )
             }))
             .into_any_element()
     }
@@ -491,7 +504,6 @@ fn done_list(
     if done.is_empty() && parts.is_empty() {
         return island()
             .flex_1()
-            .bg(theme::editor())
             .child(controls::empty_state(
                 "archive",
                 "Nothing done yet".to_owned(),
@@ -616,7 +628,6 @@ fn done_list(
     });
     island()
         .flex_1()
-        .bg(theme::editor())
         .child(
             div()
                 .id("inbox-done-list")

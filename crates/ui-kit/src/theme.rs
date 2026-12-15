@@ -198,7 +198,17 @@ pub fn chip() -> Rgba {
     get(T::Bg7)
 }
 
-/// A hairline that parts a page. `--border-01`
+/// Nothing: a border kept for its width, drawn only when it means something (a pane with the keyboard).
+pub fn clear() -> Rgba {
+    Rgba {
+        r: 0.,
+        g: 0.,
+        b: 0.,
+        a: 0.,
+    }
+}
+
+/// A hairline that parts a page: a panel's edge, the rule between panes. `--border-01`
 pub fn island_border() -> Rgba {
     get(T::Border1)
 }

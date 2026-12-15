@@ -41,7 +41,6 @@ impl Review {
                     .flex_1()
                     .min_w_0()
                     .min_h_0()
-                    .bg(theme::editor())
                     .border_2()
                     .border_color(border)
                     .children(top)
@@ -54,7 +53,6 @@ impl Review {
                 .flex_1()
                 .items_center()
                 .justify_center()
-                .bg(theme::editor())
                 .text_color(theme::muted())
                 .child("Select a commit or a version.")
                 .into_any_element();

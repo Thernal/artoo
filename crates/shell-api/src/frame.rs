@@ -18,13 +18,21 @@ pub enum Split {
     Sidebar,
     /// The tool window's left edge: dragging left widens it.
     Tool,
-    /// The list of the Inbox, Branches and Merge requests beside its preview.
+    /// A list beside its detail, the list the narrow one (the Inbox's, Plugins').
     List,
+    /// Branches' and Merge requests' preview's left edge, beside the list that takes the rest (Design round 72):
+    /// dragging left widens it.
+    Preview,
 }
 
 impl Split {
     pub fn vertical(self) -> bool {
         false
+    }
+
+    /// Between two panes of the page's panel (its rule), not between two panels (a gap).
+    pub fn inside(self) -> bool {
+        matches!(self, Split::Sidebar | Split::List | Split::Preview)
     }
 
     /// The least and the most it is wide.
@@ -34,6 +42,7 @@ impl Split {
             Split::Sidebar => (220., 720.),
             Split::Tool => (260., 640.),
             Split::List => (300., 900.),
+            Split::Preview => (320., 720.),
         }
     }
 
@@ -53,6 +62,7 @@ impl Split {
             Split::Sidebar => "split-sidebar",
             Split::Tool => "split-tool",
             Split::List => "split-list",
+            Split::Preview => "split-preview",
         }
     }
 }
@@ -73,7 +83,7 @@ impl Drag {
     pub fn size_at(&self, position: Point<Pixels>, zoom: f32) -> f32 {
         let (min, max) = self.split.bounds();
         let moved = (self.split.axis(position) - self.origin) / zoom;
-        let moved = if self.split == Split::Tool {
+        let moved = if matches!(self.split, Split::Tool | Split::Preview) {
             -moved
         } else {
             moved
@@ -91,10 +101,17 @@ impl Drag {
     }
 }
 
-/// How wide a pane's handle is: the gap between islands, a thin line between flat panes. A pane
-/// that slides in and out is its width and its handle, so nothing of it stays at the end.
-pub fn handle_width() -> f32 {
-    if flat() { 3. } else { GAP }
+/// How wide a split's handle is: inside the page's panel (`Split::inside`) the rule between two panes; between
+/// panels the gap between them, a thin line when flat. A pane that slides in and out is its width and its
+/// handle, so nothing of it stays at the end.
+pub fn handle_width(split: Split) -> f32 {
+    if split.inside() {
+        1.
+    } else if flat() {
+        3.
+    } else {
+        GAP
+    }
 }
 
 /// The row under the title bar, a repository open.

@@ -148,7 +148,7 @@ pub(crate) fn tool(
             let down = match key {
                 ListKey::Down => true,
                 ListKey::Up => false,
-                ListKey::Enter | ListKey::Delete => return false,
+                ListKey::Enter | ListKey::Delete | ListKey::Done => return false,
             };
             let acts = acts.clone();
             cx.defer(move |cx| acts(Act::StepThread { down }, cx));
@@ -156,6 +156,7 @@ pub(crate) fn tool(
         })),
         level: Some(level),
         actions: Some(fold_all),
+        head: None,
     }
 }
 

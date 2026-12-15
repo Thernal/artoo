@@ -98,14 +98,14 @@ impl Workspace {
     /// less the side panel's and the tool window's widths with their handles. Before the area is drawn, the window
     /// less what the frame is known to take.
     pub(super) fn diff_room(&self, side: bool, tool: bool) -> f32 {
-        let handle = artoo_shell_api::frame::handle_width();
+        let handle = artoo_shell_api::frame::handle_width;
         let side = if side {
-            self.layout.sidebar + handle
+            self.layout.sidebar + handle(super::Split::Sidebar)
         } else {
             0.
         };
         let tool = if tool && self.right_tool().is_some() {
-            self.layout.tool_width + handle
+            self.layout.tool_width + handle(super::Split::Tool)
         } else {
             0.
         };
@@ -117,7 +117,7 @@ impl Workspace {
                 } else {
                     self.layout.menu
                 };
-                self.design_width() - FRAME - menu + 2. * handle
+                self.design_width() - FRAME - menu + 2. * handle(super::Split::Tool)
             }
         };
         pages - side - tool
@@ -293,7 +293,9 @@ impl Workspace {
                 .w(px(self.layout.sidebar))
                 .flex()
                 .occlude()
-                .bg(theme::base())
+                .bg(theme::panel())
+                .border_r_1()
+                .border_color(theme::island_border())
                 .shadow_lg()
                 .child(panel),
             "drawer",

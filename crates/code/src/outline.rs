@@ -43,6 +43,7 @@ pub(crate) fn tool(frame: Rc<dyn Frame>, host: Rc<dyn Host>, cx: &mut App) -> To
         list_key: None,
         level: None,
         actions: None,
+        head: None,
     }
 }
 

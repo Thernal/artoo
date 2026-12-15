@@ -145,6 +145,11 @@ impl Look {
 /// The groups drawn: each a heading that folds it (its chevron at the row's far end) over its cards.
 pub fn view(groups: &[(Group, Vec<&Comment>)], look: &Rc<Look>, cx: &App) -> Vec<AnyElement> {
     let mut out = Vec::new();
+    // The card E closes (the first it says it did) shows the key on its Done.
+    let keyed = groups
+        .iter()
+        .find(|(g, _)| *g == Group::NeedsYou)
+        .and_then(|(_, l)| l.iter().find(|c| c.state == State::Addressed).map(|c| c.id));
     for (group, list) in groups {
         let open = !look.folded.contains(group);
         // Each keeps its own height: the scrolling column shrank them to fit as a group opened (the owner,
@@ -152,7 +157,10 @@ pub fn view(groups: &[(Group, Vec<&Comment>)], look: &Rc<Look>, cx: &App) -> Vec
         let whole = |e: AnyElement| div().flex_none().child(e).into_any_element();
         out.push(whole(heading(*group, list, open, look)));
         if open {
-            out.extend(list.iter().map(|c| whole(card(c, *group, look, cx))));
+            out.extend(
+                list.iter()
+                    .map(|c| whole(card(c, *group, look, keyed == Some(c.id), cx))),
+            );
         }
     }
     out
@@ -292,7 +300,7 @@ fn answered_line(
 
 /// One discussion: where it is, your words, each thing the agent said on them (the last question's form open while it
 /// waits), your answer not sent yet, and the actions of its group at its foot.
-fn card(c: &Comment, group: Group, look: &Rc<Look>, cx: &App) -> AnyElement {
+fn card(c: &Comment, group: Group, look: &Rc<Look>, keyed: bool, cx: &App) -> AnyElement {
     let id = c.id;
     let request = crate::talk::request_of(c, look.host.as_ref(), cx);
     let place = crate::talk::place(c, request);
@@ -448,7 +456,7 @@ fn card(c: &Comment, group: Group, look: &Rc<Look>, cx: &App) -> AnyElement {
         )
         .children(notes)
         .children(answer)
-        .children(foot(c, group, look))
+        .children(foot(c, group, look, keyed))
         .into_any_element()
 }
 
@@ -506,7 +514,7 @@ fn glyph(
 
 /// A card's foot by its group: a draft's Edit, Delete and a send of its own; Close or Reopen what the agent did; take
 /// back what it has not taken, send again what a gone chat never took; what the agent is at, said.
-fn foot(c: &Comment, group: Group, look: &Rc<Look>) -> Option<AnyElement> {
+fn foot(c: &Comment, group: Group, look: &Rc<Look>, keyed: bool) -> Option<AnyElement> {
     let id = c.id;
     let row = || div().flex().items_center().gap(px(6.));
     let alive = c.sent.as_ref().is_some_and(|s| s.delivered);
@@ -553,6 +561,9 @@ fn foot(c: &Comment, group: Group, look: &Rc<Look>) -> Option<AnyElement> {
                             Some("check"),
                             "Done",
                         )
+                        .when(keyed, |b| {
+                            b.child(artoo_ui_kit::keys::caps("E", artoo_ui_kit::keys::On::Plain))
+                        })
                         .tip("It is done: close it")
                         .on_click(move |_: &ClickEvent, _, cx| close(Own::Close(id), cx)),
                     )

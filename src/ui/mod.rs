@@ -1886,6 +1886,10 @@ pub struct Workspace {
     /// Where the page's panel began, from the window's left edge, as last drawn: the path in the window's header
     /// starts over it (Design round 66, A1).
     page_left: Rc<std::cell::Cell<f32>>,
+    /// The page's header given to a list as its pane's head this frame (`head_in_list`); left untaken, the next
+    /// frame draws it over the page until a list draws again (`list_head_untaken`).
+    list_head: std::cell::RefCell<Option<gpui::AnyElement>>,
+    list_head_untaken: std::cell::Cell<bool>,
     /// Which input has the keyboard (#168).
     keyboard: typing::Keyboard,
     /// A file of Code being read and the line to show once it is in (a note from the Agents
@@ -2052,6 +2056,8 @@ impl Workspace {
             sel_bar: None,
             bar_room: Default::default(),
             page_left: Default::default(),
+            list_head: Default::default(),
+            list_head_untaken: Default::default(),
             keyboard: Default::default(),
             file_jump: None,
             on_screen: Rc::new(Shared::new(true)),

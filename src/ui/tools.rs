@@ -117,6 +117,7 @@ impl Workspace {
             title,
             count,
             level: tool.level.as_ref().and_then(|level| level(cx)),
+            head: tool.head.as_ref().and_then(|head| head(cx)),
             actions: (tool.actions.as_ref()).map_or_else(Vec::new, |actions| actions(cx)),
             body: tool.view.clone().into_any_element(),
             foot: None,
@@ -233,7 +234,7 @@ impl Workspace {
                 handle_width: if over {
                     0.
                 } else {
-                    artoo_shell_api::frame::handle_width()
+                    artoo_shell_api::frame::handle_width(Split::Tool)
                 },
                 border: self.zone_border(Zone::Tool),
                 shown,

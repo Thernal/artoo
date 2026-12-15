@@ -145,7 +145,6 @@ impl Requests {
         island()
             .flex_1()
             .min_w_0()
-            .bg(theme::editor())
             .child(
                 div()
                     .id("overview")

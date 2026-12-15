@@ -129,7 +129,7 @@ pub fn panel(width: f32, keyboard: bool, sections: Vec<AnyElement>, open_lists: 
         .border_color(if keyboard {
             theme::splitter()
         } else {
-            theme::island_border()
+            theme::clear()
         })
         .children(sections)
         // Everything folded: the sections sit at the top.

@@ -155,11 +155,7 @@ impl RootPage {
             return div().into_any_element();
         };
         if self.requests.read(cx).connectable {
-            return island()
-                .flex_1()
-                .bg(theme::editor())
-                .child(host.connect(cx))
-                .into_any_element();
+            return island().flex_1().child(host.connect(cx)).into_any_element();
         }
         let review = services.get::<Rc<dyn Review>>();
         let seen_of = |m: &Mr, cx: &App| {

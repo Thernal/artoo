@@ -14,6 +14,15 @@ for someone using the app, not for someone reading the code; the commits follow 
   default branch's commits and New branch from here.
 - **Merge opens a menu under it.** Merge ▾ shows what holds it, the route, Squash and Delete, the message and Merge
   as its last row, where a card opened over the page before.
+- **The page is one panel.** As Design draws the window: the page's header and its panes in one panel, a rule
+  between panes instead of a gap; the tool window a panel of its own beside it, from the top. Branches' and Merge
+  requests' list takes the page's width, its tabs and filter at its own head, and the preview keeps 460 with its
+  first row on the same line (drag its edge to widen it); the Inbox's tabs and filter head its list too, its rows
+  items apart. Flat panes draw the same panel flush.
+- **A chat heads the Agents window.** With a chat open, the window's head is that chat — its agent, its title and
+  ▾ to the chats, its ⋯ — before ×, one row instead of two (`Tool::head` for a tool window's own head).
+- **E closes what an agent says it did.** In the Agents window with the keyboard, E closes the first card under
+  Needs you; on a request's page E still edits your last comment.
 - **Find a chat.** ⌘⇧J opens the Agents window's chats with Find a chat taking the keys; each chat's row says
   who, its branch and whether it needs you, as Design draws it.
 - **Copy link works on another project's pinned page** while that project is open in the window.

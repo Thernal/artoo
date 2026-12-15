@@ -12,7 +12,7 @@ use artoo_review_api::diff::Header;
 use artoo_shell_api::Frame;
 use artoo_ui_kit::controls::skeleton;
 use artoo_ui_kit::markdown;
-use artoo_ui_kit::{gap, island, px, theme};
+use artoo_ui_kit::{island, px};
 use gpui::{AnyElement, App, Context, Entity, Render, Window, div, prelude::*};
 use std::rc::{Rc, Weak};
 
@@ -71,7 +71,6 @@ impl Render for Tabs {
             }
             return island()
                 .flex_1()
-                .bg(theme::editor())
                 .px(px(28.))
                 .py(px(26.))
                 .child(skeleton("request-loading", 4))
@@ -106,7 +105,6 @@ impl Tabs {
             });
         island()
             .flex_1()
-            .bg(theme::editor())
             .child(artoo_ui_kit::controls::empty_state(
                 "cloud-off",
                 format!("Couldn't read {name}"),
@@ -195,7 +193,6 @@ impl Tabs {
             .min_w_0()
             .flex()
             .flex_col()
-            .gap(px(gap()))
             .children(commits)
             .into_any_element()
     }

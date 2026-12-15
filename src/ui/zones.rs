@@ -29,11 +29,15 @@ const PAGE: f32 = 520.;
 
 impl Workspace {
     /// The outline colour of a zone's island.
+    /// The outline of the pane that has the keyboard; a pane of the page's panel has none otherwise, the tool window
+    /// (a panel of its own) its edge.
     pub(super) fn zone_border(&self, zone: Zone) -> Rgba {
         if self.zone == zone {
             theme::splitter()
-        } else {
+        } else if zone == Zone::Tool {
             theme::island_border()
+        } else {
+            theme::clear()
         }
     }
 

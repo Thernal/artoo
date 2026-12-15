@@ -226,8 +226,10 @@ pub struct Layout {
     pub tool: String,
     /// Its width.
     pub tool_width: f32,
-    /// The width of the Inbox's, Branches' and Merge requests' list beside its preview.
+    /// The width of a list beside its detail where the list is the narrow one (the Inbox's, Plugins').
     pub list: f32,
+    /// The width of Branches' and Merge requests' preview beside their list, which takes the rest (Design round 72).
+    pub preview: f32,
     /// The menu's spaces in the order dragged to, by name (`inbox,code,branches,requests`);
     /// empty, the first order.
     pub spaces: String,
@@ -247,6 +249,7 @@ impl Default for Layout {
             tool: String::new(),
             tool_width: 320.,
             list: 460.,
+            preview: 460.,
             spaces: String::new(),
         }
     }
@@ -300,6 +303,7 @@ impl Layout {
                 "menu" => layout.menu = value,
                 "tool_width" => layout.tool_width = value,
                 "list" => layout.list = value,
+                "preview" => layout.preview = value,
                 _ => {}
             }
         }
@@ -323,6 +327,7 @@ impl std::fmt::Display for Layout {
         writeln!(f, "tool={}", self.tool)?;
         writeln!(f, "tool_width={}", self.tool_width)?;
         writeln!(f, "list={}", self.list)?;
+        writeln!(f, "preview={}", self.preview)?;
         writeln!(f, "spaces={}", self.spaces)
     }
 }
@@ -788,6 +793,7 @@ mod tests {
             tool: "agents".into(),
             tool_width: 300.,
             list: 380.,
+            preview: 420.,
             spaces: "code,inbox".into(),
         };
         assert_eq!(Layout::parse(&layout.to_string()), layout);

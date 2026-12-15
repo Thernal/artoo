@@ -18,7 +18,6 @@ pub fn pairs(diff: &Diff, on: OnPair) -> impl IntoElement {
     island()
         .flex_1()
         .min_w_0()
-        .bg(theme::editor())
         .child(island_label(
             "Commits · = unchanged  ! modified  + new  − dropped",
         ))

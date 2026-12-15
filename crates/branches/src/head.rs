@@ -103,8 +103,8 @@ pub fn piece(history: Entity<History>, services: Rc<Services>) -> Piece {
                 Some(line) => div()
                     .flex()
                     .flex_col()
-                    .gap(px(artoo_ui_kit::gap()))
                     .child(line)
+                    .child(artoo_ui_kit::pane_rule(false))
                     .child(head)
                     .into_any_element(),
                 None => head,

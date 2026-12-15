@@ -8,7 +8,7 @@ use artoo_core::route::Route;
 use artoo_shell_api::Frame;
 use artoo_ui_kit::format;
 use artoo_ui_kit::hover::{self, Hover, RowTip};
-use artoo_ui_kit::{gap, island, px, row, theme};
+use artoo_ui_kit::{island, px, row, theme};
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, MouseButton, MouseDownEvent, Render,
     SharedString, Window, div, prelude::*,
@@ -59,8 +59,8 @@ impl Render for BranchCommits {
             .min_w_0()
             .flex()
             .flex_col()
-            .gap(px(gap()))
             .child(line)
+            .child(artoo_ui_kit::pane_rule(false))
             .child(commits)
     }
 }
@@ -312,7 +312,6 @@ impl History {
         island()
             .flex_1()
             .min_h_0()
-            .bg(theme::editor())
             .child(
                 div()
                     .id("request-commits")

@@ -597,9 +597,16 @@ impl Workspace {
                 format!("Merge requests need a GitLab or GitHub remote; {name} has none"),
             ),
         };
-        Some(artoo_ui_kit::island().flex_1().bg(theme::editor()).child(
-            artoo_ui_kit::controls::empty_state(icon, title.to_owned(), text, None),
-        ))
+        Some(
+            artoo_ui_kit::island()
+                .flex_1()
+                .child(artoo_ui_kit::controls::empty_state(
+                    icon,
+                    title.to_owned(),
+                    text,
+                    None,
+                )),
+        )
     }
 
     /// The menu; None without a repository and in zen.

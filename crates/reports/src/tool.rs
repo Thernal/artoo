@@ -106,6 +106,7 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
                         .into_any_element(),
                 ]
             })),
+            head: None,
         }),
         actions: vec![(
             Box::new(ReportProblem),

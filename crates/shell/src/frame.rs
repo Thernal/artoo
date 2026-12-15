@@ -35,7 +35,7 @@ impl FrameRenderer for Renderer {
 }
 
 /// The gap after a pane (right of it, or below when vertical), which resizes the pane; `active` while it is dragged.
-fn handle(split: Split, active: bool, down: OnDown) -> impl IntoElement {
+fn handle(split: Split, active: bool, down: OnDown) -> AnyElement {
     let group = split.group();
     let line = div()
         .rounded_full()
@@ -47,19 +47,40 @@ fn handle(split: Split, active: bool, down: OnDown) -> impl IntoElement {
         .flex()
         .items_center()
         .justify_center();
+    // Inside the page's panel the handle is the rule between two panes, grabbed a few pixels either side of it.
+    if split.inside() {
+        let grab = gap
+            .id(group)
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(px(-GRAB))
+            .w(px(1. + 2. * GRAB))
+            .cursor(CursorStyle::ResizeLeftRight)
+            .child(line.w(px(2.)).h(px(48.)))
+            .on_mouse_down(MouseButton::Left, move |e, window, cx| down(e, window, cx));
+        return artoo_ui_kit::pane_rule(true)
+            .relative()
+            .child(grab)
+            .into_any_element();
+    }
     let gap = if split.vertical() {
-        gap.h(px(handle_width()))
+        gap.h(px(handle_width(split)))
             .w_full()
             .cursor(CursorStyle::ResizeUpDown)
             .child(line.h(px(2.)).w(px(48.)))
     } else {
-        gap.w(px(handle_width()))
+        gap.w(px(handle_width(split)))
             .h_full()
             .cursor(CursorStyle::ResizeLeftRight)
             .child(line.w(px(2.)).h(px(48.)))
     };
     gap.on_mouse_down(MouseButton::Left, move |e, window, cx| down(e, window, cx))
+        .into_any_element()
 }
+
+/// How far either side of a rule its handle is grabbed.
+const GRAB: f32 = 3.;
 
 /// A strip over or under the page that zen takes away or brings — the page's bar, the item's
 /// line, zen's own: it folds to nothing and fades as the sides slide (#56, 16; the developer,

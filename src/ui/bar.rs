@@ -136,7 +136,7 @@ impl Workspace {
                     || self.field == Some(super::Field::Branches)
                     || !self.bfilter.is_empty())
             {
-                actions.push(BarAction::new("filter", self.bar_filter(placeholder, cx)));
+                actions.push(self.filter_action(placeholder, cx));
             }
             actions.append(&mut parts.actions);
             actions
@@ -419,15 +419,13 @@ impl Workspace {
         match (space, page) {
             (REQUESTS, None) if self.requests_available(cx) => {
                 // How current the list is, at the head's free right side.
+                // With no room (the list's head), it steps aside: nothing in its short form.
                 if let Some(slot) = self.requests_api().and_then(|r| r.fresh_slot(cx)) {
-                    out.push(BarAction::new("fresh", slot));
+                    out.push(BarAction::new("fresh", slot).short(gpui::div()));
                 }
-                out.push(BarAction::new("filter", self.bar_filter("Filter", cx)))
+                out.push(self.filter_action("Filter", cx))
             }
-            (BRANCHES, None) => out.push(BarAction::new(
-                "filter",
-                self.bar_filter("Filter branches", cx),
-            )),
+            (BRANCHES, None) => out.push(self.filter_action("Filter branches", cx)),
             // The Inbox's Filter, as a list's (#197); Mark all read while anything is new.
             (INBOX, _) => {
                 // How current the Inbox is, at the head's free right side.
@@ -436,10 +434,10 @@ impl Workspace {
                     this.update(cx, |this, cx| this.reload(cx)).ok();
                 });
                 if let Some(slot) = self.requests_api().and_then(|r| r.inbox_slot(retry, cx)) {
-                    out.push(BarAction::new("fresh", slot));
+                    out.push(BarAction::new("fresh", slot).short(gpui::div()));
                 }
                 // Read all is the list's first row now, the bar's ✓✓ gone (Design round 73 A1).
-                out.push(BarAction::new("filter", self.bar_filter("Filter", cx)));
+                out.push(self.filter_action("Filter", cx));
             }
             // A folder's page: a note for your agent on it (#97), then Open in.
             (CODE, Some(Page::Folder(path))) => {

@@ -855,10 +855,10 @@ fn tree_preview(h: &History, changes: usize, editor: Option<&str>, acts: &Acts) 
         .flex()
         .flex_col()
         .gap(px(14.))
-        .px(px(28.))
-        .py(px(22.))
+        .px(px(24.))
+        .pb(px(20.))
         .max_w(px(820.))
-        .child(props)
+        .child(preview_head(props))
         .child(title)
         .children(list)
         .children((changes > 0).then(|| {
@@ -1194,10 +1194,10 @@ fn branch_preview(
         .flex()
         .flex_col()
         .gap(px(14.))
-        .px(px(28.))
-        .py(px(22.))
+        .px(px(24.))
+        .pb(px(20.))
         .max_w(px(820.))
-        .child(props)
+        .child(preview_head(props))
         .child(title)
         .child(
             div()
@@ -1210,6 +1210,19 @@ fn branch_preview(
         .child(div().flex().items_center().gap(px(10.)).children(actions))
         .children(name_field)
         .into_any_element()
+}
+
+/// A preview's first row as a bar as tall as the list's head, on its line, its rule going on from the list's
+/// (Design round 72 A2); the text keeps the preview's 24 on the left.
+fn preview_head(row: Div) -> Div {
+    row.flex_none()
+        .h(px(44.))
+        .mx(px(-24.))
+        .mb(px(6.))
+        .pl(px(24.))
+        .pr(px(14.))
+        .border_b_1()
+        .border_color(theme::island_border())
 }
 
 /// A kept draft picked (#222): what it holds, a way back into its form and a way to discard it.
@@ -1290,10 +1303,10 @@ fn draft_preview(h: &History, ix: usize, acts: &Acts) -> AnyElement {
         .flex()
         .flex_col()
         .gap(px(14.))
-        .px(px(28.))
-        .py(px(22.))
+        .px(px(24.))
+        .pb(px(20.))
         .max_w(px(820.))
-        .child(props)
+        .child(preview_head(props))
         .child(title)
         .child(pair)
         .when(!held.is_empty(), |s| {

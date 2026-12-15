@@ -85,16 +85,31 @@ pub fn set_flat(on: bool) {
     FLAT.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Space between islands; the resize handles live in it. Flat panes have none (`gap`). `--space-8`
+/// Space between panels on the window's background (the page's, the tool window's); the outer handles live in it.
+/// Flat panels have none (`gap`). Panes inside a panel have a rule instead (`pane_rule`). `--space-8`
 pub const GAP: f32 = tokens::SPACE_8;
 
-/// The space between panes: `GAP` for islands, none for flat panes.
+/// The space between panels: `GAP` for islands, none when flat.
 pub fn gap() -> f32 {
     if flat() { 0. } else { GAP }
 }
 
-/// A rounded pane floating on the window background; square and flush when panes are flat.
+/// A pane inside a panel (Design's one panel, round 67): clear on the panel's colour, its border clear until the
+/// pane has the keyboard. Between two panes is a rule (`pane_rule`, a handle), not a gap. Clear because the panel's
+/// round corners are no clip: a pane's own colour would square them.
 pub fn island() -> gpui::Div {
+    use gpui::{Styled, div};
+    div()
+        .flex()
+        .flex_col()
+        .overflow_hidden()
+        .border_1()
+        .border_color(theme::clear())
+}
+
+/// A panel on the window's background (Design's `.main`): the page with its header and panes, the tool window,
+/// Settings. Rounded and lifted; square and flush when panes are flat.
+pub fn island_frame() -> gpui::Div {
     use gpui::{Styled, div, prelude::FluentBuilder};
     div()
         .flex()
@@ -105,6 +120,17 @@ pub fn island() -> gpui::Div {
         .border_color(theme::island_border())
         .bg(theme::panel())
         .when(!flat(), |d| d.shadow(theme::shadow(2)))
+}
+
+/// The rule between two panes of a panel: across (under a header) or, `upright`, down between two side by side.
+pub fn pane_rule(upright: bool) -> gpui::Div {
+    use gpui::{Styled, div};
+    let rule = div().flex_none().bg(theme::island_border());
+    if upright {
+        rule.w(px(1.)).h_full()
+    } else {
+        rule.h(px(1.)).w_full()
+    }
 }
 
 /// A section's name, small and in capitals.

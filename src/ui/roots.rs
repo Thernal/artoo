@@ -9,7 +9,7 @@
 
 use super::lists::Field;
 use super::nav::BranchRow;
-use super::{Workspace, island, keys, px, theme};
+use super::{Workspace, island, keys, px};
 use crate::mr::{Mr, MrState, Thread};
 pub(super) use artoo_requests_api::Group;
 use artoo_review_api::Seen;
@@ -28,29 +28,54 @@ impl Workspace {
 
     /// A root's list beside its preview (`Frame::list_page`): the list bordered while it has the
     /// keyboard; its handle widens or narrows it, kept for every list page (the developer,
-    /// 2026-10-23), a double click setting it back; narrow, the list alone (#80).
+    /// 2026-10-23), a double click setting it back; narrow, the list alone (#80). Branches' and Merge requests'
+    /// list takes the rest and the preview keeps its width (Design round 72), the page's header the list's head
+    /// (`head_in_list`).
     pub(super) fn list_page(
         &self,
         list: impl IntoElement,
         preview: impl IntoElement,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let head = self.take_list_head(cx);
+        let wide = matches!(
+            self.nav.space,
+            super::spaces::BRANCHES | super::spaces::REQUESTS
+        );
+        let column = if wide && !self.compact() {
+            island().flex_1().min_w_0()
+        } else {
+            self.root_list()
+        };
         div()
             .flex_1()
             .min_h_0()
             .flex()
             .child(
-                self.root_list()
+                column
                     .border_color(self.zone_border(super::zones::Zone::List))
-                    .child(list),
+                    .children(head)
+                    .child(div().flex_1().min_h_0().flex().flex_col().child(list)),
             )
-            .children((!self.compact()).then(|| self.handle(super::Split::List, cx)))
             .children((!self.compact()).then(|| {
-                island()
-                    .flex_1()
-                    .min_w_0()
-                    .bg(theme::editor())
-                    .child(preview)
+                self.handle(
+                    if wide {
+                        super::Split::Preview
+                    } else {
+                        super::Split::List
+                    },
+                    cx,
+                )
+            }))
+            .children((!self.compact()).then(|| {
+                if wide {
+                    island()
+                        .w(px(self.layout.preview))
+                        .flex_none()
+                        .child(preview)
+                } else {
+                    island().flex_1().min_w_0().child(preview)
+                }
             }))
             .into_any_element()
     }
@@ -334,23 +359,41 @@ impl Workspace {
     }
 
     /// The list's filter in the page bar: ⌘F gives it the keyboard.
-    pub(super) fn bar_filter(&self, placeholder: &'static str, cx: &Context<Self>) -> AnyElement {
-        // Narrow, the field is its icon until it is used (#80).
-        if self.compact() && self.field != Some(Field::Branches) && self.bfilter.is_empty() {
-            return super::bar::bar_icon(
-                "list-filter-icon",
-                "search",
-                format!("{placeholder}  ⌘F"),
-            )
+    /// The list's filter as a bar action: the field, its icon when the bar has no room for it (a list's head is
+    /// narrower than the page) until it is used.
+    pub(super) fn filter_action(
+        &self,
+        placeholder: &'static str,
+        cx: &Context<Self>,
+    ) -> artoo_shell_api::bar::BarAction {
+        let action =
+            artoo_shell_api::bar::BarAction::new("filter", self.bar_filter(placeholder, cx));
+        if self.field != Some(Field::Branches) && self.bfilter.is_empty() {
+            action.short(self.filter_icon(placeholder, cx))
+        } else {
+            action
+        }
+    }
+
+    /// The filter as its icon until it is used.
+    fn filter_icon(&self, placeholder: &'static str, cx: &Context<Self>) -> AnyElement {
+        super::bar::bar_icon("list-filter-icon", "search", format!("{placeholder}  ⌘F"))
             .on_click(
                 cx.listener(|this, _: &ClickEvent, _, cx| this.start_field(Field::Branches, cx)),
             )
-            .into_any_element();
+            .into_any_element()
+    }
+
+    pub(super) fn bar_filter(&self, placeholder: &'static str, cx: &Context<Self>) -> AnyElement {
+        // Narrow, the field is its icon until it is used (#80).
+        if self.compact() && self.field != Some(Field::Branches) && self.bfilter.is_empty() {
+            return self.filter_icon(placeholder, cx);
         }
+        // As wide as Design's list bar draws it (`.lbar .inp`), at the list's head beside its tabs.
         div()
             .flex()
             .items_center()
-            .w(px(240.))
+            .w(px(150.))
             .child(
                 self.field_box("list-filter", Field::Branches, placeholder, cx)
                     .flex_1()

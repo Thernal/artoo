@@ -4,7 +4,7 @@
 
 use artoo_shell_api::tools::{Button, OnClose, OnTool, Place, ToolView, ToolsRenderer};
 use artoo_ui_kit::hover::{self, Tip, TipOwned};
-use artoo_ui_kit::{ROW_RADIUS, icons, island, keys, motion, px, theme};
+use artoo_ui_kit::{ROW_RADIUS, icons, island_frame, keys, motion, px, theme};
 use gpui::{AnyElement, ClickEvent, FontWeight, div, prelude::*};
 
 /// The right edge's renderer, installed by `install`.
@@ -136,7 +136,7 @@ fn window(view: ToolView, place: Place, close: OnClose) -> impl IntoElement {
         })
         .children(place.handle)
         .child(
-            island()
+            island_frame()
                 .w(px(place.width))
                 .h_full()
                 .border_color(place.border)
@@ -151,11 +151,17 @@ fn window(view: ToolView, place: Place, close: OnClose) -> impl IntoElement {
                         .gap_2()
                         .border_b_1()
                         .border_color(theme::island_border())
-                        .when(view.level.is_some(), |s| s.pl(px(6.)))
-                        .child(match view.level {
+                        .when(view.level.is_some() || view.head.is_some(), |s| {
+                            s.pl(px(6.))
+                        })
+                        .child(match (view.head, view.level) {
+                            // The tool's own head: the Agents window's open chat (Design round 75 D1).
+                            (Some(head), _) => {
+                                div().flex_1().min_w_0().flex().items_center().child(head)
+                            }
                             // A level open: back, then its name (Design round 68, A1).
-                            Some(level) => level_head(level),
-                            None => div()
+                            (None, Some(level)) => level_head(level),
+                            (None, None) => div()
                                 .flex_1()
                                 .min_w_0()
                                 .flex()
