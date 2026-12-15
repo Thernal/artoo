@@ -484,6 +484,7 @@ mod tests {
             url: String::new(),
             updated: 0,
             failed: Vec::new(),
+            progress: None,
         });
         let (threads, approvals, pipeline) = (
             rq.base.threads.clone(),

@@ -26,6 +26,8 @@ pub struct Entry<A> {
     /// A second line under the label, faint, `true` in the code face (a chat's branch, #200). Its `detail` then
     /// stands at the row's right end instead of after the label.
     pub under: Option<(String, bool)>,
+    /// The label is a name, cut in its middle when long, its whole in its hover (a project's, Design round 77 D1).
+    pub name: bool,
     /// A glyph at the row's right end with its sentence as the tooltip, in place of `key` (Open in's
     /// `This project's editor before`).
     pub note: Option<(&'static str, String)>,
@@ -85,6 +87,7 @@ impl<A> Entry<A> {
             act,
             lead: None,
             under: None,
+            name: false,
             note: None,
             switch: None,
             quiet: None,
@@ -212,6 +215,12 @@ impl<A> Entry<A> {
     /// `under`, in the code face: a branch.
     pub fn under_code(mut self, under: impl Into<String>) -> Self {
         self.under = Some((under.into(), true));
+        self
+    }
+
+    /// The label cut in its middle when long, as a name is: `payments-rec…batch-worker`.
+    pub fn name(mut self) -> Self {
+        self.name = true;
         self
     }
 }
@@ -559,8 +568,12 @@ impl<A: Clone + 'static> Menu<A> {
                                         .flex()
                                         .flex_col()
                                         .child(
-                                            hover::cut("label", entry.label.clone())
-                                                .font_weight(gpui::FontWeight::SEMIBOLD),
+                                            if entry.name {
+                                                hover::name("label", entry.label.clone())
+                                            } else {
+                                                hover::cut("label", entry.label.clone())
+                                            }
+                                            .font_weight(gpui::FontWeight::SEMIBOLD),
                                         )
                                         .child(
                                             hover::cut("under", under)

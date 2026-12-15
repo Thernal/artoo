@@ -206,6 +206,15 @@ pub fn all() -> Vec<Scene> {
         )
         .cross(data()),
         Scene::new(
+            "requests/running",
+            "A request whose pipeline runs, picked: its preview's Pipeline a wavy line with the stage running and its \
+             jobs done of all (Design round 69 A5).",
+            |c| {
+                c.view("requests");
+                keys(c, "wait j j j");
+            },
+        ),
+        Scene::new(
             "focus/keys",
             "The row the keys moved to, ringed inside its edge until the pointer moves (Design's system, Focus); with \
              macOS's Keyboard navigation on, a button ⇥ went on to.",
@@ -903,10 +912,12 @@ pub fn all() -> Vec<Scene> {
         ),
         Scene::new(
             "frame/projects",
-            "The project's mark with a second project open (Design round 66): a click lists the window's projects \
-             with their hosts (B2); ⌃ held over it shows the neighbours ⌃ + scroll steps to (B1).",
+            "The project's mark with more projects open (Design round 66): a click lists the window's projects \
+             with their hosts (B2), a long name cut in its middle (round 77 D1); ⌃ held over it shows the neighbours \
+             ⌃ + scroll steps to (B1).",
             |c| {
-                // A second repository, empty, kept on GitHub: its tab opened, then the first one's again.
+                // Two more repositories, empty, kept on GitHub and GitLab, one with a long name: their tabs opened,
+                // then the first one's again.
                 for (path, body) in [
                     ("ledger-api/.git/HEAD", "ref: refs/heads/main\n"),
                     (
@@ -916,10 +927,21 @@ pub fn all() -> Vec<Scene> {
                     ),
                     ("ledger-api/.git/objects/.keep", ""),
                     ("ledger-api/.git/refs/heads/.keep", ""),
+                    ("payments-reconciliation-batch-worker/.git/HEAD", "ref: refs/heads/main\n"),
+                    (
+                        "payments-reconciliation-batch-worker/.git/config",
+                        "[core]\n\trepositoryformatversion = 0\n\tbare = false\n[remote \"origin\"]\n\turl = \
+                         https://gitlab.example.com/acme/payments-reconciliation-batch-worker.git\n",
+                    ),
+                    ("payments-reconciliation-batch-worker/.git/objects/.keep", ""),
+                    ("payments-reconciliation-batch-worker/.git/refs/heads/.keep", ""),
                 ] {
                     c.files.push((path.to_owned(), body.to_owned()));
                 }
-                c.set("ARTOO_SNAPSHOT_TABS", "{work}/ledger-api");
+                c.set(
+                    "ARTOO_SNAPSHOT_TABS",
+                    "{work}/ledger-api;{work}/payments-reconciliation-batch-worker",
+                );
                 keys(c, "cmd-1 wait");
             },
         )

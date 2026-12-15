@@ -742,6 +742,62 @@ pub fn floating_card() -> Div {
         .shadow(theme::shadow(5))
 }
 
+/// A wavy line of progress, Material 3 Expressive's form for work whose end is known (Design round 69 A5: a running
+/// pipeline's jobs): the part `done` (0 to 1) of `width` waves in `color`, the rest a flat track, a dot at its end.
+pub fn wave(width: f32, done: f32, color: Rgba) -> impl IntoElement {
+    let done = done.clamp(0., 1.);
+    gpui::canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let at = |x: f32, y: f32| {
+                gpui::point(
+                    bounds.origin.x + crate::px(x),
+                    bounds.origin.y + crate::px(y),
+                )
+            };
+            let (mid, end) = (6., width * done);
+            let line = |from: f32, to: f32, wavy: bool| {
+                let mut path = gpui::PathBuilder::stroke(crate::px(2.2));
+                path.move_to(at(from, mid));
+                let mut x = from;
+                while x < to {
+                    x = (x + 1.).min(to);
+                    let y = if wavy {
+                        mid + 2.4 * ((x - from) / 3.2).sin()
+                    } else {
+                        mid
+                    };
+                    path.line_to(at(x, y));
+                }
+                path.build().ok()
+            };
+            if end > 3.
+                && let Some(path) = line(2., end, true)
+            {
+                window.paint_path(path, color);
+            }
+            if width - 6. > end + 5.
+                && let Some(path) = line(end + 5., width - 6., false)
+            {
+                window.paint_path(path, theme::overlay(14));
+            }
+            window.paint_quad(
+                gpui::fill(
+                    gpui::Bounds::new(
+                        at(width - 4., mid - 2.),
+                        gpui::size(crate::px(4.), crate::px(4.)),
+                    ),
+                    color,
+                )
+                .corner_radii(crate::px(2.)),
+            );
+        },
+    )
+    .flex_none()
+    .w(crate::px(width))
+    .h(crate::px(12.))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

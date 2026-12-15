@@ -310,6 +310,7 @@ mod tests {
             url: "https://ci/1".into(),
             updated: 0,
             failed: vec![("lint".into(), "https://ci/job".into())],
+            progress: None,
         }
     }
 

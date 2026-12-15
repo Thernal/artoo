@@ -10,8 +10,8 @@ use crate::git::{LineKind, WebRemote};
 use anyhow::{Result, anyhow, bail};
 use artoo_core::http;
 use artoo_hosts_api::{
-    Approvals, Award, Details, Draft, Edits, Label, Mr, Note, Pipeline, Place, Push, Size, Thread,
-    Todo, Verdict,
+    Approvals, Award, Details, Draft, Edits, Label, Mr, Note, Pipeline, Place, Progress, Push,
+    Size, Thread, Todo, Verdict,
 };
 use serde_json::{Value, json};
 
@@ -1074,11 +1074,20 @@ pub fn parse_checks(runs: &Value, statuses: &Value, url: String) -> Option<Pipel
     } else {
         "success"
     };
+    // While one runs: the checks finished of all, the first running named (Design round 69 A5).
+    let progress = (status == "running").then(|| Progress {
+        done: all.iter().filter(|c| c.1 != "running").count(),
+        total: all.len(),
+        now: (all.iter().find(|c| c.1 == "running"))
+            .map(|c| c.0.clone())
+            .unwrap_or_default(),
+    });
     Some(Pipeline {
         status: status.to_owned(),
         url,
         updated: all.iter().map(|c| c.3).max().unwrap_or(0),
         failed,
+        progress,
     })
 }
 
@@ -2040,13 +2049,19 @@ mod tests {
         let p = parse_checks(&runs, &json!([]), "page".into()).unwrap();
         assert_eq!(p.status, "failed");
         assert_eq!(p.failed, [("test".to_owned(), "u2".to_owned())]);
-        let running = json!([{"name": "build", "status": "in_progress"}]);
+        let running = json!([
+            {"name": "build", "status": "completed", "conclusion": "success"},
+            {"name": "test", "status": "in_progress"},
+            {"name": "lint", "status": "queued"}
+        ]);
+        let p = parse_checks(&running, &json!([]), String::new()).unwrap();
+        assert_eq!(p.status, "running");
+        // How far it is: one of three finished, the first running named (Design round 69 A5).
         assert_eq!(
-            parse_checks(&running, &json!([]), String::new())
-                .unwrap()
-                .status,
-            "running"
+            p.progress.map(|g| (g.done, g.total, g.now)),
+            Some((1, 3, "test".to_owned()))
         );
+        assert_eq!(p.failed, []);
         assert!(parse_checks(&json!([]), &json!([]), String::new()).is_none());
     }
 

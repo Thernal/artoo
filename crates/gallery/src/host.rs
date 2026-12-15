@@ -204,6 +204,14 @@ pub fn write_fixture(dir: &Path, world: &World, built: &Built) -> Result<()> {
                 if let Some(job) = failed {
                     p["failed_job"] = json!({ "name": job, "web_url": url("jobs/1") });
                 }
+                // A running one's jobs: two done, the test stage running (Design round 69 A5).
+                if status == "running" {
+                    p["jobs"] = json!([
+                        { "name": "compile", "stage": "build", "status": "success" },
+                        { "name": "lint", "stage": "test", "status": "success" },
+                        { "name": "unit", "stage": "test", "status": "running" },
+                    ]);
+                }
                 json!([p])
             }
             None => json!([]),

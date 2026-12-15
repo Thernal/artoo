@@ -372,7 +372,7 @@ formed from the app; when the owner asks for a change the design does not draw, 
   `artoo_ui_kit::components`, one source each, with their states (#277, #278, round 94): a button (`Kind` primary,
   outlined, quiet, go, agent, destroys; `Size` 28 · 24 · 22; `button_with`, `icon_button`, `split_end`, `button_off`),
   checkbox, radio, switch, keycap, tag (a label: its dot in its name's hue), dot (`dot_in` a colour: a state's, a
-  call's; the unread dot is `controls::unread_dot`), count, `fact` (a labelled row, Design's `h.fact`), tabs and tab, segments and
+  call's; the unread dot is `controls::unread_dot`), count, `fact` (a labelled row, Design's `h.fact`), `wave` (a wavy line of progress, a running pipeline's jobs), tabs and tab, segments and
   segment (`segment_glyph`: a view switch's words are its glyph, named in the tooltip, round 76 B), select, `field_frame`, `focused_row`, `group_head` (a list's group: body type, medium), `fold_head` and `list_item` (the approved list's group head, no band, and its row as an item: hairline, md corner, the card's fill — every list's) and `section_head`
   (a pane's or a form's part: small, secondary; neither in capitals), `tooltip_box` and `floating_card` (a toast);
   `controls`' `badge` (a word on a head, tinted in its colour or quiet; `tag` is its look), `band` (a warning's or a

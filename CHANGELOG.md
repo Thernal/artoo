@@ -19,6 +19,10 @@ for someone using the app, not for someone reading the code; the commits follow 
   requests' list takes the page's width, its tabs and filter at its own head, and the preview keeps 460 with its
   first row on the same line (drag its edge to widen it); the Inbox's tabs and filter head its list too, its rows
   items apart. Flat panes draw the same panel flush.
+- **How far a running pipeline is.** A request's preview draws a running pipeline as a wavy line with the stage
+  running and its jobs done of all ("test, 2 of 3"): GitLab's jobs read while it runs, GitHub's checks counted.
+- **Long project names keep their ends.** In the project's menu a long name is cut in its middle
+  (`payments-reconcili…h-worker`), its whole in its hover.
 - **A chat heads the Agents window.** With a chat open, the window's head is that chat — its agent, its title and
   ▾ to the chats, its ⋯ — before ×, one row instead of two (`Tool::head` for a tool window's own head).
 - **E closes what an agent says it did.** In the Agents window with the keyboard, E closes the first card under

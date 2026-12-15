@@ -1730,6 +1730,7 @@ fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
     if let Some(p) = pipeline {
         let (name, color) = crate::bar::pipeline_icon(p);
         let (_, said, _) = crate::bar::pipeline_word(p);
+        let progress = p.progress.as_ref().filter(|_| p.status == "running");
         facts_rows.push(fact(
             "Pipeline",
             div()
@@ -1738,6 +1739,24 @@ fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
                 .gap(px(6.))
                 .child(icons::icon(name).size(px(14.)).text_color(color))
                 .child(capital(&said))
+                // Running, how far: a wavy line, then the stage running and the jobs done of all (Design round 69
+                // A5: "test, 2 of 3").
+                .children(
+                    progress.map(|g| {
+                        components::wave(70., g.done as f32 / g.total.max(1) as f32, color)
+                    }),
+                )
+                .children(progress.map(|g| {
+                    let count = format!("{} of {}", g.done, g.total);
+                    let said = match g.now.as_str() {
+                        "" => count,
+                        now => format!("{now}, {count}"),
+                    };
+                    div()
+                        .text_size(px(12.))
+                        .text_color(theme::faint())
+                        .child(said)
+                }))
                 .into_any_element(),
         ));
     }

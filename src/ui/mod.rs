@@ -631,14 +631,15 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
             .and_then(|d| d.parse().ok())
             .unwrap_or(2500);
         wait(delay).await;
-        if let Ok(path) = std::env::var("ARTOO_SNAPSHOT_TABS") {
-            // A second repository in a tab of its own.
-            window
-                .update(cx, |shell, window, cx| {
-                    shell.open_tab(path.into(), window, cx)
-                })
-                .ok();
-            wait(2500).await;
+        if let Ok(paths) = std::env::var("ARTOO_SNAPSHOT_TABS") {
+            // More repositories, each in a tab of its own, `;` between them.
+            for path in paths.split(';').filter(|p| !p.is_empty()) {
+                let path = std::path::PathBuf::from(path);
+                window
+                    .update(cx, |shell, window, cx| shell.open_tab(path, window, cx))
+                    .ok();
+                wait(2500).await;
+            }
         }
         if let Ok(prefix) = std::env::var("ARTOO_SNAPSHOT_COMMIT") {
             ws.update(cx, |this, cx| {

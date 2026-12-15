@@ -141,6 +141,39 @@ pub struct Pipeline {
     pub updated: i64,
     /// The jobs that failed, each with its page; the first is the one the pill names.
     pub failed: Vec<(String, String)>,
+    /// While it runs: its jobs done of all, and the stage (GitLab) or check (GitHub) running now — "test, 2 of 3"
+    /// beside a wavy line (Design round 69 A5). None when not known.
+    #[serde(default)]
+    pub progress: Option<Progress>,
+}
+
+/// How far a running pipeline is (`Pipeline::progress`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Progress {
+    pub done: usize,
+    pub total: usize,
+    /// The stage or check running now; empty when none is named.
+    pub now: String,
+}
+
+impl Progress {
+    /// The jobs `(status, stage)` as GitLab names them: those finished are done, the first one running names the
+    /// stage; a manual job not played is left out, as it holds nothing up. None without a job.
+    pub fn of_jobs<'a>(jobs: impl IntoIterator<Item = (&'a str, &'a str)>) -> Option<Progress> {
+        let mut progress = Progress::default();
+        for (status, stage) in jobs {
+            if status == "manual" {
+                continue;
+            }
+            progress.total += 1;
+            match status {
+                "success" | "failed" | "canceled" | "skipped" => progress.done += 1,
+                "running" if progress.now.is_empty() => progress.now = stage.to_owned(),
+                _ => {}
+            }
+        }
+        (progress.total > 0).then_some(progress)
+    }
 }
 
 /// A comment of one's own that is not published yet: only its author sees it until the review is
@@ -470,7 +503,28 @@ pub fn source_of(branch: &BranchRef) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Merge, MergeChoice, MergeState, Method, Squash};
+    use super::{Merge, MergeChoice, MergeState, Method, Progress, Squash};
+
+    #[test]
+    fn a_running_pipeline_counts_its_finished_jobs_and_names_the_stage_running() {
+        let jobs = [
+            ("success", "build"),
+            ("failed", "test"),
+            ("running", "test"),
+            ("running", "deploy"),
+            ("created", "deploy"),
+            ("manual", "release"),
+        ];
+        assert_eq!(
+            Progress::of_jobs(jobs),
+            Some(Progress {
+                done: 2,
+                total: 5,
+                now: "test".into()
+            })
+        );
+        assert_eq!(Progress::of_jobs([("manual", "release")]), None);
+    }
 
     #[test]
     fn a_merge_starts_from_the_options_last_merged_with_where_the_host_lets_them_be_chosen() {

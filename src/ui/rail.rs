@@ -122,7 +122,8 @@ impl Workspace {
                     this.with_shell(window, cx, move |s, window, cx| s.select(ix, window, cx))
                 }),
             )
-            .lead(Lead::Mark(initials(&tab.title).into(), hue));
+            .lead(Lead::Mark(initials(&tab.title).into(), hue))
+            .name();
             let under = (tab.host.clone())
                 .or_else(|| (tab.root.as_deref()).map(artoo_ui_kit::format::home_relative));
             if let Some(under) = under {

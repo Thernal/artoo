@@ -12,7 +12,7 @@ use artoo_core::http;
 use artoo_hosts_api::MergeState;
 use artoo_hosts_api::{
     Approvals, Award, Details, Draft, Edits, Label, Milestone, Mr, MrState, NewOptions, Note,
-    PAST_PAGE, PastPage, Pipeline, Place, Push, Size, Thread, Todo, Verdict, Whose,
+    PAST_PAGE, PastPage, Pipeline, Place, Progress, Push, Size, Thread, Todo, Verdict, Whose,
 };
 use serde_json::Value;
 
@@ -850,6 +850,19 @@ pub fn pipeline(remote: &WebRemote, iid: u64) -> Result<Option<Pipeline>> {
     let Some(mut pipeline) = parse_pipeline(&value) else {
         return Ok(None);
     };
+    // While it runs, how far it is: its jobs read (Design round 69 A5).
+    if pipeline.status == "running" && pipeline.progress.is_none() && fixture().is_none() {
+        let id = value
+            .as_array()
+            .and_then(|a| a.first())
+            .and_then(|p| p.get("id"))
+            .and_then(Value::as_u64);
+        if let Some(id) = id
+            && let Ok(jobs) = get(remote, &format!("pipelines/{id}/jobs?per_page=100"))
+        {
+            pipeline.progress = parse_progress(&jobs);
+        }
+    }
     if pipeline.status == "failed" && fixture().is_none() {
         let id = value
             .as_array()
@@ -875,6 +888,10 @@ pub fn parse_pipeline(value: &Value) -> Option<Pipeline> {
         other => other,
     };
     let status = text(p, "status");
+    // A fixture lists its jobs; GitLab's answer is read again for them while it runs.
+    let progress = (status == "running")
+        .then(|| p.get("jobs").and_then(parse_progress))
+        .flatten();
     (!status.is_empty()).then(|| Pipeline {
         status,
         url: text(p, "web_url"),
@@ -885,7 +902,18 @@ pub fn parse_pipeline(value: &Value) -> Option<Pipeline> {
             (None, Some(job)) => parse_failed_jobs(&Value::Array(vec![job.clone()])),
             (None, None) => Vec::new(),
         },
+        progress,
     })
+}
+
+/// How far a running pipeline is, from its jobs (`pipelines/:id/jobs`).
+fn parse_progress(jobs: &Value) -> Option<Progress> {
+    let jobs: Vec<(String, String)> = jobs
+        .as_array()?
+        .iter()
+        .map(|j| (text(j, "status"), text(j, "stage")))
+        .collect();
+    Progress::of_jobs(jobs.iter().map(|(s, t)| (s.as_str(), t.as_str())))
 }
 
 fn parse_failed_jobs(jobs: &Value) -> Vec<(String, String)> {
@@ -2341,6 +2369,17 @@ mod tests {
         );
         let two = json!({"status": "failed", "failed_jobs": [{"name": "lint", "web_url": "a"}, {"name": "test", "web_url": "b"}]});
         assert_eq!(parse_pipeline(&two).map(|p| p.failed.len()), Some(2));
+        // A running one's jobs say how far it is (Design round 69 A5); a finished one's say nothing.
+        let jobs = json!([{"stage": "build", "status": "success"}, {"stage": "test", "status": "running"}]);
+        let running = json!({"status": "running", "jobs": jobs});
+        assert_eq!(
+            parse_pipeline(&running)
+                .and_then(|p| p.progress)
+                .map(|g| (g.done, g.total, g.now)),
+            Some((1, 2, "test".to_owned()))
+        );
+        let passed = json!({"status": "success", "jobs": jobs});
+        assert_eq!(parse_pipeline(&passed).and_then(|p| p.progress), None);
         assert!(parse_pipeline(&json!([])).is_none());
     }
 
