@@ -9,6 +9,8 @@ publish = false
 
 [dependencies]
 anyhow.workspace = true
+# A fetch over HTTPS signs in with the host's token in a header (#261).
+base64.workspace = true
 chrono.workspace = true
 git2.workspace = true
 image.workspace = true

@@ -104,6 +104,8 @@ pub(crate) struct Accounts {
     users: HashMap<String, String>,
     /// What Test said of a host.
     tested: HashMap<String, Result<String, String>>,
+    /// What Sign out did for a host (#262): forgot, revoked, or where a token it only borrows lives.
+    signed_out: HashMap<String, String>,
     open: Option<String>,
     panels: HashMap<String, Entity<Panel>>,
 }
@@ -120,6 +122,7 @@ impl Accounts {
             looked: HashSet::new(),
             users: HashMap::new(),
             tested: HashMap::new(),
+            signed_out: HashMap::new(),
             open: None,
             panels: HashMap::new(),
         }
@@ -328,21 +331,97 @@ impl Accounts {
             ],
             vec![
                 MenuItem::new("Sign out", move |_, cx| {
-                    out.update(cx, |a, cx| {
-                        if let Some(row) = a.rows.iter().find(|r| r.key == k3) {
-                            crate::hosts::of(&row.web).forget_token();
-                        }
-                        a.users.remove(&k3);
-                        a.tested.remove(&k3);
-                        a.read = None;
-                        cx.notify();
-                    })
-                    .ok();
+                    out.update(cx, |a, cx| a.sign_out(&k3, cx)).ok();
                 })
                 .icon("x"),
             ],
         ];
         self.frame.menu(at, items, cx);
+    }
+
+    /// Signs out of account `key` (#262). A token Artoo keeps is forgotten — revoked on the host first when Artoo made
+    /// it — and the way kept for the host with it, so the tab offers its ways again. A token Artoo only borrows is
+    /// never deleted where it lives: the CLI's or git's is no longer used; a variable's or the shared file's is read
+    /// before anything Artoo keeps, so the line says where to remove it.
+    fn sign_out(&mut self, key: &str, cx: &mut Context<Self>) {
+        let Some(row) = self.rows.iter().find(|r| r.key == key) else {
+            return;
+        };
+        let host = crate::hosts::of(&row.web);
+        let (api_host, name) = (host.api_host(), host.host());
+        let Some((token, from)) = host.token_source() else {
+            return;
+        };
+        let forget_way = |host: &str| {
+            crate::connect::set_note(host, |n| {
+                n.way = None;
+                n.made = None;
+                n.ide = None;
+            })
+        };
+        let said = match from {
+            "Settings" => {
+                let made = crate::connect::note(&api_host)
+                    .made
+                    .is_some_and(|m| m.is(&token));
+                forget_way(&api_host);
+                if made {
+                    // Revoked with itself before it is forgotten; what the host answered is said when it comes.
+                    let (key, name) = (key.to_owned(), name.clone());
+                    cx.spawn(async move |this, cx| {
+                        let revoked = cx
+                            .background_executor()
+                            .spawn(async move {
+                                let revoked = host.revoke_token();
+                                host.forget_token();
+                                revoked
+                            })
+                            .await;
+                        this.update(cx, |a, cx| {
+                            let said = match revoked {
+                                Ok(()) => format!("Signed out · its token revoked on {name}"),
+                                Err(e) => format!(
+                                    "Signed out · the token is forgotten here; {name} did not revoke it ({e:#})"
+                                ),
+                            };
+                            a.reread_tab(&key, cx);
+                            a.signed_out.insert(key, said);
+                            a.read = None;
+                            cx.notify();
+                        })
+                        .ok();
+                    })
+                    .detach();
+                    "Signing out…".to_owned()
+                } else {
+                    host.forget_token();
+                    "Signed out · the token is forgotten".to_owned()
+                }
+            }
+            from if from.contains("CLI") || from.starts_with("git") || from.contains("URL") => {
+                forget_way(&api_host);
+                format!("Signed out · Artoo no longer uses the token of {from}, which keeps it")
+            }
+            from => format!(
+                "Its token is read from {from}, before any kept here: remove it there to sign out"
+            ),
+        };
+        self.reread_tab(key, cx);
+        self.signed_out.insert(key.to_owned(), said);
+        self.users.remove(key);
+        self.tested.remove(key);
+        self.read = None;
+        cx.notify();
+    }
+
+    /// The tab reads its requests again when account `key` is its own host's: signed out, it shows the ways in.
+    fn reread_tab(&self, key: &str, cx: &mut Context<Self>) {
+        let own = panel::here(&*self.frame, cx)
+            .web
+            .is_some_and(|web| crate::hosts::of(&web).api_host() == key);
+        if let Some(done) = own.then(|| self.tab.read(cx).done.clone()).flatten() {
+            done(None, cx);
+        }
     }
 
     fn row(&mut self, i: usize, current: Option<&str>, cx: &mut Context<Self>) -> AnyElement {
@@ -355,6 +434,7 @@ impl Accounts {
         let all = row.projects.join(", ");
         let none = source.is_none() && self.looked.contains(&row.key);
         let said = self.tested.get(&row.key).cloned();
+        let signed_out = self.signed_out.get(&row.key).cloned();
         let (key, menu_key, count) = (row.key.clone(), row.key.clone(), row.projects.len());
         // The account as one line (Design round 74 A2): its glyph, the host and who, its state; what uses it a folder
         // and its count, the names on hover; Sign in, or ⋯ with the rest.
@@ -397,12 +477,13 @@ impl Accounts {
                                 .text_color(theme::added()),
                         )
                         .child("Signed in"),
-                    source
-                        .and_then(|from| panel::way_name(&host, from))
-                        .map_or_else(
-                            || "The token is in use".to_owned(),
-                            |way| format!("The token is in use · {way}"),
-                        ),
+                    // What the API and what fetch sign in with (#261).
+                    format!(
+                        "API: {} · Fetch: git's own sign-in, this token where that is refused",
+                        source
+                            .and_then(|from| panel::way_name(&host, from))
+                            .unwrap_or_else(|| "the token in use".to_owned())
+                    ),
                 )
                 .into_any_element(),
             )
@@ -497,6 +578,14 @@ impl Accounts {
                     .pb(px(8.))
                     .text_size(px(12.))
                     .text_color(color)
+                    .child(text)
+            }))
+            .children(signed_out.map(|text| {
+                div()
+                    .px(px(16.))
+                    .pb(px(8.))
+                    .text_size(px(12.))
+                    .text_color(theme::muted())
                     .child(text)
             }))
             .children(ways.map(|ways| div().px(px(16.)).pb(px(12.)).child(ways)))

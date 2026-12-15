@@ -573,6 +573,12 @@ impl Repo {
         WebRemote::parse(remote.url().ok()?)
     }
 
+    /// The URL of remote `name`, as git has it.
+    pub fn remote_url(&self, name: &str) -> Option<String> {
+        let remote = self.inner.find_remote(name).ok()?;
+        remote.url().ok().map(str::to_owned)
+    }
+
     /// The URL of the remote `web_remote` reads, as git has it.
     pub fn web_remote_url(&self) -> Option<String> {
         let remote = self.inner.find_remote(&self.web_remote_name()?).ok()?;

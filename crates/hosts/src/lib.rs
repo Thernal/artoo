@@ -30,6 +30,7 @@ use std::sync::Arc;
 /// Offers GitHub's and GitLab's kinds of host, the pictures the kit's markdown draws and the people its avatars show; each
 /// tab's connect panel (`artoo_hosts_api::connect`) and the welcome's Connect GitLab or GitHub.
 pub fn install(cx: &mut gpui::App) {
+    fetch_tokens();
     for (order, kind) in hosts::kinds() {
         artoo_hosts_api::add_kind(cx, order, kind);
     }
@@ -57,8 +58,25 @@ pub fn install(cx: &mut gpui::App) {
     artoo_shell_api::add_parts(cx, |frame, _, cx| welcome::parts(frame, cx));
 }
 
+/// A fetch whose own way in is refused asks again over HTTPS with the host's token, where there is one (#261): one
+/// credential for the API and for fetch.
+fn fetch_tokens() {
+    git::fetch::set_tokens(|web| {
+        let token = hosts::of(web).token()?;
+        Some(git::fetch::Token {
+            user: if web.github {
+                "x-access-token"
+            } else {
+                "oauth2"
+            },
+            secret: token,
+        })
+    });
+}
+
 /// GitLab and GitHub, for a mode without a window.
 pub fn hosts() -> Arc<dyn Hosts> {
+    fetch_tokens();
     Arc::new(artoo_hosts_api::Kinds::new(
         hosts::kinds().into_iter().map(|(_, k)| k).collect(),
     ))

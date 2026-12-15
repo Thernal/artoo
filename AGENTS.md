@@ -281,7 +281,10 @@ formed from the app; when the owner asks for a change the design does not draw, 
   test's override); a tab's connect panel (`connect::Connect`, told where the tab is as `Here`).
   `crates/hosts` (`artoo-hosts`): GitLab and GitHub behind it (`hosts.rs`: GitHub's kind at 10, GitLab's last for any
   other remote), connecting a host and its panel (`panel.rs`, a part of every tab), Settings → Accounts' row a host (`accounts.rs`), merging, pictures — one crate while
-  they share helpers (#165 stage 3); `install` offers the two kinds, `hosts()` gives them to a mode without a window; a test's fixture reaches another crate's tests through
+  they share helpers (#165 stage 3); `install` offers the two kinds, `hosts()` gives them to a mode without a window — both give `git::fetch::set_tokens` the
+  host's token, so a fetch whose own way in is refused is made again over HTTPS with it, passed to that one command and never written to the repository; refused still,
+  `fetch` names the SSH key and what fixes it (#261). Sign out in Accounts forgets a token Artoo keeps (revoked first when Artoo made it) and the kept way; a CLI's
+  or git's token is only no longer used, a variable's or `~/.config/gitlab-token`'s said where to remove (#262); a test's fixture reaches another crate's tests through
   `test_fixture` (its `sandbox`). `crates/agents` (`artoo-agents`): the MCP
   server, `agent-watch`, comments sent to a chat and their answers, notes, the kinds of agent it offers (#171 phase 5:
   `agents::providers()`, Claude Code's `claude.rs` — its profiles, Connect, its transcripts — and Codex's `codex.rs`,

@@ -9,6 +9,11 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **A plugin's row in the Inbox can be done.** E on a Jira row moves it under Done, with Undo in its toast, and it
   stays there after a restart, whatever the plugin reads next. Your answer or comment not sent yet is a draft
   wherever the app names it.
+- **One sign-in per host for merge requests.** A fetch your SSH key can't make on its own (a key whose passphrase is
+  in neither ssh-agent nor the keychain) is made over HTTPS with the host's token, which never goes into the
+  repository. Refused still, it names the key and the command that fixes it. Sign out in Settings → Accounts forgets
+  the token Artoo keeps and revokes it on the host when Artoo made it. A CLI's or git's token is never deleted, only
+  no longer used. The Signed in tip says what the API and what fetch sign in with.
 - **Plugins in ⌘K come first**, each with its stars, and a private one's lock says it is your team's and who made it.
   A team's host whose token was refused, or that can't be reached, is said in a line over Discover's list, with
   Accounts to sign in again; the bar asking to restart for a plugin is the same kind of line. Sources' menu lists
