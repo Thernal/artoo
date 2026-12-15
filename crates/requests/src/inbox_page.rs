@@ -274,7 +274,8 @@ impl InboxPage {
         let source = |r: &artoo_shell_api::notices::Listed| {
             artoo_shell_api::notices::kind(cx, r.kind).map_or("", |(_, s)| s.name)
         };
-        // Its mark, its icon (a plugin's tab's) and its kind's badge, for a row with no face of its own.
+        // Its letter (the row's face), its icon (a plugin's tab's, for a preview's face with nobody named) and its kind's
+        // badge.
         let marked = |r: &artoo_shell_api::notices::Listed| {
             artoo_shell_api::notices::kind(cx, r.kind)
                 .map(|(k, s)| (inbox_view::source_mark(s.name, s.mark), s.icon, k.badge))
@@ -372,8 +373,8 @@ impl InboxPage {
                             on: picked,
                             wide,
                         };
-                        let (mark, icon, badge) = marked(r);
-                        inbox_view::part_row(r, source(r), (&mark, icon), badge, look, on)
+                        let (mark, _, badge) = marked(r);
+                        inbox_view::part_row(r, source(r), &mark, badge, look, on)
                             .into_any_element()
                     }
                     None => div().into_any_element(),

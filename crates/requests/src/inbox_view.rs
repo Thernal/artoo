@@ -1130,12 +1130,13 @@ pub fn gone_row(n: &Notice, source: &str, wide: bool, heights: &Heights) -> AnyE
     )
 }
 
-/// A part's row (a plugin's, #196), drawn as a notice's is: a person's face, or its source's mark, with the badge its
-/// kind or it names; what it is about, or what happened when it is about nothing.
+/// A part's row (a plugin's, #196), drawn as a notice's is: its source's letter in its colour as its face (Design round
+/// 90, A3 and A4: Sentry's, Jira's `J`; the owner, 2026-12-15 — who did it is the line under, `Juniper Hale assigned it
+/// to you`), with the badge its kind or it names; what it is about, or what happened when it is about nothing.
 pub fn part_row(
     r: &artoo_shell_api::notices::Listed,
     source: &str,
-    (mark, icon): (&str, Option<&'static str>),
+    mark: &str,
     badge: Option<&'static str>,
     look: RowLook,
     on: &OnInbox,
@@ -1143,11 +1144,7 @@ pub fn part_row(
     let id = artoo_shell_api::notices::row_id(&r.key);
     let gist = second_line(&r.text, &r.says);
     let tip = tip_words(&r.says, source, r.at, r.text.trim(), look.wide);
-    let face = if r.who.trim().is_empty() {
-        Face::Mark(mark.to_owned(), source.to_owned(), icon)
-    } else {
-        Face::Person(r.who.clone())
-    };
+    let face = Face::Mark(mark.to_owned(), source.to_owned(), None);
     let pick = on.clone();
     draw_row(RowDraw {
         id: ("inbox-part", id).into(),

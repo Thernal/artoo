@@ -12,7 +12,7 @@ for someone using the app, not for someone reading the code; the commits follow 
   walks the lists as before. A click does not move the keyboard, as in other Mac apps.
 - **A Jira issue's news in the Inbox reads like a notification.** Selected, its pane has a head — Jira's letter, the
   key, the title, when (the date on a hover), Done and Open issue — then who did what, what they wrote and the
-  issue's facts in rows. Its row ends in Jira's letter before the time.
+  issue's facts in rows. Its row has Jira's letter as its face, the person who did it in the line under.
 - **⌘K with an issue's key.** Type `PAY-412` and ⌘K lists the issue, then the commits that name it (in their body
   too), then the merge requests that name it in their title, description or branch, with `closes it` on the one that
   closes it.
