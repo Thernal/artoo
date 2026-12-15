@@ -65,6 +65,9 @@ pub struct AgentsWindow {
     archived: std::collections::HashSet<String>,
     /// The list shows the archived chats instead.
     show_archived: bool,
+    /// Find a chat (Design round 75 D1): its text while the field is open, and its caret.
+    find: Option<String>,
+    find_area: Area,
 }
 
 /// The chats archived, a session a line (`AgentsWindow::archived`).
@@ -148,6 +151,8 @@ pub fn tool(
             snapshot: Cell::new(snapshot_act()),
             archived: load_archived(),
             show_archived: false,
+            find: None,
+            find_area: Area::default(),
         }
     });
     let (opened, keys, typed) = (window.clone(), window.clone(), window.clone());
@@ -320,8 +325,12 @@ impl AgentsWindow {
 
     /// ↑ ↓ pick a session in the list, ↵ opens it.
     fn list_key(&mut self, key: ListKey, cx: &mut Context<Self>) -> bool {
-        let list = self.sessions(cx);
-        if self.open_session(&list).is_some() || list.is_empty() {
+        let all = self.sessions(cx);
+        if self.open_session(&all).is_some() || all.is_empty() {
+            return false;
+        }
+        let list = self.found(all);
+        if list.is_empty() {
             return false;
         }
         let at = self
@@ -347,6 +356,67 @@ impl AgentsWindow {
         true
     }
 
+    /// The chats the list shows: those whose title, agent or branch holds what Find a chat has typed.
+    fn found(&self, list: Vec<Session>) -> Vec<Session> {
+        let typed = self.find.as_deref().unwrap_or("").trim().to_lowercase();
+        if typed.is_empty() {
+            return list;
+        }
+        (list.into_iter())
+            .filter(|s| {
+                [&s.chat.title, &s.chat.agent, &s.chat.branch]
+                    .iter()
+                    .any(|t| t.to_lowercase().contains(&typed))
+            })
+            .collect()
+    }
+
+    /// ⌘⇧J (Design round 75 D1): the chats' list, its Find a chat taking the keys.
+    pub fn open_chats(&mut self, cx: &mut Context<Self>) {
+        self.level = Level::List;
+        self.find = Some(String::new());
+        self.find_area = Area::default();
+        cx.notify();
+    }
+
+    /// Whether the window shows the chats' list.
+    fn at_list(&self, cx: &App) -> bool {
+        let list = self.sessions(cx);
+        self.open_session(&list).is_none() && !list.is_empty()
+    }
+
+    /// A key typed into Find a chat: ↑ ↓ ↵ walk and open the chats found, esc closes it.
+    fn find_key(&mut self, key: &gpui::Keystroke, cx: &mut Context<Self>) {
+        match key.key.as_str() {
+            "up" => {
+                self.list_key(ListKey::Up, cx);
+            }
+            "down" => {
+                self.list_key(ListKey::Down, cx);
+            }
+            "enter" => {
+                if self.row.is_none() {
+                    self.list_key(ListKey::Down, cx);
+                }
+                if self.list_key(ListKey::Enter, cx) {
+                    self.find = None;
+                }
+            }
+            "escape" => self.find = None,
+            _ => {
+                let mut text = self.find.clone().unwrap_or_default();
+                if matches!(
+                    input::edit(&mut text, &mut self.find_area.edit, key, cx),
+                    input::Edit::Changed
+                ) {
+                    self.row = None;
+                }
+                self.find = Some(text);
+            }
+        }
+        cx.notify();
+    }
+
     /// The time a session's last message is shown at: the clock today, else the date.
     fn when(time: i64) -> String {
         if format::date(time) == format::date(format::now()) {
@@ -370,13 +440,20 @@ impl AgentsWindow {
         let on = self.row.as_deref() == Some(chat.session.as_str());
         let (session, agent) = (chat.session.clone(), chat.agent.clone());
         let named = (session.clone(), agent);
-        let said: gpui::SharedString = s.tip().into();
-        let colour = if s.waits() {
-            theme::warning()
-        } else if s.ended() {
-            theme::faint()
+        // What it is doing, in words, in its tooltip.
+        let said: gpui::SharedString = format!("{}\n{}", s.tip(), s.line()).into();
+        // Its second line as Design's (round 75 D1): who · its branch, then what needs you in its colour.
+        let state = if s.waits() {
+            Some(("needs you", theme::warning()))
+        } else if matches!(s.doing, sessions::Doing::Working(_)) {
+            Some(("working", theme::agent()))
         } else {
-            theme::muted()
+            None
+        };
+        let who = if chat.branch.is_empty() {
+            chat.agent.clone()
+        } else {
+            format!("{} · {}", chat.agent, chat.branch)
         };
         let group: gpui::SharedString = format!("session-row-{ix}").into();
         let (archive_id, delete_id) = (chat.session.clone(), chat.session.clone());
@@ -459,23 +536,16 @@ impl AgentsWindow {
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(6.))
+                            .gap(px(4.))
                             .text_size(px(12.))
-                            .text_color(colour)
-                            .children(
-                                (s.waits() || matches!(s.doing, sessions::Doing::Working(_))).then(
-                                    || {
-                                        div().flex_none().size(px(6.)).rounded_full().bg(
-                                            if s.waits() {
-                                                theme::warning()
-                                            } else {
-                                                theme::agent()
-                                            },
-                                        )
-                                    },
-                                ),
-                            )
-                            .child(hover::cut(("session-line", ix), s.line())),
+                            .text_color(theme::faint())
+                            .child(hover::cut(("session-who", ix), who).min_w_0())
+                            .children(state.map(|(word, colour)| {
+                                div()
+                                    .flex_none()
+                                    .text_color(colour)
+                                    .child(format!("· {word}"))
+                            })),
                     ),
             )
             // A way in: its chevron at the far end (the owner, 2026-11-27); under the pointer, Archive and Delete…
@@ -943,7 +1013,56 @@ impl AgentsWindow {
         let head = sessions::summary(list);
         let mut rows: Vec<AnyElement> = Vec::new();
         let mut ended_shown = false;
-        for (ix, s) in list.iter().enumerate() {
+        let found = self.found(list.to_vec());
+        if found.is_empty() {
+            rows.push(
+                div()
+                    .px(px(14.))
+                    .py(px(10.))
+                    .text_size(px(12.))
+                    .text_color(theme::muted())
+                    .child(format!(
+                        "No chat matches \u{201c}{}\u{201d}.",
+                        self.find.as_deref().unwrap_or("").trim()
+                    ))
+                    .into_any_element(),
+            );
+        }
+        // Find a chat at its top (Design round 75 D1), ⌘⇧J's.
+        let active = self.find.is_some();
+        let find = (list.len() > 1 || active).then(|| {
+            let text = self.find.clone().unwrap_or_default();
+            div().flex_none().px(px(8.)).pt(px(8.)).pb(px(2.)).child(
+                artoo_ui_kit::components::field_frame(
+                    "agents-find",
+                    active,
+                    artoo_ui_kit::height::ROW,
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    if this.find.is_none() {
+                        this.find = Some(String::new());
+                        this.find_area = Area::default();
+                    }
+                    cx.notify();
+                }))
+                .child(
+                    icons::icon("search")
+                        .flex_none()
+                        .size(px(14.))
+                        .text_color(theme::faint()),
+                )
+                .child(self.find_area.field_of(
+                    &text,
+                    active,
+                    "Find a chat",
+                    false,
+                    |w: &mut AgentsWindow| Some(&mut w.find_area),
+                    cx.entity().downgrade(),
+                ))
+                .tip("Find a chat  \u{2318}\u{21e7}J"),
+            )
+        });
+        for (ix, s) in found.iter().enumerate() {
             if s.ended() && !ended_shown {
                 ended_shown = true;
                 rows.push(
@@ -1038,6 +1157,7 @@ impl AgentsWindow {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(head)
             }))
+            .children(find)
             .child(
                 div()
                     .id("agents-list")
@@ -1392,6 +1512,9 @@ impl AgentsWindow {
         if !self.typing.get() {
             return;
         }
+        if self.find.is_some() && self.at_list(cx) {
+            return self.find_key(key, cx);
+        }
         if key.key == "enter" {
             if key.modifiers.shift {
                 input::sync(&self.note, &mut self.note_area.edit);
@@ -1413,7 +1536,13 @@ impl Render for AgentsWindow {
             let chats = &self.chats.read(cx).list;
             sessions::drafts(&self.comments.read(cx).list, &s.chat, chats)
         });
-        self.typing.set(drafts > 0);
+        // The keys go to the drafts' message in a session, to Find a chat over the list.
+        let at_list = self.open_session(&list).is_none() && !list.is_empty();
+        self.typing.set(if at_list {
+            self.find.is_some()
+        } else {
+            drafts > 0
+        });
         if let Some(open_chat) = self.open_session(&list).map(|s| s.chat.clone())
             && let Some(act) = self.snapshot.take()
         {

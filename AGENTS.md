@@ -289,7 +289,7 @@ formed from the app; when the owner asks for a change the design does not draw, 
   server, `agent-watch`, comments sent to a chat and their answers, notes, the kinds of agent it offers (#171 phase 5:
   `agents::providers()`, Claude Code's `claude.rs` — its profiles, Connect, its transcripts — and Codex's `codex.rs`,
   the app its sessions' watcher), the Agents window (`window.rs`, a
-  tool window part: the tab its `AgentsHost`), the card asking which chat (`pick.rs`, a card over the window: every
+  tool window part: the tab its `AgentsHost`; its chats' Find a chat, ⌘⇧J `ShowChats`, takes the keys through the tool's `typing`, a row who · branch · what needs you, round 75 D1), the card asking which chat (`pick.rs`, a card over the window: every
   provider's recent chats, a new chat of the first that starts one), an agent's form under its question (`form.rs`, its clicks the tab's), Settings → Agents (`connect.rs`: each
   provider in its order — Connect for one Artoo connects itself, its state shared with Set up's Agents, else its
   command by hand; in Settings a row a Claude Code profile under it, the failed one's reason and command under

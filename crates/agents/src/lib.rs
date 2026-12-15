@@ -41,7 +41,9 @@ gpui::actions!(
     artoo,
     [
         /// ⇧⌘A: the Agents window shown or hidden.
-        ToggleAgents
+        ToggleAgents,
+        /// ⌘⇧J: the chats' list, Find a chat taking the keys (Design round 75 D1).
+        ShowChats
     ]
 );
 
@@ -95,6 +97,14 @@ pub fn install(cx: &mut gpui::App) {
             .menu(Menu::View, "Agents")
             .at(0, 4),
     );
+    artoo_shell_api::add_action(
+        cx,
+        Action::new("agents.chats", ShowChats)
+            .heading(Heading::View)
+            .words("Find a chat")
+            .order(101)
+            .key("cmd-shift-j", when::NOT_TYPING),
+    );
     // After Accounts (#203).
     artoo_shell_api::add_settings_section(
         cx,
@@ -142,21 +152,40 @@ fn parts(
     let Some(tab) = tab::of(&agents) else {
         return Default::default();
     };
+    let tool = window::tool(
+        tab.chats.clone(),
+        tab.comments.clone(),
+        tab.notes.clone(),
+        frame.clone(),
+        cx,
+    );
+    let chats_window = (tool.view.clone())
+        .downcast::<window::AgentsWindow>()
+        .ok()
+        .map(|w| w.downgrade());
+    let chats_frame = frame.clone();
     artoo_shell_api::Parts {
         settings: vec![connect::settings(tab.connect.clone(), cx)],
         setup: vec![setup::part(tab.connect.clone(), frame.clone(), cx)],
         overlay: Some(pick::overlay(tab.card.clone(), frame.clone(), cx)),
-        tool: Some(window::tool(
-            tab.chats.clone(),
-            tab.comments.clone(),
-            tab.notes.clone(),
-            frame.clone(),
-            cx,
-        )),
-        actions: vec![(
-            Box::new(ToggleAgents),
-            std::rc::Rc::new(move |_, cx| frame.toggle_tool(artoo_agents_api::view::WINDOW, cx)),
-        )],
+        tool: Some(tool),
+        actions: vec![
+            (
+                Box::new(ToggleAgents),
+                std::rc::Rc::new(move |_, cx| {
+                    frame.toggle_tool(artoo_agents_api::view::WINDOW, cx)
+                }),
+            ),
+            (
+                Box::new(ShowChats),
+                std::rc::Rc::new(move |_, cx| {
+                    chats_frame.show_tool(Some(artoo_agents_api::view::WINDOW), cx);
+                    if let Some(window) = chats_window.as_ref().and_then(|w| w.upgrade()) {
+                        window.update(cx, |w, cx| w.open_chats(cx));
+                    }
+                }),
+            ),
+        ],
         ..Default::default()
     }
 }

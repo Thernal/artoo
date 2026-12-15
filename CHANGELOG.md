@@ -14,6 +14,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   default branch's commits and New branch from here.
 - **Merge opens a menu under it.** Merge ▾ shows what holds it, the route, Squash and Delete, the message and Merge
   as its last row, where a card opened over the page before.
+- **Find a chat.** ⌘⇧J opens the Agents window's chats with Find a chat taking the keys; each chat's row says
+  who, its branch and whether it needs you, as Design draws it.
 - **Copy link works on another project's pinned page** while that project is open in the window.
 - **A plugin's row in the Inbox can be done.** E on a Jira row moves it under Done, with Undo in its toast, and it
   stays there after a restart, whatever the plugin reads next. Your answer or comment not sent yet is a draft
