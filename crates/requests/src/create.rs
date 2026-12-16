@@ -1162,6 +1162,14 @@ impl Requests {
         }
     }
 
+    /// The page's Request · Changes tabs: the form, or the pair's changes, what was written kept.
+    pub fn set_create_changes(&mut self, changes: bool, cx: &mut Context<Self>) {
+        if let Some(n) = self.creating.as_mut() {
+            n.changes = changes;
+        }
+        cx.notify();
+    }
+
     /// Request | Changes is on Changes: the diff of the pair stands in the pane.
     pub fn create_shows_changes(&self) -> bool {
         self.creating.as_ref().is_some_and(|n| n.changes)
@@ -1191,67 +1199,8 @@ impl Requests {
             go,
             nothing,
             blocked: n.posting,
+            changes: n.changes,
         })
-    }
-
-    /// The Request | Changes switch at the top of the pane, the branch's `facts` at its right end.
-    pub fn render_create_switch(
-        &self,
-        files: usize,
-        facts: Option<AnyElement>,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        let n = self.creating.as_ref()?;
-        let set = |changes: bool| {
-            cx.listener(move |this: &mut Self, _: &ClickEvent, _, cx| {
-                if let Some(n) = this.creating.as_mut() {
-                    n.changes = changes;
-                }
-                cx.notify();
-            })
-        };
-        Some(
-            div()
-                .flex_none()
-                .flex()
-                .items_center()
-                .px(px(12.))
-                .py(px(8.))
-                .border_b_1()
-                .border_color(theme::island_border())
-                .child(
-                    artoo_ui_kit::controls::group()
-                        .child(
-                            chip("create-request", "Request", !n.changes)
-                                .flex()
-                                .items_center()
-                                .gap(px(6.))
-                                // The form is kept while its changes are read: a dot in the accent says so, its
-                                // sentence the tooltip (Design round 87, E2).
-                                .children(n.changes.then(|| {
-                                    div().size(px(6.)).rounded_full().bg(theme::accent())
-                                }))
-                                .on_click(set(false))
-                                .tip(if n.changes {
-                                    "Your title and description are kept here until you create it  ⌃⇥"
-                                } else {
-                                    "⌃⇥"
-                                }),
-                        )
-                        .child(
-                            chip("create-changes", "Changes", n.changes)
-                                .flex()
-                                .items_center()
-                                .gap(px(6.))
-                                .child(div().text_color(theme::faint()).child(files.to_string()))
-                                .on_click(set(true))
-                                .tip("⌃⇥"),
-                        ),
-                )
-                .child(div().flex_1())
-                .children(facts)
-                .into_any_element(),
-        )
     }
 
     /// After the branches, in words (round 71 A1): whether it merges cleanly, then how many commits it brings.

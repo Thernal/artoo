@@ -197,12 +197,23 @@ impl Render for Panel {
             );
         }
 
+        // A comparison's two sections take turns, as its tabs say (Design round 89): Changes folded while its commits
+        // are open.
+        let held = shows
+            .compare
+            .then(|| !self.history.read(cx).sections.commits);
         let changes = services
             .get::<Rc<dyn artoo_review_api::Review>>()
             .zip(services.get::<Rc<dyn artoo_review_api::Host>>())
-            .and_then(|(review, host)| review.changes_section(tag(ListZone::Files), host, cx));
+            .and_then(|(review, host)| {
+                review.changes_section(tag(ListZone::Files), held, host, cx)
+            });
         if let Some((changes, open)) = changes.filter(|_| !shows.no_changes) {
             if open {
+                open_lists += 1;
+            } else if held == Some(true) {
+                // Folded under its commits, at the panel's foot (Design round 89).
+                sections.push(div().flex_1().into_any_element());
                 open_lists += 1;
             }
             sections.push(rule().into_any_element());

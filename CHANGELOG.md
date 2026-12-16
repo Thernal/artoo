@@ -26,6 +26,19 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **Apply a suggested change.** A suggested change in a discussion has Apply, which commits it on the request's
   branch when it is checked out, and Add to the batch, whose suggestions land as one commit. Neither writes over
   changes of your own to the file, nor over lines that changed since.
+- **The working tree in two sections.** Not staged and Staged each fold on their own, Staged there at 0 too, each as
+  tall as its files; the path filter sits under Not staged's head and filters both. A file's row in every changes
+  list is its type's glyph and its name in its change's colour (green added, blue modified), the numbers after it;
+  the side's review bar and total line are gone — the head counts the files, the Overview says how many you
+  reviewed, ⌥⇧V marks them all.
+- **A comparison's tabs.** Commits · Changes in the page's bar take turns: Commits opens the commits and folds the
+  changes at the panel's foot under the file shown; Changes folds the commits under the one picked and opens the
+  files.
+- **A new request's tabs in the bar.** Request · Changes stand where every page's tabs do, Cancel is a word beside
+  Push and create.
+- **The Inbox as designed.** A row's second line says who did what ("Juniper Hale mentioned you"); the discussion
+  is a card headed by its file and line, its author tagged, the reply a quiet line with Resolve at its end. Filter
+  and Display head the list, Display holding All projects and Done.
 - **Closer to the design, page by page.** No outline marks the pane with the keyboard any more: the row the keys
   are on is ringed, as everywhere. A branch's commits read as two lines, the message and when, then the SHA and
   who. Code's tree puts a folder's chevron before it, and Code's page header says the file's last commit and that

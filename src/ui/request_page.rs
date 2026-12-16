@@ -16,6 +16,9 @@ impl Workspace {
         if let Some(tabs) = self.worktree_tabs(cx) {
             return Some(tabs);
         }
+        if let Some(tabs) = self.compare_tabs(cx) {
+            return Some(tabs);
+        }
         if let Some(Page::Branch(refname)) = self.shown_page()
             && let Some(b) = self.branches()
             && b.main_line(&refname, cx)
@@ -143,6 +146,47 @@ impl Workspace {
                     )),
                 )
             }),
+        )
+    }
+
+    /// A comparison's tabs, `Commits 5 · Changes 1` (Design round 89, B2; its Design session, 2026-12-16): as the main
+    /// line's (#208), which section fills the side panel, the diff staying the range or the commits picked. Commits
+    /// opens its commits and folds Changes at the foot; Changes folds the commits at the top and opens the files. The
+    /// lit one is the section open, so folding a section by its head turns the tabs too. Changes counts the files the
+    /// diff shows.
+    fn compare_tabs(&self, cx: &mut Context<Self>) -> Option<gpui::Div> {
+        if !matches!(self.shown_page(), Some(Page::Compare(..))) {
+            return None;
+        }
+        let b = self.branches()?;
+        let commits = b.compare_count(cx)?;
+        let changes = b.commits_folded(cx);
+        let files = self.shown_diff(cx).map(|d| d.file_count());
+        Some(
+            [(false, "Commits", Some(commits)), (true, "Changes", files)]
+                .into_iter()
+                .fold(artoo_ui_kit::components::tabs(), |group, (on, name, n)| {
+                    let label = match n {
+                        Some(n) => format!("{name} {n}"),
+                        None => name.to_owned(),
+                    };
+                    group.child(
+                        artoo_ui_kit::components::tab(
+                            SharedString::from(format!("compare-{name}")),
+                            on == changes,
+                        )
+                        .child(label)
+                        .on_click(cx.listener(
+                            move |this, _: &ClickEvent, _, cx| {
+                                if let Some(b) = this.branches() {
+                                    b.set_commits_folded(on, cx);
+                                }
+                                this.rv().open_changes(on, true, true, cx);
+                                cx.notify();
+                            },
+                        )),
+                    )
+                }),
         )
     }
 

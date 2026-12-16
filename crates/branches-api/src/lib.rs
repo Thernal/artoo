@@ -574,6 +574,10 @@ pub trait Branches {
     /// The Commits section folded; the commit's message open over its diff; newer commits or versions waiting
     /// to be shown; a branch being read.
     fn commits_folded(&self, cx: &App) -> bool;
+    /// The Commits section folded (`folded`) or opened, as the user leaves it: a comparison's tabs (Design round 89).
+    fn set_commits_folded(&self, folded: bool, cx: &mut App);
+    /// How many commits the comparison shown holds, once read.
+    fn compare_count(&self, cx: &App) -> Option<usize>;
     fn message_open(&self, cx: &App) -> bool;
     fn has_news(&self, cx: &App) -> bool;
     fn reading(&self, cx: &App) -> bool;

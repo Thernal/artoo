@@ -10,7 +10,6 @@ use artoo_core::route::{Place, Route};
 use artoo_requests_api::{RequestRoute, Stand};
 use artoo_shell_api::bar::BarAction;
 use artoo_shell_api::{MenuItem, NameHover, PagePath, PathUp, bar};
-use artoo_ui_kit::format::plural;
 use artoo_ui_kit::icons;
 use artoo_ui_kit::marked::Marked;
 use gpui::{
@@ -199,9 +198,10 @@ impl Workspace {
                 cx,
             )
         });
+        // A new request's view is its Request · Changes (`create_tabs`); the page under it lends none.
         let view = (self.view_of(space, page.as_ref(), cx))
-            .or(parts.view.take())
-            .filter(|_| !lacking && !written);
+            .or(parts.view.take().filter(|_| !written))
+            .filter(|_| !lacking);
         // A page with no tabs and no actions has no header of its own: its path says it all.
         if view.is_none() && actions.is_empty() && !more_shown {
             return (path, None);
@@ -365,6 +365,9 @@ impl Workspace {
         page: Option<&Page>,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
+        if let Some(writing) = self.requests_api().and_then(|r| r.create_bar(cx)) {
+            return Some(self.create_tabs(&writing, cx).into_any_element());
+        }
         match (space, page) {
             (INBOX, _) => Some(self.inbox_filters(cx).into_any_element()),
             (CODE, Some(Page::File(_))) => {
@@ -856,71 +859,29 @@ impl Workspace {
         out
     }
 
-    /// The bar of a new merge request being written: its commits, files and lines, Cancel as an ×, then Create (#190:
-    /// with nothing to merge it says so and is not a button).
+    /// The bar of a new merge request being written: Cancel, then Create (#190: with nothing to merge it says so and
+    /// is not a button); Request · Changes are its tabs (`create_tabs`).
     fn create_actions(
         &self,
         writing: artoo_requests_api::CreateBar,
         cx: &mut Context<Self>,
     ) -> Vec<BarAction> {
         use super::hover::Hover;
-        let totals = self
-            .shown_diff(cx)
-            .filter(|d| matches!(d.header, artoo_review_api::diff::Header::Compare { .. }));
-        let (files, added, removed) = totals.map_or((0, 0, 0), |d| {
-            d.files.iter().fold((d.files.len(), 0, 0), |(n, a, r), f| {
-                (n, a + f.added, r + f.removed)
-            })
-        });
-        let glyph = |icon: &'static str, n: usize, tip: String, id: &'static str| {
-            div()
-                .id(id)
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(px(4.))
-                .text_size(px(12.))
-                .text_color(theme::muted())
-                .child(
-                    super::icons::icon(icon)
-                        .size(px(13.))
-                        .text_color(theme::muted()),
-                )
-                .child(n.to_string())
-                .tip(tip)
-        };
-        let counts = div()
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .child(glyph(
-                "commit",
-                writing.commits,
-                plural(writing.commits, "commit"),
-                "create-commits",
-            ))
-            .child(glyph("files", files, plural(files, "file"), "create-files"))
-            .child(
-                div()
-                    .flex()
-                    .gap(px(4.))
-                    .text_size(px(12.))
-                    .child(div().text_color(theme::added()).child(format!("+{added}")))
-                    .child(
-                        div()
-                            .text_color(theme::removed())
-                            .child(format!("−{removed}")),
-                    ),
-            );
-        let close = bar_icon("create-cancel", "x", "Cancel  esc".to_owned()).on_click(cx.listener(
-            |this, _: &ClickEvent, _, cx| {
-                if let Some(requests) = this.requests_api() {
-                    requests.close_create(cx);
-                }
-                cx.notify();
-            },
-        ));
+        // Cancel a word, as Design's (round 71): the commits and the files are the tabs' and the form's.
+        let close = artoo_ui_kit::components::button_with(
+            "create-cancel",
+            artoo_ui_kit::components::Kind::Quiet,
+            artoo_ui_kit::components::Size::Bar,
+            None,
+            "Cancel",
+        )
+        .tip("esc")
+        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            if let Some(requests) = this.requests_api() {
+                requests.close_create(cx);
+            }
+            cx.notify();
+        }));
         let go = if writing.nothing {
             div()
                 .id("create-go")
@@ -941,10 +902,58 @@ impl Workspace {
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.submit_create(cx)))
         };
         vec![
-            BarAction::new("create-counts", counts),
             BarAction::new("create-cancel", close),
             BarAction::new("create-go", go),
         ]
+    }
+
+    /// A new request's tabs, `Request · Changes 3` (Design round 71): the form, or the pair's changes with the form
+    /// kept, an accent dot on Request saying so.
+    fn create_tabs(
+        &self,
+        writing: &artoo_requests_api::CreateBar,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        use super::hover::Hover;
+        let files = (self.shown_diff(cx))
+            .filter(|d| matches!(d.header, artoo_review_api::diff::Header::Compare { .. }))
+            .map(|d| d.files.len());
+        let on = writing.changes;
+        let set = |changes: bool| {
+            cx.listener(move |this: &mut Self, _: &ClickEvent, _, cx| {
+                if let Some(requests) = this.requests_api() {
+                    requests.set_create_changes(changes, cx);
+                }
+                cx.notify();
+            })
+        };
+        artoo_ui_kit::components::tabs()
+            .child(
+                artoo_ui_kit::components::tab("create-request", !on)
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child("Request")
+                    // The form is kept while its changes are read (Design round 87, E2).
+                    .when(on, |s| {
+                        s.child(div().size(px(6.)).rounded_full().bg(theme::accent()))
+                    })
+                    .tip(if on {
+                        "Your title and description are kept here until you create it  ⌃⇥"
+                    } else {
+                        "⌃⇥"
+                    })
+                    .on_click(set(false)),
+            )
+            .child(
+                artoo_ui_kit::components::tab("create-changes", on)
+                    .child(match files {
+                        Some(n) => format!("Changes {n}"),
+                        None => "Changes".to_owned(),
+                    })
+                    .tip("⌃⇥")
+                    .on_click(set(true)),
+            )
     }
 
     /// Open in, and its row in `⋯`.

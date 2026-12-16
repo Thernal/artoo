@@ -11,7 +11,7 @@ use artoo_core::markdown::plain;
 use artoo_hosts_api::{Mr, MrState, Thread};
 use artoo_shell_api::notices::Why;
 use artoo_ui_kit::controls::{self, chip};
-use artoo_ui_kit::discussion::{self, Kind as Button, Source};
+use artoo_ui_kit::discussion::{self, Source};
 use artoo_ui_kit::excerpt::excerpt_view;
 use artoo_ui_kit::hover::{self, CutInTip, Hover, RowTip, Tip, WasCut};
 use artoo_ui_kit::keys::{self, On};
@@ -145,69 +145,49 @@ pub fn filters(
         .gap_2()
         .child(what)
         .child(source)
-        .child(all_projects(&layers, all))
-        .child(done_switch(&layers, done))
+        .child(display(&layers, all, done))
 }
 
-/// The switch to Done: the notices marked done, listed in place of the Inbox's; again, the Inbox.
-fn done_switch(view: &Entity<InboxView>, on: bool) -> Stateful<Div> {
+/// Display, beside Filter (Design round 73 A1): a menu of how the list stands — every project's rows, each naming
+/// its project, or this project's alone; the notices marked done in place of the Inbox's. Lit while either is on.
+fn display(view: &Entity<InboxView>, all: bool, done: bool) -> Stateful<Div> {
     let view = view.clone();
-    div()
-        .id("inbox-done")
-        .flex_none()
-        .h(px(28.))
-        .px(px(8.))
-        .flex()
-        .items_center()
-        .gap(px(6.))
-        .rounded(px(ROW_RADIUS))
-        .cursor_pointer()
-        .hover(|s| s.bg(theme::hover()))
-        .when(on, |s| s.bg(theme::selected()))
-        .text_size(px(12.))
-        .text_color(if on { theme::text() } else { theme::muted() })
-        .child(icons::icon("archive").size(px(15.)).text_color(if on {
-            theme::text()
-        } else {
-            theme::muted()
-        }))
-        .child("Done")
+    let tip: SharedString = match (all, done) {
+        (false, false) => "Display".into(),
+        (true, false) => "Display: All projects".into(),
+        (false, true) => "Display: Done".into(),
+        (true, true) => "Display: All projects · Done".into(),
+    };
+    components::icon_button("inbox-display", "sliders", components::Size::Bar)
+        .when(all || done, |s| s.bg(theme::selected()))
         .tooltip_show_delay(artoo_ui_kit::hover::LONG)
-        .tooltip(|_, cx| cx.new(|_| Tip("The notifications marked done")).into())
-        .on_click(move |_: &ClickEvent, _, cx| {
-            view.update(cx, |v, cx| {
-                v.done = !v.done;
-                cx.notify();
-            })
+        .tooltip(move |_, cx| cx.new(|_| hover::TipOwned(tip.clone())).into())
+        .on_click(move |e: &ClickEvent, _, cx| {
+            let flip = |all: bool| {
+                let view = view.clone();
+                move |_: &mut gpui::Window, cx: &mut App| {
+                    view.update(cx, |v, cx| {
+                        if all {
+                            v.all = !v.all;
+                        } else {
+                            v.done = !v.done;
+                        }
+                        cx.notify();
+                    })
+                }
+            };
+            let items = vec![
+                artoo_shell_api::MenuItem::new("All projects", flip(true))
+                    .icon("layers")
+                    .checked(all),
+                artoo_shell_api::MenuItem::new("Done", flip(false))
+                    .icon("archive")
+                    .checked(done),
+            ];
+            if let Some(frame) = view.read(cx).frame.as_ref().and_then(|f| f.upgrade()) {
+                frame.menu(e.position(), vec![items], cx);
+            }
         })
-}
-
-/// The switch of the list's head: every project's rows, each naming its project, or this project's alone.
-fn all_projects(view: &Entity<InboxView>, on: bool) -> Stateful<Div> {
-    let view = view.clone();
-    artoo_ui_kit::components::icon_button(
-        "inbox-all-projects",
-        "layers",
-        artoo_ui_kit::components::Size::Bar,
-    )
-    .when(on, |s| s.bg(theme::selected()))
-    .tooltip_show_delay(artoo_ui_kit::hover::LONG)
-    .tooltip(move |_, cx| {
-        cx.new(|_| {
-            Tip(if on {
-                "All projects: on"
-            } else {
-                "All projects: off"
-            })
-        })
-        .into()
-    })
-    .on_click(move |_: &ClickEvent, _, cx| {
-        view.update(cx, |v, cx| {
-            v.all = !v.all;
-            cx.notify();
-        })
-    })
 }
 
 /// Filter's menu opened, its field with the keyboard; again, it closes.
@@ -838,15 +818,16 @@ fn tip_words(says: &str, source: &str, at: i64, text: &str, wide: bool) -> Strin
 /// read).
 pub const ROW_FACE: f32 = 32.;
 
-/// A row's second line: the first line of what was written, else what happened (`Juniper Hale assigned it to you`),
-/// as the design's read rows say it.
+/// A row's second line: who did what (`Juniper Hale mentioned you`), as Design's Linear rows say it (round 73 A1);
+/// what was written is the preview's and the tooltip's. With nothing said of it, the first line written.
 fn second_line<'a>(text: &'a str, says: &'a str) -> &'a str {
-    let gist = text
-        .lines()
+    if !says.trim().is_empty() {
+        return says.trim();
+    }
+    text.lines()
         .find(|l| !l.trim().is_empty())
         .unwrap_or("")
-        .trim();
-    if gist.is_empty() { says.trim() } else { gist }
+        .trim()
 }
 
 /// One row of the Inbox, two lines: its face at the start, the title and the short time at the end, what was written
@@ -1388,18 +1369,22 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
                 format!("Comment on {}…", words::number(n.iid))
             };
             let on = on.clone();
+            // On a thread's card, a quiet line (Design round 73 A2); alone, a field of its own.
+            let quiet = thread.is_some();
             div()
                 .id("inbox-reply")
                 .max_w(px(720.))
-                .h(px(36.))
-                .px(px(12.))
+                .h(px(if quiet { 28. } else { 36. }))
+                .px(px(if quiet { 0. } else { 12. }))
                 .flex()
                 .items_center()
                 .gap_2()
-                .rounded(px(8.))
-                .border_1()
-                .border_color(theme::island_border())
-                .bg(theme::panel())
+                .when(!quiet, |s| {
+                    s.rounded(px(8.))
+                        .border_1()
+                        .border_color(theme::island_border())
+                        .bg(theme::panel())
+                })
                 .cursor_text()
                 .text_color(theme::faint())
                 .child(div().flex_1().child(placeholder))
@@ -1408,123 +1393,204 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
                 .into_any_element()
         }
     });
-    let talk = match thread {
-        Some(t) => {
-            let last = t.notes.len().saturating_sub(1);
-            let notes = t.notes.iter().enumerate().map(|(i, note)| {
-                // Sent from here or the diff: faded until the host answers; the read after it is the Inbox's
-                // next look (#139).
-                let waits = waiting.note(n.iid, u64::MAX, note.id);
-                // The note it is about lit, its edge in the accent (Design round 73 A2).
-                let lit = n.note == Some(note.id);
-                discussion::note(
-                    &note.author,
-                    note.login == me,
-                    None,
-                    waits.map_or_else(
+    let talk =
+        match thread {
+            Some(t) => {
+                // The request's author, tagged where they wrote (Design round 73 A2, as the Overview's cards).
+                let author = request.map(|m| m.author.as_str());
+                let notes = t.notes.iter().map(|note| {
+                    // Sent from here or the diff: faded until the host answers; the read after it is the Inbox's
+                    // next look (#139).
+                    let waits = waiting.note(n.iid, u64::MAX, note.id);
+                    // The note it is about lit, its edge in the accent (Design round 73 A2).
+                    let lit = n.note == Some(note.id);
+                    let when = waits.map_or_else(
                         // Changed after it was written (#199).
                         || match note.edited {
-                            true => format!("{} · edited", format::ago(note.created)),
-                            false => format::ago(note.created),
+                            true => format!("{} · edited", format::short_ago(note.created)),
+                            false => format::short_ago(note.created),
                         },
                         str::to_owned,
-                    ),
-                    markdown::body(
-                        &note.body,
-                        rich,
-                        format!("md-inbox-{}", note.id),
-                        None,
-                        Some(selecting.clone()),
-                        cx,
-                    ),
-                    i == last,
-                    None,
-                    None,
-                )
-                .when(waits.is_some(), |s| s.opacity(FADED))
-                .when(lit, |s| {
-                    s.bg(theme::hover())
-                        .border_l_2()
-                        .border_color(theme::accent())
-                })
-            });
-            let (iid, id, resolved) = (n.iid, t.id.clone(), t.resolved);
-            let resolving = waiting.thread(iid, u64::MAX, &id).filter(|_| t.resolvable);
-            let on = on.clone();
-            // Answered in place (Design round 73 A2): the reply and Resolve on the thread's last line, the
-            // composer over Resolve while it is open.
-            let reply = composer.take();
-            let resolve = t.resolvable.then(|| {
-                discussion::button(
-                    "inbox-resolve",
-                    match resolving {
-                        Some(word) => word,
-                        None if resolved => "Reopen",
-                        None => "Resolve",
-                    },
-                    None,
-                    Button::Plain,
-                )
-                .when(resolving.is_some(), |s| s.opacity(FADED))
-                .on_click(move |_: &ClickEvent, _, cx| {
-                    on(
-                        InboxEvent::Resolve {
-                            iid,
-                            id: id.clone(),
-                            resolved: !resolved,
+                    );
+                    let role = (author == Some(note.author.as_str())).then(|| {
+                        div()
+                            .flex_none()
+                            .px(px(6.))
+                            .rounded(px(4.))
+                            .border_1()
+                            .border_color(theme::selected())
+                            .text_size(px(11.))
+                            .line_height(px(16.))
+                            .text_color(theme::muted())
+                            .child("Author")
+                    });
+                    div()
+                        .flex()
+                        .gap(px(10.))
+                        .pt(px(12.))
+                        .px(px(14.))
+                        .pb(px(4.))
+                        .child(discussion::avatar(&note.author, note.login == me, 20.))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .text_size(px(13.))
+                                .child(
+                                    div()
+                                        .h(px(20.))
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(8.))
+                                        .child(
+                                            div()
+                                                .min_w_0()
+                                                .font_weight(gpui::FontWeight::MEDIUM)
+                                                .child(note.author.clone()),
+                                        )
+                                        .children(role)
+                                        .child(
+                                            div()
+                                                .flex_none()
+                                                .text_size(px(12.))
+                                                .text_color(theme::faint())
+                                                .child(when),
+                                        ),
+                                )
+                                .child(div().text_color(theme::body()).child(markdown::body(
+                                    &note.body,
+                                    rich,
+                                    format!("md-inbox-{}", note.id),
+                                    None,
+                                    Some(selecting.clone()),
+                                    cx,
+                                ))),
+                        )
+                        .when(waits.is_some(), |s| s.opacity(FADED))
+                        .when(lit, |s| {
+                            s.bg(theme::hover())
+                                .border_l_2()
+                                .border_color(theme::accent())
+                        })
+                });
+                let (iid, id, resolved) = (n.iid, t.id.clone(), t.resolved);
+                let resolving = waiting.thread(iid, u64::MAX, &id).filter(|_| t.resolvable);
+                let on = on.clone();
+                let reply = composer.take();
+                let resolve = t.resolvable.then(|| {
+                    artoo_ui_kit::components::button_with(
+                        "inbox-resolve",
+                        artoo_ui_kit::components::Kind::Quiet,
+                        artoo_ui_kit::components::Size::Row,
+                        (!resolved && resolving.is_none()).then_some("check"),
+                        match resolving {
+                            Some(word) => word,
+                            None if resolved => "Reopen",
+                            None => "Resolve",
                         },
-                        cx,
                     )
-                })
-            });
-            let foot = (reply.is_some() || resolve.is_some()).then(|| {
-                if typing {
-                    div()
+                    .when(resolving.is_some(), |s| s.opacity(FADED))
+                    .on_click(move |_: &ClickEvent, _, cx| {
+                        on(
+                            InboxEvent::Resolve {
+                                iid,
+                                id: id.clone(),
+                                resolved: !resolved,
+                            },
+                            cx,
+                        )
+                    })
+                });
+                // Its place heads it, a band (Design round 73 A2): the file and line; a discussion on the request, none.
+                let place =
+                    t.path.as_ref().map(|path| {
+                        let name = path.rsplit('/').next().unwrap_or(path).to_owned();
+                        let line = t.new_line.or(t.old_line);
+                        div()
+                            .id("inbox-place")
+                            .h(px(34.))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .px(px(14.))
+                            .bg(theme::overlay(4))
+                            .rounded_t(px(artoo_ui_kit::tokens::RADIUS_MD))
+                            .text_size(px(12.))
+                            .text_color(theme::body())
+                            .child(icons::file_icon(path, 13.))
+                            .child(div().min_w_0().font_family(theme::code_font()).child(
+                                match line {
+                                    Some(l) => format!("{name}:{l}"),
+                                    None => name,
+                                },
+                            ))
+                            .tip(path.clone())
+                    });
+                // The reply on the card's last line, Resolve at its end (Design round 73 A2); the composer in its place
+                // while it is open, Resolve under it.
+                let foot = (reply.is_some() || resolve.is_some()).then(|| {
+                    let row = div()
                         .flex()
-                        .flex_col()
-                        .gap(px(6.))
-                        .pt(px(8.))
-                        .children(reply)
-                        .children(resolve.map(|r| div().flex().justify_end().child(r)))
-                } else {
-                    // Resolve at the line's end, the reply filling what is left of it.
-                    let lone = reply.is_none();
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(8.))
-                        .pt(px(8.))
-                        .children(reply.map(|r| div().flex_1().min_w_0().child(r)))
-                        .when(lone, |s| s.child(div().flex_1()))
-                        .children(resolve)
-                }
-            });
-            discussion::frame(Source::GitLab, n.note.is_some())
-                .children(notes)
-                .children(foot)
-                .into_any_element()
-        }
-        None if !n.text.trim().is_empty() => discussion::frame(Source::GitLab, false)
-            .child(discussion::note(
-                &n.who,
-                false,
-                None,
-                format::ago(n.created),
-                markdown::body(
-                    &n.text,
-                    rich,
-                    format!("md-inbox-{}", n.key),
+                        .border_t_1()
+                        .border_color(theme::island_border())
+                        .mt(px(8.));
+                    if typing {
+                        row.flex_col()
+                            .gap(px(6.))
+                            .p(px(8.))
+                            .children(reply)
+                            .children(resolve.map(|r| div().flex().justify_end().child(r)))
+                    } else {
+                        let lone = reply.is_none();
+                        row.items_center()
+                            .gap(px(10.))
+                            .pl(px(14.))
+                            .pr(px(8.))
+                            .py(px(6.))
+                            .child(discussion::avatar(me, true, 18.))
+                            .children(reply.map(|r| div().flex_1().min_w_0().child(r)))
+                            .when(lone, |s| s.child(div().flex_1()))
+                            .children(resolve)
+                    }
+                });
+                div()
+                    .max_w(px(720.))
+                    .flex()
+                    .flex_col()
+                    .rounded(px(artoo_ui_kit::tokens::RADIUS_MD))
+                    .border_1()
+                    .border_color(theme::island_border())
+                    .bg(theme::panel())
+                    .children(place)
+                    .children(notes)
+                    .when(foot.is_none(), |s| s.pb(px(10.)))
+                    .children(foot)
+                    .into_any_element()
+            }
+            None if !n.text.trim().is_empty() => discussion::frame(Source::GitLab, false)
+                .child(discussion::note(
+                    &n.who,
+                    false,
                     None,
-                    Some(selecting),
-                    cx,
-                ),
-                true,
-                None,
-                None,
-            ))
-            .into_any_element(),
-        None => div().into_any_element(),
-    };
+                    format::ago(n.created),
+                    markdown::body(
+                        &n.text,
+                        rich,
+                        format!("md-inbox-{}", n.key),
+                        None,
+                        Some(selecting),
+                        cx,
+                    ),
+                    true,
+                    None,
+                    None,
+                ))
+                .into_any_element(),
+            None => div().into_any_element(),
+        };
     div()
         .flex()
         .flex_col()

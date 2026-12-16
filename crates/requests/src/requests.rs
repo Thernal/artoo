@@ -1880,6 +1880,12 @@ impl artoo_requests_api::Requests for Handle {
         }
     }
 
+    fn set_create_changes(&self, changes: bool, cx: &mut App) {
+        if let Some(rq) = self.0.upgrade() {
+            rq.update(cx, |rq, cx| rq.set_create_changes(changes, cx));
+        }
+    }
+
     fn pick_branch(&self, name: String, source: bool, cx: &mut App) -> Option<Pair> {
         let branches = self.branch_list(cx);
         let here = self.0.upgrade()?.read(cx).here()?;

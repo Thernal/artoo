@@ -29,6 +29,10 @@ impl CompareCommits {
     pub fn summary(&self) -> Option<String> {
         let list = self.list.as_ref().filter(|l| !l.is_empty())?;
         Some(match self.picked {
+            // One commit alone: its subject, as the comparison's Changes tab folds it (Design round 89).
+            Some((newest, oldest)) if newest == oldest && newest < list.len() => {
+                list[newest].summary.clone()
+            }
             Some((newest, oldest)) => format!("{} of {}", oldest - newest + 1, list.len()),
             None if list.len() > 1 => format!("{} +{}", list[0].summary, list.len() - 1),
             None => list[0].summary.clone(),

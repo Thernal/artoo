@@ -17,25 +17,8 @@ use artoo_ui_kit::island;
 use gpui::{App, Entity, prelude::*};
 use std::rc::Rc;
 
-/// The Request | Changes switch at the top of the diff's column while a request is being written
-/// (`Requests::render_create_switch`), with the count of the files it changes.
-pub fn create_switch(requests: Entity<Requests>, services: Rc<Services>) -> Piece {
-    Piece {
-        id: "requests.create-switch",
-        slot: Slot::DiffTop,
-        draw: Rc::new(move |_, _, cx| {
-            let files = services
-                .get::<Rc<dyn Review>>()?
-                .shown(cx)
-                .map_or(0, |d| d.files.len());
-            let facts = services.get::<Rc<dyn Branches>>()?.facts(cx);
-            requests.update(cx, |rq, cx| rq.render_create_switch(files, facts, cx))
-        }),
-    }
-}
-
-/// The form in the diff's place while a request is written there (`Requests::render_create_form`), Request | Changes
-/// on top; Changes shows the diff again. A press in it gives it the keyboard, one outside takes it away.
+/// The form in the diff's place while a request is written there (`Requests::render_create_form`); the page bar's
+/// Changes tab shows the diff again. A press in it gives it the keyboard, one outside takes it away.
 pub fn create_form(requests: Entity<Requests>, frame: Rc<dyn Frame>) -> Piece {
     let services = frame.services();
     Piece {
@@ -49,8 +32,6 @@ pub fn create_form(requests: Entity<Requests>, frame: Rc<dyn Frame>) -> Piece {
                 }
                 rq.creating.as_ref()?.github
             };
-            let shown = services.get::<Rc<dyn Review>>()?.shown(cx);
-            let files = shown.as_ref().map_or(0, |d| d.files.len());
             let branches = services.get::<Rc<dyn Branches>>()?.list(cx);
             let acts = services.get::<Acts>()?;
             let look = CreateLook {
@@ -60,20 +41,9 @@ pub fn create_form(requests: Entity<Requests>, frame: Rc<dyn Frame>) -> Piece {
                 selecting: Some(drawing.selecting.clone()),
                 branches: &branches,
             };
-            let facts = services.get::<Rc<dyn Branches>>()?.facts(cx);
-            let (switch, form) = requests.update(cx, |rq, cx| {
-                let switch = rq.render_create_switch(files, facts, cx);
-                (switch, rq.render_create_form(&look, acts, cx))
-            });
+            let form = requests.update(cx, |rq, cx| rq.render_create_form(&look, acts, cx));
             let form = input_box(form?, create::INPUT, &frame);
-            Some(
-                island()
-                    .flex_1()
-                    .min_w_0()
-                    .children(switch)
-                    .child(form)
-                    .into_any_element(),
-            )
+            Some(island().flex_1().min_w_0().child(form).into_any_element())
         }),
     }
 }

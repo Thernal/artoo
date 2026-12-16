@@ -107,9 +107,22 @@ impl Review {
             .items()
             .iter()
             .position(|item| matches!(item, FileItem::File { ix: i, .. } if *i == ix));
-        if let Some(at) = at {
-            self.file_scroll.scroll_to_item(at, ScrollStrategy::Nearest);
+        let Some(at) = at else {
+            return;
+        };
+        // The working tree's side is two lists: the one the file is in.
+        if self.staging() {
+            let (a, b) = self.worktree_ranges();
+            if b.contains(&at) {
+                self.staged_scroll
+                    .scroll_to_item(at - b.start, ScrollStrategy::Nearest);
+            } else if a.contains(&at) {
+                self.file_scroll
+                    .scroll_to_item(at - a.start, ScrollStrategy::Nearest);
+            }
+            return;
         }
+        self.file_scroll.scroll_to_item(at, ScrollStrategy::Nearest);
     }
 }
 

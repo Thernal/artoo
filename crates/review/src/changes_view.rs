@@ -5,7 +5,7 @@
 //! goes to the host (`ChangesEvent`), which also fades a tree's rows in and says the version a mark was made at.
 
 use crate::changes::{FileItem, Group, folder_of};
-use crate::diff_view::{file_tag, kind_letter};
+use crate::diff_view::file_tag;
 use crate::review::{ChangesEvent, Host, Review};
 use crate::reviewed::State;
 use artoo_core::git::{ChangeKind, FileDiff};
@@ -36,6 +36,8 @@ pub struct SectionLook {
     pub tag: String,
     /// What goes on its list.
     pub list: ChangesLook,
+    /// Folded or open whatever it was left: a comparison's, folded while its commits are open.
+    pub held: Option<bool>,
 }
 
 /// The Changes section's key in `storage::PANEL`: open or folded.
@@ -84,10 +86,25 @@ impl Review {
         let Some(diff) = self.diff.as_ref().filter(|d| !d.files.is_empty()) else {
             return self.changes_reading(look, host);
         };
+        if self.staging() {
+            return Some(self.worktree_sections(look, host, cx));
+        }
         // One file's opens too, its file an item (round 72 B3).
         let one = diff.files.len() == 1;
-        let folded = !self.changes_open;
-        let summary = if one {
+        let folded = look.held.unwrap_or(!self.changes_open);
+        // A comparison's, folded under its commits: the file the diff stands on (its Design session, 2026-12-16).
+        let at = look
+            .held
+            .is_some()
+            .then(|| diff.files.get(self.file))
+            .flatten();
+        let summary = if let Some(file) = at {
+            file.path()
+                .rsplit('/')
+                .next()
+                .unwrap_or_default()
+                .to_owned()
+        } else if one {
             diff.files[0].path().to_owned()
         } else {
             match self.review_progress() {
@@ -184,6 +201,238 @@ impl Review {
         ))
     }
 
+    /// The working tree's side as Design draws it (round 67 C2; its Design session, 2026-12-16): Not staged and
+    /// Staged two sections, each with its fold and count, Staged there at 0 too; the path filter over both, under
+    /// Not staged's head; the commit box at the foot. No review bar and no total line: the counts say it. Not staged
+    /// only shows the one.
+    fn worktree_sections(
+        &self,
+        look: SectionLook,
+        host: Rc<dyn Host>,
+        cx: &mut Context<Self>,
+    ) -> (AnyElement, bool) {
+        let Some(diff) = self.diff.clone() else {
+            return (div().into_any_element(), false);
+        };
+        let len = diff.files.len();
+        let distinct = |r: std::ops::Range<usize>| {
+            (diff.files[r].iter())
+                .map(FileDiff::path)
+                .collect::<HashSet<_>>()
+                .len()
+        };
+        let grouped = diff.tags.unstaged.map(|n| n.min(len));
+        let (not_staged, staged) = match grouped {
+            Some(n) => (distinct(0..n), distinct(n..len)),
+            None => (diff.file_count(), 0),
+        };
+        let (a, b) = self.worktree_ranges();
+        let width = self.widths.width("changes");
+        let counts = width <= 0. || width >= 240.;
+        let draft = look.list.draft.clone();
+        // Grouped, each section folds as its group; Not staged alone folds as Changes did.
+        let folded_a = match grouped {
+            Some(_) => self.collapsed.contains(Group::NotStaged.key()),
+            None => !self.changes_open,
+        };
+        let folded_b = staged == 0 || self.collapsed.contains(Group::Staged.key());
+        let list = self.options.list_files;
+        let files_as = (!folded_a).then(|| {
+            let switch = |id: &'static str, word: &'static str, on: bool, to: bool| {
+                let host = host.clone();
+                let glyph = if to { "list" } else { "tree" };
+                artoo_ui_kit::components::segment_glyph(id, glyph, on)
+                    .h(px(20.))
+                    .w(px(22.))
+                    .tip(word)
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
+                        host.changes(ChangesEvent::ListFiles(to), cx)
+                    })
+            };
+            artoo_ui_kit::controls::group()
+                .p(px(1.))
+                .child(switch("changes-tree", "Tree", !list, false))
+                .child(switch("changes-list", "List", list, true))
+                .into_any_element()
+        });
+        let head_a = {
+            let host = host.clone();
+            panel::head(
+                "fold-not-staged",
+                Head {
+                    title: format!("Not staged{}", look.tag),
+                    count: Some(not_staged.to_string()),
+                    summary: None,
+                    end: files_as.into_iter().collect(),
+                    folded: folded_a,
+                    opens: true,
+                },
+                move |cx| match grouped {
+                    Some(_) => host.changes(ChangesEvent::Fold(Group::NotStaged.key().into()), cx),
+                    None => host.changes(ChangesEvent::Section, cx),
+                },
+            )
+        };
+        let head_b = grouped.map(|_| {
+            let host = host.clone();
+            panel::head(
+                "fold-staged",
+                Head {
+                    title: "Staged".to_owned(),
+                    count: Some(staged.to_string()),
+                    summary: None,
+                    end: Vec::new(),
+                    folded: folded_b,
+                    opens: true,
+                },
+                move |cx| host.changes(ChangesEvent::Fold(Group::Staged.key().into()), cx),
+            )
+        });
+        let open_b = head_b.is_some() && !folded_b;
+        let filtering = !self.pfilter.trim().is_empty();
+        let none_match = filtering && a.is_empty() && b.is_empty();
+        let list_a = (!folded_a).then(|| {
+            if none_match {
+                return div()
+                    .py(px(12.))
+                    .flex()
+                    .justify_center()
+                    .text_size(px(12.))
+                    .text_color(theme::muted())
+                    .child("No changed file matches.")
+                    .into_any_element();
+            }
+            self.files_list(
+                "files",
+                a.clone(),
+                false,
+                counts,
+                draft.clone(),
+                host.clone(),
+                cx,
+            )
+        });
+        let list_b = open_b.then(|| {
+            self.files_list(
+                "files-staged",
+                b.clone(),
+                true,
+                counts,
+                draft,
+                host.clone(),
+                cx,
+            )
+        });
+        let foot = self.render_commit_box(look.list.writing, &host, cx);
+        // Each section as tall as its files, both shrinking to share the height when they are more; the room left
+        // goes above the commit box (Design's `flex: 0 1 auto` sections and its grow).
+        let section = |head: gpui::Stateful<gpui::Div>| {
+            div()
+                .flex()
+                .flex_col()
+                .flex_initial()
+                .min_h_0()
+                .overflow_hidden()
+                .child(head)
+        };
+        let whole = div()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .child(self.widths.measure("changes"))
+            .child(
+                section(head_a)
+                    .when(!folded_a || open_b, |s| {
+                        s.child(self.filter_field(look.list.filtering, cx))
+                    })
+                    .children(list_a),
+            )
+            .children(head_b.map(|head| {
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_initial()
+                    .min_h_0()
+                    .child(panel::rule())
+                    .child(section(head).children(list_b))
+            }))
+            .child(div().flex_1())
+            .children(foot);
+        (
+            open_share(whole, "changes-open", true).into_any_element(),
+            true,
+        )
+    }
+
+    /// Items `range` of the files list, one uniform list (`staged`: the working tree's Staged, its own scroll).
+    #[allow(clippy::too_many_arguments)]
+    fn files_list(
+        &self,
+        id: &'static str,
+        range: std::ops::Range<usize>,
+        staged: bool,
+        counts: bool,
+        draft: Option<String>,
+        host: Rc<dyn Host>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let start = range.start;
+        // As tall as its rows (a tree's 28, a flat list's 42), shrinking to share the height: the list draws no
+        // height of its own.
+        let tree = !self.options.list_files && self.pfilter.trim().is_empty();
+        let tall = range.len() as f32 * if tree { 28. } else { 42. } + 6.;
+        gpui::uniform_list(
+            id,
+            range.len(),
+            cx.processor(move |this, r: std::ops::Range<usize>, _, cx| {
+                let items = this.items();
+                r.filter_map(|i| items.get(start + i))
+                    .map(|item| {
+                        let path = match item {
+                            FileItem::File { ix, .. } => this.file_key(*ix).unwrap_or_default(),
+                            FileItem::Dir { path, .. } => path.clone(),
+                            FileItem::Group { group, .. } => group.key().to_owned(),
+                        };
+                        let row = this.render_file_item(item, counts, draft.as_deref(), &host, cx);
+                        host.tree_row(&path, row, cx)
+                    })
+                    .collect::<Vec<_>>()
+            }),
+        )
+        .track_scroll(if staged {
+            &self.staged_scroll
+        } else {
+            &self.file_scroll
+        })
+        .h(px(tall))
+        .flex_shrink(1.)
+        .min_h_0()
+        .pb(px(6.))
+        .into_any_element()
+    }
+
+    /// The working tree's two lists in the files' items: what is not staged and what is, each after its group's
+    /// row; ungrouped, all of them the first.
+    pub(crate) fn worktree_ranges(&self) -> (std::ops::Range<usize>, std::ops::Range<usize>) {
+        let items = self.items();
+        let end = items.len();
+        let at = |g: Group| {
+            items
+                .iter()
+                .position(|i| matches!(i, FileItem::Group { group, .. } if *group == g))
+        };
+        match (at(Group::NotStaged), at(Group::Staged)) {
+            (Some(a), Some(b)) => (a + 1..b, b + 1..end),
+            (Some(a), None) => (a + 1..end, end..end),
+            (None, Some(b)) => (0..0, b + 1..end),
+            (None, None) => (0..end, end..end),
+        }
+    }
+
     /// The Changes section's body: how far the review is, the path filter, the files.
     pub fn render_changes(
         &self,
@@ -204,8 +453,9 @@ impl Review {
             .flex()
             .flex_col()
             .child(self.widths.measure("changes"))
-            .children(self.render_review_progress(&host))
-            // `Filter by path` over three files where files are viewed (#209), or while it filters.
+            // `Filter by path` over three files where files are viewed (#209), or while it filters. No review bar and no
+            // total line, as Design's side: the head counts the files, the Overview says how many are reviewed, ⌥⇧V
+            // and the bar's Mark all viewed mark them.
             .when(
                 !self.viewing()
                     || look.filtering
@@ -213,7 +463,6 @@ impl Review {
                     || self.diff.as_ref().is_some_and(|d| d.files.len() > 3),
                 |s| s.child(self.filter_field(look.filtering, cx)),
             )
-            .children(self.render_changes_total(counts))
             .child(if count == 0 {
                 div()
                     .flex_1()
@@ -281,49 +530,6 @@ impl Review {
         )
     }
 
-    /// Over the files: how many, and their lines' total in the column of each file's own + and −
-    /// (#157); with a path typed, the files shown of all, and theirs.
-    fn render_changes_total(&self, counts: bool) -> Option<gpui::Div> {
-        let diff = self.diff.as_ref()?;
-        let all = diff.files.len();
-        if all == 0 {
-            return None;
-        }
-        let shown: Vec<usize> = if self.pfilter.trim().is_empty() {
-            (0..all).collect()
-        } else {
-            self.file_order()
-        };
-        let (added, removed) = shown.iter().fold((0, 0), |(a, r), &ix| {
-            (a + diff.files[ix].added, r + diff.files[ix].removed)
-        });
-        // A file partly staged is in both groups (#22): it is one file.
-        let files = |ixs: &mut dyn Iterator<Item = usize>| {
-            ixs.map(|ix| diff.files[ix].path())
-                .collect::<HashSet<_>>()
-                .len()
-        };
-        let (shown, all) = (files(&mut shown.into_iter()), files(&mut (0..all)));
-        let label = if shown == all {
-            plural(all, "file")
-        } else {
-            format!("{shown} of {}", plural(all, "file"))
-        };
-        Some(
-            div()
-                .flex_none()
-                .h(px(24.))
-                .px(px(14.))
-                .flex()
-                .items_center()
-                .gap_2()
-                .text_size(px(11.))
-                .text_color(theme::muted())
-                .child(hover::cut("changes-total-label", label).flex_1())
-                .when(counts, |s| s.child(line_counts(added, removed))),
-        )
-    }
-
     fn render_file_item(
         &self,
         item: &FileItem,
@@ -366,9 +572,15 @@ impl Review {
                             )
                             .when(done, |s| s.text_color(theme::muted()))
                             .children(self.row_box(ix, host, cx))
-                            .child(kind_letter(file, done))
+                            // Its type's glyph, its change the name's colour (Design's Linear rows).
+                            .child(icons::file_icon(file.path(), 14.))
                             .map(|s| {
-                                let name = div().min_w_0().name_in_tip().child(name);
+                                let name = div()
+                                    .min_w_0()
+                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                    .text_color(name_color(file, done))
+                                    .name_in_tip()
+                                    .child(name);
                                 // Changed since the version you read: said beside the name (#187).
                                 match self.since_chip(ix) {
                                     Some(chip) => s
@@ -381,7 +593,7 @@ impl Review {
                             .children(draft_mark(file.path(), draft))
                             .children(self.pick_mark(file.path()))
                             .children(generated_tag(self.root.as_deref(), file))
-                            .children(file_tag(diff.tags.row_word(ix)))
+                            .children(file_tag(diff.tags.row_word(ix)).filter(|_| !self.staging()))
                             .when(counts, |s| s.child(stats(file)))
                             .row_tip(self.file == ix, change_tip(file))
                             .on_mouse_down(
@@ -543,14 +755,20 @@ impl Review {
             .gap_2()
             .when(done, |s| s.text_color(theme::muted()))
             .children(self.row_box(ix, host, cx))
-            .child(kind_letter(file, done))
+            .child(icons::file_icon(path, 14.))
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .child(div().name_in_tip().child(name))
+                    .child(
+                        div()
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(name_color(file, done))
+                            .name_in_tip()
+                            .child(name),
+                    )
                     .children(dir.map(|d| {
                         div()
                             .path_in_tip()
@@ -563,7 +781,7 @@ impl Review {
             .children(draft_mark(path, draft))
             .children(self.pick_mark(path))
             .children(generated_tag(self.root.as_deref(), file))
-            .children(file_tag(tag))
+            .children(file_tag(tag).filter(|_| !self.staging()))
             .when(counts, |s| s.child(stats(file)))
             .row_tip(self.file == ix, change_tip(file))
             .on_mouse_down(MouseButton::Right, move |event: &MouseDownEvent, _, cx| {
@@ -733,140 +951,6 @@ impl Review {
                 }),
         )
     }
-
-    /// "7/17" with a bar under it, and Mark all / Unmark all.
-    fn render_review_progress(&self, host: &Rc<dyn Host>) -> Option<AnyElement> {
-        let (done, total) = self.review_progress()?;
-        if self.viewing() {
-            return Some(viewed_count(done, total).into_any_element());
-        }
-        let filtered = !self.pfilter.trim().is_empty();
-        let shown = self.file_order();
-        let shown_done = shown
-            .iter()
-            .all(|&ix| self.review_state(ix) == Some(State::Done));
-        let action = |id: &'static str, label: String| {
-            div()
-                .id(id)
-                .flex_none()
-                .px(px(6.))
-                .rounded(px(4.))
-                .text_size(px(11.))
-                .text_color(theme::muted())
-                .cursor_pointer()
-                .hover(|s| s.bg(theme::hover()).text_color(theme::text()))
-                .child(label)
-        };
-        let host = host.clone();
-        let toggle = action(
-            "review-all",
-            match (shown_done, filtered) {
-                (true, false) => "Unmark all".to_owned(),
-                (true, true) => format!("Unmark {} shown", shown.len()),
-                (false, false) => "Mark all".to_owned(),
-                (false, true) => format!("Mark {} shown", shown.len()),
-            },
-        )
-        .tooltip_show_delay(LONG)
-        .tooltip(|_, cx| {
-            cx.new(|_| Tip("Mark or unmark every file in the list  ⌥⇧V"))
-                .into()
-        })
-        .on_click(move |_: &ClickEvent, _, cx| host.changes(ChangesEvent::ReviewAll, cx));
-        Some(
-            div()
-                .flex_none()
-                .px(px(14.))
-                .pb(px(6.))
-                .flex()
-                .flex_col()
-                .gap(px(4.))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .child(
-                            // Only the numbers: the total over the files says what they count (#157).
-                            hover::cut(
-                                "progress-count",
-                                if done == total {
-                                    format!("{done}/{total} ✓")
-                                } else {
-                                    format!("{done}/{total}")
-                                },
-                            )
-                            .flex_1()
-                            .text_size(px(11.))
-                            .text_color(if done == total {
-                                theme::added()
-                            } else {
-                                theme::muted()
-                            }),
-                        )
-                        .child(toggle),
-                )
-                .child(
-                    div()
-                        .h(px(4.))
-                        .w_full()
-                        .rounded(px(2.))
-                        .bg(theme::hover())
-                        // It grows to the new share (#56, 12).
-                        .child(motion::toward_value(
-                            div().h_full().rounded(px(2.)).bg(theme::added()),
-                            "review-bar",
-                            done as f32 / total.max(1) as f32,
-                            motion::BASE,
-                            |bar, share| bar.w(gpui::relative(share.clamp(0., 1.))),
-                        )),
-                )
-                .into_any_element(),
-        )
-    }
-}
-
-/// `1 of 3 viewed` beside its bar, over the files (#209): no Mark all, ⌥⇧V still marks them all.
-fn viewed_count(done: usize, total: usize) -> gpui::Div {
-    div()
-        .flex_none()
-        .px(px(14.))
-        .pb(px(6.))
-        .flex()
-        .items_center()
-        .gap_3()
-        .child(
-            div()
-                .flex_1()
-                .h(px(4.))
-                .rounded(px(2.))
-                .bg(theme::hover())
-                .child(motion::toward_value(
-                    div().h_full().rounded(px(2.)).bg(theme::accent()),
-                    "review-bar",
-                    done as f32 / total.max(1) as f32,
-                    motion::BASE,
-                    |bar, share| bar.w(gpui::relative(share.clamp(0., 1.))),
-                )),
-        )
-        .child(
-            div()
-                .id("viewed-count")
-                .flex_none()
-                .text_size(px(11.))
-                .text_color(theme::muted())
-                .child(format!("{done}/{total}"))
-                .tooltip_show_delay(LONG)
-                .tooltip(move |_, cx| {
-                    cx.new(|_| {
-                        TipOwned(
-                            format!("{done} of {total} files viewed · V ticks the file you are on")
-                                .into(),
-                        )
-                    })
-                    .into()
-                }),
-        )
 }
 
 /// On file `path`'s row: a pencil while a comment written there (`draft`) waits without the keyboard (#168).
@@ -902,12 +986,34 @@ fn stats(file: &FileDiff) -> impl IntoElement + use<> {
     line_counts(file.added, file.removed)
 }
 
+/// A file's name in its change's colour, half toward the body's, as Design's Linear rows: added green, modified
+/// blue, deleted red; once reviewed, muted.
+fn name_color(file: &FileDiff, reviewed: bool) -> gpui::Rgba {
+    if reviewed {
+        return theme::muted();
+    }
+    let kind = match file.change {
+        ChangeKind::Added => theme::added(),
+        ChangeKind::Modified => theme::area(theme::Area::Code),
+        ChangeKind::Deleted => theme::removed(),
+        ChangeKind::Renamed | ChangeKind::Copied => theme::renamed(),
+        ChangeKind::TypeChanged => theme::warning(),
+    };
+    let (body, t) = (theme::body(), 0.52);
+    gpui::Rgba {
+        r: kind.r * t + body.r * (1. - t),
+        g: kind.g * t + body.g * (1. - t),
+        b: kind.b * t + body.b * (1. - t),
+        a: 1.,
+    }
+}
+
 /// Lines added and removed, green and red, each only when there are some.
 fn line_counts(added: usize, removed: usize) -> gpui::Div {
     div()
         .flex()
         .gap_1()
-        .text_size(px(11.))
+        .text_size(px(12.))
         .when(added > 0, |s| {
             s.child(div().text_color(theme::added()).child(format!("+{added}")))
         })

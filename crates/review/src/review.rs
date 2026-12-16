@@ -185,6 +185,8 @@ pub struct Review {
     /// Width of the diff body at the last paint.
     pub body_width: Rc<Shared<f32>>,
     pub file_scroll: UniformListScrollHandle,
+    /// The working tree's Staged section's list (its side as Design's two sections).
+    pub staged_scroll: UniformListScrollHandle,
     pub diff_task: Option<Task<()>>,
     pub view_task: Option<Task<()>>,
     /// The tab as its parts reach it, once the review's are made (`install`): a press in a field of the column
@@ -299,6 +301,7 @@ impl Review {
             offset: 0.,
             body_width: Rc::new(Shared::new(0.)),
             file_scroll: UniformListScrollHandle::new(),
+            staged_scroll: UniformListScrollHandle::new(),
             diff_task: None,
             view_task: None,
             frame: None,

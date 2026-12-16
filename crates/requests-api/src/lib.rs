@@ -1179,6 +1179,9 @@ pub trait Requests {
     fn close_create(&self, cx: &mut App);
     /// The form steps aside for Changes, what was written kept: a file of the pair was picked on the left.
     fn show_create_changes(&self, cx: &mut App);
+    /// The page's Request · Changes tabs (Design round 71): the form (`false`) or the pair's changes, what was
+    /// written kept.
+    fn set_create_changes(&self, changes: bool, cx: &mut App);
     /// From's (`source`) or Into's list chose `name`: the pair; ↑ ↓ on the list open (`true`: taken).
     fn pick_branch(&self, name: String, source: bool, cx: &mut App) -> Option<Pair>;
     fn step_branch_list(&self, down: bool, cx: &mut App) -> bool;
@@ -1251,4 +1254,6 @@ pub struct CreateBar {
     pub nothing: bool,
     /// Create cannot be pressed now.
     pub blocked: bool,
+    /// The form steps aside for the pair's changes: the bar's Changes tab is lit.
+    pub changes: bool,
 }

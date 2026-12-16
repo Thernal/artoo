@@ -837,6 +837,23 @@ impl artoo_branches_api::Branches for Handle {
             .is_some_and(|h| h.read(cx).sections.commits)
     }
 
+    fn set_commits_folded(&self, folded: bool, cx: &mut gpui::App) {
+        if let Some(h) = self.0.upgrade() {
+            h.update(cx, |h, cx| {
+                if h.sections.commits != folded {
+                    h.fold(crate::panel::Fold::Commits, cx);
+                }
+                cx.notify();
+            });
+        }
+    }
+
+    fn compare_count(&self, cx: &gpui::App) -> Option<usize> {
+        let h = self.0.upgrade()?;
+        let h = h.read(cx);
+        h.compare.as_ref()?.list.as_ref().map(Vec::len)
+    }
+
     fn message_open(&self, cx: &gpui::App) -> bool {
         self.0.upgrade().is_some_and(|h| h.read(cx).message_open)
     }
