@@ -1096,6 +1096,38 @@ impl CodeSpace {
         let path = row.path.clone();
         // A folder whose note for the agent waits (#97).
         let noted = row.folder.is_some() && self.note_waits(&row.path, cx);
+        // A folder's chevron before its icon, as Design draws the tree (round 89); a file keeps its room, so names
+        // line up. It alone folds; the row opens the folder's page (#97).
+        let chevron = match row.folder {
+            Some(open) => {
+                let fold = row.path.clone();
+                div()
+                    .id(SharedString::from(format!("tree-fold-{}", row.path)))
+                    .flex_none()
+                    .child(
+                        icons::icon(if open { "chevron" } else { "chevron-right" })
+                            .size(px(12.))
+                            .text_color(theme::faint()),
+                    )
+                    // A double click folds or opens it once, as one click does.
+                    .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
+                        cx.stop_propagation();
+                        if e.click_count() > 1 {
+                            return;
+                        }
+                        let open = !this.code.open.remove(&fold);
+                        if open {
+                            this.code.open.insert(fold.clone());
+                            this.read_unread(&fold);
+                            this.host.tree_opening(fold.clone(), cx);
+                        }
+                        this.mark_moved(&fold, open, cx);
+                        cx.notify();
+                    }))
+                    .into_any_element()
+            }
+            None => div().flex_none().w(px(12.)).into_any_element(),
+        };
         artoo_ui_kit::row(SharedString::from(format!("tree-{}", row.path)), selected)
             // Its whole path, whatever the depth (#79).
             .row_tip(selected, row.path.clone())
@@ -1106,6 +1138,7 @@ impl CodeSpace {
             .when(row.aside && !selected, |s| s.opacity(0.55))
             // A folder's icon, a file's by its type as the page's header has it (the owner, 2026-12-03: the plain
             // one said nothing).
+            .child(chevron)
             .child(match row.folder {
                 Some(_) => icons::folder_icon(&row.path, 16.),
                 None => icons::file_icon(&row.path, 16.),
@@ -1126,39 +1159,6 @@ impl CodeSpace {
                     .rounded_full()
                     .bg(theme::agent())
             }))
-            // A folder's chevron at the row's end, as the design has it (the owner, 2026-11-26); it alone folds, the
-            // row opens the folder's page (#97).
-            .children(match row.folder {
-                Some(open) => {
-                    let fold = row.path.clone();
-                    div()
-                        .id(SharedString::from(format!("tree-fold-{}", row.path)))
-                        .flex_none()
-                        .child(
-                            icons::icon(if open { "chevron" } else { "chevron-right" })
-                                .size(px(12.))
-                                .text_color(theme::faint()),
-                        )
-                        // A double click folds or opens it once, as one click does.
-                        .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
-                            cx.stop_propagation();
-                            if e.click_count() > 1 {
-                                return;
-                            }
-                            let open = !this.code.open.remove(&fold);
-                            if open {
-                                this.code.open.insert(fold.clone());
-                                this.read_unread(&fold);
-                                this.host.tree_opening(fold.clone(), cx);
-                            }
-                            this.mark_moved(&fold, open, cx);
-                            cx.notify();
-                        }))
-                        .into_any_element()
-                        .into()
-                }
-                None => None,
-            })
             // A right click: Reveal in Finder, Copy path, Open in; a folder's, a note for the agent.
             .on_mouse_down(
                 gpui::MouseButton::Right,

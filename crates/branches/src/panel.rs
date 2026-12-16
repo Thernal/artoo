@@ -8,8 +8,8 @@ use crate::history::{Act, Acts, History, Selection};
 
 /// The most commits the Working tree's Commits shows before it scrolls (#209).
 const WORK_ROWS: usize = 6;
-/// A commit's row in the side panel.
-pub(crate) const COMMIT_ROW: f32 = 62.;
+/// A commit's row in the side panel, 2 apart (Design round 89: 54 on a 56 pitch).
+pub(crate) const COMMIT_ROW: f32 = 54.;
 use crate::side::{search_chip, version_rows, working_chip};
 use artoo_branches_api::{
     BranchCommitRoute, BranchCommitsRoute, BranchRoute, CompareRoute, WorkingTreeRoute,
@@ -209,7 +209,7 @@ impl Render for Panel {
             sections.push(changes);
         }
 
-        panel::panel(self.width, zone.is_some(), sections, open_lists)
+        panel::panel(self.width, sections, open_lists)
     }
 }
 
@@ -493,7 +493,7 @@ impl History {
         if checked_out {
             // As tall as its rows, and its height moves with the fold as the other sections' shares do.
             let rows = self.commit_rows().clamp(1, WORK_ROWS) as f32;
-            let body = rows * COMMIT_ROW + 6.;
+            let body = rows * (COMMIT_ROW + 2.) + 6.;
             return motion::toward(
                 section.flex_none(),
                 "commits-tall",

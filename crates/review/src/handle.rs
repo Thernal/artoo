@@ -286,6 +286,7 @@ impl artoo_review_api::Review for Handle {
                 rev: v.rev(),
                 at: v.at().to_owned(),
                 lines: v.line_count(),
+                stamp: v.stamp.clone(),
             })
         })
     }

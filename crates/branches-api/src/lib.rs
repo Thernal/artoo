@@ -332,6 +332,9 @@ pub trait Branches {
     /// How many commits of the branch open are listed.
     fn commit_count(&self, cx: &App) -> usize;
 
+    /// How many files the working tree changes, as its poll last counted them.
+    fn working_count(&self, cx: &App) -> usize;
+
     /// The versions of the branch open, oldest first: each one's number and tip.
     fn versions(&self, cx: &App) -> Vec<(usize, git2::Oid)>;
 

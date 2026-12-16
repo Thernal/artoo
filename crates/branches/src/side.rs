@@ -259,26 +259,54 @@ pub fn commit_row(
         .flex_col()
         .items_start()
         .justify_center()
+        .gap(px(1.))
+        // Two lines as Design's (round 89): the message and when, how much of it you viewed beside; the SHA, its
+        // labels and who.
         .child(
             div()
                 .w_full()
-                .line_height(px(17.))
-                .clamp_in_tip(2)
-                .child(summary_text(
-                    commit.summary.clone().into(),
-                    h.find.query.words(),
-                )),
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .cut_in_tip()
+                        .child(summary_text(
+                            commit.summary.clone().into(),
+                            h.find.query.words(),
+                        )),
+                )
+                .when(room.second(), |s| {
+                    // How much of it you viewed (#209).
+                    s.children(
+                        h.viewed
+                            .get(&commit.id)
+                            .and_then(|&(done, total)| viewed_word(done, total)),
+                    )
+                    .child(
+                        format::time_cell(commit.time)
+                            .text_size(px(12.))
+                            .text_color(theme::faint()),
+                    )
+                }),
         )
         .child(
             div()
                 .w_full()
                 .flex()
+                .items_center()
                 .gap_2()
-                .text_size(px(11.))
-                .text_color(theme::muted())
+                .text_size(px(12.))
+                .text_color(theme::faint())
                 .child(
                     div()
+                        .flex_none()
                         .font_family(theme::code_font())
+                        .text_size(px(11.5))
+                        .text_color(theme::muted())
                         .child(format::short(commit.id)),
                 )
                 .when(room.third(), |s| {
@@ -302,14 +330,6 @@ pub fn commit_row(
                             .cut_in_tip()
                             .child(commit.author.clone()),
                     )
-                    .child(div().flex_1())
-                    // How much of it you viewed (#209).
-                    .children(
-                        h.viewed
-                            .get(&commit.id)
-                            .and_then(|&(done, total)| viewed_word(done, total)),
-                    )
-                    .child(format::time_cell(commit.time))
                 }),
         )
         .on_mouse_down(MouseButton::Right, move |event: &MouseDownEvent, _, cx| {
@@ -330,7 +350,12 @@ pub fn commit_row(
         }
         None => item,
     };
-    div().w_full().h(px(64.)).px(px(6.)).py(px(1.)).child(item)
+    div()
+        .w_full()
+        .h(px(crate::panel::COMMIT_ROW + 2.))
+        .px(px(6.))
+        .py(px(1.))
+        .child(item)
 }
 
 /// What a commit's row says of how much of it you viewed (#209): an eye and `1/3`, a tick when every file is, its

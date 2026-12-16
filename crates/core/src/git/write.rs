@@ -303,6 +303,8 @@ mod tests {
     fn a_suggestion_commits_alone_on_its_branch_and_never_over_changes_of_its_file() {
         let dir = repo();
         let root = dir.path();
+        // Windows' git checks files out with CRLF, which the edit keeps; this one reads as committed.
+        run(root, &["config", "core.autocrlf", "false"]);
         std::fs::write(root.join("b.txt"), "staged\n").unwrap();
         run(root, &["add", "b.txt"]);
         let edit = Edit {

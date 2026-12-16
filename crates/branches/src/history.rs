@@ -707,6 +707,10 @@ impl artoo_branches_api::Branches for Handle {
         self.0.upgrade().map_or(0, |h| h.read(cx).commits.len())
     }
 
+    fn working_count(&self, cx: &gpui::App) -> usize {
+        self.0.upgrade().map_or(0, |h| h.read(cx).wt.count)
+    }
+
     fn versions(&self, cx: &gpui::App) -> Vec<(usize, git2::Oid)> {
         self.0.upgrade().map_or_else(Vec::new, |h| {
             h.read(cx)

@@ -1058,6 +1058,9 @@ pub struct FileRead {
     pub rev: Option<Oid>,
     pub at: String,
     pub lines: usize,
+    /// The file's own last commit, once read, else the revision's: its short id, title and time (Code's page header,
+    /// Design round 89).
+    pub stamp: Option<(String, String, i64)>,
 }
 
 /// What hears the review's events (`Review::on_event`).

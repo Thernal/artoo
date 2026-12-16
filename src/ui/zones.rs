@@ -1,7 +1,6 @@
 //! Keyboard focus zones: a list of the tab's, the commits, the files, the diff and the tool window on the
-//! right. One of them has the
-//! keyboard at a time (its island has an outline), Tab and ⇧Tab move between them, ↑ ↓ ← → work in
-//! the one that has it, and ↵ goes one step in. Which there are the page's pages say (`Pages::screen`): a list
+//! right. One of them has the keyboard at a time (the row its keys are on is ringed, Design round 94), Tab and
+//! ⇧Tab move between them, ↑ ↓ ← → work in the one that has it, and ↵ goes one step in. Which there are the page's pages say (`Pages::screen`): a list
 //! (the branches', the requests'), an item's screen, or a page of its own with the tool window alone; what the keys
 //! do in each is the tab's, as the lists' clicks and the item's screen are (#171 D15).
 
@@ -28,16 +27,12 @@ const LINE: f32 = 60.;
 const PAGE: f32 = 520.;
 
 impl Workspace {
-    /// The outline colour of a zone's island.
-    /// The outline of the pane that has the keyboard; a pane of the page's panel has none otherwise, the tool window
-    /// (a panel of its own) its edge.
+    /// The edge of a zone's pane: none on a pane of the page's panel, the tool window's (a panel of its own) its
+    /// edge. Which has the keyboard no outline says: the row the keys are on is ringed (Design round 94, States).
     pub(super) fn zone_border(&self, zone: Zone) -> Rgba {
-        if self.zone == zone {
-            theme::splitter()
-        } else if zone == Zone::Tool {
-            theme::island_border()
-        } else {
-            theme::clear()
+        match zone {
+            Zone::Tool => theme::island_border(),
+            _ => theme::clear(),
         }
     }
 

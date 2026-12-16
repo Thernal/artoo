@@ -91,37 +91,58 @@ impl Workspace {
         ))
     }
 
-    /// The working tree's views as its page's tabs (Design round 67, C2): All changes, Not staged only.
+    /// The working tree's views as its page's tabs with their counts (Design round 67, C2): All changes N, Not
+    /// staged only N.
     fn worktree_tabs(&self, cx: &mut Context<Self>) -> Option<gpui::Div> {
         if !matches!(self.shown_page(), Some(Page::WorkingTree)) {
             return None;
         }
-        let only_unstaged = match self.shown_diff(cx).as_deref().map(|d| &d.header) {
-            Some(Header::WorkingTree {
+        let diff = self.shown_diff(cx)?;
+        let only_unstaged = match &diff.header {
+            Header::WorkingTree {
                 only_unstaged,
                 since: None,
-            }) => *only_unstaged,
+            } => *only_unstaged,
             _ => return None,
         };
+        // All of them: the diff's own while it shows all, else the poll's count; not staged: the files before the
+        // staged group, or all the diff shows while it shows only those.
+        let (all, unstaged) = match (only_unstaged, diff.tags.unstaged) {
+            (true, _) => (
+                self.branches().map_or(0, |b| b.working_count(cx)),
+                diff.file_count(),
+            ),
+            (false, Some(n)) => (
+                diff.file_count(),
+                (diff.files.iter().take(n))
+                    .map(|f| f.path())
+                    .collect::<std::collections::HashSet<_>>()
+                    .len(),
+            ),
+            (false, None) => (diff.file_count(), diff.file_count()),
+        };
         Some(
-            [(false, "All changes"), (true, "Not staged only")]
-                .into_iter()
-                .fold(artoo_ui_kit::components::tabs(), |group, (on, name)| {
-                    group.child(
-                        artoo_ui_kit::components::tab(
-                            SharedString::from(format!("worktree-{on}")),
-                            on == only_unstaged,
-                        )
-                        .child(name)
-                        .on_click(cx.listener(
-                            move |this, _: &ClickEvent, _, cx| {
-                                if let Some(b) = this.branches() {
-                                    b.set_only_unstaged(on, cx);
-                                }
-                            },
-                        )),
+            [
+                (false, "All changes", all),
+                (true, "Not staged only", unstaged),
+            ]
+            .into_iter()
+            .fold(artoo_ui_kit::components::tabs(), |group, (on, name, n)| {
+                group.child(
+                    artoo_ui_kit::components::tab(
+                        SharedString::from(format!("worktree-{on}")),
+                        on == only_unstaged,
                     )
-                }),
+                    .child(format!("{name} {n}"))
+                    .on_click(cx.listener(
+                        move |this, _: &ClickEvent, _, cx| {
+                            if let Some(b) = this.branches() {
+                                b.set_only_unstaged(on, cx);
+                            }
+                        },
+                    )),
+                )
+            }),
         )
     }
 

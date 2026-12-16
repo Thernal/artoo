@@ -118,19 +118,14 @@ fn split_key(title: &str) -> (String, Option<String>) {
     }
 }
 
-/// The panel at `width`, its sections one under the other, outlined while one of its lists has the keyboard;
-/// with none of them open (`open_lists`) they sit at the top.
-pub fn panel(width: f32, keyboard: bool, sections: Vec<AnyElement>, open_lists: usize) -> Div {
+/// The panel at `width`, its sections one under the other; with none of them open (`open_lists`) they sit at the
+/// top. No outline says which of its lists has the keyboard: the row the keys are on is ringed (Design round 94,
+/// States: focus from the keyboard alone, a ring inside a row).
+pub fn panel(width: f32, sections: Vec<AnyElement>, open_lists: usize) -> Div {
     island()
         .w(px(width))
         .flex_none()
         .h_full()
-        .border_2()
-        .border_color(if keyboard {
-            theme::splitter()
-        } else {
-            theme::clear()
-        })
         .children(sections)
         // Everything folded: the sections sit at the top.
         .when(open_lists == 0, |s| s.child(div().flex_1()))

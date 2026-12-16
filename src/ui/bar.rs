@@ -11,6 +11,7 @@ use artoo_requests_api::{RequestRoute, Stand};
 use artoo_shell_api::bar::BarAction;
 use artoo_shell_api::{MenuItem, NameHover, PagePath, PathUp, bar};
 use artoo_ui_kit::format::plural;
+use artoo_ui_kit::icons;
 use artoo_ui_kit::marked::Marked;
 use gpui::{
     AnyElement, App, ClickEvent, Context, FontWeight, Pixels, Point, WeakEntity, Window, div,
@@ -366,6 +367,9 @@ impl Workspace {
     ) -> Option<AnyElement> {
         match (space, page) {
             (INBOX, _) => Some(self.inbox_filters(cx).into_any_element()),
+            (CODE, Some(Page::File(_))) => {
+                self.code_revision(cx).map(IntoElement::into_any_element)
+            }
             (BRANCHES, None) => self.branch_tabs(cx).map(IntoElement::into_any_element),
             (REQUESTS, None) if self.requests_available(cx) => self
                 .request_filters(cx)
@@ -377,6 +381,70 @@ impl Workspace {
             }
             _ => None,
         }
+    }
+
+    /// A file's revision at the head of Code's page (Design round 89): its own last commit and when, then Read only
+    /// and at which commit; the commit's title and date, and the file's lines, in their tooltips.
+    fn code_revision(&self, cx: &mut Context<Self>) -> Option<gpui::Div> {
+        let read = self.rv().file_read(cx)?;
+        let faint = theme::faint();
+        let sep = || div().text_color(faint).child("\u{b7}");
+        let read_only = match read.rev {
+            Some(_) => format!("Read only at {}", read.at),
+            None => "Read only".to_owned(),
+        };
+        let lines: gpui::SharedString = match read.lines {
+            0 => "Read only".into(),
+            n => format!(
+                "Read only \u{b7} {}",
+                artoo_ui_kit::format::plural(n, "line")
+            )
+            .into(),
+        };
+        Some(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .min_w_0()
+                .text_size(px(12.))
+                .text_color(theme::muted())
+                .children(read.stamp.map(|(id, title, time)| {
+                    let tip: gpui::SharedString =
+                        format!("{title}\n{}", artoo_ui_kit::hover::full_date(time)).into();
+                    div()
+                        .id("code-stamp")
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(icons::icon("commit").size(px(13.)).text_color(faint))
+                        .child(div().font_family(theme::code_font()).child(id))
+                        .child(sep())
+                        .child(artoo_ui_kit::format::short_ago(time))
+                        .tooltip_show_delay(artoo_ui_kit::hover::LONG)
+                        .tooltip(move |_, cx| {
+                            cx.new(|_| artoo_ui_kit::hover::TipOwned(tip.clone()))
+                                .into()
+                        })
+                }))
+                .child(sep())
+                .child(
+                    div()
+                        .id("code-read-only")
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .min_w_0()
+                        .child(icons::icon("lock").size(px(12.)).text_color(faint))
+                        .child(artoo_ui_kit::hover::cut("code-read-only-at", read_only).min_w_0())
+                        .tooltip_show_delay(artoo_ui_kit::hover::LONG)
+                        .tooltip(move |_, cx| {
+                            cx.new(|_| artoo_ui_kit::hover::TipOwned(lines.clone()))
+                                .into()
+                        }),
+                ),
+        )
     }
 
     /// The page's actions, its primary one last; a list's filter (#72). Each but a filter and the approval has its row

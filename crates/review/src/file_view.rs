@@ -563,16 +563,10 @@ impl Review {
         cx: &Context<Self>,
     ) -> gpui::Div {
         let markdown = view.markdown() && view.image.is_none();
-        // What it is read at, said as the design's bar does: its path, then `a41f9c0  1h` and a lock; the facts a
-        // sentence once held (lines, image, read only) are the lock's tooltip.
+        // Its path; what it is read at and Read only head the page (Design round 89).
         let binary = view
             .binary
             .map(|size| format!("Binary · {}", crate::image_view::bytes(size as usize)));
-        let facts = if view.image.is_some() {
-            "image".to_owned()
-        } else {
-            format!("{} lines", view.lines.len())
-        };
         div()
             .flex_none()
             .h(px(34.))
@@ -648,46 +642,7 @@ impl Review {
                     cx.write_to_clipboard(gpui::ClipboardItem::new_string(path.clone()))
                 })
             })
-            .children(view.stamp.clone().map(|(id, title, time)| {
-                let tip = SharedString::from(format!(
-                    "{title}\n{}",
-                    artoo_ui_kit::hover::full_date(time)
-                ));
-                div()
-                    .id("file-stamp")
-                    .flex_none()
-                    .flex()
-                    .gap(px(8.))
-                    .whitespace_nowrap()
-                    .font_family(theme::code_font())
-                    .text_size(px(11.))
-                    .text_color(theme::faint())
-                    .tooltip_show_delay(artoo_ui_kit::hover::LONG)
-                    .tooltip(move |_, cx| {
-                        cx.new(|_| artoo_ui_kit::hover::TipOwned(tip.clone()))
-                            .into()
-                    })
-                    .child(id)
-                    .child(
-                        div()
-                            .w(px(format::SHORT_TIME_WIDTH))
-                            .text_right()
-                            .child(format::short_ago(time)),
-                    )
-            }))
-            .children(binary.is_none().then(|| {
-                let tip = SharedString::from(format!("Read only · {facts}"));
-                div()
-                    .id("file-readonly")
-                    .flex_none()
-                    .text_color(theme::faint())
-                    .tooltip_show_delay(artoo_ui_kit::hover::LONG)
-                    .tooltip(move |_, cx| {
-                        cx.new(|_| artoo_ui_kit::hover::TipOwned(tip.clone()))
-                            .into()
-                    })
-                    .child(icons::icon("lock").size(px(13.)).text_color(theme::faint()))
-            }))
+        // The file's last commit and Read only head the page (Design round 89: `Workspace::code_revision`).
     }
 
     /// The scope line over the lines (#207): the declarations holding the top line, the outermost first, once their own

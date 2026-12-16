@@ -26,6 +26,10 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **Apply a suggested change.** A suggested change in a discussion has Apply, which commits it on the request's
   branch when it is checked out, and Add to the batch, whose suggestions land as one commit. Neither writes over
   changes of your own to the file, nor over lines that changed since.
+- **Closer to the design, page by page.** No outline marks the pane with the keyboard any more: the row the keys
+  are on is ringed, as everywhere. A branch's commits read as two lines, the message and when, then the SHA and
+  who. Code's tree puts a folder's chevron before it, and Code's page header says the file's last commit and that
+  it is read only, and at which commit. The working tree's tabs count their files.
 - **How far a running pipeline is.** A request's preview draws a running pipeline as a wavy line with the stage
   running and its jobs done of all ("test, 2 of 3"): GitLab's jobs read while it runs, GitHub's checks counted.
 - **Long project names keep their ends.** In the project's menu a long name is cut in its middle
