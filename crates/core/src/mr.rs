@@ -136,6 +136,9 @@ pub struct Thread {
 pub struct Pipeline {
     /// GitLab's word: success, failed, running, pending, canceled, skipped, manual …
     pub status: String,
+    /// GitLab's id of it, which its jobs are read by; 0 on GitHub, whose checks have none.
+    #[serde(default)]
+    pub id: u64,
     pub url: String,
     /// Seconds since the epoch, when it last changed.
     pub updated: i64,

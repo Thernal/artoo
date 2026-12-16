@@ -188,8 +188,13 @@ pub fn body(
 /// The lines a suggested change replaces, given its fence (`suggestion:-2+0`).
 pub type Replaces<'a> = dyn Fn(&str) -> Vec<String> + 'a;
 
+/// What stands at a suggested change's foot, given its fence and the lines it puts in: Apply and Add to the batch
+/// (Design round 70 D1). None, nothing.
+pub type SuggestFoot<'a> = dyn Fn(&str, &str) -> Option<AnyElement> + 'a;
+
 /// `body` of a comment on a diff's line: a suggested change in it shows the lines it replaces (`replaces`, given the
 /// fence) over the lines it would put in (Design round 70, D1).
+#[allow(clippy::too_many_arguments)]
 pub fn body_suggesting(
     text: &str,
     rich: bool,
@@ -197,9 +202,19 @@ pub fn body_suggesting(
     base: Option<&str>,
     sel: Option<Selecting>,
     replaces: &Replaces<'_>,
+    foot: Option<&SuggestFoot<'_>>,
     cx: &App,
 ) -> AnyElement {
-    drawn(text, rich, key.into(), base, sel, None, Some(replaces), cx)
+    drawn(
+        text,
+        rich,
+        key.into(),
+        base,
+        sel,
+        None,
+        Some((replaces, foot)),
+        cx,
+    )
 }
 
 /// `text` formatted, each of its top-level blocks — its paragraphs, counted from 1 — drawn as `wrap` has it (#241:
@@ -224,6 +239,7 @@ pub fn paragraphs(
         pictures: crate::pictures::get(cx),
         cites: None,
         replaces: None,
+        foot: None,
     };
     let blocks = markdown::parse(text);
     div()
@@ -246,9 +262,10 @@ fn drawn(
     base: Option<&str>,
     sel: Option<Selecting>,
     cites: Option<Cites>,
-    replaces: Option<&Replaces<'_>>,
+    suggesting: Option<(&Replaces<'_>, Option<&SuggestFoot<'_>>)>,
     cx: &App,
 ) -> AnyElement {
+    let (replaces, foot) = suggesting.unzip();
     let mut ctx = Ctx {
         app: cx,
         key,
@@ -261,6 +278,7 @@ fn drawn(
         pictures: crate::pictures::get(cx),
         cites,
         replaces,
+        foot: foot.flatten(),
     };
     let blocks = rich.then(|| markdown::parse(text));
     match blocks.filter(|b| markdown::is_rich(b)) {
@@ -302,6 +320,7 @@ pub fn doc_block(
         pictures: crate::pictures::get(cx),
         cites: None,
         replaces: None,
+        foot: None,
     };
     self::block(block, &mut ctx)
 }
@@ -346,6 +365,8 @@ struct Ctx<'a> {
     cites: Option<Cites>,
     /// The lines a suggested change replaces, given its fence (`suggestion:-2+0`): a comment on a diff's line.
     replaces: Option<&'a Replaces<'a>>,
+    /// What stands at a suggested change's foot (Apply, Add to the batch).
+    foot: Option<&'a SuggestFoot<'a>>,
 }
 
 /// A block of text that can be selected: numbered, its selection painted under it, the mouse
@@ -821,6 +842,11 @@ fn code_block(lang: &str, text: &str, marks: &[(usize, Mark)], ctx: &mut Ctx) ->
                 )))
         })
         .collect();
+    // Under a suggested change: Apply and Add to the batch, where the comment can be applied (Design round 70 D1).
+    let foot = ctx
+        .foot
+        .filter(|_| suggestion)
+        .and_then(|foot| foot(lang, text));
     div()
         .flex()
         .flex_col()
@@ -858,6 +884,7 @@ fn code_block(lang: &str, text: &str, marks: &[(usize, Mark)], ctx: &mut Ctx) ->
                 .children(replaced_rows)
                 .children(lines),
         )
+        .children(foot)
         .into_any_element()
 }
 

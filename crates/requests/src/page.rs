@@ -3,8 +3,9 @@
 //! headed cards: the description and the discussions (`cards`), with who reviews and the labels (milestone among them) beside — and the request's identity in words for a
 //! long hover. Commits and Changes have no line of their own over them: the title is in the page bar (#188).
 
-use crate::bar::{pipeline_icon, pipeline_short, pipeline_word};
+use crate::bar::{pipeline_icon, pipeline_word};
 use crate::freshness::frames;
+use crate::list::capital;
 use crate::requests::{Act, Acts, Requests};
 use crate::waiting::FADED;
 use artoo_hosts_api::{Details, Mr, MrState, Thread};
@@ -19,7 +20,12 @@ use std::rc::Rc;
 use std::time::Instant;
 
 /// The widest the cards grow (round 41, P1: headed cards as on the Tasks issue page).
-const MAIN_MAX: f32 = 960.;
+/// How wide the Overview's text runs, its head, description and discussions (Design round 86: 760).
+const READ_MAX: f32 = 760.;
+/// The Overview's title size (Design round 86: 24).
+const TITLE: f32 = 24.;
+/// The Overview at least this wide keeps its facts in a column beside the page; narrower, under its head.
+const BESIDE: f32 = 720.;
 /// A card's header, as the Tasks page draws its sections.
 const CARD_HEAD: f32 = 40.;
 
@@ -62,6 +68,7 @@ impl Requests {
             description: edited,
             proposal,
         } = look.composer;
+        let editing = edited.is_some();
         let d = self.details.clone().unwrap_or_default();
         let text = self.description_of(m);
         let description = if text.trim().is_empty() {
@@ -141,225 +148,221 @@ impl Requests {
                 cx,
             ),
         };
-        let details = (!side_loading).then(|| self.overview_labels(&d)).flatten();
+        // Design round 86: the page at the left, its facts in a column at the right behind a rule; a page too narrow
+        // for both puts them under the head.
+        let widths = self.page.widths.clone();
+        let room = widths.width("overview");
+        let beside = room == 0. || room >= BESIDE;
+        let props = (!side_loading).then(|| self.overview_props(m, &d, &look.facts, beside));
+        let (side, under) = match beside {
+            true => (props, None),
+            false => (None, props),
+        };
+        let head = self.overview_head(m, title, edit, &look.facts);
+        // The description bare, at the reading size, its pencil at its corner while it is yours to edit.
+        let description = div()
+            .relative()
+            .max_w(px(READ_MAX))
+            .pr(px(28.))
+            .text_size(px(14.))
+            .child(description)
+            .children((can_edit && !editing && !loading).then(|| {
+                let show = look.show.clone();
+                artoo_ui_kit::components::icon_button(
+                    "overview-description-edit",
+                    "pencil",
+                    artoo_ui_kit::components::Size::Row,
+                )
+                .absolute()
+                .top(px(-4.))
+                .right(px(-7.))
+                .tip("Edit the description  ·  double-click")
+                .on_click(move |_: &ClickEvent, _, cx| show(Act::EditDescription, cx))
+            }));
+        let main = div()
+            .flex_1()
+            .min_w_0()
+            .px(px(40.))
+            .pt(px(28.))
+            .pb(px(28.))
+            .flex()
+            .flex_col()
+            .gap(px(22.))
+            .child(head)
+            .children(under)
+            .child(description)
+            // A rule over them, as Design's section has (round 86).
+            .child(
+                div()
+                    .max_w(px(READ_MAX))
+                    .pt(px(18.))
+                    .border_t_1()
+                    .border_color(theme::island_border())
+                    .child(discussions),
+            );
         island()
             .flex_1()
             .min_w_0()
             .child(
                 div()
                     .id("overview")
+                    .relative()
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
                     .track_scroll(&self.page.scroll)
                     .when(moving, |s| s.child(frames()))
-                    .child(self.overview_identity(
-                        m,
-                        title,
-                        edit,
-                        &look.facts,
-                        (!side_loading).then(|| self.reviewers_of(&d)),
-                        details,
-                        look.show.clone(),
-                    ))
-                    .child(div().h(px(1.)).bg(theme::island_border()))
-                    // The page scrolls as a whole: Description and Discussions as headed cards, no wider than they
-                    // read well; the labels are the head's (round 41, P1; the owner, 2026-12-03).
-                    .child(
-                        div()
-                            .flex()
-                            .items_start()
-                            .gap(px(24.))
-                            .max_w(px(MAIN_MAX + 48.))
-                            .px(px(24.))
-                            .pt(px(20.))
-                            .pb(px(24.))
-                            .child(
-                                div().flex_1().min_w_0().child(
-                                    div()
-                                        .flex()
-                                        .flex_col()
-                                        .gap(px(16.))
-                                        .child(card(
-                                            "Description",
-                                            None,
-                                            div().text_size(px(13.)).child(description),
-                                        ))
-                                        .child(discussions),
-                                ),
-                            ),
-                    ),
+                    .child(widths.measure("overview"))
+                    .child(div().flex().min_h_full().child(main).children(side)),
             )
             .into_any_element()
     }
 
-    /// Overview's head (Design M2): the title and its state on a line of their own; the branches on the next; then
-    /// the facts as glyphs, each with its sentence in its tooltip — pipeline, approvals, how far your own review is,
-    /// the versions — the author last, the one that changes (#190).
-    #[allow(clippy::too_many_arguments)]
-    fn overview_identity(
-        &self,
-        m: &Mr,
-        title: Title,
-        edit: Option<Acts>,
-        facts: &Facts,
-        reviewers: Option<Vec<ReviewerSeen>>,
-        labels: Option<AnyElement>,
-        show: Acts,
-    ) -> Div {
+    /// Overview's head (Design round 86): the title; whose it is, how many commits, from where into what; then its
+    /// facts as pills — its state, the pipeline, the approvals, the files you viewed, the version.
+    fn overview_head(&self, m: &Mr, title: Title, edit: Option<Acts>, facts: &Facts) -> Div {
         let mine = self.login.as_deref().is_some_and(|me| me == m.author_login);
         let author = if mine { "You" } else { m.author.as_str() };
-        let glyph = |id: &'static str, icon: &'static str, color, text: String, tip: String| {
-            div()
-                .id(id)
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .text_color(color)
-                .child(icons::icon(icon).size(px(14.)).text_color(color))
-                .child(text)
-                .tip(tip)
+        let commits = self.size_of(m.iid).map_or(facts.commits, |size| size.3);
+        let verb = match (m.state, mine) {
+            (MrState::Opened, true) => "want to merge",
+            (MrState::Opened, false) => "wants to merge",
+            (MrState::Closed, _) => "wanted to merge",
+            (MrState::Merged, _) => "asked to merge",
         };
-        let divider = || {
-            div()
-                .flex_none()
-                .w(px(1.))
-                .h(px(14.))
-                .bg(theme::island_border())
+        let said = match commits {
+            0 => format!("{verb} from"),
+            n => format!("{verb} {} from", plural(n, "commit")),
         };
-        let mut row = div()
+        let summary = div()
             .flex()
+            .flex_wrap()
             .items_center()
-            .gap(px(14.))
+            .gap(px(6.))
             .text_size(px(13.))
-            .text_color(theme::muted());
-        // A divider between two facts, never before the first: it would push the first one's icon off the column
-        // the branch's and the labels' icons start.
-        let mut any = false;
-        let then = |row: Div, any: &mut bool| {
-            let row = if *any { row.child(divider()) } else { row };
-            *any = true;
-            row
-        };
+            .text_color(theme::muted())
+            .child(discussion::avatar(&m.author, mine, 16.))
+            .child(
+                div()
+                    .ml(px(2.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(theme::body())
+                    .child(author.to_owned()),
+            )
+            .child(said)
+            .child(hover::ref_chip(
+                ("overview-source", m.iid as usize),
+                Some("branch"),
+                m.source.clone(),
+                true,
+            ))
+            .child("into")
+            .child(hover::ref_chip(
+                ("overview-target", m.iid as usize),
+                None,
+                m.target.clone(),
+                false,
+            ));
+        let pill = artoo_ui_kit::components::pill;
+        let glyph =
+            |name: &'static str, color: Rgba| icons::icon(name).size(px(14.)).text_color(color);
+        let mut pills = div()
+            .mt(px(4.))
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(6.))
+            .child(state_pill(m, edit.clone()));
         if let Some(p) = &self.pipeline {
             let (icon, color) = pipeline_icon(p);
             let (_, said, _) = pipeline_word(p);
-            let (_, short, _) = pipeline_short(p);
-            row = then(row, &mut any).child(glyph(
-                "overview-pipeline",
-                icon,
-                color,
-                short,
-                format!("Pipeline {said}"),
-            ));
-        }
-        let approvals = self.approvals.as_ref().and_then(|a| {
-            let (count, said) = if a.required > 0 {
-                let done = a.required - a.left.min(a.required);
-                (
-                    format!("{done}/{}", a.required),
-                    format!("{done} of {} approvals", a.required),
-                )
-            } else if !a.by.is_empty() {
-                (a.by.len().to_string(), format!("{} approved", a.by.len()))
-            } else {
-                return None;
-            };
-            Some(match a.by.is_empty() {
-                true => (count, said),
-                false => (count, format!("{said} · {}", a.by.join(", "))),
-            })
-        });
-        if let Some((count, said)) = approvals {
-            row = then(row, &mut any).child(
-                div()
-                    .when(self.approval_waits(), |s| s.opacity(FADED))
-                    .child(glyph(
-                        "overview-approvals",
-                        "circle-check",
-                        theme::muted(),
-                        count,
-                        said,
-                    )),
+            let failed = p.status == "failed";
+            let url = p.url.clone();
+            pills = pills.child(
+                pill("overview-pipeline")
+                    .when(failed, |s| s.text_color(theme::removed()))
+                    .child(glyph(icon, color))
+                    .child(pipeline_pill_word(p))
+                    .when(!url.is_empty(), |s| {
+                        s.cursor_pointer()
+                            .on_click(move |_: &ClickEvent, _, cx| cx.open_url(&url))
+                    })
+                    .tip(format!("Pipeline {said}")),
             );
+        }
+        if let Some(a) = &self.approvals {
+            let words = if a.required > 0 {
+                let done = a.required - a.left.min(a.required);
+                Some(format!("{done} of {} approvals", a.required))
+            } else if !a.by.is_empty() {
+                Some(format!("{} approved", a.by.len()))
+            } else {
+                None
+            };
+            if let Some(words) = words {
+                let tip = match a.by.is_empty() {
+                    true => "Approvals".to_owned(),
+                    false => format!("Approved by {}", a.by.join(", ")),
+                };
+                pills = pills.child(
+                    pill("overview-approvals")
+                        .when(self.approval_waits(), |s| s.opacity(FADED))
+                        .child(glyph("circle-check", theme::muted()))
+                        .child(words)
+                        .tip(tip),
+                );
+            }
         }
         // Your own marks, not the team's state (#190); a tint where they will stand while the diff is read.
-        if facts.reviewed.is_none() && facts.diff_reading {
-            row = then(row, &mut any).child(
-                div()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(icons::icon("eye").size(px(14.)).text_color(theme::muted()))
-                    .child(fresh::tint(px(24.).into(), 10.)),
-            );
-        }
-        if let Some((done, total)) = facts.reviewed {
-            row = then(row, &mut any).child(glyph(
-                "overview-reviewed",
-                "eye",
-                theme::muted(),
-                format!("{done}/{total}"),
-                format!(
-                    "Reviewed by you: {done} of {}",
-                    plural(total as usize, "file")
-                ),
-            ));
+        match facts.reviewed {
+            Some((done, total)) => {
+                pills = pills.child(
+                    pill("overview-reviewed")
+                        .child(glyph("eye", theme::muted()))
+                        .child(format!("{done} of {total} viewed"))
+                        .tip("Files you viewed"),
+                )
+            }
+            None if facts.diff_reading => {
+                pills = pills.child(
+                    pill("overview-reviewed")
+                        .child(glyph("eye", theme::muted()))
+                        .child(fresh::tint(px(56.).into(), 10.)),
+                )
+            }
+            None => {}
         }
         if facts.versions != "\u{2014}" {
+            let latest = (self.versions.as_ref())
+                .filter(|(iid, _)| *iid == m.iid)
+                .and_then(|(_, list)| list.last())
+                .map(|v| v.time)
+                .filter(|t| *t > 0);
+            let words = match latest {
+                Some(time) => format!("{} \u{b7} {}", facts.versions, format::when_word(time)),
+                None => facts.versions.clone(),
+            };
             let said = match facts.versions.split_once(" \u{2192} ") {
                 Some((at, latest)) => format!("You reviewed {at}; the latest is {latest}"),
                 None => format!("The latest version is {}", facts.versions),
             };
-            row = then(row, &mut any).child(glyph(
-                "overview-versions",
-                "layers",
-                theme::muted(),
-                facts.versions.clone(),
-                format!("{said} · {}", plural(facts.commits, "commit")),
-            ));
+            pills = pills.child(
+                pill("overview-versions")
+                    .child(glyph("layers", theme::muted()))
+                    .child(words)
+                    .tip(format!("{said} \u{b7} {}", plural(facts.commits, "commit"))),
+            );
         }
-        let row = then(row, &mut any).child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .min_w_0()
-                .child(discussion::avatar(&m.author, mine, 16.))
-                .child(hover::cut(("page-author", m.iid), author.to_owned()).min_w_0()),
-        );
-        // Who reviews, in the head, one line high (the owner, 2026-12-03: the Details column stood empty under
-        // them): the first faces, the rest behind `+N` (#256).
-        let row = match reviewers.filter(|r| !r.is_empty()) {
-            Some(reviewers) => then(row, &mut any).child(reviewer_faces(reviewers, show)),
-            None => row,
-        };
         div()
-            .px(px(24.))
-            .pt(px(20.))
-            .pb(px(18.))
+            .max_w(px(READ_MAX))
             .flex()
             .flex_col()
             .gap(px(10.))
             .child(title_row(m, title, edit))
-            // The branches, a line of their own: a long one is the subject.
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .min_w_0()
-                    // As chips, the source filled, the target outlined (Design round 69, A1).
-                    .child(hover::ref_pair("overview-branches", &m.source, &m.target)),
-            )
+            .child(summary)
             // Merged: into what, by whom, when and its commit.
             .children((m.state == MrState::Merged).then(|| crate::list::merged_line(m, mine)))
-            .child(div().pt(px(4.)).child(row))
-            // The labels and the milestone under the facts, items of the head (the owner, 2026-12-03: the Details
-            // column beside the cards left its lower right empty).
-            .children(labels)
+            .child(pills)
     }
 
     /// Who reviews, with where each stands: those asked, then whoever approved or asked for changes without being
@@ -397,52 +400,217 @@ impl Requests {
             .collect()
     }
 
-    /// The labels, the milestone a flag chip among them, as a line of the head under its facts (round 41, P1; who
-    /// reviews is in the facts, #256). None without any.
-    fn overview_labels(&self, d: &Details) -> Option<AnyElement> {
-        let mut blocks = Vec::new();
-        if !d.labels.is_empty() || d.milestone.is_some() {
-            let chip = |c: Rgba| {
-                div()
-                    .px(px(8.))
-                    .h(px(20.))
-                    .flex()
-                    .items_center()
-                    .gap(px(4.))
-                    .rounded_full()
-                    .border_1()
-                    .border_color(Rgba { a: 0.5, ..c })
-                    .bg(Rgba { a: 0.12, ..c })
-                    .text_size(px(11.))
-                    .text_color(theme::text())
+    /// Overview's facts (Design round 86): who reviews and where each stands, the pipeline's jobs, the labels, the
+    /// milestone and the size, each a section under a small head. `beside`: a column 300 px wide behind a rule at the
+    /// page's right; else a band under the head, its sections side by side.
+    fn overview_props(&self, m: &Mr, d: &Details, facts: &Facts, beside: bool) -> AnyElement {
+        let section = |title: &'static str, body: Div| {
+            div()
+                .py(px(14.))
+                .flex()
+                .flex_col()
+                .gap(px(8.))
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(theme::muted())
+                        .child(title),
+                )
+                .child(body.text_size(px(13.)).text_color(theme::body()))
+        };
+        let line = || div().flex().items_center().gap(px(8.)).min_w_0();
+        let end = |words: String, color: Rgba| {
+            div()
+                .ml_auto()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .text_size(px(12.))
+                .text_color(color)
+                .child(words)
+        };
+        let mut sections: Vec<Div> = Vec::new();
+        // Who approved first, then who asked for changes, then who is still to answer (Design round 86).
+        let mut reviewers = self.reviewers_of(d);
+        reviewers.sort_by_key(|r| match r.said {
+            "approved" => 0,
+            "requested changes" => 1,
+            _ => 2,
+        });
+        if !reviewers.is_empty() {
+            let me = self.login.as_deref();
+            sections.push(section(
+                "Reviewers",
+                div().flex().flex_col().gap(px(6.)).children(
+                    reviewers.into_iter().enumerate().map(|(ix, r)| {
+                        let (word, color) = match r.said {
+                            "approved" => ("Approved", theme::added()),
+                            "requested changes" => ("Changes requested", theme::warning()),
+                            _ => ("Waiting", theme::muted()),
+                        };
+                        let mine = me.is_some() && r.login.as_deref() == me;
+                        line()
+                            .child(discussion::avatar(&r.name, mine, 16.))
+                            .child(hover::cut(("overview-reviewer", ix), r.name.clone()).min_w_0())
+                            .child(
+                                end(word.to_owned(), color).children(
+                                    (r.said == "approved").then(|| {
+                                        icons::icon("check").size(px(13.)).text_color(color)
+                                    }),
+                                ),
+                            )
+                    }),
+                ),
+            ));
+        }
+        if let Some(p) = &self.pipeline {
+            let jobs = (self.jobs.as_ref())
+                .filter(|(iid, _)| *iid == m.iid)
+                .map(|(_, jobs)| jobs.as_slice())
+                .unwrap_or_default();
+            let row = |id: (&'static str, usize),
+                       status: &str,
+                       name: String,
+                       url: String,
+                       took: Option<u64>| {
+                // A job skipped is a dash, as Design draws it beside the others.
+                let (icon, color) = match status {
+                    "skipped" => ("minus", theme::faint()),
+                    _ => crate::pipelines::status_icon(status),
+                };
+                let quiet = matches!(status, "skipped" | "canceled" | "created" | "manual");
+                let word = crate::pipelines::status_word(status);
+                let said = match took {
+                    Some(took) if took > 0 => {
+                        format!("{word} \u{b7} {}", crate::pipelines::took(took))
+                    }
+                    _ => word.to_owned(),
+                };
+                line()
+                    .id(id)
+                    .child(
+                        icons::icon(icon)
+                            .flex_none()
+                            .size(px(14.))
+                            .text_color(color),
+                    )
+                    .child(
+                        hover::cut(id, name)
+                            .min_w_0()
+                            .when(quiet, |s| s.text_color(theme::muted())),
+                    )
+                    .child(end(said, theme::muted()))
+                    .when(!url.is_empty(), |s| {
+                        s.cursor_pointer()
+                            .on_click(move |_: &ClickEvent, _, cx| cx.open_url(&url))
+                    })
             };
-            blocks.push(
+            let body = match jobs {
+                [] => div().child(row(
+                    ("overview-run", 0),
+                    &p.status,
+                    "Pipeline".to_owned(),
+                    p.url.clone(),
+                    None,
+                )),
+                jobs => div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .children(jobs.iter().enumerate().map(|(ix, j)| {
+                        row(
+                            ("overview-job", ix),
+                            &j.status,
+                            j.name.clone(),
+                            j.url.clone(),
+                            j.took,
+                        )
+                    })),
+            };
+            sections.push(section("Pipeline", body));
+        }
+        if !d.labels.is_empty() {
+            sections.push(section(
+                "Labels",
                 div()
                     .flex()
                     .flex_wrap()
                     .items_center()
                     .gap(px(6.))
-                    .child(icons::icon("tag").size(px(14.)).text_color(theme::muted()))
-                    // A label is Design's tag (#277): its dot in the hue of its name.
                     .children(
                         (d.labels.iter()).map(|l| artoo_ui_kit::components::tag(l.name.clone())),
-                    )
-                    // The milestone is a flag chip among them; its due date in the long hover.
-                    .children(d.milestone.as_ref().map(|(title, due)| {
-                        let tip = match due {
-                            Some(due) => format!("Milestone {title} · due {due}"),
-                            None => format!("Milestone {title}"),
-                        };
-                        chip(theme::muted())
-                            .id("overview-milestone")
-                            .child(icons::icon("flag").size(px(12.)).text_color(theme::muted()))
-                            .child(title.clone())
-                            .tip(tip)
-                    }))
-                    .into_any_element(),
-            );
+                    ),
+            ));
         }
-        blocks.pop()
+        // Its due date in its hover, as Design has it.
+        if let Some((title, due)) = &d.milestone {
+            let tip = match due {
+                Some(due) => format!("Milestone {title} \u{b7} due {due}"),
+                None => format!("Milestone {title}"),
+            };
+            sections.push(section(
+                "Milestone",
+                div().child(
+                    line()
+                        .id("overview-milestone")
+                        .child(icons::icon("flag").size(px(14.)).text_color(theme::muted()))
+                        .child(title.clone())
+                        .tip(tip),
+                ),
+            ));
+        }
+        let size = self.size_of(m.iid);
+        if size.is_some() || facts.commits > 0 {
+            let mut body = div().flex().flex_wrap().items_center().gap(px(6.));
+            if let Some((files, added, removed, _)) = size {
+                body = body
+                    .child(
+                        icons::icon("files")
+                            .size(px(14.))
+                            .text_color(theme::muted()),
+                    )
+                    .child(plural(files, "file"))
+                    .child(div().text_color(theme::added()).child(format!("+{added}")))
+                    .child(
+                        div()
+                            .text_color(theme::removed())
+                            .child(format!("\u{2212}{removed}")),
+                    )
+                    .child(div().text_color(theme::faint()).child("\u{b7}"));
+            }
+            let commits = size.map_or(facts.commits, |size| size.3);
+            sections.push(section("Changes", body.child(plural(commits, "commit"))));
+        }
+        let count = sections.len();
+        match beside {
+            true => div()
+                .w(px(300.))
+                .flex_none()
+                .border_l_1()
+                .border_color(theme::island_border())
+                .px(px(16.))
+                .py(px(4.))
+                .flex()
+                .flex_col()
+                .children(sections.into_iter().enumerate().map(|(ix, s)| {
+                    s.when(ix + 1 < count, |s| {
+                        s.border_b_1().border_color(theme::island_border())
+                    })
+                }))
+                .into_any_element(),
+            false => div()
+                .max_w(px(READ_MAX))
+                .border_t_1()
+                .border_b_1()
+                .border_color(theme::island_border())
+                .flex()
+                .flex_wrap()
+                .gap_x(px(32.))
+                .children(sections.into_iter().map(|s| s.w(px(220.))))
+                .into_any_element(),
+        }
     }
 
     /// A request's identity in words, for a long hover: its number and title, whose it is and
@@ -486,6 +654,53 @@ impl Requests {
             lines.push(format!("Reviewers: {}", names.join(", ")));
         }
         Some(lines.join("\n"))
+    }
+}
+
+/// The request's state as the head's first pill (Design round 86): a dot in its colour, its word; yours to change,
+/// a chevron and Mark as ready or as a draft.
+fn state_pill(m: &Mr, edit: Option<Acts>) -> gpui::Stateful<Div> {
+    let (word, color) = match m.state {
+        MrState::Merged => ("Merged", theme::accent()),
+        MrState::Closed => ("Closed", theme::removed()),
+        MrState::Opened if m.draft => ("Draft", theme::faint()),
+        MrState::Opened => ("Open", theme::added()),
+    };
+    let pill = artoo_ui_kit::components::pill("overview-state")
+        .when(m.draft, |s| s.text_color(theme::muted()))
+        .child(div().flex_none().size(px(7.)).rounded_full().bg(color))
+        .child(word);
+    match edit {
+        Some(show) => pill
+            .cursor_pointer()
+            .child(
+                icons::icon("chevron-down")
+                    .size(px(11.))
+                    .text_color(theme::muted()),
+            )
+            .tip(if m.draft {
+                "Mark as ready"
+            } else {
+                "Mark as a draft"
+            })
+            .on_click(move |e: &ClickEvent, _, cx| show(Act::StateMenu(e.position()), cx)),
+        None => pill.tip("State"),
+    }
+}
+
+/// A pipeline in its pill's words: `Failed at lint`, `Passed`, `Running · 2 of 3`.
+fn pipeline_pill_word(p: &artoo_hosts_api::Pipeline) -> String {
+    match p.status.as_str() {
+        "failed" => match p.failed.first() {
+            Some((job, _)) => format!("Failed at {job}"),
+            None => "Failed".to_owned(),
+        },
+        "success" => "Passed".to_owned(),
+        "running" => match &p.progress {
+            Some(g) => format!("Running \u{b7} {} of {}", g.done, g.total),
+            None => "Running".to_owned(),
+        },
+        _ => capital(&pipeline_word(p).1),
     }
 }
 
@@ -590,19 +805,20 @@ enum Title {
 /// the pointer, or a double click, edits it where it stands, and the state is a control — `Draft ▾`.
 fn title_row(m: &Mr, title: Title, edit: Option<Acts>) -> Div {
     let row = div().flex().items_center().gap(px(10.));
-    let size = |d: Div| d.text_size(px(17.)).font_weight(FontWeight::SEMIBOLD);
+    let size = |d: Div| d.text_size(px(TITLE)).font_weight(FontWeight::SEMIBOLD);
     let words = match title {
         Title::Field(field) => return row.child(size(div().flex_1().min_w_0()).child(field)),
         Title::Words(words) => words,
     };
     let words = hover::cut_with("overview-title", m.title.clone(), words)
         .min_w_0()
-        .text_size(px(17.))
+        .text_size(px(TITLE))
+        .line_height(px(30.))
         .font_weight(FontWeight::SEMIBOLD);
     let Some(show) = edit else {
-        return row.child(words).child(state_chip(m));
+        return row.child(words);
     };
-    let (twice, pencil, menu) = (show.clone(), show.clone(), show);
+    let (twice, pencil) = (show.clone(), show);
     row.group("overview-title-row")
         .child(words.on_click(move |e: &ClickEvent, _, cx| {
             if e.click_count() == 2 {
@@ -619,25 +835,6 @@ fn title_row(m: &Mr, title: Title, edit: Option<Acts>) -> Div {
             .group_hover("overview-title-row", |s| s.visible())
             .tip("Edit the title  ·  double-click")
             .on_click(move |_: &ClickEvent, _, cx| pencil(Act::EditTitle, cx)),
-        )
-        .child(
-            state_chip(m)
-                .id("overview-state")
-                .flex()
-                .items_center()
-                .gap(px(2.))
-                .cursor_pointer()
-                .child(
-                    icons::icon("chevron-down")
-                        .size(px(11.))
-                        .text_color(theme::muted()),
-                )
-                .tip(if m.draft {
-                    "Mark as ready"
-                } else {
-                    "Mark as a draft"
-                })
-                .on_click(move |e: &ClickEvent, _, cx| menu(Act::StateMenu(e.position()), cx)),
         )
 }
 
@@ -684,106 +881,6 @@ fn paragraph_row(k: u32, drawn: AnyElement, note: Option<AnyElement>, show: Acts
         )
         .children(note)
         .into_any_element()
-}
-
-/// How many faces the head shows before `+N` takes the rest.
-const FACES: usize = 4;
-
-/// A reviewer's state as a colour: approved green, changes asked for in warning, else none (still reviewing).
-fn reviewer_color(r: &ReviewerSeen) -> Option<Rgba> {
-    match r.said {
-        "approved" => Some(theme::added()),
-        "requested changes" => Some(theme::warning()),
-        _ => None,
-    }
-}
-
-/// A reviewer as a line of words: the name, the username, where they stand.
-fn reviewer_words(r: &ReviewerSeen) -> String {
-    match &r.login {
-        Some(login) => format!("{} (@{login}) · {}", r.name, r.said),
-        None => format!("{} · {}", r.name, r.said),
-    }
-}
-
-/// The head's reviewers (#256): their faces in a row, one line high, each with where they stand as a badge on
-/// its corner and in its tooltip; past `FACES`, the first `FACES - 1` and `+N`, whose tooltip names the rest and
-/// whose click lists every one.
-fn reviewer_faces(reviewers: Vec<ReviewerSeen>, show: Acts) -> Div {
-    let over = reviewers.len() > FACES;
-    let shown = if over { FACES - 1 } else { reviewers.len() };
-    let face = |ix: usize, r: &ReviewerSeen| {
-        div()
-            .id(("overview-reviewer", ix))
-            .relative()
-            .flex_none()
-            .child(discussion::avatar(&r.name, false, 18.))
-            .children(reviewer_color(r).map(|color| {
-                div()
-                    .absolute()
-                    .right(px(-3.))
-                    .bottom(px(-3.))
-                    .size(px(12.))
-                    .rounded_full()
-                    .bg(theme::editor())
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(icons::icon(r.icon).size(px(10.)).text_color(color))
-            }))
-            .tip(reviewer_words(r))
-    };
-    let rest: Vec<String> = reviewers[shown..].iter().map(reviewer_words).collect();
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(px(5.))
-        .child(
-            div()
-                .id("overview-reviewers")
-                .child(
-                    icons::icon("users")
-                        .size(px(14.))
-                        .text_color(theme::muted()),
-                )
-                .tip(plural(reviewers.len(), "reviewer")),
-        )
-        .children(
-            reviewers
-                .iter()
-                .take(shown)
-                .enumerate()
-                .map(|(ix, r)| face(ix, r)),
-        )
-        .children(over.then(|| {
-            let count = reviewers.len() - shown;
-            let all = reviewers.clone();
-            div()
-                .id("overview-reviewers-more")
-                .h(px(20.))
-                .px(px(6.))
-                .flex()
-                .items_center()
-                .rounded_full()
-                .bg(theme::hover())
-                .text_size(px(11.))
-                .text_color(theme::muted())
-                .cursor_pointer()
-                .hover(|s| s.text_color(theme::text()))
-                .child(format!("+{count}"))
-                .tip(rest.join("\n"))
-                .on_click(move |e: &ClickEvent, _, cx| {
-                    let at = e.position();
-                    show(
-                        Act::ReviewersMenu {
-                            at,
-                            reviewers: all.clone(),
-                        },
-                        cx,
-                    )
-                })
-        }))
 }
 
 #[cfg(test)]

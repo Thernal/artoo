@@ -31,6 +31,7 @@ pub struct KeptPage {
 struct Side {
     drafts: Option<Vec<mr::Draft>>,
     pipeline: Option<mr::Pipeline>,
+    jobs: Option<Vec<artoo_hosts_api::Job>>,
     approvals: Option<mr::Approvals>,
     details: Option<mr::Details>,
     merge: Option<mr::MergeState>,
@@ -436,14 +437,22 @@ impl Requests {
                     std::thread::scope(|s| {
                         // Drafts need a recent GitLab; without them the rest still works.
                         let drafts = s.spawn(|| host.drafts(iid).ok());
-                        let pipeline = s.spawn(|| host.pipeline(iid).ok().flatten());
+                        // The pipeline, then its jobs for the Overview (Design round 86).
+                        let pipeline = s.spawn(|| {
+                            let pipeline = host.pipeline(iid).ok().flatten();
+                            let jobs =
+                                (pipeline.as_ref()).and_then(|p| host.pipeline_jobs(iid, p).ok());
+                            (pipeline, jobs)
+                        });
                         let approvals = s.spawn(|| host.approvals(iid).ok());
                         let details = s.spawn(|| host.details(iid).ok());
                         let merge = s.spawn(|| open.then(|| host.merge_state(iid).ok()).flatten());
                         let login = s.spawn(|| if known { None } else { host.username().ok() });
+                        let (pipeline, jobs) = pipeline.join().unwrap_or_default();
                         Side {
                             drafts: drafts.join().ok().flatten(),
-                            pipeline: pipeline.join().ok().flatten(),
+                            pipeline,
+                            jobs,
                             approvals: approvals.join().ok().flatten(),
                             details: details.join().ok().flatten(),
                             merge: merge.join().ok().flatten(),
@@ -463,6 +472,9 @@ impl Requests {
                 rq.details = read.details.or_else(|| rq.details.take());
                 rq.merge = read.merge.or_else(|| rq.merge.take().filter(|_| open));
                 rq.pipeline = read.pipeline.or_else(|| rq.pipeline.take());
+                if let Some(jobs) = read.jobs {
+                    rq.jobs = Some((iid, jobs));
+                }
                 rq.page.side_in = true;
                 if from >= rq.from {
                     if let Some(drafts) = read.drafts {

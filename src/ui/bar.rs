@@ -663,8 +663,10 @@ impl Workspace {
             (REQUESTS, Some(Page::Request(_) | Page::RequestVersions(..)))
                 if self.on_request_changes(cx) || self.on_request_page(cx) =>
             {
-                // The pipeline joins the bar, `✗ lint` (#188); it folds after Merge and the description.
+                // The pipeline joins the bar, `✗ lint` (#188); it folds after Merge and the description. Not on the
+                // Overview, whose pills hold it (Design round 86).
                 if let Some(requests) = self.requests_api()
+                    && self.page_tab(cx) != Some(super::nav::Section::Overview)
                     && let Some(chip) = requests.pipeline_chip(cx)
                 {
                     let action = BarAction::new("pipeline", chip).fold_order(3);

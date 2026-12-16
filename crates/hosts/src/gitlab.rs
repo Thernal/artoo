@@ -852,24 +852,16 @@ pub fn pipeline(remote: &WebRemote, iid: u64) -> Result<Option<Pipeline>> {
     };
     // While it runs, how far it is: its jobs read (Design round 69 A5).
     if pipeline.status == "running" && pipeline.progress.is_none() && fixture().is_none() {
-        let id = value
-            .as_array()
-            .and_then(|a| a.first())
-            .and_then(|p| p.get("id"))
-            .and_then(Value::as_u64);
-        if let Some(id) = id
+        let id = pipeline.id;
+        if id > 0
             && let Ok(jobs) = get(remote, &format!("pipelines/{id}/jobs?per_page=100"))
         {
             pipeline.progress = parse_progress(&jobs);
         }
     }
     if pipeline.status == "failed" && fixture().is_none() {
-        let id = value
-            .as_array()
-            .and_then(|a| a.first())
-            .and_then(|p| p.get("id"))
-            .and_then(Value::as_u64);
-        if let Some(id) = id
+        let id = pipeline.id;
+        if id > 0
             && let Ok(jobs) = get(remote, &format!("pipelines/{id}/jobs?scope[]=failed"))
         {
             let jobs = parse_failed_jobs(&jobs);
@@ -894,6 +886,7 @@ pub fn parse_pipeline(value: &Value) -> Option<Pipeline> {
         .flatten();
     (!status.is_empty()).then(|| Pipeline {
         status,
+        id: p.get("id").and_then(Value::as_u64).unwrap_or(0),
         url: text(p, "web_url"),
         updated: epoch(&text(p, "updated_at")),
         // A fixture names them; GitLab's answer is read again for its jobs.

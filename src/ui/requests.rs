@@ -1580,6 +1580,7 @@ pub(super) fn acts_of(this: WeakEntity<Workspace>) -> Acts {
             Act::ParagraphNote(k) => this.start_paragraph_note(k, cx),
             Act::EditTitle => this.start_title_edit(cx),
             Act::EditDescription => this.start_description_edit(cx),
+            Act::ApplySuggestions(items) => this.apply_suggestions(items, cx),
             Act::StateMenu(at) => this.state_menu(at, cx),
             Act::MarkReady => this.mark_ready(cx),
             Act::ReviewersMenu { at, reviewers } => this.reviewers_menu(at, reviewers, cx),

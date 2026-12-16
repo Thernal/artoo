@@ -217,6 +217,36 @@ pub fn write_fixture(dir: &Path, world: &World, built: &Built) -> Result<()> {
             None => json!([]),
         };
         write(dir, &format!("pipeline-{}.json", r.iid), &pipelines)?;
+        // Its jobs, which a request's Overview lists (Design round 86), newest first as GitLab gives them.
+        if let Some((status, failed)) = r.pipeline {
+            let job = |id: u64, name: &str, stage: &str, status: &str, took: Option<u64>| {
+                json!({ "id": id, "name": name, "stage": stage, "status": status, "duration": took,
+                    "web_url": url(&format!("jobs/{id}")) })
+            };
+            let base = (9000 + r.iid) * 10;
+            let jobs = match (status, failed) {
+                ("failed", Some(name)) => vec![
+                    job(base + 3, "build", "build", "skipped", None),
+                    job(base + 2, "test", "test", "skipped", None),
+                    job(base + 1, name, "lint", "failed", Some(38)),
+                ],
+                ("running", _) => vec![
+                    job(base + 3, "unit", "test", "running", None),
+                    job(base + 2, "lint", "test", "success", Some(31)),
+                    job(base + 1, "compile", "build", "success", Some(52)),
+                ],
+                _ => vec![
+                    job(base + 3, "test", "test", status, Some(84)),
+                    job(base + 2, "lint", "lint", status, Some(31)),
+                    job(base + 1, "build", "build", status, Some(52)),
+                ],
+            };
+            write(
+                dir,
+                &format!("jobs-{}.json", 9000 + r.iid),
+                &Value::Array(jobs),
+            )?;
+        }
     }
     write(dir, "mrs.json", &Value::Array(open))?;
     write(dir, "mrs-merged.json", &Value::Array(merged))?;

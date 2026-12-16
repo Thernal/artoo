@@ -199,6 +199,13 @@ impl Requests for GitLab {
         gitlab::pipeline(&self.remote, iid)
     }
 
+    fn pipeline_jobs(&self, _iid: u64, pipeline: &Pipeline) -> Result<Vec<Job>> {
+        match pipeline.id {
+            0 => Ok(Vec::new()),
+            id => crate::runs::gitlab::jobs(&self.remote, id),
+        }
+    }
+
     fn versions(&self, iid: u64) -> Result<Vec<Push>> {
         gitlab::versions(&self.remote, iid)
     }
@@ -508,6 +515,10 @@ impl Requests for GitHub {
 
     fn pipeline(&self, iid: u64) -> Result<Option<Pipeline>> {
         github::pipeline(&self.remote, iid)
+    }
+
+    fn pipeline_jobs(&self, iid: u64, _pipeline: &Pipeline) -> Result<Vec<Job>> {
+        github::check_jobs(&self.remote, iid)
     }
 
     fn versions(&self, iid: u64) -> Result<Vec<Push>> {

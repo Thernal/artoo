@@ -742,6 +742,27 @@ pub fn floating_card() -> Div {
         .shadow(theme::shadow(5))
 }
 
+/// A fact as a pill (Design's `h.pill`): 28 high, 9 in, the small size at medium weight on a faint fill inside a
+/// hairline, its glyph or dot first: a request's state, its pipeline, approvals, the files you viewed, its version.
+pub fn pill(id: impl Into<ElementId>) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex_none()
+        .h(px(tokens::CONTROL_HEIGHT))
+        .px(px(9.))
+        .flex()
+        .items_center()
+        .gap(px(tokens::SPACE_6))
+        .rounded(px(tokens::RADIUS_SM))
+        .bg(theme::overlay(3))
+        .border_1()
+        .border_color(theme::float_ring())
+        .text_size(px(tokens::FONT_SIZE_SMALL))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(theme::body())
+        .whitespace_nowrap()
+}
+
 /// A wavy line of progress, Material 3 Expressive's form for work whose end is known (Design round 69 A5: a running
 /// pipeline's jobs): the part `done` (0 to 1) of `width` waves in `color`, the rest a flat track, a dot at its end.
 pub fn wave(width: f32, done: f32, color: Rgba) -> impl IntoElement {

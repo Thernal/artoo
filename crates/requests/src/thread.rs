@@ -4,9 +4,10 @@
 //! action until it has an id (#139). What the tab keeps comes in its look; a click asks it an event.
 
 use crate::reactions::Hovered;
-use crate::requests::{Acts, Requests};
+use crate::requests::{Act, Acts, Requests};
 use crate::waiting::{FADED, is_temp, is_temp_thread};
 use artoo_core::markdown as text;
+use artoo_requests_api::Suggestion;
 use artoo_ui_kit::discussion::{self, Kind, Source, icon_button};
 use artoo_ui_kit::format::{self, plural};
 use artoo_ui_kit::hover::{self, CutInTip, Hover};
@@ -65,10 +66,35 @@ pub fn render_thread(
             .map_while(|n| (look.line_text)(path, n))
             .collect()
     };
-    let author = rq
-        .current
-        .and_then(|iid| rq.find(iid))
-        .map(|m| m.author.clone());
+    // Under a suggested change on an open request: Apply, Add to the batch (Design round 70 D1). Only where the lines
+    // it replaces are known: they are what Apply checks the file still reads.
+    let request = rq.current.and_then(|iid| rq.find(iid));
+    let foot = |lang: &str, put: &str| -> Option<AnyElement> {
+        let m = request.filter(|m| m.state == artoo_hosts_api::MrState::Opened)?;
+        let (path, line) = (t.path.clone()?, t.new_line?);
+        let (from, to) = text::suggestion_lines(lang, line)?;
+        let was = replaced(lang);
+        if was.len() != (to - from + 1) as usize {
+            return None;
+        }
+        let suggestion = Suggestion {
+            iid: m.iid,
+            branch: m.source.clone(),
+            thread: t.id.clone(),
+            path,
+            from,
+            to,
+            was,
+            lines: put.lines().map(str::to_owned).collect(),
+        };
+        Some(suggestion_foot(
+            suggestion,
+            &rq.batch,
+            requests.downgrade(),
+            acts.clone(),
+        ))
+    };
+    let author = request.map(|m| m.author.clone());
     let fold = on.clone();
     // Folded, one row stands for it: the source, its first writer and what they wrote. Open, there is no head row:
     // the chevron stands before the first note's avatar (#236).
@@ -178,6 +204,7 @@ pub fn render_thread(
                             look.link_base,
                             Some(look.selecting.clone()),
                             &replaced,
+                            Some(&foot),
                             cx,
                         ),
                     })
@@ -546,5 +573,103 @@ pub fn render_draft(
                     )))
                 }),
         )
+        .into_any_element()
+}
+
+/// A suggested change's foot (Design round 70 D1): Apply commits it on the request's branch; Add to the batch collects
+/// it with others, which then land as one commit from here.
+fn suggestion_foot(
+    s: Suggestion,
+    batch: &[Suggestion],
+    requests: gpui::WeakEntity<Requests>,
+    acts: Acts,
+) -> AnyElement {
+    use artoo_ui_kit::components::{Kind, Size, button_with};
+    let inside = batch.contains(&s);
+    let mine: Vec<Suggestion> = batch.iter().filter(|b| b.iid == s.iid).cloned().collect();
+    let key: SharedString = format!("{}:{}:{}:{}", s.thread, s.path, s.from, s.to).into();
+    let apply_tip = format!("Commit it on {}", s.branch);
+    let batch_tip = format!("Commit the batch on {} as one commit", s.branch);
+    let (apply, toggle) = (s.clone(), s);
+    let apply_acts = acts.clone();
+    let batch_rq = requests.clone();
+    div()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .px(px(10.))
+        .py(px(8.))
+        .border_t_1()
+        .border_color(theme::island_border())
+        .font_family(theme::ui_font())
+        .child(
+            button_with(
+                gpui::ElementId::Name(format!("suggestion-apply-{key}").into()),
+                Kind::Outlined,
+                Size::Row,
+                None,
+                "Apply",
+            )
+            .tip(apply_tip)
+            .on_click(move |_: &ClickEvent, _, cx| {
+                cx.stop_propagation();
+                apply_acts(Act::ApplySuggestions(vec![apply.clone()]), cx)
+            }),
+        )
+        .child(
+            button_with(
+                gpui::ElementId::Name(format!("suggestion-batch-{key}").into()),
+                Kind::Quiet,
+                Size::Row,
+                inside.then_some("check"),
+                if inside {
+                    "In the batch"
+                } else {
+                    "Add to the batch"
+                },
+            )
+            .tip(if inside {
+                "Take it out of the batch"
+            } else {
+                "Collect it with others: the batch lands as one commit"
+            })
+            .on_click(move |_: &ClickEvent, _, cx| {
+                cx.stop_propagation();
+                let toggle = toggle.clone();
+                requests
+                    .update(cx, |rq, cx| {
+                        match rq.batch.iter().position(|b| *b == toggle) {
+                            Some(at) => drop(rq.batch.remove(at)),
+                            None => rq.batch.push(toggle),
+                        }
+                        cx.notify();
+                    })
+                    .ok();
+            }),
+        )
+        .child(match mine.len() {
+            0 => div()
+                .text_size(px(12.))
+                .text_color(theme::faint())
+                .child("The batch lands as one commit")
+                .into_any_element(),
+            n => button_with(
+                gpui::ElementId::Name(format!("suggestion-commit-{key}").into()),
+                Kind::Outlined,
+                Size::Row,
+                None,
+                &format!("Commit the batch \u{b7} {n}"),
+            )
+            .tip(batch_tip)
+            .on_click(move |_: &ClickEvent, _, cx| {
+                cx.stop_propagation();
+                let items = mine.clone();
+                batch_rq
+                    .update(cx, |rq, _| rq.batch.retain(|b| !items.contains(b)))
+                    .ok();
+                acts(Act::ApplySuggestions(items), cx)
+            })
+            .into_any_element(),
+        })
         .into_any_element()
 }

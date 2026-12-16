@@ -70,6 +70,42 @@ impl Workspace {
         );
     }
 
+    /// A suggested change's Apply, or the batch's Commit (Design round 70 D1): committed as one on the request's
+    /// branch, checked out, where its lines still read as they did; its toast names the commit.
+    pub(super) fn apply_suggestions(
+        &mut self,
+        items: Vec<artoo_requests_api::Suggestion>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(branch) = items.first().map(|s| s.branch.clone()) else {
+            return;
+        };
+        let edits: Vec<write::Edit> = (items.iter())
+            .map(|s| write::Edit {
+                path: s.path.clone(),
+                from: s.from,
+                to: s.to,
+                was: s.was.clone(),
+                lines: s.lines.clone(),
+            })
+            .collect();
+        let message = match items.len() {
+            1 => "Apply suggestion from code review".to_owned(),
+            _ => "Apply suggestions from code review".to_owned(),
+        };
+        let subject = message.clone();
+        self.git_write(
+            move |root| write::commit_edits(root, &branch, &edits, &message),
+            move |this, done, cx| {
+                if let Ok(sha) = done {
+                    let words = Words::new(format!("Committed {sha}")).about(subject.clone());
+                    this.toasts.update(cx, |t, cx| t.show(words, true, cx));
+                }
+            },
+            cx,
+        );
+    }
+
     /// Stash's Undo: the stash it made put back, what was staged staged again.
     fn unstash(&mut self, made: String, cx: &mut Context<Self>) {
         self.git_write(

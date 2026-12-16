@@ -307,6 +307,7 @@ mod tests {
     fn pipeline(status: &str) -> Pipeline {
         Pipeline {
             status: status.into(),
+            id: 0,
             url: "https://ci/1".into(),
             updated: 0,
             failed: vec![("lint".into(), "https://ci/job".into())],

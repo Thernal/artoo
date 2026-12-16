@@ -165,6 +165,10 @@ pub struct Requests {
     /// The files of a request's whole diff when it was last loaded: its Changes tab's count, on a
     /// commit of it too (#73).
     pub files: Option<(u64, usize)>,
+    /// Suggested changes put in the batch, to land as one commit (Design round 70 D1).
+    pub batch: Vec<artoo_requests_api::Suggestion>,
+    /// The jobs of a request's pipeline, by the request: its Overview's Pipeline (Design round 86).
+    pub jobs: Option<(u64, Vec<artoo_hosts_api::Job>)>,
     /// Discussions written on an earlier version: what became of their line, by thread id (#46).
     pub histories: std::collections::HashMap<String, crate::outdated::LineHistory>,
     /// The history notes whose code is folded, by the thread's id and the version (`thread:v3`, `thread:same`).
@@ -839,6 +843,11 @@ impl artoo_requests_api::Requests for Handle {
         let requests = self.0.upgrade()?;
         let rq = requests.read(cx);
         rq.current?;
+        // Current, it says nothing the window's Fetched does not: Design's bar has no slot (round 86). Reading, kept
+        // from disk, out of reach or holding new notes, it stays.
+        if matches!(rq.page_slot(), artoo_ui_kit::fresh::Slot::Updated(_)) {
+            return None;
+        }
         let this = self.0.clone();
         Some(crate::pagefresh::head_slot(rq, self.acts(), move |cx| {
             let _ = this.update(cx, |rq, cx| {

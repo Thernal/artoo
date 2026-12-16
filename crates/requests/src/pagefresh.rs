@@ -45,6 +45,8 @@ pub struct PageFresh {
     pub(crate) anchor: Rc<RefCell<Anchor>>,
     /// The slot's fade, the hairline's clock and the first read's skeleton.
     pub(crate) fresh: Freshness,
+    /// The Overview's width as last drawn: its facts beside the page, or under its head (Design round 86).
+    pub(crate) widths: artoo_ui_kit::room::Widths,
 }
 
 /// Where the threads of the Discussions card are, and the one that must stay where it is while the page changes.
@@ -481,6 +483,7 @@ mod tests {
         rq.base.approvals = Some(Default::default());
         rq.pipeline = Some(artoo_hosts_api::Pipeline {
             status: "success".into(),
+            id: 0,
             url: String::new(),
             updated: 0,
             failed: Vec::new(),

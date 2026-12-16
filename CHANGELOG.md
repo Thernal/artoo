@@ -19,6 +19,13 @@ for someone using the app, not for someone reading the code; the commits follow 
   requests' list takes the page's width, its tabs and filter at its own head, and the preview keeps 460 with its
   first row on the same line (drag its edge to widen it); the Inbox's tabs and filter head its list too, its rows
   items apart. Flat panes draw the same panel flush.
+- **A request's Overview as it was designed.** Under the title, who wants to merge what into what, then its facts
+  as pills: its state, the pipeline, approvals, the files you viewed and its version. The description stands bare
+  with a pencil to edit it; reviewers, the pipeline's jobs, labels, the milestone and the changes are a column at the
+  right, under the description when the page is narrow.
+- **Apply a suggested change.** A suggested change in a discussion has Apply, which commits it on the request's
+  branch when it is checked out, and Add to the batch, whose suggestions land as one commit. Neither writes over
+  changes of your own to the file, nor over lines that changed since.
 - **How far a running pipeline is.** A request's preview draws a running pipeline as a wavy line with the stage
   running and its jobs done of all ("test, 2 of 3"): GitLab's jobs read while it runs, GitHub's checks counted.
 - **Long project names keep their ends.** In the project's menu a long name is cut in its middle

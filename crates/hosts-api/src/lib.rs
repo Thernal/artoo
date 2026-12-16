@@ -189,6 +189,12 @@ pub trait Requests: Send + Sync {
     /// The merge request's newest pipeline; `None` when it has none.
     fn pipeline(&self, iid: u64) -> Result<Option<Pipeline>>;
 
+    /// The jobs of `pipeline`, request `iid`'s, in the order they run: GitLab's pipeline's jobs, GitHub's checks (a
+    /// request's Overview lists them, Design round 86). None known, none.
+    fn pipeline_jobs(&self, _iid: u64, _pipeline: &Pipeline) -> Result<Vec<Job>> {
+        Ok(Vec::new())
+    }
+
     /// The versions (pushes) of a merge request, oldest first.
     fn versions(&self, iid: u64) -> Result<Vec<Push>>;
 

@@ -1031,6 +1031,22 @@ pub fn pipeline(remote: &WebRemote, number: u64) -> Result<Option<Pipeline>> {
     Ok(parse_checks(&runs, &statuses, url))
 }
 
+/// The checks of the pull request's head as jobs, in the order the host gives them (a request's Overview lists them,
+/// Design round 86): a check run has a job's fields.
+pub fn check_jobs(remote: &WebRemote, number: u64) -> Result<Vec<artoo_hosts_api::Job>> {
+    let runs = match read_fixture(&format!("checks-{number}.json")) {
+        Some(v) => v?["check_runs"].clone(),
+        None => {
+            let pull = pull(remote, number)?;
+            let sha = s(&pull["head"]["sha"]);
+            get(remote, &format!("commits/{sha}/check-runs?per_page=100"))?["check_runs"].clone()
+        }
+    };
+    Ok(crate::runs::github::parse_jobs(
+        &serde_json::json!({ "jobs": runs }),
+    ))
+}
+
 pub fn parse_checks(runs: &Value, statuses: &Value, url: String) -> Option<Pipeline> {
     // (name, state, page, time): state is passed, failed, running or skipped.
     let mut all: Vec<(String, &str, String, i64)> = Vec::new();
@@ -1084,6 +1100,7 @@ pub fn parse_checks(runs: &Value, statuses: &Value, url: String) -> Option<Pipel
     });
     Some(Pipeline {
         status: status.to_owned(),
+        id: 0,
         url,
         updated: all.iter().map(|c| c.3).max().unwrap_or(0),
         failed,

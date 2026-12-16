@@ -11,7 +11,7 @@ use artoo_hosts_api::{Draft, Note, Thread};
 use artoo_ui_kit::format::{self, plural};
 use artoo_ui_kit::hover::{self, Hover};
 use artoo_ui_kit::markdown;
-use artoo_ui_kit::{ROW_RADIUS, discussion, icons, px, theme};
+use artoo_ui_kit::{discussion, icons, px, theme};
 use gpui::{AnyElement, App, ClickEvent, Div, FontWeight, div, prelude::*};
 use std::rc::Rc;
 
@@ -183,10 +183,11 @@ impl Requests {
         // What came in under the page stands at the section's end, until it is gone to.
         cards.append(&mut new_cards);
         let count = cards.len();
+        // 12 between its threads (Design round 86).
         div()
             .flex()
             .flex_col()
-            .gap(px(8.))
+            .gap(px(12.))
             .child(
                 div()
                     .flex()
@@ -287,56 +288,82 @@ impl Requests {
                 acts(Act::FoldCard(key.clone()), cx)
             })
         };
-        // Who and when, the card's chevron after the time, its place in both states.
-        let who = |(name, mine, when, _): &(String, bool, Option<i64>, String),
-                   end: Vec<AnyElement>| {
+        // The request's author, tagged where they wrote (Design round 86).
+        let author = self
+            .current
+            .and_then(|iid| self.find(iid))
+            .map(|m| m.author.clone());
+        // A note as Design round 86 draws it: the face at the left, the name, its role and when on a line, what was
+        // said under the name.
+        let note = |n: usize,
+                    (name, mine, when, body): &(String, bool, Option<i64>, String),
+                    one_line: bool| {
+            let role = (author.as_deref() == Some(name.as_str())).then(|| {
+                div()
+                    .flex_none()
+                    .px(px(6.))
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(theme::selected())
+                    .text_size(px(11.))
+                    .line_height(px(16.))
+                    .text_color(theme::muted())
+                    .child("Author")
+            });
+            let said = if one_line {
+                hover::cut(("overview-folded", id.1), format::one_line(body, true))
+                    .text_color(theme::muted())
+                    .into_any_element()
+            } else {
+                div()
+                    .text_color(theme::body())
+                    .child(markdown::body(
+                        body,
+                        true,
+                        format!("overview-card-{key}-{n}"),
+                        base,
+                        None,
+                        cx,
+                    ))
+                    .into_any_element()
+            };
             div()
                 .flex()
-                .items_center()
-                .gap(px(8.))
-                .text_size(px(12.))
-                .child(discussion::avatar(name, *mine, 18.))
+                .gap(px(10.))
+                .pt(px(12.))
+                .px(px(14.))
+                .pb(px(4.))
+                .child(discussion::avatar(name, *mine, 20.))
                 .child(
-                    hover::cut(("overview-who", usize::from(end.is_empty())), name.clone())
-                        .min_w_0()
-                        .font_weight(FontWeight::SEMIBOLD),
-                )
-                .child(div().flex_1())
-                .children(when.map(|at| {
                     div()
-                        .flex_none()
-                        .text_size(px(11.))
-                        .text_color(theme::faint())
-                        .child(format::short_ago(at))
-                }))
-                .children(end)
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .text_size(px(13.))
+                        .child(
+                            div()
+                                .h(px(20.))
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .child(
+                                    hover::cut(("overview-who", n), name.clone())
+                                        .min_w_0()
+                                        .font_weight(FontWeight::MEDIUM),
+                                )
+                                .children(role)
+                                .children(when.map(|at| {
+                                    div()
+                                        .flex_none()
+                                        .text_size(px(12.))
+                                        .text_color(theme::faint())
+                                        .child(format::short_ago(at))
+                                })),
+                        )
+                        .child(said),
+                )
         };
-        let words = |note: usize, body: &str| {
-            div().text_size(px(13.)).child(markdown::body(
-                body,
-                true,
-                format!("overview-card-{key}-{note}"),
-                base,
-                None,
-                cx,
-            ))
-        };
-        let mut end: Vec<AnyElement> = Vec::new();
-        if pending {
-            end.push(
-                div()
-                    .id(("overview-pending-mark", id.1))
-                    .flex_none()
-                    .child(
-                        icons::icon("circle-dashed")
-                            .size(px(14.))
-                            .text_color(theme::muted()),
-                    )
-                    .tip("Pending: only you see it until the review is submitted")
-                    .into_any_element(),
-            );
-        }
-        end.push(fold.into_any_element());
         let notes = between + 1 + usize::from(last.is_some());
         let at = match &place.file {
             Some((name, line)) => div()
@@ -344,26 +371,39 @@ impl Requests {
                 .min_w_0()
                 .font_family(theme::code_font())
                 .child(hover::cut(("overview-place", id.1), name.clone()).min_w_0())
-                .children(line.map(|n| div().text_color(theme::text()).child(format!(":{n}")))),
-            None => div().child("General"),
+                .children(line.map(|n| div().child(format!(":{n}")))),
+            None => div().font_family(theme::code_font()).child("General"),
         };
-        // Its place heads it (Design round 70 A1): the file and line, or General; Changed; the notes; whose turn.
-        let place_row = div()
+        // Its place heads it, a band (Design round 86): the file and line, or General; Changed; the notes; whose
+        // turn; pending; the fold.
+        let mut head = div()
+            .h(px(34.))
+            .flex_none()
             .flex()
             .items_center()
-            .gap(px(6.))
-            .text_size(px(11.))
-            .text_color(theme::faint())
+            .gap(px(8.))
+            .px(px(14.))
+            .bg(theme::overlay(4))
+            .rounded_t(px(artoo_ui_kit::tokens::RADIUS_MD))
+            .text_size(px(12.))
+            .text_color(theme::body())
             .child(
-                icons::icon(if place.file.is_some() {
-                    "file"
-                } else {
-                    "message"
-                })
-                .size(px(12.))
-                .text_color(theme::faint()),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .min_w_0()
+                    .child(
+                        icons::icon(if place.file.is_some() {
+                            "file"
+                        } else {
+                            "message"
+                        })
+                        .size(px(13.))
+                        .text_color(theme::muted()),
+                    )
+                    .child(at),
             )
-            .child(at)
             .children(place.since.map(|word| {
                 div()
                     .flex_none()
@@ -381,6 +421,7 @@ impl Requests {
                     .flex()
                     .items_center()
                     .gap(px(3.))
+                    .text_color(theme::faint())
                     .child(
                         icons::icon("message")
                             .size(px(12.))
@@ -400,62 +441,65 @@ impl Requests {
                     .child(icons::icon(icon).size(px(13.)).text_color(theme::faint()))
                     .tip(said)
             }));
+        if pending {
+            head = head.child(
+                div()
+                    .id(("overview-pending-mark", id.1))
+                    .flex_none()
+                    .child(
+                        icons::icon("circle-dashed")
+                            .size(px(14.))
+                            .text_color(theme::muted()),
+                    )
+                    .tip("Pending: only you see it until the review is submitted"),
+            );
+        }
+        let head = head.child(fold).when(!folded || thread.is_some(), |h| {
+            h.border_b_1().border_color(theme::island_border())
+        });
         let mut el = div()
             .id(id)
             .flex()
             .flex_col()
-            .gap(px(6.))
-            .px(px(12.))
-            .py(px(10.))
-            .rounded(px(ROW_RADIUS))
+            .rounded(px(artoo_ui_kit::tokens::RADIUS_MD))
             .border_1()
             .border_color(theme::island_border())
             .bg(theme::panel())
             .cursor_pointer()
             .when(waits, |s| s.opacity(FADED))
-            .child(place_row)
-            .child(who(&first, end));
-        if folded {
-            el = el.child(
-                hover::cut(("overview-folded", id.1), format::one_line(&first.3, true))
-                    .text_size(px(12.))
-                    .text_color(theme::muted()),
-            );
-        } else {
-            el = el.child(words(0, &first.3));
+            .child(head)
+            .child(note(0, &first, folded));
+        if !folded {
             if between > 0 {
                 el = el.child(
                     div()
-                        .text_size(px(11.))
+                        .pt(px(8.))
+                        .pl(px(44.))
+                        .text_size(px(12.))
                         .text_color(theme::faint())
                         .child(format!("{between} more")),
                 );
             }
             if let Some(last) = &last {
-                el = el.child(
-                    div()
-                        .pt(px(8.))
-                        .border_t_1()
-                        .border_color(theme::island_border())
-                        .flex()
-                        .flex_col()
-                        .gap(px(6.))
-                        .child(who(last, Vec::new()))
-                        .child(words(1, &last.3)),
-                );
+                el = el.child(note(1, last, false));
             }
         }
         el
             // As a general discussion is in the Discussions window (the owner, 2026-12-03): your face, a quiet Reply…
-            // line, whose composer opens under the card (#255), and Resolve beside it (Design round 70 A1). Whether it
+            // line, whose composer opens under the card (#255), and Resolve beside it (Design round 86). Whether it
             // waits on you is the head's tag.
             .children(thread.map(|ix| {
                 let (reply, resolve) = (acts.clone(), acts.clone());
                 div()
-                    .pt(px(2.))
+                    .mt(px(8.))
+                    .py(px(6.))
+                    .pl(px(14.))
+                    .pr(px(8.))
+                    .border_t_1()
+                    .border_color(theme::island_border())
                     .flex()
                     .items_center()
-                    .gap(px(8.))
+                    .gap(px(10.))
                     .child(discussion::avatar(
                         self.login.as_deref().unwrap_or("You"),
                         true,
@@ -467,15 +511,12 @@ impl Requests {
                             .flex_1()
                             .min_w_0()
                             .h(px(28.))
-                            .px(px(8.))
                             .flex()
                             .items_center()
-                            .rounded(px(ROW_RADIUS))
-                            .bg(theme::overlay(3))
-                            .hover(|s| s.bg(theme::overlay(5)))
                             .cursor_text()
-                            .text_size(px(12.))
+                            .text_size(px(13.))
                             .text_color(theme::faint())
+                            .hover(|s| s.text_color(theme::muted()))
                             .child("Reply\u{2026}")
                             .on_click(move |_: &ClickEvent, _, cx| {
                                 cx.stop_propagation();
@@ -485,7 +526,7 @@ impl Requests {
                     .children(resolvable.then(|| {
                         artoo_ui_kit::components::button_with(
                             ("overview-resolve", id.1),
-                            artoo_ui_kit::components::Kind::Outlined,
+                            artoo_ui_kit::components::Kind::Quiet,
                             artoo_ui_kit::components::Size::Bar,
                             (!resolved).then_some("check"),
                             if resolved { "Reopen" } else { "Resolve" },
@@ -496,6 +537,7 @@ impl Requests {
                         })
                     }))
             }))
+            .when(thread.is_none(), |el| el.pb(px(8.)))
             .on_click(move |_: &ClickEvent, _, cx| open(cx))
     }
 }

@@ -324,6 +324,20 @@ pub struct ReviewerSeen {
     pub icon: &'static str,
 }
 
+/// A suggested change in a discussion on request `iid` (Design round 70 D1): the lines `from..=to` of `path` as the
+/// request's version has them (`was`), and the lines it would put in. Committed on `branch`, checked out.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Suggestion {
+    pub iid: u64,
+    pub branch: String,
+    pub thread: String,
+    pub path: String,
+    pub from: u32,
+    pub to: u32,
+    pub was: Vec<String>,
+    pub lines: Vec<String>,
+}
+
 /// What a view of the requests asks the tab (`Acts`).
 pub enum Act {
     /// `a`: approve the request open, or take one's approval back.
@@ -369,6 +383,8 @@ pub enum Act {
     /// The open request's title edited where it stands, or its description in place (Design round 46).
     EditTitle,
     EditDescription,
+    /// Suggested changes committed as one on their request's branch: Apply on one, or the batch (Design round 70 D1).
+    ApplySuggestions(Vec<Suggestion>),
     /// Your draft marked as ready, from the bar's button in Merge's place (Design round 69 B3).
     MarkReady,
     /// Its state chip's ▾ at a point: Mark as ready, or as a draft.

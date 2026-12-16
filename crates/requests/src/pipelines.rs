@@ -119,6 +119,20 @@ pub fn status_icon(status: &str) -> (&'static str, Rgba) {
     }
 }
 
+/// A run's or a job's state as a word: `passed`, `failed`, `running`, `skipped` …
+pub fn status_word(status: &str) -> &'static str {
+    match status {
+        "success" => "passed",
+        "failed" => "failed",
+        "running" => "running",
+        "pending" | "created" | "waiting_for_resource" | "preparing" | "scheduled" => "pending",
+        "canceled" => "canceled",
+        "manual" => "manual",
+        "skipped" => "skipped",
+        _ => "unknown",
+    }
+}
+
 /// Not done yet: read again while the window is open.
 fn not_done(status: &str) -> bool {
     matches!(
@@ -133,7 +147,7 @@ fn ended(status: &str) -> bool {
 }
 
 /// `95` → `1m 35s`.
-fn took(seconds: u64) -> String {
+pub(crate) fn took(seconds: u64) -> String {
     match seconds {
         0..60 => format!("{seconds}s"),
         60..3600 => format!("{}m {}s", seconds / 60, seconds % 60),
