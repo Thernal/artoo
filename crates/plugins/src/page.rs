@@ -24,7 +24,7 @@ use artoo_ui_kit::controls::{
 use artoo_ui_kit::hover::{self, Hover};
 use artoo_ui_kit::input::{self, Area, Edit};
 use artoo_ui_kit::monogram::{hue, monogram};
-use artoo_ui_kit::{ROW_RADIUS, components, icons, keys, markdown, px, theme};
+use artoo_ui_kit::{components, icons, keys, markdown, px, theme};
 use gpui::{
     AnyElement, App, AppContext, ClickEvent, Context, Entity, FontWeight, IntoElement, MouseButton,
     MouseDownEvent, Render, Rgba, ScrollHandle, SharedString, Window, div, prelude::*,
@@ -1029,15 +1029,21 @@ impl Page {
             .child(
                 div()
                     .id(("plugin-row", n))
-                    .mx(px(6.))
-                    .px(px(8.))
+                    // Each a card of its own, as Design's (round 74 B1, `.plrow`): its edge, the panel's fill.
+                    .pl(px(14.))
+                    .pr(px(12.))
                     .py(px(9.))
                     .flex()
                     .items_center()
-                    .gap(px(10.))
-                    .rounded(px(ROW_RADIUS))
+                    .gap(px(12.))
+                    .rounded(px(8.))
+                    .border_1()
+                    .border_color(theme::island_border())
+                    .bg(theme::panel())
                     .cursor_pointer()
-                    .when(picked, |s| s.bg(theme::selected()))
+                    .when(picked, |s| {
+                        s.bg(theme::selected()).border_color(theme::border())
+                    })
                     .when(!picked, |s| s.hover(|s| s.bg(theme::hover())))
                     .when(dim, |s| s.opacity(0.55))
                     .child(mark(item, 32.))
@@ -1272,8 +1278,10 @@ impl Page {
                     .min_h_0()
                     .flex()
                     .flex_col()
-                    .gap(px(2.))
-                    .pb(px(6.))
+                    .gap(px(6.))
+                    .px(px(10.))
+                    .pt(px(4.))
+                    .pb(px(10.))
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
                     .children(rows)

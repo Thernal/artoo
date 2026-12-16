@@ -26,6 +26,10 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **Apply a suggested change.** A suggested change in a discussion has Apply, which commits it on the request's
   branch when it is checked out, and Add to the batch, whose suggestions land as one commit. Neither writes over
   changes of your own to the file, nor over lines that changed since.
+- **Settings at the menu's foot**, under Plugins, in place of the title bar's gear; ⌘, as before.
+- **Plugins' list as wide as designed** (600, the Inbox's 500, each kept on its own), each plugin a card of its own.
+- **Welcome's recent projects say when** each was last opened: Today, Yesterday, then the date.
+- **A draft to your agent in a card**, its trash quiet and red, "Add to it…" under it opening its words.
 - **A new Welcome.** Artoo's mark beside its name and what it is for; Start and Recent side by side, each project
   under its initials and its folder; the drop target under them.
 - **Plugins' tabs and search head their list**, the search after the tabs, Sources and the order, the plugin's page

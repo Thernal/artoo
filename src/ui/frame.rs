@@ -43,7 +43,8 @@ impl Workspace {
             Split::Menu => &mut self.layout.menu,
             Split::Sidebar => &mut self.layout.sidebar,
             Split::Tool => &mut self.layout.tool_width,
-            Split::List => &mut self.layout.list,
+            Split::List if self.nav.space == super::spaces::INBOX => &mut self.layout.list,
+            Split::List => &mut self.layout.feature_list,
             Split::Preview => &mut self.layout.preview,
         }
     }
@@ -60,7 +61,8 @@ impl Workspace {
                 Split::Menu => Layout::default().menu,
                 Split::Sidebar => Layout::default().sidebar,
                 Split::Tool => Layout::default().tool_width,
-                Split::List => Layout::default().list,
+                Split::List if self.nav.space == super::spaces::INBOX => Layout::default().list,
+                Split::List => Layout::default().feature_list,
                 Split::Preview => Layout::default().preview,
             };
             self.save_layout();
@@ -207,10 +209,6 @@ impl title::TitleHost for TitleGlue {
 
     fn folders(&self, at: Point<gpui::Pixels>, _: &mut Window, cx: &mut App) {
         self.tab(cx, |this, cx| this.folders_menu(at, cx));
-    }
-
-    fn settings(&self, _: &mut Window, cx: &mut App) {
-        self.tab(cx, |this, cx| this.open_settings(cx));
     }
 }
 

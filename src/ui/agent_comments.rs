@@ -473,28 +473,41 @@ impl Workspace {
                             editing.clone(),
                         ))
                         .child(
-                            discussion::icon_button(
-                                ("delete-comment", id),
-                                "trash",
-                                match erase_kind {
-                                    Erase::Delete => "Delete",
-                                    Erase::Withdraw => "Take back",
-                                    Erase::Archive => "Archive",
-                                },
-                                None,
-                                None,
-                                // A trash is the danger's, everywhere (the owner, 2026-11-27).
-                                Kind::Danger,
-                                true,
-                            )
-                            .h(px(22.))
-                            .px(px(6.))
-                            .on_click(move |_, _, cx| {
-                                cx.stop_propagation();
-                                erase
-                                    .update(cx, |this, cx| this.erase_comment(id, erase_kind, cx))
-                                    .ok();
-                            }),
+                            // A trash is the danger's, everywhere (the owner, 2026-11-27): its glyph red, unfilled, as
+                            // Design's note draws it (round 70 C1).
+                            div()
+                                .id(("delete-comment", id))
+                                .h(px(22.))
+                                .px(px(5.))
+                                .flex()
+                                .items_center()
+                                .rounded(px(6.))
+                                .cursor_pointer()
+                                .hover(|s| s.bg(theme::danger_bg()))
+                                .child(
+                                    super::icons::icon("trash")
+                                        .size(px(14.))
+                                        .text_color(theme::danger_text()),
+                                )
+                                .tooltip_show_delay(super::hover::LONG)
+                                .tooltip(move |_, cx| {
+                                    cx.new(|_| {
+                                        super::hover::Tip(match erase_kind {
+                                            Erase::Delete => "Delete",
+                                            Erase::Withdraw => "Take back",
+                                            Erase::Archive => "Archive",
+                                        })
+                                    })
+                                    .into()
+                                })
+                                .on_click(move |_, _, cx| {
+                                    cx.stop_propagation();
+                                    erase
+                                        .update(cx, |this, cx| {
+                                            this.erase_comment(id, erase_kind, cx)
+                                        })
+                                        .ok();
+                                }),
                         ),
                 )
                 .child(if draft {
@@ -560,6 +573,7 @@ impl Workspace {
         };
         let change = Change::Agent(id);
         let edit_box = self.edit_box(change, editing.clone(), cx);
+        let being_edited = edit_box.is_some();
         // Its words under its name, past the face, as every note's (Design round 70 C1).
         let words = match edit_box {
             Some(edit_box) => edit_box.into_any_element(),
@@ -645,11 +659,41 @@ impl Workspace {
                 .text_color(theme::faint())
                 .child("🔒 On a discussion")
         });
+        // Under a draft, a line to add to it (Design round 70 C1, `.reply`): a click opens its words to edit.
+        let add_to = (draft && !answer && !being_edited).then(|| {
+            let start = editing.clone();
+            div()
+                .id(("agent-add-to", id))
+                .mx(px(-14.))
+                .mt(px(4.))
+                .h(px(41.))
+                .pl(px(14.))
+                .pr(px(8.))
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .border_t_1()
+                .border_color(theme::island_border())
+                .cursor_text()
+                .child(discussion::avatar(&self.me, true, 18.))
+                .child(
+                    div()
+                        .text_size(px(13.))
+                        .text_color(theme::faint())
+                        .child("Add to it\u{2026}"),
+                )
+                .on_click(move |_, _, cx| {
+                    start
+                        .update(cx, |this, cx| this.start_edit(change, cx))
+                        .ok();
+                })
+        });
         let notes = div()
             .flex()
             .flex_col()
             .children(on_thread)
             .child(body)
+            .children(add_to)
             .children(replies)
             .children(form)
             .children(answer_box);
@@ -661,14 +705,13 @@ impl Workspace {
             .child(
                 // No line at its left (Design round 70 C2): the faces say whose each note is. In the Inbox a card
                 // with its edge all round, as Design's thread (round 90, A5).
+                // Its edge all round, as Design's thread (round 70 C1; in the Inbox round 90 A5, as wide as there is).
                 discussion::frame(Source::Agent, false)
-                    .border_color(gpui::transparent_black())
-                    .when(answer, |d| {
-                        d.border_1()
-                            .border_color(theme::island_border())
-                            .pl(px(14.))
-                            .max_w_full()
-                    })
+                    .border_1()
+                    .border_color(theme::island_border())
+                    .rounded(px(8.))
+                    .pl(px(14.))
+                    .when(answer, |d| d.max_w_full())
                     // Where `Open in Changes` took the reviewer: lit for a moment (#220).
                     .when(self.lit == Some(id), |d| {
                         let accent = theme::accent();

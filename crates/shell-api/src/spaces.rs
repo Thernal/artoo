@@ -36,6 +36,10 @@ pub const GROUPS: Space = Space("groups");
 /// page, a hairline under it; its rows are pages of any project, each with its project's mark (`Open::mark`).
 pub const PINNED: Space = Space("pinned");
 
+/// Settings' row, the last at the menu's foot under the feet (Design round 67, the menu's foot): no space and no page
+/// of the tab's; its row opens Settings over the window (`SpacesHost::go`).
+pub const SETTINGS: Space = Space("settings");
+
 /// A space as its owner offers it: its row in the menu, its place there until the developer drags it, and the
 /// action that goes to it, whose key the row's hover says.
 #[derive(Clone, Copy, Debug)]

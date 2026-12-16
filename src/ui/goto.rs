@@ -22,7 +22,7 @@ impl Workspace {
         if self.web.as_ref().is_some_and(|w| w.base == link.base) {
             return self.go_to(link.target, cx);
         }
-        let other = self.recent.iter().find(|path| {
+        let other = self.recent.iter().map(|(path, _)| path).find(|path| {
             Repo::open(path)
                 .ok()
                 .and_then(|r| r.web_remote())

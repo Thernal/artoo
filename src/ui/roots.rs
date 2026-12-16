@@ -22,13 +22,15 @@ impl Workspace {
         if self.compact() {
             island().flex_1().min_w_0()
         } else {
-            island().w(px(list_width(self.layout.list))).flex_none()
+            island()
+                .w(px(list_width(self.layout.feature_list)))
+                .flex_none()
         }
     }
 
     /// A root's list beside its preview (`Frame::list_page`): the list bordered while it has the
-    /// keyboard; its handle widens or narrows it, kept for every list page (the developer,
-    /// 2026-10-23), a double click setting it back; narrow, the list alone (#80). Branches' and Merge requests'
+    /// keyboard; its handle widens or narrows it, kept for every feature's list page (the developer,
+    /// 2026-10-23; the Inbox's its own, as Design draws them 500 and 600 wide), a double click setting it back; narrow, the list alone (#80). Branches' and Merge requests'
     /// list takes the rest and the preview keeps its width (Design round 72), the page's header the list's head
     /// (`head_in_list`).
     pub(super) fn list_page(

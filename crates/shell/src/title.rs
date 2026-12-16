@@ -186,18 +186,12 @@ fn neighbours(projects: &[TabInfo], at: usize) -> impl IntoElement + use<> {
 }
 
 /// The window's header (Design round 66, A1): the menu's fold and the project, where you are — the page's path, starting
-/// over the page's panel —, then the fetch and the refresh status, search and Settings at its end. With Settings open
-/// it says where you are and nothing else (A4).
+/// over the page's panel —, then the fetch and the refresh status, and search at its end; Settings is the menu's last
+/// row (round 67). With Settings open it says where you are and nothing else (A4).
 fn title_bar(bar: TitleBar, host: Rc<dyn TitleHost>) -> impl IntoElement {
     let tabbed = bar.tabs.is_some();
     let controls = !bar.settings;
-    let (fold, menu, projects, search, settings) = (
-        host.clone(),
-        host.clone(),
-        host.clone(),
-        host.clone(),
-        host.clone(),
-    );
+    let (fold, menu, projects, search) = (host.clone(), host.clone(), host.clone(), host.clone());
     let inset = artoo_core::platform::TITLEBAR_INSET;
     // The path starts over the page's panel when the left has room for it: the fold and the project as wide as the
     // menu under them, less the gap after them.
@@ -320,14 +314,7 @@ fn title_bar(bar: TitleBar, host: Rc<dyn TitleHost>) -> impl IntoElement {
                             .child(hover::cut("search-hint", "Search or run an action").flex_1())
                             .child(keys::caps("⌘K", keys::On::Plain))
                             .on_click(move |_, window, cx| host.search(window, cx))
-                    }))
-                    .child(
-                        icon_button("settings-open", "settings", "Settings  ⌘,")
-                            .flex_none()
-                            .relative()
-                            .children(keys::held_cap("⌘,"))
-                            .on_click(move |_, window, cx| settings.settings(window, cx)),
-                    ),
+                    })),
             )
         })
 }

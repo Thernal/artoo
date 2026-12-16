@@ -1634,7 +1634,8 @@ pub struct Workspace {
     layout: Layout,
     drag: Option<Drag>,
     root: Option<PathBuf>,
-    recent: Vec<PathBuf>,
+    /// The repositories opened lately, each with when (`storage::recent_opened`).
+    recent: Vec<(PathBuf, Option<i64>)>,
     error: Option<SharedString>,
     /// Errors and news shown as toasts (`toast.rs`).
     toasts: gpui::Entity<artoo_ui_kit::toast::Toasts<toast::Press>>,
@@ -1914,7 +1915,7 @@ impl Workspace {
     ) -> Self {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
-        let recent = storage::recent();
+        let recent = storage::recent_opened();
         let mut settings = Settings::load();
         share_settings(&settings);
         // The keyboard card greets the very first launch, once (never a check's snapshot).
@@ -1925,7 +1926,11 @@ impl Workspace {
             settings.keys_seen = true;
             settings.save();
         }
-        let start = path.or_else(|| open_recent.then(|| recent.first().cloned()).flatten());
+        let start = path.or_else(|| {
+            open_recent
+                .then(|| recent.first().map(|(p, _)| p.clone()))
+                .flatten()
+        });
         let services = Rc::new(artoo_shell_api::Services::default());
         let side_shown = Rc::new(std::cell::Cell::new(false));
         let frame: Rc<dyn artoo_shell_api::Frame> = Rc::new(parts::TabFrame(

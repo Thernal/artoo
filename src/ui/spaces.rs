@@ -13,7 +13,8 @@ use super::{Workspace, icons, px, theme};
 use artoo_core::route::Route;
 use artoo_shell_api::ItemRow;
 use artoo_shell_api::spaces::{
-    self, DropAt, Drops, Head, Open, PINNED, SpaceInfo, SpaceRow, SpacesHost, SpacesMenu, ordered,
+    self, DropAt, Drops, Head, Open, PINNED, SETTINGS, SpaceInfo, SpaceRow, SpacesHost, SpacesMenu,
+    ordered,
 };
 pub use artoo_shell_api::spaces::{GROUPS, Places, Space};
 
@@ -783,27 +784,47 @@ impl Workspace {
             });
         }
         // The foot's rows (#176): the app's, the same from every project; what is open under them is their page.
+        // Settings ends them (Design round 67), its row the window's Settings.
+        let key_of = |go: &str| {
+            actions
+                .iter()
+                .find(|a| a.id == go)
+                .zip(keymap)
+                .map(|(a, keymap)| keymap.key_now(a.act.as_ref()))
+                .unwrap_or_default()
+        };
+        let foot_row = |space, label, icon, key, waiting| SpaceRow {
+            space,
+            label,
+            icon,
+            key,
+            missing: None,
+            inert: false,
+            waiting,
+            shut: true,
+            pages: 0,
+            opens: Vec::new(),
+            opens_moving: false,
+            drops: Drops::default(),
+        };
         let foot = spaces::feet(cx)
             .into_iter()
-            .map(|foot| SpaceRow {
-                space: foot.info.space,
-                label: foot.info.label,
-                icon: foot.info.icon,
-                key: actions
-                    .iter()
-                    .find(|a| a.id == foot.info.go)
-                    .zip(keymap)
-                    .map(|(a, keymap)| keymap.key_now(a.act.as_ref()))
-                    .unwrap_or_default(),
-                missing: None,
-                inert: false,
-                waiting: (foot.waiting)(cx),
-                shut: true,
-                pages: 0,
-                opens: Vec::new(),
-                opens_moving: false,
-                drops: Drops::default(),
+            .map(|foot| {
+                foot_row(
+                    foot.info.space,
+                    foot.info.label,
+                    foot.info.icon,
+                    key_of(foot.info.go),
+                    (foot.waiting)(cx),
+                )
             })
+            .chain([foot_row(
+                SETTINGS,
+                "Settings",
+                "settings",
+                key_of("shell.settings"),
+                0,
+            )])
             .collect();
         if !relabel.is_empty() {
             cx.defer(move |cx| {
@@ -923,6 +944,10 @@ impl SpacesHost for Glue {
                 // Pinned has no page: its row folds it (Design round 49).
                 if space == PINNED {
                     return this.toggle_pinned(cx);
+                }
+                // Settings' row opens Settings over the window.
+                if space == SETTINGS {
+                    return this.open_settings(cx);
                 }
                 this.end_visit(cx);
                 this.go_space(space, cx)

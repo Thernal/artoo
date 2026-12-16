@@ -75,7 +75,7 @@ impl Frame for TabFrame {
         Places {
             root: this.root.clone(),
             project: this.project.clone(),
-            recent: this.recent.clone(),
+            recent: this.recent.iter().map(|(p, _)| p.clone()).collect(),
             web: this.web.clone(),
             host: this.host.as_ref().map(|h| h.host()),
         }
@@ -227,9 +227,13 @@ impl Frame for TabFrame {
     }
 
     fn list_width(&self, cx: &App) -> f32 {
-        self.0
-            .upgrade()
-            .map_or(0., |tab| super::roots::list_width(tab.read(cx).layout.list))
+        self.0.upgrade().map_or(0., |tab| {
+            let tab = tab.read(cx);
+            super::roots::list_width(match tab.nav.space {
+                super::spaces::INBOX => tab.layout.list,
+                _ => tab.layout.feature_list,
+            })
+        })
     }
 
     fn list_handle(&self, cx: &mut App) -> AnyElement {

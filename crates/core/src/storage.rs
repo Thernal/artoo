@@ -143,10 +143,19 @@ fn with_value(text: &str, key: &str, value: &str) -> String {
 
 /// Recently opened repositories that still exist, newest first.
 pub fn recent() -> Vec<PathBuf> {
+    recent_opened().into_iter().map(|(path, _)| path).collect()
+}
+
+/// `recent`, each with when it was last opened (Unix seconds; none for one kept before the time was, a line without
+/// its tab).
+pub fn recent_opened() -> Vec<(PathBuf, Option<i64>)> {
     read("recent.txt")
         .lines()
-        .map(PathBuf::from)
-        .filter(|p| p.is_dir())
+        .map(|line| match line.split_once('\t') {
+            Some((path, at)) => (PathBuf::from(path), at.parse().ok()),
+            None => (PathBuf::from(line), None),
+        })
+        .filter(|(p, _)| p.is_dir())
         .collect()
 }
 
@@ -168,13 +177,21 @@ pub fn save_session(tabs: &[PathBuf], active: usize) {
     save("session.txt", body);
 }
 
-/// Moves `path` to the front of the recent list and saves it.
-pub fn remember(path: &Path) -> Vec<PathBuf> {
-    let mut list = recent();
-    list.retain(|p| p != path);
-    list.insert(0, path.to_path_buf());
+/// Moves `path` to the front of the recent list, opened now, and saves it.
+pub fn remember(path: &Path) -> Vec<(PathBuf, Option<i64>)> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64);
+    let mut list = recent_opened();
+    list.retain(|(p, _)| p != path);
+    list.insert(0, (path.to_path_buf(), Some(now)));
     list.truncate(RECENT_LIMIT);
-    let body: Vec<String> = list.iter().map(|p| p.display().to_string()).collect();
+    let body: Vec<String> = (list.iter())
+        .map(|(p, at)| match at {
+            Some(at) => format!("{}\t{at}", p.display()),
+            None => p.display().to_string(),
+        })
+        .collect();
     save("recent.txt", body.join("\n") + "\n");
     list
 }
@@ -226,8 +243,10 @@ pub struct Layout {
     pub tool: String,
     /// Its width.
     pub tool_width: f32,
-    /// The width of a list beside its detail where the list is the narrow one (the Inbox's, Plugins').
+    /// The width of the Inbox's list beside its thread (Design round 73: 500).
     pub list: f32,
+    /// The width of a list of a space the tab does not own beside its page (Plugins'; Design round 74: 600).
+    pub feature_list: f32,
     /// The width of Branches' and Merge requests' preview beside their list, which takes the rest (Design round 72).
     pub preview: f32,
     /// The menu's spaces in the order dragged to, by name (`inbox,code,branches,requests`);
@@ -248,7 +267,8 @@ impl Default for Layout {
             menu: 216.,
             tool: String::new(),
             tool_width: 320.,
-            list: 460.,
+            list: 500.,
+            feature_list: 600.,
             preview: 460.,
             spaces: String::new(),
         }
@@ -303,6 +323,7 @@ impl Layout {
                 "menu" => layout.menu = value,
                 "tool_width" => layout.tool_width = value,
                 "list" => layout.list = value,
+                "feature_list" => layout.feature_list = value,
                 "preview" => layout.preview = value,
                 _ => {}
             }
@@ -327,6 +348,7 @@ impl std::fmt::Display for Layout {
         writeln!(f, "tool={}", self.tool)?;
         writeln!(f, "tool_width={}", self.tool_width)?;
         writeln!(f, "list={}", self.list)?;
+        writeln!(f, "feature_list={}", self.feature_list)?;
         writeln!(f, "preview={}", self.preview)?;
         writeln!(f, "spaces={}", self.spaces)
     }
@@ -793,6 +815,7 @@ mod tests {
             tool: "agents".into(),
             tool_width: 300.,
             list: 380.,
+            feature_list: 640.,
             preview: 420.,
             spaces: "code,inbox".into(),
         };

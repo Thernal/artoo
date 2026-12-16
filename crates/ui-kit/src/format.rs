@@ -64,6 +64,25 @@ fn when_at(now: i64, time: i64) -> String {
     }
 }
 
+/// The day of a time for a row that names days (Welcome's Recent, Design round 73): `Today`, `Yesterday`, then
+/// `Nov 28` within the year and the year alone.
+pub fn day_word(time: i64) -> String {
+    day_word_at(now(), time)
+}
+
+fn day_word_at(now: i64, time: i64) -> String {
+    let day = |t: i64| (t + local_offset(t)).div_euclid(86400);
+    match day(now) - day(time) {
+        ..=0 => "Today".to_owned(),
+        1 => "Yesterday".to_owned(),
+        _ if now - time < 31_536_000 => {
+            let (_, m, d) = civil_from_days(day(time));
+            format!("{} {d}", MONTHS[m as usize - 1])
+        }
+        _ => date(time)[..4].to_owned(),
+    }
+}
+
 const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
@@ -220,6 +239,17 @@ mod tests {
             when_at(now, now - 9 * 86400),
             short_at(now, now - 9 * 86400)
         );
+    }
+
+    #[test]
+    fn a_day_word_says_today_yesterday_then_the_date() {
+        // Noon of day 20 000 (2024-10-04) in local time.
+        let noon = 20_000 * 86400 + 43200;
+        let now = noon - local_offset(noon);
+        assert_eq!(day_word_at(now, now - 5 * 3600), "Today");
+        assert_eq!(day_word_at(now, now - 86400), "Yesterday");
+        assert_eq!(day_word_at(now, now - 9 * 86400), "Sep 25");
+        assert_eq!(day_word_at(now, now - 400 * 86400), "2023");
     }
 
     #[test]

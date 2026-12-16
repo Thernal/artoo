@@ -74,7 +74,7 @@ fn page(page: Page, host: Rc<dyn WelcomeHost>, frame: Rc<dyn Frame>) -> AnyEleme
                     .gap(px(6.))
                     .child(caption("Recent"))
                     .child(div().flex().flex_col().gap(px(4.)).children(
-                        page.recent.into_iter().enumerate().map(|(ix, path)| {
+                        page.recent.into_iter().enumerate().map(|(ix, (path, at))| {
                             let go = host.clone();
                             let name = (path.file_name()).map_or_else(
                                 || path.display().to_string(),
@@ -92,6 +92,14 @@ fn page(page: Page, host: Rc<dyn WelcomeHost>, frame: Rc<dyn Frame>) -> AnyEleme
                                     name,
                                     artoo_ui_kit::format::home_relative(&path),
                                 ))
+                                // When it was last opened (Design: Today, Yesterday, Nov 28).
+                                .children(at.map(|at| {
+                                    div()
+                                        .flex_none()
+                                        .text_size(px(12.))
+                                        .text_color(theme::faint())
+                                        .child(artoo_ui_kit::format::day_word(at))
+                                }))
                                 .on_click(move |_, window, cx| go.recent(path.clone(), window, cx))
                         }),
                     ))

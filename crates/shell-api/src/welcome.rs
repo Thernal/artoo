@@ -78,8 +78,8 @@ pub struct Page {
     pub ways: Vec<Way>,
     /// The way's card that is open, in place of the ways.
     pub card: Option<Card>,
-    /// The repositories opened lately.
-    pub recent: Vec<PathBuf>,
+    /// The repositories opened lately, each with when it was last (Unix seconds; none when not known).
+    pub recent: Vec<(PathBuf, Option<i64>)>,
 }
 
 /// What a click on it does that is the tab's.

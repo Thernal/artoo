@@ -52,7 +52,6 @@ pub trait TitleHost {
         let _ = (at, window, cx);
     }
     fn search(&self, window: &mut Window, cx: &mut App);
-    fn settings(&self, window: &mut Window, cx: &mut App);
 }
 
 /// Draws the title bar: the frame's.
