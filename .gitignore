@@ -9,5 +9,3 @@
 # Agent scratch
 .misc/
 
-# The snapshot gallery's accepted pictures: this machine's, as fonts differ (crates/gallery).
-crates/gallery/accepted/

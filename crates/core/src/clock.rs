@@ -1,6 +1,6 @@
 //! The time the app tells times by ("3 h ago", Today, a fetch's "2 min ago"): the system's, or under the `snapshot`
 //! feature `ARTOO_SNAPSHOT_NOW=<unix seconds>`, so a picture of a fixture reads the same on any day (the snapshot
-//! gallery, `crates/gallery`). Timers, deadlines and stamps written to disk keep the system's clock.
+//! gallery, its own repository beside this one). Timers, deadlines and stamps written to disk keep the system's clock.
 
 use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
