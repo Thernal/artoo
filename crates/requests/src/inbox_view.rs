@@ -46,12 +46,10 @@ fn counted(name: &str, new: usize) -> String {
 /// while one is picked. `at` keeps where Filter was drawn, for its menu to open under it.
 pub fn filters(
     view: &Entity<InboxView>,
-    at: Rc<Cell<Option<Bounds<Pixels>>>>,
     shown: InboxFilter,
     counts: &Counts,
-    sources: &[SourceRow],
     // `reading`: the first read, when each count is a tint (round 41); `done`, Done listed.
-    (compact, all, reading, done): (bool, bool, bool, bool),
+    (compact, reading, done): (bool, bool, bool),
     on: &OnInbox,
 ) -> Div {
     let whys: Vec<(Option<Why>, &'static str, usize)> = std::iter::once((None, "All", counts.all))
@@ -114,6 +112,18 @@ pub fn filters(
             }))
             .into_any_element()
     };
+    div().flex().items_center().gap_2().child(what)
+}
+
+/// Filter, its menu the sources and the other kinds, lit while one is picked, and Display (Design round 73 A1): the
+/// Inbox's actions at its head's right end. `at` keeps where Filter was drawn, for its menu to open under it.
+pub fn tools(
+    view: &Entity<InboxView>,
+    at: Rc<Cell<Option<Bounds<Pixels>>>>,
+    shown: InboxFilter,
+    sources: &[SourceRow],
+    (all, done): (bool, bool),
+) -> Div {
     // What Filter narrows the list to, said in its tooltip: `Filter: GitLab · Asks you`.
     let picked: Vec<&str> = (sources.iter())
         .find(|s| Some(s.id) == shown.source)
@@ -142,8 +152,7 @@ pub fn filters(
     div()
         .flex()
         .items_center()
-        .gap_2()
-        .child(what)
+        .gap(px(4.))
         .child(source)
         .child(display(&layers, all, done))
 }
@@ -1132,7 +1141,7 @@ pub fn part_head(
     on: &OnInbox,
 ) -> AnyElement {
     let id = artoo_shell_api::notices::row_id(&r.key);
-    let (open, done) = (on.clone(), on.clone());
+    let (open, done, snooze) = (on.clone(), on.clone(), on.clone());
     let open_words = if r.open.is_empty() {
         "Open".to_owned()
     } else {
@@ -1182,6 +1191,13 @@ pub fn part_head(
                 .text_color(theme::faint())
                 .child(format::short_ago(r.at))
                 .tip(hover::full_date(r.at)),
+        )
+        .child(
+            components::icon_button("inbox-part-snooze", "clock", components::Size::Row)
+                .tip("Snooze  H")
+                .on_click(move |e: &ClickEvent, _, cx| {
+                    snooze(InboxEvent::Snooze(e.position()), cx)
+                }),
         )
         .child(
             components::button_with(
@@ -1605,11 +1621,11 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
         .children(request.map(|m| request_facts(m, facts)))
 }
 
-/// The notice's pane's header (Design round 73 A2): the request, by its glyph, number and title; Done, Open request
-/// and the request's menu.
+/// The notice's pane's header (Design round 73 A2): the request, by its glyph, number and title; Snooze (B1), Done,
+/// Open request and the request's menu.
 pub fn notice_head(n: &Notice, ix: usize, on: &OnInbox) -> AnyElement {
     let (iid, web, menu, more) = (n.iid, on.clone(), on.clone(), on.clone());
-    let (open, done) = (on.clone(), on.clone());
+    let (open, done, snooze) = (on.clone(), on.clone(), on.clone());
     div()
         .flex_none()
         // As tall as the list's head, on its line (Design round 73, the Inbox's bars lined up).
@@ -1666,6 +1682,13 @@ pub fn notice_head(n: &Notice, ix: usize, on: &OnInbox) -> AnyElement {
                 .min_w_0()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme::text()),
+        )
+        .child(
+            components::icon_button("inbox-snooze", "clock", components::Size::Row)
+                .tip("Snooze  H")
+                .on_click(move |e: &ClickEvent, _, cx| {
+                    snooze(InboxEvent::Snooze(e.position()), cx)
+                }),
         )
         .child(
             components::button_with(

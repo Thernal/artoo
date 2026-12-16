@@ -36,6 +36,7 @@ mod requests;
 mod root;
 mod search;
 mod seen;
+mod snoozed;
 mod submit;
 mod tabs;
 mod thread;
@@ -174,6 +175,7 @@ fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts {
     let notices = cx.new(|_| notices::Notices::default());
     // The plugins' rows done in the Inbox, kept for the app (#263).
     parts_done::load(cx);
+    snoozed::load(cx);
     services.set(notices.clone());
     services.set(cx.new(|_| inbox::InboxView::default()));
     // What this tab lists for the other projects' All projects.

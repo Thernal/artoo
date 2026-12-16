@@ -894,6 +894,13 @@ impl artoo_requests_api::Requests for Handle {
         let n = notices.read(cx);
         let waiting = n.waiting_new().filter(|n| n.listed(cx)).count();
         let slot = n.slot(waiting, rq.error.is_some(), rq.refused);
+        // Current, it says nothing here: the title bar says when it was fetched (Design round 73 A1's head has none).
+        if matches!(
+            slot,
+            artoo_ui_kit::fresh::Slot::Updated(_) | artoo_ui_kit::fresh::Slot::Kept(_)
+        ) {
+            return None;
+        }
         let (acts, into) = (self.acts(), notices.downgrade());
         Some(
             n.current
@@ -1395,6 +1402,50 @@ impl artoo_requests_api::Requests for Handle {
         })
     }
 
+    fn snooze_row(
+        &self,
+        row: InboxRow,
+        answers: artoo_requests_api::Answers,
+        until: i64,
+        cx: &mut App,
+    ) -> Option<artoo_requests_api::Dismissed> {
+        let notices = self.notices()?;
+        let (key, about) = match row {
+            InboxRow::Notice(ix) => {
+                let n = notices.read(cx).list.get(ix)?;
+                (
+                    n.key.clone(),
+                    format!("{} {}", artoo_ui_kit::words::number(n.iid), n.title),
+                )
+            }
+            InboxRow::Agent(id) => {
+                let a = answers.iter().find(|a| a.id == id)?;
+                (
+                    a.key.clone(),
+                    a.text.lines().next().unwrap_or_default().to_owned(),
+                )
+            }
+            InboxRow::Part(id) => {
+                let r = (self.shown(cx).into_iter())
+                    .find(|r| artoo_shell_api::notices::row_id(&r.key) == id)?;
+                (r.key, r.about)
+            }
+        };
+        notices.update(cx, |n, cx| {
+            n.mark_unread(&key);
+            cx.notify();
+        });
+        crate::snoozed::snooze(key.clone(), until, cx);
+        Some(artoo_requests_api::Dismissed {
+            about,
+            undo: Rc::new(move |cx| crate::snoozed::wake(&key, cx)),
+        })
+    }
+
+    fn snooze_choices(&self) -> Vec<(&'static str, i64)> {
+        crate::snoozed::choices(artoo_ui_kit::format::now()).to_vec()
+    }
+
     fn read_all_notices(&self, others: Vec<String>, cx: &mut App) {
         if let Some(notices) = self.notices() {
             notices.update(cx, |n, _| n.read_all(others));
@@ -1559,17 +1610,32 @@ impl artoo_requests_api::Requests for Handle {
         let (parts, answers) = (self.shown(cx), self.answers(cx));
         let v = view.read(cx);
         let counts = v.counts(notices.read(cx), &answers, &parts, cx);
-        let sources = crate::inbox::sources(self.host_name(cx), &counts, cx);
         crate::inbox_view::filters(
             &view,
-            v.source_at.clone(),
             v.filter,
             &counts,
-            &sources,
-            (compact, v.all, self.inbox_first_reading(cx), v.done),
+            (compact, self.inbox_first_reading(cx), v.done),
             &on,
         )
         .into_any_element()
+    }
+
+    fn inbox_tools(&self, cx: &App) -> Option<AnyElement> {
+        let (view, notices) = (self.inbox()?, self.notices()?);
+        let (parts, answers) = (self.shown(cx), self.answers(cx));
+        let v = view.read(cx);
+        let counts = v.counts(notices.read(cx), &answers, &parts, cx);
+        let sources = crate::inbox::sources(self.host_name(cx), &counts, cx);
+        Some(
+            crate::inbox_view::tools(
+                &view,
+                v.source_at.clone(),
+                v.filter,
+                &sources,
+                (v.all, v.done),
+            )
+            .into_any_element(),
+        )
     }
 
     fn inbox_reply_to(&self, cx: &App) -> Option<artoo_requests_api::ReplyTo> {

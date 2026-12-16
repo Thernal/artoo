@@ -320,6 +320,13 @@ pub(super) fn own() -> Vec<Action> {
             .icon("pencil")
             .order(at(59) + 3)
             .key("e", NOT_TYPING),
+        // h in the Inbox (Design round 73 B1): its own space's binding, over the files' h elsewhere.
+        Action::new("requests.snooze", SnoozeRow)
+            .heading(Heading::Requests)
+            .words("Snooze the Inbox's row…")
+            .icon("clock")
+            .order(at(59) + 4)
+            .key("h", "Workspace && !Typing && space == inbox"),
         Action::new("requests.react", ReactNote)
             .heading(Heading::Comment)
             .words("React to the comment…")

@@ -487,6 +487,16 @@ impl Render for Workspace {
                     this.edit_focused(cx)
                 }
             }))
+            .on_action(cx.listener(|this, _: &SnoozeRow, window, cx| {
+                // Its menu under the pane's head, where the clock is (Design round 73 B1); off the Inbox's list, h is
+                // the files' as everywhere.
+                if this.inbox && this.at_inbox() && this.zone != zones::Zone::Tool {
+                    let at = gpui::point(window.viewport_size().width - px(320.), px(92.));
+                    this.snooze_menu(at, cx)
+                } else {
+                    this.zone_horizontal(false, cx)
+                }
+            }))
             .on_action(cx.listener(|this, _: &ToggleThread, _, cx| this.toggle_focused(cx)))
             .on_action(cx.listener(|this, _: &ReactNote, _, cx| this.react_focused(cx)))
             .on_action(cx.listener(|this, _: &MarkReviewed, _, cx| this.mark_and_advance(cx)))

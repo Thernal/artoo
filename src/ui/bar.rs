@@ -507,8 +507,15 @@ impl Workspace {
                 if let Some(slot) = self.requests_api().and_then(|r| r.inbox_slot(retry, cx)) {
                     out.push(BarAction::new("fresh", slot).short(gpui::div()));
                 }
-                // Read all is the list's first row now, the bar's ✓✓ gone (Design round 73 A1).
-                out.push(self.filter_action("Filter", cx));
+                // Filter and Display at the head's right end (Design round 73 A1).
+                if let Some(tools) = self.requests_api().and_then(|r| r.inbox_tools(cx)) {
+                    out.push(BarAction::new("inbox-tools", tools));
+                }
+                // Read all is the list's first row now, the bar's ✓✓ gone (Design round 73 A1). Filter shows only
+                // once ⌘F asks for it, or while it holds words: Design's head has its tabs, Filter and Display alone.
+                if self.field == Some(super::Field::Branches) || !self.bfilter.is_empty() {
+                    out.push(self.filter_action("Filter", cx));
+                }
             }
             // A folder's page: a note for your agent on it (#97), then Open in.
             (CODE, Some(Page::Folder(path))) => {

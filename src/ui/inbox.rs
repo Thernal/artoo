@@ -15,7 +15,8 @@ use artoo_agents_api::view::{
 pub(super) use artoo_requests_api::InboxRow;
 use artoo_requests_api::{InboxEvent, OnInbox, RowLook};
 use artoo_ui_kit::markdown::Selecting;
-use gpui::{AnyElement, App, Context, WeakEntity, div, prelude::*};
+use artoo_ui_kit::toast::Words;
+use gpui::{AnyElement, App, Context, Pixels, Point, WeakEntity, div, prelude::*};
 use std::rc::Rc;
 
 impl Workspace {
@@ -226,6 +227,46 @@ impl Workspace {
         }
     }
 
+    /// Snooze's menu for the row selected (Design round 73 B1): later today, tomorrow, next week, each with when.
+    pub(super) fn snooze_menu(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
+        let Some(requests) = self.requests_api() else {
+            return;
+        };
+        let entries = (requests.snooze_choices().into_iter())
+            .map(|(words, until)| {
+                super::menu::Entry::new(
+                    words,
+                    super::menu::Act::new(move |this, _, cx| this.snooze_current(until, cx)),
+                )
+                .detail(super::format::ahead(until))
+            })
+            .collect();
+        self.open_menu(at, vec![entries], cx);
+    }
+
+    /// The row selected snoozed until `until`: the next one selected, a toast to undo it.
+    fn snooze_current(&mut self, until: i64, cx: &mut Context<Self>) {
+        let Some(row) = self.inbox_current(cx) else {
+            return;
+        };
+        let answers = self.agents.inbox_answers(cx);
+        let Some(snoozed) = self
+            .requests_api()
+            .and_then(|r| r.snooze_row(row, &answers, until, cx))
+        else {
+            return;
+        };
+        // The first row left selected, as after Done.
+        if let Some(&first) = self.inbox_rows(cx).first() {
+            self.inbox_select(first, cx);
+        }
+        let words = Words::new(format!("Snoozed till {}", super::format::ahead(until)))
+            .about(snoozed.about);
+        self.toasts
+            .update(cx, |t, cx| t.show_with(words, "Undo", snoozed.undo, cx));
+        cx.notify();
+    }
+
     /// e in the Inbox: done with the notice; an agent's question for later (read, the next one
     /// on), its "done" resolved.
     pub(super) fn inbox_done(&mut self, cx: &mut Context<Self>) {
@@ -361,6 +402,7 @@ impl Workspace {
             InboxEvent::OnWeb(iid) => self.open_request_or_browser(iid, true, cx),
             InboxEvent::OpenRequest(iid) => self.open_request_or_browser(iid, false, cx),
             InboxEvent::ReadAll => self.read_all_notices(cx),
+            InboxEvent::Snooze(at) => self.snooze_menu(at, cx),
         }
     }
 

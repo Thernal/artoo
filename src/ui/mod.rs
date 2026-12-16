@@ -232,6 +232,7 @@ actions!(
         DeleteRequestDraft,
         CommentRequest,
         EditComment,
+        SnoozeRow,
         ReactNote,
         NextZone,
         PreviousZone,

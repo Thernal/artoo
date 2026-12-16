@@ -56,7 +56,8 @@ fn items(notices: &Notices, answers: Answers, parts: &[Listed], cx: &App) -> Vec
             ),
         })
         .collect();
-    out.extend(answers.iter().map(|a| {
+    let awake = |key: &str| !crate::snoozed::is_snoozed(key, cx);
+    out.extend(answers.iter().filter(|a| awake(&a.key)).map(|a| {
         let declared = kind(if a.asks { ASKS } else { DONE });
         Item {
             row: InboxRow::Agent(a.id),
@@ -67,7 +68,7 @@ fn items(notices: &Notices, answers: Answers, parts: &[Listed], cx: &App) -> Vec
             text: a.text.clone(),
         }
     }));
-    out.extend(parts.iter().filter_map(|r| {
+    out.extend(parts.iter().filter(|r| awake(&r.key)).filter_map(|r| {
         let (k, s) = kind(r.kind)?;
         Some(Item {
             row: InboxRow::Part(row_id(&r.key)),
@@ -117,7 +118,8 @@ pub fn listed_for(
             ..Listed::default()
         })
         .collect();
-    out.extend(answers.iter().map(|a| Listed {
+    let awake = |key: &str| !crate::snoozed::is_snoozed(key, cx);
+    out.extend(answers.iter().filter(|a| awake(&a.key)).map(|a| Listed {
         kind: if a.asks { ASKS } else { DONE },
         key: elsewhere_key(tab, &a.key),
         says: if a.asks { "Asks you" } else { "Done" }.to_owned(),
@@ -129,7 +131,7 @@ pub fn listed_for(
         open: format!("Open in {project}"),
         ..Listed::default()
     }));
-    out.extend(parts.iter().map(own));
+    out.extend(parts.iter().filter(|r| awake(&r.key)).map(own));
     out
 }
 

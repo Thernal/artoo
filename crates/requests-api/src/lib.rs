@@ -218,6 +218,8 @@ pub enum InboxEvent {
     OpenRequest(u64),
     /// Every row read: the list's first row, `2 unread · Read all` (Design round 73 A1).
     ReadAll,
+    /// Snooze's menu for the row selected, at `0` (Design round 73 B1: its clock in the pane's head, H).
+    Snooze(gpui::Point<gpui::Pixels>),
 }
 
 /// How the tab answers the Inbox's clicks.
@@ -1073,6 +1075,17 @@ pub trait Requests {
         about: String,
         cx: &mut App,
     ) -> Option<Dismissed>;
+    /// `h`: row `row` (with the agents' `answers`) snoozed until `until`, Unix seconds — in no list until then, and
+    /// listed again unread (Design round 73 B1). What it was about, and its Undo.
+    fn snooze_row(
+        &self,
+        row: InboxRow,
+        answers: Answers,
+        until: i64,
+        cx: &mut App,
+    ) -> Option<Dismissed>;
+    /// The times Snooze offers, by their words: later today, tomorrow, next week (`snoozed::choices`).
+    fn snooze_choices(&self) -> Vec<(&'static str, i64)>;
     /// Everything listed read, and `others` (the agents' answers' keys) with it; key `key` read.
     fn read_all_notices(&self, others: Vec<String>, cx: &mut App);
     fn mark_read(&self, key: String, cx: &mut App);
@@ -1103,6 +1116,8 @@ pub trait Requests {
     /// The Inbox's filters, in its page bar: what happened, and `Source ▾` (#197); `compact` in a narrow window,
     /// what happened as one menu.
     fn inbox_filters(&self, on: OnInbox, compact: bool, cx: &App) -> AnyElement;
+    /// Filter and Display, the Inbox's actions at its head's right end (Design round 73 A1).
+    fn inbox_tools(&self, cx: &App) -> Option<AnyElement>;
     /// What the notice selected is answered with: its request, its discussion (none: a comment on the request)
     /// and where that is on the code; none for a review request or a to-do.
     fn inbox_reply_to(&self, cx: &App) -> Option<ReplyTo>;

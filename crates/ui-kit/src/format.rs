@@ -83,6 +83,29 @@ fn day_word_at(now: i64, time: i64) -> String {
     }
 }
 
+/// A time ahead, for a row that says when something comes back (Snooze, Design round 73 B1): `Today 15:04`,
+/// `Tomorrow 09:00`, the weekday within a week (`Mon 09:00`), then `Nov 28 09:00`.
+pub fn ahead(time: i64) -> String {
+    ahead_at(now(), time)
+}
+
+fn ahead_at(now: i64, time: i64) -> String {
+    let day = |t: i64| (t + local_offset(t)).div_euclid(86400);
+    let at = clock(time);
+    match day(time) - day(now) {
+        ..=0 => format!("Today {at}"),
+        1 => format!("Tomorrow {at}"),
+        2..7 => {
+            const DAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+            format!("{} {at}", DAYS[day(time).rem_euclid(7) as usize])
+        }
+        _ => {
+            let (_, m, d) = civil_from_days(day(time));
+            format!("{} {d} {at}", MONTHS[m as usize - 1])
+        }
+    }
+}
+
 const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
@@ -239,6 +262,17 @@ mod tests {
             when_at(now, now - 9 * 86400),
             short_at(now, now - 9 * 86400)
         );
+    }
+
+    #[test]
+    fn a_time_ahead_says_today_tomorrow_the_weekday_then_the_date() {
+        // Noon of day 20 000 (Friday, 2024-10-04) in local time.
+        let noon = 20_000 * 86400 + 43200;
+        let now = noon - local_offset(noon);
+        assert!(ahead_at(now, now + 3 * 3600).starts_with("Today "));
+        assert!(ahead_at(now, now + 86400).starts_with("Tomorrow "));
+        assert!(ahead_at(now, now + 3 * 86400).starts_with("Mon "));
+        assert!(ahead_at(now, now + 10 * 86400).starts_with("Oct 14 "));
     }
 
     #[test]

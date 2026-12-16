@@ -234,7 +234,7 @@ impl Notice {
             cx,
             self.kind.id(),
             artoo_shell_api::notices::Channel::Inbox,
-        )
+        ) && !crate::snoozed::is_snoozed(&self.key, cx)
     }
 
     /// What happened, whole (#197): `Ember Lind mentioned you`; a pipeline's and a request that can't merge with no
@@ -346,6 +346,14 @@ impl Notices {
         !r.seen && !self.is_read(&r.key)
     }
 
+    /// `key` not read again: a row snoozed comes back so (Design round 73 B1).
+    pub fn mark_unread(&mut self, key: &str) {
+        self.current.read_here.remove(key);
+        if self.read.remove(key) {
+            self.save_read();
+        }
+    }
+
     /// `key` looked at: no longer bold, not counted.
     pub fn mark_read(&mut self, key: String) {
         if self.read_one(key) {
@@ -388,9 +396,14 @@ impl Notices {
         parts: &[artoo_shell_api::notices::Listed],
         cx: &App,
     ) -> usize {
+        let awake = |key: &str| !crate::snoozed::is_snoozed(key, cx);
         self.unread(cx)
-            + answers.iter().filter(|a| !self.is_read(&a.key)).count()
-            + parts.iter().filter(|r| self.part_fresh(r)).count()
+            + (answers.iter())
+                .filter(|a| !self.is_read(&a.key) && awake(&a.key))
+                .count()
+            + (parts.iter())
+                .filter(|r| self.part_fresh(r) && awake(&r.key))
+                .count()
     }
 
     /// Something listed about request `iid` is not read yet: the menu's blue dot on it (#71).
