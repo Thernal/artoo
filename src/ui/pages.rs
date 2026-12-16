@@ -151,17 +151,12 @@ impl Workspace {
             .into_any_element()
     }
 
-    /// The Inbox's, Branches' and Merge requests' lists beside their preview: the page's header is the list pane's
-    /// head, the preview's own head on its line (Design round 72 A2).
+    /// A list beside its preview (the Inbox's, Branches', Merge requests', Plugins'): the page's header is the list
+    /// pane's head, the preview's own head on its line (Design round 72 A2; Plugins' round 74 B1).
     pub(super) fn head_in_list(&self) -> bool {
         self.zen.is_none()
             && !self.compact()
-            && ((self.at_root_list()
-                && matches!(
-                    self.nav.space,
-                    super::spaces::BRANCHES | super::spaces::REQUESTS
-                ))
-                || self.at_inbox())
+            && (self.at_root_list() || self.at_inbox())
             && !self.list_head_untaken.get()
     }
 

@@ -297,7 +297,7 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, cx: &mut App) -> Parts {
             id: "welcome-connect",
             icon: "pull-request",
             title: "Connect GitLab or GitHub",
-            text: "your review requests and inbox, from a token",
+            text: "Your review requests and inbox, from a token",
             order: 1,
             go: Rc::new(move |_, cx| {
                 go.update(cx, |c, cx| c.open_card(cx)).ok();

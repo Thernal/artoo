@@ -8,7 +8,7 @@
 //! that extends it.
 
 use crate::cards::{
-    ROWS, is_text, own, row_name, sample_diff, small_button, tag_of, theme_preview, value,
+    ROWS, is_text, own, row_name, sample_split, small_button, tag_of, theme_preview, value,
     window_card,
 };
 use crate::themes as lists;
@@ -185,7 +185,7 @@ impl Appearance {
                             .overflow_hidden()
                             .border_1()
                             .border_color(theme::island_border())
-                            .child(sample_diff(&window, code.as_ref().unwrap_or(&window))),
+                            .child(sample_split(&window, code.as_ref().unwrap_or(&window))),
                     )
                     .into_any_element(),
             ],

@@ -336,7 +336,7 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
         inputs: vec![input(&cloning)],
         ways: vec![Way {
             id: "welcome-clone",
-            icon: "files",
+            icon: "download",
             title: "Clone from a URL",
             text: "git clone, then open it",
             order: 2,

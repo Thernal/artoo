@@ -383,6 +383,8 @@ pub(crate) struct Page {
     /// The trust question floats over the list, under its row, rather than on the plugin's page.
     from_row: bool,
     scroll: ScrollHandle,
+    /// The search has the keyboard, as the page last drew: its field is the bar's, which reads no tab's state.
+    searching: bool,
 }
 
 impl Page {
@@ -398,6 +400,7 @@ impl Page {
             picked: None,
             shown: Rc::default(),
             from_row: false,
+            searching: false,
             scroll: ScrollHandle::new(),
         }
     }
@@ -1173,14 +1176,13 @@ impl Page {
             .into_any_element()
     }
 
-    /// The search's field, heading the list (P2).
+    /// The search's field, at the end of the list's head (P2; Design round 74 B1: after the tabs, Sources and the
+    /// order).
     fn field(&self, cx: &mut Context<Self>) -> AnyElement {
-        let active = self.frame.typing(cx) == Some(SEARCH);
+        let active = self.searching;
         let this = cx.weak_entity();
         let field = components::field_frame("plugins-search", active, artoo_ui_kit::height::FIELD)
-            .mx(px(6.))
-            .mt(px(6.))
-            .mb(px(4.))
+            .w(px(180.))
             .child(
                 icons::icon("search")
                     .size(px(14.))
@@ -1292,7 +1294,6 @@ impl Page {
             .when(!bands.is_empty(), |s| {
                 s.child(div().pt(px(8.)).flex().flex_col().children(bands))
             })
-            .child(self.field(cx))
             .child(body)
             .into_any_element()
     }
@@ -1964,7 +1965,13 @@ impl Page {
 }
 
 impl Render for Page {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // The bar's field rings while the search has the keyboard: told here, the window drawn once more on a change.
+        let searching = self.frame.typing(cx) == Some(SEARCH);
+        if searching != self.searching {
+            self.searching = searching;
+            window.refresh();
+        }
         let list = self.listed(cx);
         let picked = self.picked_of(&list).cloned();
         let rows = self.list(&list, cx);
@@ -2000,7 +2007,11 @@ fn bar(page: &Entity<Page>, cx: &mut App) -> BarParts {
         .child(format!("{} {n}", t.label()))
         .on_click(move |_: &ClickEvent, _, cx| page.update(cx, |p, cx| p.set_tab(t, cx)))
     });
-    let mut actions = Vec::new();
+    // The search first among the head's ends, never folded into ⋯ (Design round 74 B1).
+    let mut actions = vec![BarAction::new(
+        "plugins-search",
+        page.update(cx, |p, cx| p.field(cx)),
+    )];
     if tab == Tab::Local && !typed {
         actions.push(
             BarAction::new(
@@ -2055,34 +2066,42 @@ fn bar(page: &Entity<Page>, cx: &mut App) -> BarParts {
                 on.clone().any(|s| matches!(s.found, Found::Failed(_))),
             )
         };
-        let sources = components::button(
-            "plugins-sources",
-            components::Kind::Quiet,
-            components::Size::Bar,
-        )
-        .px(px(6.))
-        .gap(px(3.))
-        .child(components::glyph("list-filter", components::Kind::Quiet))
-        .child(
-            div()
-                .text_size(px(11.))
-                .font_weight(gpui::FontWeight::MEDIUM)
-                .text_color(if failed {
-                    theme::warning()
+        // How many sources are searched, a badge on the glyph's corner (Design round 74 B1, `.tb-n`); amber when one
+        // could not be.
+        let sources =
+            components::icon_button("plugins-sources", "list-filter", components::Size::Bar)
+                .relative()
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(1.))
+                        .right(px(1.))
+                        .min_w(px(13.))
+                        .h(px(13.))
+                        .px(px(3.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(7.))
+                        .bg(if failed {
+                            theme::warning()
+                        } else {
+                            theme::accent()
+                        })
+                        .text_size(px(9.))
+                        .font_weight(gpui::FontWeight::BOLD)
+                        .text_color(theme::on_accent())
+                        .child(searched.to_string()),
+                )
+                .tip(if failed {
+                    format!("Sources: {searched} of {all} · a host could not be searched")
                 } else {
-                    theme::faint()
+                    format!("Sources: {searched} of {all}")
                 })
-                .child(searched.to_string()),
-        )
-        .tip(if failed {
-            format!("Sources: {searched} of {all} · a host could not be searched")
-        } else {
-            format!("Sources: {searched} of {all}")
-        })
-        .on_click(move |e: &ClickEvent, _, cx| {
-            let position = e.position();
-            sources_page.update(cx, |p, cx| p.sources_menu(position, cx))
-        });
+                .on_click(move |e: &ClickEvent, _, cx| {
+                    let position = e.position();
+                    sources_page.update(cx, |p, cx| p.sources_menu(position, cx))
+                });
         let at = page.clone();
         let order = components::icon_button(
             "plugins-sort",

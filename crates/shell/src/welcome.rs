@@ -5,7 +5,9 @@
 use artoo_shell_api::Frame;
 use artoo_shell_api::welcome::{Card, Page, Tone, WelcomeHost, WelcomeRenderer};
 use artoo_ui_kit::controls::bar_button;
-use artoo_ui_kit::{GAP, ISLAND_RADIUS, ROW_RADIUS, hover, icons, keys, px, section_label, theme};
+use artoo_ui_kit::{
+    GAP, ISLAND_RADIUS, ROW_RADIUS, hover, icons, keys, monogram, px, theme, tokens,
+};
 use gpui::{AnyElement, ClickEvent, Div, FontWeight, div, prelude::*};
 use std::rc::Rc;
 
@@ -18,45 +20,109 @@ impl WelcomeRenderer for Renderer {
     }
 }
 
-/// The page.
+/// The page as Design draws it (round 73 B1): Artoo's mark beside its name and what it is; Start, the ways in, and
+/// Recent, the repositories opened lately, two columns; the drop target under them. A way's card stands in the
+/// columns' place.
 fn page(page: Page, host: Rc<dyn WelcomeHost>, frame: Rc<dyn Frame>) -> AnyElement {
     let open = host.clone();
+    let caption = |text: &'static str| {
+        div()
+            .h(px(20.))
+            .text_size(px(12.))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(theme::faint())
+            .child(text)
+    };
+    let two = page.card.is_none() && !page.recent.is_empty();
     let body = match page.card {
         Some(card) => self::card(card, &frame),
-        None => div()
-            .flex()
-            .flex_col()
-            .gap(px(10.))
-            .child(
-                choice(
-                    "welcome-open",
-                    "folder",
-                    "Open a repository",
-                    "a folder with a .git inside",
-                )
-                .child(keys::caps("⌘O", keys::On::Plain))
-                .on_click(move |_: &ClickEvent, window, cx| open.open(window, cx)),
-            )
-            .children(page.ways.into_iter().map(|way| {
-                let go = way.go.clone();
-                choice(way.id, way.icon, way.title, way.text)
-                    .on_click(move |_: &ClickEvent, window, cx| go(window, cx))
-            }))
-            .child(
+        None => {
+            let start = div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .child(caption("Start"))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.))
+                        .child(
+                            choice(
+                                "welcome-open",
+                                "folder",
+                                "Open a repository",
+                                "A folder with a .git inside",
+                            )
+                            .child(keys::caps("⌘O", keys::On::Plain))
+                            .on_click(move |_: &ClickEvent, window, cx| open.open(window, cx)),
+                        )
+                        .children(page.ways.into_iter().map(|way| {
+                            let go = way.go.clone();
+                            choice(way.id, way.icon, way.title, way.text)
+                                .on_click(move |_: &ClickEvent, window, cx| go(window, cx))
+                        })),
+                );
+            let recent = two.then(|| {
                 div()
-                    .h(px(44.))
+                    .flex_1()
+                    .min_w_0()
                     .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(10.))
-                    .border_1()
-                    .border_dashed()
-                    .border_color(theme::island_border())
-                    .text_size(px(12.))
-                    .text_color(theme::muted())
-                    .child("or drop a folder anywhere in the window"),
-            )
-            .into_any_element(),
+                    .flex_col()
+                    .gap(px(6.))
+                    .child(caption("Recent"))
+                    .child(div().flex().flex_col().gap(px(4.)).children(
+                        page.recent.into_iter().enumerate().map(|(ix, path)| {
+                            let go = host.clone();
+                            let name = (path.file_name()).map_or_else(
+                                || path.display().to_string(),
+                                |n| n.to_string_lossy().into_owned(),
+                            );
+                            let mark = monogram::monogram(
+                                &monogram::initials(&name),
+                                monogram::hue(&name),
+                                28.,
+                            );
+                            way_row(("recent", ix))
+                                .child(mark)
+                                .child(two_lines(
+                                    ("recent-name", ix),
+                                    name,
+                                    artoo_ui_kit::format::home_relative(&path),
+                                ))
+                                .on_click(move |_, window, cx| go.recent(path.clone(), window, cx))
+                        }),
+                    ))
+            });
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(22.))
+                .child(div().flex().gap(px(28.)).child(start).children(recent))
+                .child(
+                    div()
+                        .h(px(64.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .gap(px(8.))
+                        .rounded(px(tokens::RADIUS_MD))
+                        .border_1()
+                        .border_dashed()
+                        .border_color(theme::overlay(14))
+                        .text_size(px(12.5))
+                        .text_color(theme::faint())
+                        .child(
+                            icons::icon("folder")
+                                .size(px(14.))
+                                .text_color(theme::faint()),
+                        )
+                        .child("Or drop a repository's folder here"),
+                )
+                .into_any_element()
+        }
     };
     div()
         .flex_1()
@@ -70,51 +136,101 @@ fn page(page: Page, host: Rc<dyn WelcomeHost>, frame: Rc<dyn Frame>) -> AnyEleme
         .bg(theme::editor())
         .child(
             div()
-                .w(px(560.))
+                .w(px(if two { 860. } else { 560. }))
                 .flex()
                 .flex_col()
-                .gap(px(14.))
+                .gap(px(28.))
                 .child(
                     div()
                         .flex()
-                        .flex_col()
-                        .gap(px(4.))
+                        .items_center()
+                        .gap(px(16.))
+                        .child(mark())
                         .child(
                             div()
-                                .text_size(px(22.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child("Artoo"),
-                        )
-                        .child(div().text_color(theme::muted()).child(
-                            "See what changed between the versions of a branch — and review it — on your own machine.",
-                        )),
-                )
-                .child(body)
-                // Recent stays under a card (Design round 73 B2).
-                .children((!page.recent.is_empty()).then(|| {
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .mt_2()
-                        .child(section_label("Recent"))
-                        .children(page.recent.into_iter().enumerate().map(|(ix, path)| {
-                            let go = host.clone();
-                            div()
-                                .id(("recent", ix))
-                                .px_2()
-                                .py_1()
-                                .rounded_md()
-                                .cursor_pointer()
-                                .hover(|s| s.bg(theme::hover()))
-                                .text_color(theme::muted())
+                                .flex_1()
                                 .min_w_0()
-                                .child(hover::cut("path", path.display().to_string()))
-                                .on_click(move |_, window, cx| go.recent(path.clone(), window, cx))
-                        }))
-                })),
+                                .flex()
+                                .flex_col()
+                                .gap(px(2.))
+                                .child(
+                                    div()
+                                        .text_size(px(22.))
+                                        .line_height(px(24.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child("Artoo"),
+                                )
+                                .child(div().text_size(px(14.)).text_color(theme::muted()).child(
+                                    "Work with your coding agents: see what they change, review it line by line, and \
+                                     answer them where they work.",
+                                )),
+                        ),
+                )
+                .child(body),
         )
-    .into_any_element()
+        .into_any_element()
+}
+
+/// Artoo's mark, 48 with its rounding, the accent's tile darkening downwards and the compare glyph on it.
+fn mark() -> Div {
+    use gpui::{linear_color_stop as stop, linear_gradient};
+    let top = theme::accent();
+    let bottom = gpui::Rgba {
+        r: top.r * 0.72,
+        g: top.g * 0.72,
+        b: top.b * 0.8,
+        a: 1.,
+    };
+    div()
+        .flex_none()
+        .size(px(48.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(12.))
+        .bg(linear_gradient(180., stop(top, 0.), stop(bottom, 1.)))
+        .child(
+            icons::icon("git-compare")
+                .size(px(24.))
+                .text_color(theme::on_accent()),
+        )
+}
+
+/// A row of the welcome's columns, 52 tall on a faint fill.
+fn way_row(id: impl Into<gpui::ElementId>) -> gpui::Stateful<Div> {
+    div()
+        .id(id)
+        .h(px(52.))
+        .px(px(12.))
+        .flex()
+        .items_center()
+        .gap(px(12.))
+        .rounded(px(tokens::RADIUS_MD))
+        .bg(theme::overlay(2))
+        .cursor_pointer()
+        .hover(|s| s.bg(theme::overlay(5)))
+}
+
+/// A row's two lines: its name, then a word on it.
+fn two_lines(id: impl Into<gpui::ElementId>, title: String, text: String) -> Div {
+    div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .child(
+            div()
+                .text_size(px(13.5))
+                .line_height(px(20.))
+                .font_weight(FontWeight::MEDIUM)
+                .child(title),
+        )
+        .child(
+            hover::cut(id, text)
+                .text_size(px(12.))
+                .line_height(px(20.))
+                .text_color(theme::faint()),
+        )
 }
 
 /// A way's card: its title and word, each field under its label (a link beside it), what it said, Back and its
@@ -224,43 +340,24 @@ fn card(card: Card, frame: &Rc<dyn Frame>) -> AnyElement {
         .into_any_element()
 }
 
-/// One of the welcome's ways in: its icon, what it does and a word on it.
+/// One of the welcome's ways in: its glyph on a tile, what it does and a word on it.
 fn choice(
     id: &'static str,
     icon: &'static str,
     title: &'static str,
     text: &'static str,
 ) -> gpui::Stateful<Div> {
-    div()
-        .id(id)
-        .h(px(56.))
-        .px(px(14.))
-        .flex()
-        .items_center()
-        .gap(px(12.))
-        .rounded(px(10.))
-        .border_1()
-        .border_color(theme::island_border())
-        .bg(theme::panel())
-        .cursor_pointer()
-        .hover(|s| s.bg(theme::hover()))
-        .child(
-            icons::icon(icon)
-                .size(px(18.))
-                .text_color(theme::accent_text()),
-        )
+    way_row(id)
         .child(
             div()
-                .flex_1()
-                .min_w_0()
+                .flex_none()
+                .size(px(30.))
                 .flex()
-                .flex_col()
-                .child(title)
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(theme::muted())
-                        .child(text),
-                ),
+                .items_center()
+                .justify_center()
+                .rounded(px(tokens::RADIUS_MD))
+                .bg(theme::overlay(5))
+                .child(icons::icon(icon).size(px(15.)).text_color(theme::muted())),
         )
+        .child(two_lines((id, 0usize), title.to_owned(), text.to_owned()))
 }

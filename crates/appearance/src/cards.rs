@@ -193,36 +193,7 @@ pub fn sample_diff(window: &Theme, code: &Theme) -> Div {
                 _ => (None, None, T::Added2),
             };
             let gutter = gutter.map(|g| c(code, g));
-            // Each byte's colour and whether it is the changed word, run together.
-            let mut look: Vec<(Option<T>, bool)> = vec![(None, false); text.len()];
-            for (r, t) in kotlin_runs(text) {
-                for l in &mut look[r] {
-                    l.0 = Some(t);
-                }
-            }
-            if let Some(at) = (!word.is_empty()).then(|| text.find(word)).flatten() {
-                for l in &mut look[at..at + word.len()] {
-                    l.1 = true;
-                }
-            }
-            let mut runs = Vec::new();
-            let mut from = 0;
-            for i in 1..=look.len() {
-                if i == look.len() || look[i] != look[from] {
-                    let (color, marked) = look[from];
-                    if color.is_some() || marked {
-                        runs.push((
-                            from..i,
-                            HighlightStyle {
-                                color: color.map(|t| c(code, t).into()),
-                                background_color: marked.then(|| c(code, mark).into()),
-                                ..Default::default()
-                            },
-                        ));
-                    }
-                    from = i;
-                }
-            }
+            let runs = sample_runs(text, word, mark, code);
             div()
                 .h(px(19.))
                 .flex()
@@ -236,6 +207,103 @@ pub fn sample_diff(window: &Theme, code: &Theme) -> Div {
                         .whitespace_nowrap()
                         .child(StyledText::new(text).with_highlights(runs)),
                 )
+        }))
+}
+
+/// A sample line's colours: the code theme's syntax, the changed word marked in `mark`.
+fn sample_runs(
+    text: &str,
+    word: &str,
+    mark: T,
+    code: &Theme,
+) -> Vec<(std::ops::Range<usize>, HighlightStyle)> {
+    // Each byte's colour and whether it is the changed word, run together.
+    let mut look: Vec<(Option<T>, bool)> = vec![(None, false); text.len()];
+    for (r, t) in kotlin_runs(text) {
+        for l in &mut look[r] {
+            l.0 = Some(t);
+        }
+    }
+    if let Some(at) = (!word.is_empty()).then(|| text.find(word)).flatten() {
+        for l in &mut look[at..at + word.len()] {
+            l.1 = true;
+        }
+    }
+    let mut runs = Vec::new();
+    let mut from = 0;
+    for i in 1..=look.len() {
+        if i == look.len() || look[i] != look[from] {
+            let (color, marked) = look[from];
+            if color.is_some() || marked {
+                runs.push((
+                    from..i,
+                    HighlightStyle {
+                        color: color.map(|t| c(code, t).into()),
+                        background_color: marked.then(|| c(code, mark).into()),
+                        ..Default::default()
+                    },
+                ));
+            }
+            from = i;
+        }
+    }
+    runs
+}
+
+/// The rows of the side-by-side sample (Design's Code theme preview, round 92): `SAMPLE`'s lines by index, the old
+/// side's then the new side's; the changed pair in the middle.
+const SPLIT: [(usize, usize); 5] = [(0, 0), (1, 1), (3, 4), (6, 6), (7, 7)];
+
+/// The sample side by side, as Design's Code theme row draws it: the old lines at the left, the new at the right, a
+/// rule between; the surface and the plain text the window's, the tints and the syntax colours the code theme's.
+pub fn sample_split(window: &Theme, code: &Theme) -> Div {
+    let half =
+        |ix: usize, old: bool| {
+            let (kind, from, to, text, word) = SAMPLE[ix];
+            let (line, gutter, mark) = match kind {
+                -1 => (Some(T::Removed1), Some(T::Removed2), T::Removed2),
+                1 => (Some(T::Added1), Some(T::Added2), T::Added2),
+                _ => (None, None, T::Added2),
+            };
+            let n = if old { from } else { to };
+            div()
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .flex()
+                .items_center()
+                .overflow_hidden()
+                .when(!old, |s| s.border_l_1().border_color(c(window, T::Border1)))
+                .when_some(line, |s, l| s.bg(c(code, l)))
+                .child(
+                    div()
+                        .w(px(44.))
+                        .h_full()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .pr(px(12.))
+                        .text_color(c(window, T::Text5))
+                        .when_some(gutter, |s, g| s.bg(c(code, g)))
+                        .child(n.to_string()),
+                )
+                .child(div().pl(px(8.)).whitespace_nowrap().child(
+                    StyledText::new(text).with_highlights(sample_runs(text, word, mark, code)),
+                ))
+        };
+    div()
+        .py(px(4.))
+        .bg(c(window, T::Bg2))
+        .font_family(theme::code_font())
+        .text_size(px(12.))
+        .text_color(c(window, T::CodeText))
+        .children(SPLIT.iter().map(|&(old, new)| {
+            div()
+                .h(px(20.))
+                .flex()
+                .child(half(old, true))
+                .child(half(new, false))
         }))
 }
 

@@ -198,10 +198,8 @@ impl Render for Panel {
         }
 
         // A comparison's two sections take turns, as its tabs say (Design round 89): Changes folded while its commits
-        // are open.
-        let held = shows
-            .compare
-            .then(|| !self.history.read(cx).sections.commits);
+        // are open. A new request's pair keeps both open (Design round 71): its tabs are Request · Changes.
+        let held = (shows.compare && !creating).then(|| !self.history.read(cx).sections.commits);
         let changes = services
             .get::<Rc<dyn artoo_review_api::Review>>()
             .zip(services.get::<Rc<dyn artoo_review_api::Host>>())

@@ -74,6 +74,7 @@ impl Workspace {
     pub(super) fn fold_changes(&mut self, cx: &mut Context<Self>) {
         // A comparison's Changes takes turns with its commits (Design round 89, its tabs): its head turns them.
         if matches!(self.shown_page(), Some(super::nav::Page::Compare(..)))
+            && !self.creating(cx)
             && let Some(b) = self.branches()
         {
             let to_changes = !b.commits_folded(cx);

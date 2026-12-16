@@ -26,6 +26,12 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **Apply a suggested change.** A suggested change in a discussion has Apply, which commits it on the request's
   branch when it is checked out, and Add to the batch, whose suggestions land as one commit. Neither writes over
   changes of your own to the file, nor over lines that changed since.
+- **A new Welcome.** Artoo's mark beside its name and what it is for; Start and Recent side by side, each project
+  under its initials and its folder; the drop target under them.
+- **Plugins' tabs and search head their list**, the search after the tabs, Sources and the order, the plugin's page
+  rising beside them; Sources counts the hosts searched in a badge on its glyph.
+- **Appearance's code theme shown side by side**, the old lines beside the new, as a split diff draws them.
+- **A new request keeps its changes open** beside its commits while you write it.
 - **The working tree in two sections.** Not staged and Staged each fold on their own, Staged there at 0 too, each as
   tall as its files; the path filter sits under Not staged's head and filters both. A file's row in every changes
   list is its type's glyph and its name in its change's colour (green added, blue modified), the numbers after it;
