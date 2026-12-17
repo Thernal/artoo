@@ -11,6 +11,12 @@ formed from the app; when the owner asks for a change the design does not draw, 
 - **Rust, stable toolchain.** `cargo fmt --all` and `cargo clippy --workspace --all-targets -- -D warnings` clean (as CI
   runs it: without `--all-targets` the tests' lints go unseen, without `--workspace` the crates'), `cargo test
   --workspace` green before a commit to `main`.
+- **Builds touch only what changed** (the owner, 2026-12-17). Code goes into a shared crate (a feature's `-api`,
+  `ui-kit`, `core`, `shell-api`) only when another crate needs it, as each change there rebuilds every crate under it
+  (`core` 22, `ui-kit` 18, `shell-api` 14 of 26); what one crate uses stays in that crate. A dev build on macOS leaves
+  its object files in `target/*/deps` and never removes the old ones; past a million files (2026-12-17) every rustc
+  call slowed, as each lists that folder: `otto queue -- sh prune-target.sh` deletes those older than a day and the
+  interrupted builds' `rmeta*`, keeping every cache.
 - **Settings** (#203, `src/ui/settings.rs`, the frame `crates/shell/src/settings.rs`): sections by what they hold —
   Review · Appearance · Keyboard · Notifications · Projects · Accounts · Agents · Plugins · About. Every setting is
   offered by its words (`artoo_shell_api::add_setting`, `settings::Named`): `Search settings` (⌘F, `Field::Settings`)
