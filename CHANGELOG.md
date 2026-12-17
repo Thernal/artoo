@@ -6,6 +6,10 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **An agent's question as designed.** Its choices sit under its text with no box of their own: a plain number,
+  the accent's checkbox or radio, the picked ones lit with the accent's tint, Up to you with who decides at the
+  row's end, Send answer in the accent. The Inbox says a failed pipeline as the request's page does (Failed at
+  lint), and the Discussions window's comment field has your face before it.
 - **Paths and bars as designed.** The Working tree's path names its branch (Branches › main › Working tree), and so
   does a new merge request's (Branches › fix/money-rounding › New merge request). Merge held by something is a split
   button, Merge and its ▾, what holds it in its menu. Change the range is its words alone, and the path filter's

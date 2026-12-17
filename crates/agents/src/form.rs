@@ -55,8 +55,8 @@ pub fn record(form: &Form, answered: Option<&Answered>) -> AnyElement {
                         .flex_none()
                         .rounded(px(if many { 2. } else { 5. }))
                         .border_1()
-                        .border_color(if on { theme::agent() } else { theme::faint() })
-                        .when(on, |s| s.bg(theme::agent())),
+                        .border_color(if on { theme::accent() } else { theme::faint() })
+                        .when(on, |s| s.bg(theme::accent())),
                 })
                 .child(hover::cut(
                     gpui::SharedString::from(format!("answer-{label}")),
@@ -127,14 +127,13 @@ fn form_at(
         Some(f) => (0..f.choices().len()).collect(),
         None => Vec::new(),
     };
+    // The kit's checkbox and radio, the accent's (Design round 90, A5: `h.cb`, `.rb`).
     let mark = |on: bool, many: bool| {
-        div()
-            .size(px(14.))
-            .flex_none()
-            .rounded(px(if many { 3. } else { 7. }))
-            .border_2()
-            .border_color(if on { theme::agent() } else { theme::faint() })
-            .when(on, |s| s.bg(theme::agent()))
+        if many {
+            artoo_ui_kit::components::checkbox(on)
+        } else {
+            artoo_ui_kit::components::radio(on)
+        }
     };
     let rows: Vec<gpui::AnyElement> = match form {
         Some(f) if f.kind == FormKind::Line => line_choices(c, f, &answer, lines, on.clone()),
@@ -153,7 +152,7 @@ fn form_at(
             .gap_2()
             .rounded(px(ROW_RADIUS))
             .border_1()
-            .border_color(theme::agent())
+            .border_color(theme::accent())
             .bg(theme::base())
             .cursor_text()
             .font_family(theme::code_font())
@@ -181,8 +180,8 @@ fn form_at(
             .cursor_pointer()
             .text_size(px(12.))
             .when(primary, |s| {
-                s.bg(theme::agent())
-                    .text_color(theme::base())
+                s.bg(theme::accent())
+                    .text_color(theme::on_accent())
                     .font_weight(FontWeight::SEMIBOLD)
             })
             .when(!primary, |s| {
@@ -194,46 +193,39 @@ fn form_at(
     };
     Some(
         div()
-            .when(!bare, |s| {
-                s.mx(px(12.))
-                    .mb(px(10.))
-                    .ml(px(52.))
-                    .p(px(8.))
-                    .rounded(px(8.))
-                    .border_1()
-                    .border_color(gpui::Rgba {
-                        a: 0.35,
-                        ..theme::agent()
-                    })
-            })
+            // Under the question's text, no box of its own (Design round 90, A5: `.ix-af`).
+            .when(!bare, |s| s.mx(px(12.)).mt(px(4.)).mb(px(10.)).ml(px(30.)))
             .flex()
             .flex_col()
-            .gap(px(4.))
+            .gap(px(2.))
             .children(rows)
             .children(own)
-            // The last choice, and a line that is always there (L1): `0 Up to you · Claude decides`, drawn dashed
-            // and unfilled beside the filled options (the design's `kinds.html`; the owner, 2026-11-27).
+            // The last choice, and a line that is always there (L1): `0 Up to you`, who decides at its end (Design
+            // round 90, A5: `.aopt.up`).
             .child(
                 div()
                     .id(("form-call", id as usize))
                     .h(px(28.))
-                    // 1px less than an option's: its dashed border stands in for it, so the keys line up.
-                    .px(px(7.))
+                    .px(px(8.))
                     .flex()
                     .items_center()
                     .gap(px(8.))
                     .rounded(px(ROW_RADIUS))
-                    .border_1()
-                    .border_dashed()
-                    .border_color(theme::border())
                     .cursor_pointer()
                     .hover(|s| s.bg(theme::hover()))
-                    .when(answer.your_call, |s| s.bg(theme::agent_bg()))
+                    .when(answer.your_call, |s| {
+                        s.bg(gpui::Rgba {
+                            a: 0.08,
+                            ..theme::accent()
+                        })
+                    })
                     .child(key("0"))
                     .child(mark(answer.your_call, false))
                     .child("Up to you")
                     .child(
                         div()
+                            .ml_auto()
+                            .text_size(px(11.5))
                             .text_color(theme::faint())
                             .child(format!("{} decides", agent.unwrap_or("The agent"))),
                     )
@@ -469,9 +461,11 @@ fn option_rows(
                 .gap(px(4.))
                 .px(px(8.))
                 .py(px(5.))
+                .min_h(px(28.))
+                .justify_center()
                 .rounded(px(ROW_RADIUS))
                 .cursor_pointer()
-                .hover(|s| s.bg(theme::selected()))
+                .hover(|s| s.bg(theme::hover()))
                 .child(
                     div()
                         .flex()
@@ -549,8 +543,8 @@ fn option_rows(
                         pick(FormEvent::Pick(id, Some(i)), cx);
                     })
                 });
-            // Each option a filled row (the design's `kinds.html`); the one picked lights up (#56, 17): its fill
-            // goes from the row's to the agent's tint laid on the card.
+            // Each option a plain row; the one picked lights up (#56, 17), its fill the accent's tint (Design round 90,
+            // A5: `.aopt.on`).
             // Both laid on the card first: a see-through fill (Linear's hover is white at 4 %) taken as opaque would be
             // white.
             let card = theme::panel();
@@ -560,7 +554,16 @@ fn option_rows(
                 b: c.b * c.a + card.b * (1. - c.a),
                 a: 1.,
             };
-            let (from, lit) = (over(theme::hover()), over(theme::agent_bg()));
+            let (from, lit) = (
+                over(gpui::Rgba {
+                    a: 0.,
+                    ..theme::hover()
+                }),
+                over(gpui::Rgba {
+                    a: 0.08,
+                    ..theme::accent()
+                }),
+            );
             Some(
                 motion::toward(
                     row,
@@ -583,17 +586,14 @@ fn option_rows(
         .collect()
 }
 
-/// An option's number in its small box, the key that picks it (the design's `kinds.html`).
+/// An option's number, the key that picks it (Design round 90, A5: `.ao-n`).
 fn key(n: &str) -> gpui::Div {
     div()
-        .size(px(18.))
+        .w(px(14.))
         .flex_none()
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(4.))
-        .border_1()
-        .border_color(theme::border())
         .text_size(px(11.))
         .text_color(theme::faint())
         .child(n.to_string())
