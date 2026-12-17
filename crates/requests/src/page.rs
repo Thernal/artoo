@@ -696,7 +696,7 @@ fn state_pill(m: &Mr, edit: Option<Acts>) -> gpui::Stateful<Div> {
 }
 
 /// A pipeline in its pill's words: `Failed at lint`, `Passed`, `Running · 2 of 3`.
-fn pipeline_pill_word(p: &artoo_hosts_api::Pipeline) -> String {
+pub(crate) fn pipeline_pill_word(p: &artoo_hosts_api::Pipeline) -> String {
     match p.status.as_str() {
         "failed" => match p.failed.first() {
             Some((job, _)) => format!("Failed at {job}"),

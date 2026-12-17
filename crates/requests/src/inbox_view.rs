@@ -1822,11 +1822,16 @@ fn request_facts(m: &Mr, facts: Option<&crate::list::Facts>) -> Div {
     if let Some(p) = facts.and_then(|f| f.pipeline.as_ref()) {
         let (name, color) = crate::bar::pipeline_icon(p);
         let (_, said, _) = crate::bar::pipeline_word(p);
+        // A failed one as the page's pill says it, `Failed at lint` (Design's Inbox).
+        let said = match p.status.as_str() {
+            "failed" => crate::page::pipeline_pill_word(p),
+            _ => crate::list::capital(&said),
+        };
         rows.push(row(
             "Pipeline",
             div()
                 .child(icons::icon(name).size(px(13.)).text_color(color))
-                .child(div().text_color(color).child(crate::list::capital(&said))),
+                .child(div().text_color(color).child(said)),
         ));
     }
     if let Some(said) = facts
