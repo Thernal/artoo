@@ -6,6 +6,10 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **Paths and bars as designed.** The Working tree's path names its branch (Branches › main › Working tree), and so
+  does a new merge request's (Branches › fix/money-rounding › New merge request). Merge held by something is a split
+  button, Merge and its ▾, what holds it in its menu. Change the range is its words alone, and the path filter's
+  key shows only while ⌘ is held.
 - **A commit's page as designed.** Its bar is Cherry-pick…, the host and ⋯; the previous and the next commit are
   [ and ]. The diff's toolbar starts with the side panel's toggle, lit while it is shown (⌘J).
 - **A merged request as designed.** Its state is the merge glyph on the requests' colour, after its number in the

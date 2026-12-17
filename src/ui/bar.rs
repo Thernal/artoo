@@ -56,9 +56,12 @@ impl Workspace {
         };
         // A new merge request is a page of its own under Branches: its crumb, its totals, Cancel as an ×, Create.
         let writing = self.requests_api().and_then(|r| r.create_bar(cx));
-        let (path, name, mono, hover, called, count, lead) = if writing.is_some() {
+        let (path, name, mono, hover, called, count, lead) = if let Some(bar) = &writing {
+            // Branches, the branch it merges from, New merge request (Design round 71).
+            let mut from = PathUp::new(bar.source.clone(), None);
+            from.mono = true;
             (
-                vec![PathUp::new("Branches", None)],
+                vec![PathUp::new("Branches", None), from],
                 "New merge request".to_owned(),
                 false,
                 None,
@@ -587,14 +590,8 @@ impl Workspace {
                 out.push(
                     BarAction::new(
                         "range",
+                        // Its words alone, as Design's comparison bar (`Change the range`, no glyph).
                         self.bar_action("bar-range", "pencil", "Change the range", "")
-                            .when(!self.compact(), |s| {
-                                s.flex_row_reverse().child(
-                                    super::icons::icon("pencil")
-                                        .size(px(14.))
-                                        .text_color(theme::muted()),
-                                )
-                            })
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 this.search(artoo_branches_api::COMPARE, cx)
                             })),

@@ -45,7 +45,12 @@ impl Review {
             .child(self.filter_area.field(
                 &self.pfilter,
                 active,
-                "Filter by path  ⌥⌘P",
+                // Its key while ⌘ is held, as every control's (no key at rest).
+                if artoo_ui_kit::keys::showing() {
+                    "Filter by path  ⌥⌘P"
+                } else {
+                    "Filter by path"
+                },
                 false,
                 |rv: &mut Review| Some(&mut rv.filter_area),
                 cx,

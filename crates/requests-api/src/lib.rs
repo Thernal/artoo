@@ -1271,4 +1271,6 @@ pub struct CreateBar {
     pub blocked: bool,
     /// The form steps aside for the pair's changes: the bar's Changes tab is lit.
     pub changes: bool,
+    /// The branch it merges from, the path's crumb before New merge request.
+    pub source: String,
 }

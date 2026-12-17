@@ -9,7 +9,7 @@ use artoo_requests_api::rebase_way;
 use artoo_ui_kit::controls::{bar_button, drop_button, glyph_button};
 use artoo_ui_kit::format::plural;
 use artoo_ui_kit::hover::{self, TipOwned};
-use artoo_ui_kit::{ROW_RADIUS, icons, px, theme, words};
+use artoo_ui_kit::{icons, px, theme, words};
 use gpui::{AnyElement, ClickEvent, Point, SharedString, div, prelude::*};
 
 /// Merge's word while the host merges; its box is the same as the button's and `Merged`'s (round 41).
@@ -241,7 +241,6 @@ impl Requests {
                     .into_any_element(),
             );
         }
-        let merge_icon = |color| icons::icon("merge").size(px(14.)).text_color(color);
         Some(match stand {
             Stand::InTheWay(blocks) => {
                 let n = blocks.len();
@@ -251,49 +250,52 @@ impl Requests {
                     .collect::<Vec<_>>()
                     .join("\n")
                     .into();
+                // Design round 69 B1: Merge and its ▾ as one split button, outlined; what holds it is its menu's
+                // first rows, the sentences its tooltip too.
+                let open = |acts: Acts| {
+                    move |e: &ClickEvent, _: &mut gpui::Window, cx: &mut gpui::App| {
+                        let at = e.position();
+                        acts(Act::MergeReasons(Point::new(at.x - px(120.), at.y + px(18.))), cx)
+                    }
+                };
+                let said = tip.clone();
                 div()
-                    .id("bar-merge")
+                    .id("bar-merge-split")
                     .flex_none()
-                    .h(px(28.))
-                    .px(px(10.))
                     .flex()
                     .items_center()
-                    .gap(px(6.))
-                    .rounded(px(ROW_RADIUS))
-                    .border_1()
-                    .border_color(theme::island_border())
-                    .cursor_pointer()
-                    .hover(|s| s.bg(theme::hover()))
-                    .text_size(px(13.))
-                    .text_color(theme::muted())
-                    .child(merge_icon(theme::muted()))
-                    .child("Merge")
-                    // What is in the way, counted: a glyph and its number; the sentences are the tooltip's (Design M1).
+                    .gap(px(1.))
                     .child(
-                        row()
-                            .gap(px(3.))
-                            .text_color(theme::warning())
-                            .child(
-                                icons::icon("circle-slash")
-                                    .size(px(14.))
-                                    .text_color(theme::warning()),
-                            )
-                            .child(n.to_string()),
+                        artoo_ui_kit::components::button_with(
+                            "bar-merge",
+                            artoo_ui_kit::components::Kind::Outlined,
+                            artoo_ui_kit::components::Size::Bar,
+                            Some("merge"),
+                            "Merge",
+                        )
+                        .rounded_r(px(0.))
+                        .tooltip_show_delay(hover::LONG)
+                        .tooltip(move |_, cx| cx.new(|_| TipOwned(said.clone())).into())
+                        .on_click(open(acts.clone())),
                     )
                     .child(
-                        icons::icon("chevron")
-                            .size(px(13.))
-                            .text_color(theme::faint()),
+                        artoo_ui_kit::components::button(
+                            "bar-merge-options",
+                            artoo_ui_kit::components::Kind::Outlined,
+                            artoo_ui_kit::components::Size::Bar,
+                        )
+                        .rounded_l(px(0.))
+                        .w(px(24.))
+                        .px(px(0.))
+                        .justify_center()
+                        .child(icons::icon("chevron").size(px(12.)).text_color(theme::muted()))
+                        .tooltip_show_delay(hover::LONG)
+                        .tooltip(move |_, cx| {
+                            cx.new(|_| TipOwned(format!("Merge options · {n} in the way").into()))
+                                .into()
+                        })
+                        .on_click(open(acts.clone())),
                     )
-                    .tooltip_show_delay(hover::LONG)
-                    .tooltip(move |_, cx| cx.new(|_| TipOwned(tip.clone())).into())
-                    .on_click({
-                        let acts = acts.clone();
-                        move |e: &ClickEvent, _, cx| {
-                            let at = e.position();
-                            acts(Act::MergeReasons(Point::new(at.x - px(120.), at.y + px(18.))), cx)
-                        }
-                    })
                     .into_any_element()
             }
             Stand::Checking => word(

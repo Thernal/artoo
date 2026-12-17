@@ -387,11 +387,13 @@ fn path(route: &Route, drawing: &Drawing, services: &Services, cx: &App) -> Opti
             refname: refname.to_owned(),
         }
         .route();
-        if working(refname) {
-            return vec![PathUp::new("Working tree", Some(page))];
-        }
         let mut name = PathUp::new(named(refname), Some(page.clone()));
         name.mono = true;
+        // The branch checked out: its name alone over its commits, its page being the Working tree (Design's
+        // `Branches › main › 3e472a5`).
+        if working(refname) {
+            return vec![name];
+        }
         vec![name, PathUp::new("Commits", Some(page))]
     };
     let short = artoo_ui_kit::format::short;
@@ -412,7 +414,9 @@ fn path(route: &Route, drawing: &Drawing, services: &Services, cx: &App) -> Opti
         BranchRoute::KIND => {
             let r = BranchRoute::from_route(route)?;
             if working(&r.refname) {
-                (vec![root()], "Working tree".to_owned(), false, None)
+                // Branches › main › Working tree (Design's worktree).
+                let up = std::iter::once(root()).chain(branch(&r.refname)).collect();
+                (up, "Working tree".to_owned(), false, None)
             } else {
                 (vec![root()], named(&r.refname), true, card(&r.refname))
             }
@@ -436,7 +440,18 @@ fn path(route: &Route, drawing: &Drawing, services: &Services, cx: &App) -> Opti
             up.extend(branch(&r.refname).into_iter().take(1));
             (up, versions(r.from, r.to), false, card(&r.refname))
         }
-        WorkingTreeRoute::KIND => (vec![root()], "Working tree".to_owned(), false, None),
+        WorkingTreeRoute::KIND => {
+            // The local branch HEAD is on, by name; none on a detached HEAD.
+            let head = (list.iter())
+                .find(|b| b.is_head && b.kind == artoo_core::git::RefKind::Local)
+                .map(|b| {
+                    let mut name = PathUp::new(b.name.clone(), None);
+                    name.mono = true;
+                    name
+                });
+            let up = std::iter::once(root()).chain(head).collect();
+            (up, "Working tree".to_owned(), false, None)
+        }
         // Branches › Compare › v2.4.0 … main, as the design has it (the owner, 2026-11-26); Compare is the comparison
         // itself, there being no page of comparisons.
         CompareRoute::KIND => {
