@@ -6,6 +6,9 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **A plugin's board as wide as Design draws it.** Every list beside a preview but the Inbox's and Plugins' takes the
+  rest of the window, the preview keeping its width, as Branches and Merge requests do: a Tasks board's list is
+  Design's 750 beside a 460 preview.
 - **A discussion in the diff as Design's card.** Its edge all round (an agent's or a pending one's in its colour), a
   20 px face, the name and when, no line between the notes and no fold chevron (O still folds); Reply under a rule
   across the card, with your face and Resolve as a plain button. Every file's card is framed alike (the files'

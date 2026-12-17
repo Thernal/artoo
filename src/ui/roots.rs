@@ -29,10 +29,10 @@ impl Workspace {
     }
 
     /// A root's list beside its preview (`Frame::list_page`): the list bordered while it has the
-    /// keyboard; its handle widens or narrows it, kept for every feature's list page (the developer,
-    /// 2026-10-23; the Inbox's its own, as Design draws them 500 and 600 wide), a double click setting it back; narrow, the list alone (#80). Branches' and Merge requests'
-    /// list takes the rest and the preview keeps its width (Design round 72), the page's header the list's head
-    /// (`head_in_list`).
+    /// keyboard; narrow, the list alone (#80). The Inbox's and Plugins' list keeps its width, its handle widening or
+    /// narrowing it (Design draws them 500 and 600 wide), a double click setting it back; every other list — Branches',
+    /// Merge requests', a plugin's board (Design's `screen=board`) — takes the rest and the preview keeps its width
+    /// (Design round 72), the page's header the list's head (`head_in_list`).
     pub(super) fn list_page(
         &self,
         list: impl IntoElement,
@@ -40,10 +40,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let head = self.take_list_head(cx);
-        let wide = matches!(
-            self.nav.space,
-            super::spaces::BRANCHES | super::spaces::REQUESTS
-        );
+        let wide = self.nav.space != super::spaces::INBOX && self.nav.space.name() != PLUGINS;
         let column = if wide && !self.compact() {
             island().flex_1().min_w_0()
         } else {
@@ -82,6 +79,9 @@ impl Workspace {
             .into_any_element()
     }
 }
+
+/// The Plugins page's space, its list Design's 600 beside the plugin's page (round 74).
+const PLUGINS: &str = "plugins";
 
 /// A root's list's width: the layout's, or a snapshot's `ARTOO_SNAPSHOT_LIST` to see its rows
 /// narrow (#79).
