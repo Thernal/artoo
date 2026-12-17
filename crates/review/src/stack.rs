@@ -365,14 +365,14 @@ impl Review {
                             }
                         })
                     }))
-                    // A request's and the working tree's files: the `☐ Reviewed` box, its key on the current card,
+                    // A request's and the working tree's files: the `☐ Viewed` box (Design's Linear rounds), its key on the current card,
                     // its tip the sentence and the key (Design round 21, A1). A file changed since the mark keeps its `↻ v2` before the box.
                     .children(state.filter(|_| !viewing).map(|state| {
                         let ticked = state == State::Done;
                         let tip = if ticked {
-                            "Reviewed · ⇧V unmarks it"
+                            "Viewed · ⇧V unmarks it"
                         } else {
-                            "Mark reviewed  V"
+                            "Mark viewed  V"
                         };
                         let chip = (state == State::Stale).then(|| {
                             div()
@@ -389,7 +389,7 @@ impl Review {
                             .child(
                                 crate::reviewed::viewed_box(
                                     id("file-header-mark"),
-                                    "Reviewed",
+                                    "Viewed",
                                     ticked,
                                     active && !ticked,
                                 )

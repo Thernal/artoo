@@ -221,7 +221,6 @@ fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts {
         // The request being written first: it is over whatever page it was opened on.
         pieces: vec![
             pieces::create_form(requests.clone(), frame.clone()),
-            pieces::title_line(requests.clone()),
             outdated::since_piece(requests.clone(), services.clone()),
             pieces::done(requests.clone(), services),
         ],

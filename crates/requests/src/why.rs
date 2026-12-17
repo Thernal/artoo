@@ -4,7 +4,7 @@
 
 use crate::requests::Requests;
 use artoo_core::git::WebRemote;
-use artoo_ui_kit::hover::{self, Hover as _};
+use artoo_ui_kit::hover::Hover as _;
 use artoo_ui_kit::markdown::{self, Selecting};
 use artoo_ui_kit::marked::Marked;
 use artoo_ui_kit::{ISLAND_RADIUS, ROW_RADIUS, icons, px, theme};
@@ -302,39 +302,6 @@ impl Requests {
                         .with_priority(2),
                     ),
                 )
-                .into_any_element(),
-        )
-    }
-
-    /// The title of the open request's Changes, its own line over the diff's toolbar, the description's button at its
-    /// end (the title is not in the page's bar there).
-    pub fn render_title_line(
-        &mut self,
-        selecting: Option<Selecting>,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        let title = self.find(self.current?)?.title.clone();
-        let button = self.render_description(selecting, cx);
-        Some(
-            div()
-                .flex_none()
-                .h(px(44.))
-                .px(px(12.))
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .border_b_1()
-                .border_color(theme::island_border())
-                .text_size(px(13.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(theme::text())
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(hover::cut("changes-title", title)),
-                )
-                .children(button)
                 .into_any_element(),
         )
     }

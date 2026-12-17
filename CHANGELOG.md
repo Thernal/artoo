@@ -6,6 +6,8 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **A request's Changes as designed.** No title line over the diff (the title is the Overview's); each file's box
+  says Viewed.
 - **An agent's question as designed.** Its choices sit under its text with no box of their own: a plain number,
   the accent's checkbox or radio, the picked ones lit with the accent's tint, Up to you with who decides at the
   row's end, Send answer in the accent. The Inbox says a failed pipeline as the request's page does (Failed at
