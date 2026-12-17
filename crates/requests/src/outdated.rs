@@ -387,7 +387,6 @@ impl Requests {
                 span,
                 None,
                 body,
-                true,
                 Some(end(&key, open, true)),
             ))];
         }
@@ -448,7 +447,6 @@ impl Requests {
                     did,
                     commit,
                     open.then(|| code_block(&key, rows)),
-                    k == last,
                     Some(end(&key, open, k == last)),
                 ))
             })

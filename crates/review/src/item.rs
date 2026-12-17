@@ -52,7 +52,6 @@ impl ItemPage {
             bar: frame.piece(Slot::DiffBar, cx),
             under: frame.pieces(Slot::UnderBar, cx),
             menu_open: chrome.menu_open,
-            open_in: chrome.open_in,
             // What comes next once the last file is marked.
             cards: frame.pieces(Slot::OverRows, cx),
             alone: chrome.alone,

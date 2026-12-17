@@ -481,8 +481,6 @@ pub struct Chrome {
     pub border: Rgba,
     /// A menu is open (View ▾'s among them).
     pub menu_open: bool,
-    /// The app the diff's file opens in, ▾ the others.
-    pub open_in: Option<AnyElement>,
     /// The file as a page, where the review shows it so, with the tab's pins on it.
     pub alone: Option<AnyElement>,
     /// Zen shows one file at a time.

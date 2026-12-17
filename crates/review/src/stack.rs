@@ -16,15 +16,6 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The frame of the file the keyboard works in: the focus colour, quiet, so the card is told apart without standing
-/// out of the page (the owner, 2026-11-26: the design draws every card alike).
-fn current_ring() -> gpui::Rgba {
-    gpui::Rgba {
-        a: 0.4,
-        ..theme::focus()
-    }
-}
-
 /// The room between two files' cards.
 pub const CARD_GAP: f32 = 16.;
 /// The card's inset from the sides of the diff.
@@ -248,11 +239,8 @@ impl Review {
                     .border_1()
                     .when(!folded && !stuck, |s| s.border_b_0())
                     .when(stuck, |s| s.shadow_md())
-                    .border_color(if active {
-                        current_ring()
-                    } else {
-                        theme::island_border()
-                    })
+                    // Every card framed alike, as Design draws them: the files' list lights the current one.
+                    .border_color(theme::island_border())
                     .bg(theme::panel())
                     .font_family(theme::ui_font())
                     .text_size(px(13.))
@@ -642,13 +630,9 @@ impl Review {
             .or((!stack.matches.is_empty()).then_some(0))
     }
 
-    /// A row of a file's card: its sides framed (the current file's `current_ring`), and the last one closes the card.
-    pub fn card_row(&self, row: gpui::AnyElement, file: usize, last: bool) -> gpui::AnyElement {
-        let border = if file == self.file {
-            current_ring()
-        } else {
-            theme::island_border()
-        };
+    /// A row of a file's card: its sides framed, every card alike, and the last one closes the card.
+    pub fn card_row(&self, row: gpui::AnyElement, last: bool) -> gpui::AnyElement {
+        let border = theme::island_border();
         div()
             .w_full()
             .px(px(CARD_MARGIN))

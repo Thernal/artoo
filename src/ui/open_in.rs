@@ -11,9 +11,7 @@ use super::{Workspace, icons, px, theme};
 use crate::editor::{self, Editor};
 use crate::files::binary;
 use crate::platform;
-use gpui::{
-    AnyElement, ClickEvent, Context, MouseButton, MouseDownEvent, SharedString, div, prelude::*,
-};
+use gpui::{AnyElement, ClickEvent, Context, MouseButton, MouseDownEvent, div, prelude::*};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -447,68 +445,6 @@ impl Workspace {
                 .flex_none()
                 .child(main.rounded_r(px(0.)))
                 .child(more)
-                .into_any_element(),
-        )
-    }
-
-    /// The file's line's Open in: the app's icon with `Open in {app}  ⌥⌘O` as its tip, and a small ▾ for the
-    /// others. Icons, not words (Design round 21, F1; the same quiet 24 px squares as the card's other marks).
-    pub(super) fn open_in_chips(
-        &self,
-        this: gpui::WeakEntity<Self>,
-        cx: &gpui::App,
-    ) -> Option<AnyElement> {
-        let app = self
-            .open_target(cx)
-            .and_then(|(path, _)| self.open_app(&path, cx))?;
-        let tip: SharedString = format!("Open in {}  ⌥⌘O", app.name()).into();
-        let menu = this.clone();
-        let quiet = |id: &'static str, w: f32| {
-            div()
-                .id(id)
-                .h(px(24.))
-                .w(px(w))
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(super::ROW_RADIUS))
-                .cursor_pointer()
-                .hover(|s| s.bg(theme::hover()))
-        };
-        Some(
-            div()
-                .flex()
-                .flex_none()
-                .child(
-                    quiet("open-editor", 24.)
-                        .child(
-                            icons::icon("external")
-                                .size(px(14.))
-                                .text_color(theme::muted()),
-                        )
-                        .tip(tip)
-                        // On a card's header: not its fold.
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .on_click(move |_: &ClickEvent, _, cx| {
-                            cx.stop_propagation();
-                            this.update(cx, |this, cx| this.open_in(cx)).ok();
-                        }),
-                )
-                .child(
-                    quiet("open-in-more", 16.)
-                        .child(
-                            icons::icon("chevron")
-                                .size(px(12.))
-                                .text_color(theme::muted()),
-                        )
-                        .tip("Open in another app…")
-                        .on_mouse_down(MouseButton::Left, move |e: &MouseDownEvent, _, cx| {
-                            cx.stop_propagation();
-                            let at = e.position;
-                            menu.update(cx, |this, cx| this.open_in_menu(at, cx)).ok();
-                        }),
-                )
                 .into_any_element(),
         )
     }

@@ -17,10 +17,10 @@ use gpui::{AnyElement, App, ClickEvent, Entity, FontWeight, SharedString, div, p
 
 pub use artoo_requests_api::{DraftEvent, DraftLook, OnDraft, OnThread, ThreadEvent, ThreadLook};
 
-/// Where an open discussion's notes start, right of the fold chevron.
-pub(crate) const GUTTER: f32 = 20.;
-/// Where the notes' text starts: the gutter, the avatar and the gap after it.
-const TEXT_COLUMN: f32 = GUTTER + 40.;
+/// Where an open discussion's notes start: at the card's padding, no fold chevron before them (Design's `.thread`).
+pub(crate) const GUTTER: f32 = 0.;
+/// Where the notes' text starts: the 20 px face and the gap after it.
+const TEXT_COLUMN: f32 = GUTTER + 30.;
 
 /// Discussion `ix` of the request open, as `look` says, `requests` its entity.
 pub fn render_thread(
@@ -151,7 +151,6 @@ pub fn render_thread(
                 }
             })
     });
-    let last = t.notes.len() - 1;
     let mut editing = look.editing;
     let notes: Vec<AnyElement> = t
         .notes
@@ -210,7 +209,6 @@ pub fn render_thread(
                     })
                     .children(pills)
                     .into_any_element(),
-                n == last && history.is_empty(),
                 (bar.is_some() || (editable && reveal)).then(|| {
                     // `e` edits the last of one's notes in the discussion with the keyboard.
                     let key = (focused && look.mine == Some(note_id)).then_some("e");
@@ -247,25 +245,10 @@ pub fn render_thread(
             );
             // Hovering a note shows its reaction bar.
             let hover = on.clone();
-            let chevron = (n == 0).then(|| {
-                let fold = fold.clone();
-                discussion::fold_chevron(true)
-                    .id(("thread-fold", ix))
-                    .absolute()
-                    .left(px(-6.))
-                    .top(px(2.))
-                    .cursor_pointer()
-                    .tip("Fold  O")
-                    .on_click(move |_, _, cx| {
-                        cx.stop_propagation();
-                        fold(ThreadEvent::Fold(false), cx);
-                    })
-            });
             div()
                 .id(("note-hover", note_id as usize))
                 .relative()
                 .pl(px(GUTTER))
-                .children(chevron)
                 .when(note_waits && !sending, |s| s.opacity(FADED))
                 .child(note_el)
                 .on_hover(move |hovered: &bool, _, cx| {
@@ -287,27 +270,30 @@ pub fn render_thread(
         Some(editor) => editor.map(|editor| div().pl(px(TEXT_COLUMN)).child(editor)),
         None => can_act.then(|| {
             let (reply, resolve) = (on.clone(), on.clone());
+            // Design's `.reply`: under a rule across the card, your face, a quiet Reply…, Resolve as a plain button.
             div()
+                .mx(px(-14.))
+                .px(px(14.))
+                .py(px(6.))
                 .flex()
-                .items_start()
-                .gap(px(12.))
-                .pl(px(TEXT_COLUMN))
+                .items_center()
+                .gap(px(10.))
+                .border_t_1()
+                .border_color(theme::island_border())
+                .child(discussion::avatar(
+                    rq.login.as_deref().unwrap_or("you"),
+                    true,
+                    18.,
+                ))
                 .child(
                     div()
                         .id(("thread-reply", ix))
                         .flex_1()
                         .h(px(28.))
-                        .pl(px(10.))
-                        .pr(px(6.))
                         .flex()
                         .items_center()
-                        .rounded(px(8.))
-                        .border_1()
-                        .border_color(theme::selected())
-                        .bg(theme::base())
-                        .text_color(theme::muted())
+                        .text_color(theme::faint())
                         .cursor_text()
-                        .hover(|s| s.border_color(theme::muted()))
                         .child(div().flex_1().child("Reply…"))
                         // Keys show on the ringed discussion alone (#191): the others' act by click.
                         .children((!tight && focused).then(|| keys::caps("r", keys::On::Plain)))
@@ -331,7 +317,7 @@ pub fn render_thread(
                         label,
                         focused.then_some("x"),
                         None,
-                        Kind::Plain,
+                        Kind::Quiet,
                         false,
                     )
                     .h(px(28.))
@@ -567,7 +553,6 @@ pub fn render_draft(
                             Some(look.selecting),
                             cx,
                         ),
-                        true,
                         None,
                         None,
                     )))

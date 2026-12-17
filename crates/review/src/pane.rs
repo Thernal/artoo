@@ -4,14 +4,13 @@
 //! an image). What other features put on it comes drawn in a `PaneLook`; a click on it goes to the host
 //! (`PaneEvent`).
 
-use crate::diff_view::{file_tag, kind_letter};
+use crate::diff_view::file_tag;
 use crate::review::{Host, PaneEvent, Review};
 use crate::reviewed::State;
 use crate::toolbar::ToolRoom;
 use artoo_review_api::viewers::Drawing;
 use artoo_review_api::{SinceRead, ToolbarFold};
 use artoo_ui_kit::components;
-use artoo_ui_kit::format::plural;
 use artoo_ui_kit::hover::Hover;
 use artoo_ui_kit::{ISLAND_RADIUS, ROW_RADIUS, hover, island, keys, px, theme};
 use gpui::{
@@ -27,8 +26,6 @@ pub struct PaneLook {
     pub border: Rgba,
     /// Over the file's line, in order: a new request's switch, the since bar, the toolbar.
     pub top: Vec<AnyElement>,
-    /// On the file's line after its changes: the app it opens in.
-    pub open_in: Option<AnyElement>,
     /// Over the rows, in order: the find bar, the go-to-line prompt, the done card.
     pub over: Vec<AnyElement>,
     /// The file as a page, when it is shown so (`shows_page`).
@@ -68,14 +65,10 @@ impl Review {
         let PaneLook {
             border,
             top,
-            open_in,
             over,
             alone,
         } = look;
         let file = diff.files.get(self.file);
-        // With every file in one scroll, the cards' heads carry no Open in (Design's Linear card head); one file
-        // shown, its line does (#188).
-        let open_in = open_in.filter(|_| self.stack.is_none());
         let event = |event: fn() -> PaneEvent| {
             let host = host.clone();
             move |_: &ClickEvent, _: &mut gpui::Window, cx: &mut gpui::App| host.pane(event(), cx)
@@ -194,7 +187,8 @@ impl Review {
                     .px_4()
                     .border_b_1()
                     .border_color(theme::island_border())
-                    .child(kind_letter(f, false))
+                    // Its kind of file as its glyph, as Design's file line (`KT`).
+                    .child(artoo_ui_kit::icons::file_icon(f.path(), 14.))
                     .map(|s| {
                         let path = hover::path_named("file-path", path);
                         // Changed since it was ticked: said beside the path (#209).
@@ -244,6 +238,24 @@ impl Review {
                     )
                     // Changed since the version you viewed: its steps (Design round 87, D1).
                     .children(self.since_step(self.file))
+                    // Its counts before the box, as Design's file line: `+2 −0  ☐ Viewed`.
+                    .child(
+                        div()
+                            .flex_none()
+                            .flex()
+                            .gap_1()
+                            .text_size(px(12.))
+                            .child(
+                                div()
+                                    .text_color(theme::added())
+                                    .child(format!("+{}", f.added)),
+                            )
+                            .child(
+                                div()
+                                    .text_color(theme::removed())
+                                    .child(format!("−{}", f.removed)),
+                            ),
+                    )
                     .children(
                         self.review_chip(self.file, &host, cx)
                             .map(|chip| chip.on_click(event(|| PaneEvent::Review))),
@@ -254,9 +266,6 @@ impl Review {
                             .flatten()
                             .map(|n| div().text_color(theme::warning()).child(n)),
                     )
-                    .children(self.change_nav(&host))
-                    // The file in the app it belongs to, at the change (#78); ▾ the others.
-                    .children(open_in)
                     .children(mode_note.clone().map(|n| {
                         let unavailable = n.starts_with("Structural diff");
                         div()
@@ -388,53 +397,6 @@ impl Review {
                     })
                     .into_any_element(),
             ))
-    }
-
-    /// The file's changes and the way between them: `± 1` (`± 2/3` once stepped), ↑ and ↓ (n and p step too); all
-    /// of it goes in a diff under 600 px (#80). On the file's line, or on the active card's header (#188).
-    pub(crate) fn change_nav(&self, host: &Rc<dyn Host>) -> Option<Div> {
-        (!self.changes.is_empty()).then(|| {
-            let total = self.changes.len();
-            div()
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(px(2.))
-                // The header's own click folds the card.
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .when(!self.tight, |s| {
-                    let (words, tip) = match self.change_at {
-                        Some(at) => (
-                            format!("± {}/{total}", at + 1),
-                            format!("Change {} of {total} in this file", at + 1),
-                        ),
-                        None => (
-                            format!("± {total}"),
-                            format!("{} in this file", plural(total, "change")),
-                        ),
-                    };
-                    // No ↑ ↓ beside it (the owner, 2026-11-26: not in the design, and n p step already); a click
-                    // steps to the next change.
-                    let host = host.clone();
-                    s.child(
-                        div()
-                            .id("change-at")
-                            .mr(px(4.))
-                            .px(px(4.))
-                            .rounded(px(ROW_RADIUS))
-                            .text_size(px(12.))
-                            .text_color(theme::muted())
-                            .cursor_pointer()
-                            .hover(|s| s.bg(theme::hover()).text_color(theme::text()))
-                            .child(words)
-                            .tip_two(tip, keys::text("Next  n · Previous  p").into_owned())
-                            .on_click(move |_, _, cx| {
-                                cx.stop_propagation();
-                                host.pane(PaneEvent::Step { forward: true }, cx)
-                            }),
-                    )
-                })
-        })
     }
 
     /// The header of the card at the top of the rows, kept there while its rows scroll under it (#188, Design A3):

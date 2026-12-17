@@ -651,8 +651,6 @@ pub struct ColumnLook {
     pub under: Vec<AnyElement>,
     /// View ▾'s menu is open.
     pub menu_open: bool,
-    /// On the file's line after its changes: the app it opens in.
-    pub open_in: Option<AnyElement>,
     /// Over the rows once the last file is marked: the parts' cards.
     pub cards: Vec<AnyElement>,
     /// The file as a page, when it is shown so.
@@ -772,8 +770,6 @@ pub trait Host {
     /// Pinned row `row` (a discussion, a pending comment, an agent's note, the composer, the `c` prompt),
     /// `indent` from the left; `active` in the file the keyboard works in.
     fn pin(&self, row: Row, active: bool, indent: f32, cx: &App) -> gpui::AnyElement;
-    /// Open in, on the header of the card the keyboard works in (#188): the file in its app, ▾ the others.
-    fn open_in(&self, cx: &App) -> Option<gpui::AnyElement>;
     /// File `file`, a document, drawn as a page.
     fn page(&self, file: usize, cx: &App) -> gpui::AnyElement;
     /// File `file` just opened: its rows fade in (#56, 9).

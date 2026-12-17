@@ -1,7 +1,7 @@
 //! Drawing one row of a file diff, and the small controls above it.
 
 use crate::select::Sel;
-use artoo_core::git::{ChangeKind, FileDiff, LineKind};
+use artoo_core::git::LineKind;
 use artoo_core::rows::{self, Cell, FileData, Row, Side};
 use artoo_core::storage::MarkStyle;
 use artoo_ui_kit::hover::{CutInTip, TipOwned};
@@ -529,45 +529,6 @@ fn tints(kind: LineKind) -> (Option<Rgba>, Option<Rgba>) {
         LineKind::Added => (Some(theme::added_line()), Some(theme::added_gutter())),
         LineKind::Removed => (Some(theme::removed_line()), Some(theme::removed_gutter())),
     }
-}
-
-/// A file's change as the colour of its name, beside its icon (the developer, 2026-10-23: a letter
-/// there as well looked odd): added green, deleted red, modified the accent, renamed or copied
-/// their own, a type change the warning's; reviewed, a step fainter.
-pub fn change_color(file: &FileDiff, reviewed: bool) -> gpui::Rgba {
-    let color = match file.change {
-        ChangeKind::Added => theme::added(),
-        ChangeKind::Deleted => theme::removed(),
-        ChangeKind::Modified => theme::accent(),
-        ChangeKind::Renamed | ChangeKind::Copied => theme::renamed(),
-        ChangeKind::TypeChanged => theme::warning(),
-    };
-    if reviewed {
-        gpui::Rgba { a: 0.55, ..color }
-    } else {
-        color
-    }
-}
-
-/// A file's kind as its status letter, coloured, before its name (Design round 21, A1): `M`, `A`, `D`, `R`, `C`, `T`.
-pub fn kind_letter(file: &FileDiff, reviewed: bool) -> gpui::Div {
-    let letter = match file.change {
-        ChangeKind::Added => "A",
-        ChangeKind::Deleted => "D",
-        ChangeKind::Modified => "M",
-        ChangeKind::Renamed => "R",
-        ChangeKind::Copied => "C",
-        ChangeKind::TypeChanged => "T",
-    };
-    gpui::div()
-        .flex_none()
-        .w(artoo_ui_kit::px(14.))
-        .flex()
-        .justify_center()
-        .text_size(artoo_ui_kit::px(11.))
-        .font_weight(gpui::FontWeight::BOLD)
-        .text_color(change_color(file, reviewed))
-        .child(letter)
 }
 
 /// What a working-tree file's part is, as the glyph on its card's side (Design round 14, W2) with its sentence as the

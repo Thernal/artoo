@@ -312,7 +312,6 @@ impl Frame for TabFrame {
             .unwrap_or_else(|_| Chrome {
                 border: artoo_ui_kit::theme::island_border(),
                 menu_open: false,
-                open_in: None,
                 alone: None,
                 zen_one: false,
                 typing: None,

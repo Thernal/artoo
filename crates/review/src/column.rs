@@ -64,7 +64,6 @@ impl Review {
             bar,
             under,
             menu_open,
-            open_in,
             cards,
             alone,
             zen_one,
@@ -99,7 +98,6 @@ impl Review {
         let look = PaneLook {
             border,
             top,
-            open_in,
             over: find.into_iter().chain(goline).chain(cards).collect(),
             alone,
         };

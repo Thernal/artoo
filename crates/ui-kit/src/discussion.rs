@@ -56,33 +56,27 @@ impl Source {
 /// The card of a discussion: a quiet surface, a rail on its left edge in the source's colour bending with the card's
 /// corners (`Source::rail`).
 pub fn frame(source: Source, selected: bool) -> Div {
-    // The one the keys act on wears a ring (#191, Design K2); it takes its width out of the padding, so the text
-    // does not move.
-    const RING: f32 = 2.;
+    // Design's `.thread`: a card with its edge all round (an agent's or a pending one's in its colour); the one the keys
+    // act on wears the focus colour (#191, Design K2).
+    let edge = match source {
+        Source::GitLab => theme::island_border(),
+        other => gpui::Rgba {
+            a: 0.3,
+            ..other.rail()
+        },
+    };
     div()
         .relative()
         .w_full()
         .max_w(px(720.))
         .flex()
         .flex_col()
-        .rounded(px(10.))
+        .rounded(px(8.))
         .bg(theme::panel())
-        .when(selected, |s| {
-            s.border(px(RING))
-                .border_color(theme::focus())
-                .pl(px(14. - RING))
-                .pr(px(14. - RING))
-                .pt(px(10. - RING))
-                .pb(px(12. - RING))
-        })
-        .when(!selected, |s| {
-            s.border_l(px(RING))
-                .border_color(source.rail())
-                .pl(px(14. - RING))
-                .pr(px(14.))
-                .pt(px(10.))
-                .pb(px(12.))
-        })
+        .border_1()
+        .border_color(if selected { theme::focus() } else { edge })
+        .px(px(14.))
+        .pt(px(12.))
         .font_family(theme::ui_font())
         .text_size(px(13.))
         .line_height(px(20.))
@@ -212,8 +206,8 @@ pub type Who = (Card, i64);
 /// What builds a card when it shows.
 pub type Card = std::rc::Rc<dyn Fn(&mut gpui::Window, &mut gpui::App) -> gpui::AnyView>;
 
-/// One note: avatar | name, role, time | body below the name. `last` leaves out the timeline line
-/// that joins this avatar to the next. `who`: the author's card and the note's time (#53).
+/// One note as Design's `.note`: a 20 px face | the name, its role and when | what was said under the name; notes
+/// stand apart by their room, no line between faces. `who`: the author's card and the note's time (#53).
 #[allow(clippy::too_many_arguments)]
 pub fn note(
     author: &str,
@@ -221,7 +215,6 @@ pub fn note(
     role: Option<&'static str>,
     time: String,
     body: AnyElement,
-    last: bool,
     action: Option<AnyElement>,
     who: Option<Who>,
 ) -> Div {
@@ -235,13 +228,13 @@ pub fn note(
         let card = card.clone();
         div()
             .id(SharedString::from(format!("who-face-{key}")))
-            .child(avatar(author, me, 28.))
+            .child(avatar(author, me, 20.))
             .when_some(card, |s, card| s.card(move |w, cx| card(w, cx)))
     };
     let name = div()
         .id(SharedString::from(format!("who-name-{key}")))
         .flex_none()
-        .font_weight(FontWeight::SEMIBOLD)
+        .font_weight(FontWeight::MEDIUM)
         .child(if me {
             "You".to_owned()
         } else {
@@ -254,24 +247,15 @@ pub fn note(
             .id(SharedString::from(format!("who-time-{key}")))
             .flex_none()
             .text_size(px(12.))
-            .text_color(theme::muted())
-            .child(format!("· {time}"))
+            .text_color(theme::faint())
+            .child(time)
             .when_some(when, |s, t| s.tip(crate::hover::full_date(t)))
     });
     div()
         .relative()
         .flex()
-        .gap(px(12.))
-        .pb(px(16.))
-        .children((!last).then(|| {
-            div()
-                .absolute()
-                .left(px(13.5))
-                .top(px(32.))
-                .bottom(px(2.))
-                .w(px(1.))
-                .bg(theme::selected())
-        }))
+        .gap(px(10.))
+        .pb(px(12.))
         .child(face)
         .child(
             div()
@@ -320,34 +304,24 @@ pub fn note(
 /// saying what the code became, not a box of its own): a ring with the commit's glyph for its face, `title` and the
 /// quieter `what` on the name's line, the commit (`detail`) under them — each whole, going on to the next line where
 /// the column is narrow (the owner, 2026-11-27: never cut) —, `action` at the top of its end, the line's text under
-/// them; the thread's line runs on from its face unless it is the `last`.
+/// them.
 pub fn change_note(
     key: impl Into<SharedString>,
     title: String,
     what: String,
     detail: Option<String>,
     body: Option<AnyElement>,
-    last: bool,
     action: Option<AnyElement>,
 ) -> Div {
     let key: SharedString = key.into();
     div()
         .relative()
         .flex()
-        .gap(px(12.))
-        .pb(px(16.))
-        .children((!last).then(|| {
-            div()
-                .absolute()
-                .left(px(13.5))
-                .top(px(32.))
-                .bottom(px(2.))
-                .w(px(1.))
-                .bg(theme::selected())
-        }))
+        .gap(px(10.))
+        .pb(px(12.))
         .child(
             div()
-                .size(px(28.))
+                .size(px(20.))
                 .flex_none()
                 .flex()
                 .items_center()
@@ -356,7 +330,7 @@ pub fn change_note(
                 .bg(theme::hover())
                 .child(
                     crate::icons::icon("git-commit")
-                        .size(px(14.))
+                        .size(px(12.))
                         .text_color(theme::muted()),
                 ),
         )
@@ -390,7 +364,7 @@ pub fn change_note(
                                         .flex_wrap()
                                         .items_center()
                                         .gap_x(px(6.))
-                                        .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
+                                        .child(div().font_weight(FontWeight::MEDIUM).child(title))
                                         .children((!what.is_empty()).then(|| {
                                             div()
                                                 .text_size(px(12.))

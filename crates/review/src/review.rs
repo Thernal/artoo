@@ -505,7 +505,7 @@ impl Review {
                     } else {
                         element
                     };
-                    review.card_row(element, file, stack.last_of_block(ix))
+                    review.card_row(element, stack.last_of_block(ix))
                 }
                 _ => element,
             }

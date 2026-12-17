@@ -1597,7 +1597,6 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
                         Some(selecting),
                         cx,
                     ),
-                    true,
                     None,
                     None,
                 ))

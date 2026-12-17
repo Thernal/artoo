@@ -6,6 +6,11 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **A discussion in the diff as Design's card.** Its edge all round (an agent's or a pending one's in its colour), a
+  20 px face, the name and when, no line between the notes and no fold chevron (O still folds); Reply under a rule
+  across the card, with your face and Resolve as a plain button. Every file's card is framed alike (the files'
+  list lights the current one); one file shown, its line is its glyph, path, counts and Viewed, with no change
+  count or Open in (⌥⌘O and the bar's menu still open it).
 - **Design over the older rules.** A request's page has no orange public edge along its top, and its bar no
   pipeline chip (the Overview's pills and the side panel say the pipeline). The Changes' toolbar is All changes,
   Since you viewed and Compare…, then Split · Unified and View: no Commits chip, no files count, Expand all and

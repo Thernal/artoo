@@ -174,7 +174,7 @@ pub fn viewer() -> Viewer {
                     .unwrap_or_else(|| div().flex_1().into_any_element());
             }
             match d.review.downcast_ref::<Review>() {
-                Some(review) => review.card_row(d.host.page(d.ix, cx), d.ix, true),
+                Some(review) => review.card_row(d.host.page(d.ix, cx), true),
                 None => d.host.page(d.ix, cx),
             }
         }),
