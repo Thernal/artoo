@@ -491,7 +491,7 @@ impl Render for Workspace {
                 // Its menu under the pane's head, where the clock is (Design round 73 B1); off the Inbox's list, h is
                 // the files' as everywhere.
                 if this.inbox && this.at_inbox() && this.zone != zones::Zone::Tool {
-                    let at = gpui::point(window.viewport_size().width - px(320.), px(92.));
+                    let at = gpui::point(window.viewport_size().width - px(320.), px(56.));
                     this.snooze_menu(at, cx)
                 } else {
                     this.zone_horizontal(false, cx)

@@ -27,7 +27,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   branch when it is checked out, and Add to the batch, whose suggestions land as one commit. Neither writes over
   changes of your own to the file, nor over lines that changed since.
 - **Snooze in the Inbox** (H, or the clock in its head): later today, tomorrow at nine or next Monday at nine; the
-  row leaves every list and count until then and comes back unread. Undo in its toast.
+  row leaves every list and count until then and comes back unread. Undo in its toast. An agent's answer has the
+  clock in its head too.
 - **The Inbox's head as designed**: its tabs at the left, Filter and Display at the right; Filter's field comes with
   ⌘F; no "Updated" word beside the title bar's fetch.
 - **Settings at the menu's foot**, under Plugins, in place of the title bar's gear; ⌘, as before.

@@ -157,6 +157,8 @@ pub enum AnswerEvent {
     Open(u64),
     /// For later; its "done" resolved.
     Done,
+    /// The clock in its head (Design round 73 A2): the Inbox's Snooze menu, opened at the click.
+    Snooze(gpui::Point<gpui::Pixels>),
 }
 
 /// How the tab answers clicks on the agents' answers.

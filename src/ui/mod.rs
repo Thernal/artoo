@@ -1927,6 +1927,9 @@ impl Workspace {
             settings.keys_seen = true;
             settings.save();
         }
+        // A snapshot of Welcome with its Recent list reopens nothing (the gallery's `welcome` with recent folders).
+        #[cfg(feature = "snapshot")]
+        let open_recent = open_recent && std::env::var_os("ARTOO_SNAPSHOT_WELCOME").is_none();
         let start = path.or_else(|| {
             open_recent
                 .then(|| recent.first().map(|(p, _)| p.clone()))

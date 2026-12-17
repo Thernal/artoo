@@ -744,27 +744,24 @@ pub fn unread_row(unread: usize, on: &OnInbox) -> AnyElement {
         .into_any_element()
 }
 
-/// The band over the rows read before the Inbox was opened: `Earlier 2`, as the requests' groups are, its chevron
-/// folding them (Design round 73, A1).
+/// The head over the rows read before the Inbox was opened: `Earlier 2`, as the lists' groups are (no fill, its name
+/// in body type, its count faint), its chevron folding them (Design round 73, A1).
 pub fn earlier_band(count: usize, shut: bool, fold: Rc<dyn Fn(&mut App)>) -> AnyElement {
     div()
         .flex_none()
-        .px(px(16.))
-        .pt(px(12.))
-        .pb(px(4.))
+        .px(px(10.))
+        .pt(px(6.))
         .child(
             div()
                 .id("inbox-earlier")
-                .h(px(24.))
-                .mx(px(-8.))
-                .px(px(8.))
+                .h(px(34.))
+                .px(px(6.))
                 .flex()
                 .items_center()
                 .gap(px(6.))
                 .rounded(px(ROW_RADIUS))
-                .bg(theme::base())
+                .hover(|s| s.bg(theme::hover()))
                 .cursor_pointer()
-                .text_size(px(12.))
                 .child(
                     icons::icon(if shut {
                         "chevron-right"
@@ -777,17 +774,15 @@ pub fn earlier_band(count: usize, shut: bool, fold: Rc<dyn Fn(&mut App)>) -> Any
                 )
                 .child(
                     div()
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .text_color(theme::muted())
+                        .text_size(px(tokens::FONT_SIZE_BODY))
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .text_color(theme::body())
                         .child("Earlier"),
                 )
                 .child(
                     div()
                         .flex_none()
-                        .px(px(6.))
-                        .rounded_full()
-                        .bg(theme::hover())
-                        .text_size(px(11.))
+                        .text_size(px(tokens::FONT_SIZE_SMALL))
                         .text_color(theme::faint())
                         .child(count.to_string()),
                 )

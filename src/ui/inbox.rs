@@ -234,14 +234,21 @@ impl Workspace {
         };
         let entries = (requests.snooze_choices().into_iter())
             .map(|(words, until)| {
+                // Its time, without the day its words already say: Later today 12:30, Tomorrow 09:00.
+                let when = ahead(until);
+                let when = (when
+                    .strip_prefix("Today ")
+                    .or(when.strip_prefix("Tomorrow ")))
+                .map_or_else(|| when.clone(), str::to_owned);
                 super::menu::Entry::new(
                     words,
                     super::menu::Act::new(move |this, _, cx| this.snooze_current(until, cx)),
                 )
-                .detail(super::format::ahead(until))
+                .detail(when)
             })
             .collect();
-        self.open_menu(at, vec![entries], cx);
+        // Under the clock clicked, not over the head's buttons.
+        self.open_menu(Point::new(at.x, at.y + px(18.)), vec![entries], cx);
     }
 
     /// The row selected snoozed until `until`: the next one selected, a toast to undo it.
@@ -260,8 +267,7 @@ impl Workspace {
         if let Some(&first) = self.inbox_rows(cx).first() {
             self.inbox_select(first, cx);
         }
-        let words = Words::new(format!("Snoozed till {}", super::format::ahead(until)))
-            .about(snoozed.about);
+        let words = Words::new(format!("Snoozed till {}", ahead(until))).about(snoozed.about);
         self.toasts
             .update(cx, |t, cx| t.show_with(words, "Undo", snoozed.undo, cx));
         cx.notify();
@@ -468,6 +474,7 @@ impl Workspace {
                 }
                 AnswerEvent::Open(id) => this.open_agent_note(id, cx),
                 AnswerEvent::Done => this.inbox_done(cx),
+                AnswerEvent::Snooze(at) => this.snooze_menu(at, cx),
             })
             .ok();
         })
@@ -532,5 +539,43 @@ impl artoo_requests_api::InboxHost for InboxHost {
 
     fn act(&self, event: InboxEvent, cx: &mut App) {
         self.0.update(cx, |this, cx| this.inbox_act(event, cx)).ok();
+    }
+}
+
+/// A time ahead, for a row that says when something comes back (Snooze, Design round 73 B1): `Today 15:04`,
+/// `Tomorrow 09:00`, the weekday within a week (`Mon 09:00`), then `Nov 28 09:00`.
+fn ahead(time: i64) -> String {
+    ahead_at(artoo_ui_kit::format::now(), time)
+}
+
+fn ahead_at(now: i64, time: i64) -> String {
+    use artoo_ui_kit::format::{clock, date, local_offset, month_day};
+    let day = |t: i64| (t + local_offset(t)).div_euclid(86400);
+    let at = clock(time);
+    match day(time) - day(now) {
+        ..=0 => format!("Today {at}"),
+        1 => format!("Tomorrow {at}"),
+        2..7 => {
+            const DAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+            format!("{} {at}", DAYS[day(time).rem_euclid(7) as usize])
+        }
+        _ => format!("{} {at}", month_day(&date(time)).unwrap_or_default()),
+    }
+}
+
+#[cfg(test)]
+mod ahead_tests {
+    use super::ahead_at;
+    use artoo_ui_kit::format::local_offset;
+
+    #[test]
+    fn a_time_ahead_says_today_tomorrow_the_weekday_then_the_date() {
+        // Noon of day 20 000 (Friday, 2024-10-04) in local time.
+        let noon = 20_000 * 86400 + 43200;
+        let now = noon - local_offset(noon);
+        assert!(ahead_at(now, now + 3 * 3600).starts_with("Today "));
+        assert!(ahead_at(now, now + 86400).starts_with("Tomorrow "));
+        assert!(ahead_at(now, now + 3 * 86400).starts_with("Mon "));
+        assert!(ahead_at(now, now + 10 * 86400).starts_with("Oct 14 "));
     }
 }

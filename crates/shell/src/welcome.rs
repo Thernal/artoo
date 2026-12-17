@@ -98,7 +98,7 @@ fn page(page: Page, host: Rc<dyn WelcomeHost>, frame: Rc<dyn Frame>) -> AnyEleme
                                         .flex_none()
                                         .text_size(px(12.))
                                         .text_color(theme::faint())
-                                        .child(artoo_ui_kit::format::day_word(at))
+                                        .child(day_word(at))
                                 }))
                                 .on_click(move |_, window, cx| go.recent(path.clone(), window, cx))
                         }),
@@ -368,4 +368,38 @@ fn choice(
                 .child(icons::icon(icon).size(px(15.)).text_color(theme::muted())),
         )
         .child(two_lines((id, 0usize), title.to_owned(), text.to_owned()))
+}
+
+/// The day of a time for a row that names days (Welcome's Recent, Design round 73): `Today`, `Yesterday`, then
+/// `Nov 28` within the year and the year alone.
+fn day_word(time: i64) -> String {
+    day_word_at(artoo_ui_kit::format::now(), time)
+}
+
+fn day_word_at(now: i64, time: i64) -> String {
+    use artoo_ui_kit::format::{date, local_offset, month_day};
+    let day = |t: i64| (t + local_offset(t)).div_euclid(86400);
+    match day(now) - day(time) {
+        ..=0 => "Today".to_owned(),
+        1 => "Yesterday".to_owned(),
+        _ if now - time < 31_536_000 => month_day(&date(time)).unwrap_or_default(),
+        _ => date(time)[..4].to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod day_tests {
+    use super::day_word_at;
+    use artoo_ui_kit::format::local_offset;
+
+    #[test]
+    fn a_day_word_says_today_yesterday_then_the_date() {
+        // Noon of day 20 000 (2024-10-04) in local time.
+        let noon = 20_000 * 86400 + 43200;
+        let now = noon - local_offset(noon);
+        assert_eq!(day_word_at(now, now - 5 * 3600), "Today");
+        assert_eq!(day_word_at(now, now - 86400), "Yesterday");
+        assert_eq!(day_word_at(now, now - 9 * 86400), "Sep 25");
+        assert_eq!(day_word_at(now, now - 400 * 86400), "2023");
+    }
 }
