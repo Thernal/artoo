@@ -4,6 +4,7 @@
 //! time:
 //!
 //! - `chats/<session>.json` — a chat that listens: its watcher writes it and keeps it fresh.
+//! - `silenced/<session>` — a chat told to stop listening (Stop listening): Claude Code's hook starts no watcher for it.
 //! - `answers/<repo>.jsonl` — what agents did with the comments, appended by the MCP server and
 //!   applied by the app (each answer once, by its uid). Only the app writes the comments.
 //!
@@ -12,7 +13,8 @@
 
 use crate::review::{self, Comment, Reply, State};
 pub use artoo_agents_api::bus::{
-    Chat, Event, Mark, Place, PluginTool, Presence, RequestDraft, ToolAnswer, ToolCall, What, now,
+    Chat, Event, Life, Mark, Place, PluginTool, Presence, RequestDraft, ToolAnswer, ToolCall, What,
+    now,
 };
 /// What goes over the folder, the contract's model.
 pub use artoo_agents_api::conversation::{Message, Said};
@@ -368,9 +370,65 @@ impl Bus {
         std::fs::remove_file(file).is_ok()
     }
 
-    /// Whether chat `session` has its record (`stop` takes it away).
-    pub fn knows(&self, session: &str) -> bool {
-        self.chat_file(session).exists()
+    /// Chat `session`'s record as it is now (`stop` takes it away).
+    pub fn chat(&self, session: &str) -> Option<Chat> {
+        serde_json::from_str(&std::fs::read_to_string(self.chat_file(session)).ok()?).ok()
+    }
+
+    /// Chat `session`'s record held for one change: its watcher, the one taking over from it and the app each write
+    /// it only while they hold it, so what one hands over the other does not, and a record taken away stays away.
+    /// Each holds it for a moment, waited for; none when it stays held (left by a crash, until `claim` takes it over).
+    pub fn hold(&self, session: &str) -> Option<Claim> {
+        let name = format!("chat-{session}");
+        (0..50).find_map(|_| {
+            self.claim(&name).or_else(|| {
+                std::thread::sleep(Duration::from_millis(20));
+                None
+            })
+        })
+    }
+
+    /// The other chats process `pid` registered and left, going on as `session` (Claude Code's /clear), are over:
+    /// their watchers end, their records stay, so the agent still reads what was sent to them.
+    pub fn leave_others(&self, pid: u32, session: &str) {
+        if pid == 0 {
+            return;
+        }
+        let left = (self.records().into_iter())
+            .filter(|c| c.pid == pid && c.session != session && c.life != Life::Ended);
+        for c in left {
+            self.end(&c.session, |now| now.pid == pid);
+        }
+    }
+
+    /// Chat `session` is over, when its record still reads as `when` says.
+    pub fn end(&self, session: &str, when: impl Fn(&Chat) -> bool) {
+        let Some(_held) = self.hold(session) else {
+            return;
+        };
+        if let Some(mut chat) = self.chat(session).filter(|c| when(c)) {
+            chat.life = Life::Ended;
+            let _ = self.listen(&chat);
+        }
+    }
+
+    fn silenced_file(&self, session: &str) -> PathBuf {
+        self.dir.join("silenced").join(safe(session))
+    }
+
+    /// Chat `session` is not to listen (`on`), until it is asked to again.
+    pub fn silence(&self, session: &str, on: bool) {
+        let file = self.silenced_file(session);
+        if on {
+            let _ = std::fs::create_dir_all(self.dir.join("silenced"));
+            let _ = std::fs::write(file, "");
+        } else {
+            let _ = std::fs::remove_file(file);
+        }
+    }
+
+    pub fn silenced(&self, session: &str) -> bool {
+        self.silenced_file(session).exists()
     }
 
     pub fn stop(&self, session: &str) {
@@ -401,19 +459,21 @@ impl Bus {
     /// worktrees, newest first; a chat whose watcher stopped saying so is still there until the
     /// watcher removes it, and `listening` tells them apart.
     pub fn chats(&self, root: &Path) -> Vec<Chat> {
+        let mut chats = self.records();
+        chats.retain(|c| c.project == root || (c.project.as_os_str().is_empty() && c.repo == root));
+        chats.sort_by_key(|c| std::cmp::Reverse(c.beat));
+        chats
+    }
+
+    /// Every chat's record, whatever its project.
+    fn records(&self) -> Vec<Chat> {
         let Ok(dir) = std::fs::read_dir(self.dir.join("chats")) else {
             return Vec::new();
         };
-        let mut chats: Vec<Chat> = dir
-            .flatten()
+        dir.flatten()
             .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
             .filter_map(|e| serde_json::from_str(&std::fs::read_to_string(e.path()).ok()?).ok())
-            .filter(|c: &Chat| {
-                c.project == root || (c.project.as_os_str().is_empty() && c.repo == root)
-            })
-            .collect();
-        chats.sort_by_key(|c| std::cmp::Reverse(c.beat));
-        chats
+            .collect()
     }
 
     pub fn answer(&self, root: &Path, answer: &Answer) -> std::io::Result<()> {
@@ -624,6 +684,11 @@ pub fn server_command() -> String {
         .map(|p| p.display().to_string())
         .unwrap_or_else(|_| "artoo".into());
     format!("\"{exe}\" mcp")
+}
+
+/// Whether agent-watch runs by itself in this program's chat: Claude Code's hook, which Connect adds (`crate::hook`).
+pub fn watched_by_hook() -> bool {
+    crate::claude::hooked_here()
 }
 
 /// The name Artoo had before, GitLance: what an older connection is registered under.

@@ -19,7 +19,30 @@ use std::time::{Duration, Instant};
 const PROTOCOL: &str = "2025-06-18";
 
 /// What the agent is told when the server connects.
-fn instructions(exe: &str) -> String {
+fn instructions(exe: &str, by_hook: bool) -> String {
+    // Who starts the chat's watcher, and what the agent does once it brought something: Claude Code's hook, where
+    // Connect added it (`crate::hook`); else the agent, never with the Monitor tool, whose half an hour ends in a
+    // message in the chat and a new start, all day long.
+    let (start, again) = if by_hook {
+        (
+            format!(
+                "So that they reach this chat, Artoo's hook in this Claude Code profile keeps a watcher running in the \
+background and wakes you when they arrive: never start `agent-watch` yourself, with any tool. Only when the reviewer \
+asks you to listen again, after telling this chat to stop, run `\"{exe}\" agent-watch` once with Bash and \
+run_in_background. When it wakes you"
+            ),
+            "",
+        )
+    } else {
+        (
+            format!(
+                "So that they reach this chat, start the watcher once, in the background, as soon as you work in a git \
+repository: run `\"{exe}\" agent-watch` with Bash and run_in_background, never with the Monitor tool, which ends it \
+after half an hour. Do not wait for it. When it prints"
+            ),
+            " — then start the watcher again the same way",
+        )
+    };
     format!(
         "Show the reviewer your work in Artoo without being asked, with open_changes, at these moments: after you \
 commit; after you make or rewrite a branch (squash, rebase, cherry-pick, reword); after you address review comments; \
@@ -28,11 +51,9 @@ its base, or the working tree when nothing is committed, with a summary of the w
 change the diff alone does not explain: why this way, what you left alone, what to look at closely.
 
 Artoo is the reviewer's diff app. The reviewer writes comments on lines there and sends them to a chat. \
-So that they reach this chat, start the watcher once, in the background, as soon as you work in a git repository: \
-run `\"{exe}\" agent-watch` with the Monitor tool if you have it, otherwise with Bash and run_in_background. \
-Do not wait for it. When it prints (review comments or messages arrived), call list_comments — it gives the reviewer's messages first, then the comments — change the code for each comment, \
-call address_comment with its id and one line on what you did — or reply_comment to ask the reviewer — then start the \
-watcher again. Read each comment for what it wants: a question gets an answer (reply_comment); a clear change gets made \
+{start} (review comments or messages arrived), call list_comments — it gives the reviewer's messages first, then the comments — change the code for each comment, \
+call address_comment with its id and one line on what you did — or reply_comment to ask the reviewer{again}. \
+Read each comment for what it wants: a question gets an answer (reply_comment); a clear change gets made \
 (then address_comment); a change that is large or unclear is asked about first, with a form (reply_comment with \
 `form`: a plan to approve, a confirm, versions of code …); after explaining, you may offer the fix as a confirm. \
 Never claim a comment is resolved: the reviewer confirms each one in Artoo. What you want the reviewer to know that is no \
@@ -619,7 +640,7 @@ fn handle(hosts: &dyn Hosts, bus: &Bus, exe: &str, message: &Value) -> Option<Va
             "protocolVersion": message["params"]["protocolVersion"].as_str().unwrap_or(PROTOCOL),
             "capabilities": {"tools": {"listChanged": true}},
             "serverInfo": {"name": "artoo", "version": env!("CARGO_PKG_VERSION")},
-            "instructions": instructions(exe),
+            "instructions": instructions(exe, agents::watched_by_hook()),
         }),
         "ping" => json!({}),
         "tools/list" => json!({"tools": all_tools(bus)}),
@@ -701,6 +722,22 @@ pub fn run(hosts: Arc<dyn Hosts>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_agent_starts_the_watcher_only_where_no_hook_does_and_never_with_monitor() {
+        let by_hand = super::instructions("/x/Artoo", false);
+        assert!(by_hand.contains(
+            "run `\"/x/Artoo\" agent-watch` with Bash and run_in_background, never with the Monitor tool"
+        ));
+        assert!(by_hand.contains("then start the watcher again the same way. Read each"));
+        let hook = super::instructions("/x/Artoo", true);
+        assert!(hook.contains("never start `agent-watch` yourself, with any tool"));
+        assert!(!hook.contains("start the watcher") && !hook.contains("Monitor"));
+        assert!(hook.contains(
+            "When it wakes you (review comments or messages arrived), call list_comments"
+        ));
+        assert!(hook.contains("reply_comment to ask the reviewer. Read each"));
+    }
 
     #[test]
     fn a_chat_after_clear_is_the_same_process_under_a_later_session() {

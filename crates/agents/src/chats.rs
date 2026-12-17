@@ -158,7 +158,7 @@ impl Chats {
     }
 
     /// A line for each chat that began listening or went since `before`; one taking notes to work on says nothing
-    /// (#77).
+    /// (#77), nor one that fell asleep or went on under another session of its process (Claude Code's /clear).
     fn said(&self, before: &[Chat], comments: &[Comment]) -> Vec<Said> {
         let said_of = |c: &Chat, what: &str, began: bool| Said {
             text: format!("{} {what}", c.agent),
@@ -174,12 +174,17 @@ impl Chats {
                         .is_some_and(|s| s.session == session && s.delivered)
             })
         };
+        let goes_on = |c: &Chat| {
+            c.pid != 0
+                && (self.list.iter())
+                    .any(|o| o.pid == c.pid && o.session != c.session && o.listening())
+        };
         let mut said = Vec::new();
         for c in &self.list {
             let was = before.iter().find(|b| b.session == c.session);
             match (was.map(Chat::listening), c.listening()) {
                 (None, true) => said.push(said_of(c, "started listening", true)),
-                (Some(true), false) if !working(&c.session) => {
+                (Some(true), false) if !working(&c.session) && !c.asleep() && !goes_on(c) => {
                     said.push(said_of(c, "stopped listening", false))
                 }
                 _ => {}
@@ -193,9 +198,11 @@ impl Chats {
         said
     }
 
-    /// Chat `session` stops listening: its record goes, and its watcher ends when it finds the record gone.
+    /// Chat `session` stops listening: its record goes, its watcher ends when it finds that, and the hook starts none
+    /// for it at the next message, until the agent is asked to listen again.
     pub fn stop_listening(&mut self, session: &str) {
         if let Some(bus) = Bus::new() {
+            bus.silence(session, true);
             bus.stop(session);
         }
         self.list.retain(|c| c.session != session);
@@ -248,5 +255,35 @@ mod tests {
         assert_eq!(said.len(), 1);
         assert_eq!(said[0].text, "Codex stopped listening");
         assert!(!said[0].began);
+    }
+
+    #[test]
+    fn one_that_fell_asleep_or_went_on_after_clear_is_not_said_to_have_stopped() {
+        let before = vec![chat("s1", agents::now())];
+        let mut asleep = before[0].clone();
+        asleep.life = agents::Life::Asleep;
+        let chats = Chats {
+            list: vec![asleep.clone()],
+            ..Default::default()
+        };
+        assert!(chats.said(&before, &[]).is_empty());
+        // Nor is it news when it wakes.
+        let woken = Chats {
+            list: before.clone(),
+            ..Default::default()
+        };
+        assert!(woken.said(&[asleep], &[]).is_empty());
+        // After /clear: the new session is said, the old one not.
+        let mut cleared = chat("s1", agents::now());
+        (cleared.pid, cleared.life) = (7, agents::Life::Ended);
+        let mut new = chat("s2", agents::now());
+        new.pid = 7;
+        let chats = Chats {
+            list: vec![new, cleared],
+            ..Default::default()
+        };
+        let said = chats.said(&before, &[]);
+        assert_eq!(said.len(), 1);
+        assert_eq!((said[0].session.as_str(), said[0].began), ("s2", true));
     }
 }

@@ -39,6 +39,22 @@ pub struct Chat {
     pub watcher: u32,
     /// When the watcher last said it is there, seconds since the epoch.
     pub beat: i64,
+    /// What its watcher left it as, when it ended of itself.
+    #[serde(default)]
+    pub life: Life,
+}
+
+/// How a chat stands besides its beat.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Life {
+    /// Its watcher runs, or went without a word.
+    #[default]
+    Here,
+    /// Nobody wrote in it for hours: its watcher ended, and starts again with the next message written there.
+    Asleep,
+    /// Over: its process went on under another session (Claude Code's /clear), or closed while it slept.
+    Ended,
 }
 
 /// Seconds since the epoch, as everything on the bus is stamped.
@@ -236,7 +252,12 @@ pub struct Mark {
 impl Chat {
     pub fn listening(&self) -> bool {
         let fresh = if self.limited() { WATCHED_FRESH } else { FRESH };
-        now() - self.beat <= fresh
+        self.life == Life::Here && now() - self.beat <= fresh
+    }
+
+    /// Asleep (`Life::Asleep`): what is sent to it waits until someone writes there.
+    pub fn asleep(&self) -> bool {
+        self.life == Life::Asleep
     }
 
     /// A session the app watches for, running no watcher of its own (a provider's `beat`: Codex's), limited: said so

@@ -1,10 +1,12 @@
 //! Claude Code's chats (#171 phase 5: one of the agents' kinds). Each config folder on this machine (`~/.claude`,
-//! `~/.claude-*`) is a profile with its own MCP servers: Connect adds Artoo's to every one with `claude mcp add`, and
-//! the skill beside it. A chat runs Artoo's watcher in the background (`agent-watch`), so it listens by itself; its
-//! transcripts name it and say which chats in a folder were used lately.
+//! `~/.claude-*`) is a profile with its own MCP servers: Connect adds Artoo's to every one with `claude mcp add`, the
+//! skill beside it and the hook that keeps a chat's watcher running (`crate::hook`), so it listens by itself;
+//! Disconnect takes the three back. Its transcripts name a chat and say which chats in a folder were used lately.
 
-use crate::agents;
+use crate::agents::{self, Bus};
+use crate::hook;
 use artoo_agents_api::provider::{Me, Provider};
+use std::io::BufRead;
 use std::path::{Path, PathBuf};
 
 /// Claude Code, as the agents offer it.
@@ -16,17 +18,7 @@ impl Provider for ClaudeCode {
     }
 
     fn me(&self) -> Option<Me> {
-        let var = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
-        let session = var("CLAUDE_CODE_SESSION_ID")?;
-        let pid = var("CLAUDE_PID").and_then(|p| p.parse().ok()).unwrap_or(0);
-        let config = var("CLAUDE_CONFIG_DIR")
-            .map(PathBuf::from)
-            .or_else(|| Some(std::env::home_dir()?.join(".claude")));
-        Some(Me {
-            session,
-            pid,
-            config,
-        })
+        me(None)
     }
 
     fn title(&self, me: &Me) -> String {
@@ -39,12 +31,16 @@ impl Provider for ClaudeCode {
 
     fn connects(&self) -> Option<&'static str> {
         Some(
-            "Adds Artoo's MCP server to every Claude Code profile; a chat already open needs a restart.",
+            "Adds Artoo's MCP server, its skill and its hook to every Claude Code profile; a chat already open needs a restart.",
         )
     }
 
     fn connect(&self) -> Result<String, String> {
         connect()
+    }
+
+    fn disconnect(&self) -> Result<String, String> {
+        disconnect()
     }
 
     fn found(&self) -> Option<String> {
@@ -81,6 +77,62 @@ impl Provider for ClaudeCode {
     fn program(&self) -> Option<&'static str> {
         Some("claude")
     }
+
+    fn beat(&self, project: &Path) {
+        if let Some(bus) = Bus::new() {
+            beat(&bus, project);
+        }
+    }
+}
+
+/// The chats of `project` that closed while they slept are over: no watcher is left to say so.
+fn beat(bus: &Bus, project: &Path) {
+    let closed = |c: &agents::Chat| c.asleep() && c.pid != 0 && !crate::platform::alive(c.pid);
+    for chat in bus.chats(project).into_iter().filter(closed) {
+        bus.end(&chat.session, |now| now.asleep() && now.pid == chat.pid);
+    }
+}
+
+/// The chat this program runs in, from its environment: an MCP server's, a command's, a hook's; `session` the one a
+/// hook was told, over the environment's.
+pub(crate) fn me(session: Option<String>) -> Option<Me> {
+    let var = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
+    let session = session.or_else(|| var("CLAUDE_CODE_SESSION_ID"))?;
+    let pid = var("CLAUDE_PID").and_then(|p| p.parse().ok()).unwrap_or(0);
+    let config = var("CLAUDE_CONFIG_DIR")
+        .map(PathBuf::from)
+        .or_else(|| Some(std::env::home_dir()?.join(".claude")));
+    Some(Me {
+        session,
+        pid,
+        config,
+    })
+}
+
+/// Whether nobody is at the session this program runs in: `claude -p` or a program's own (the Agent SDK). It ends with
+/// its last turn, and Claude Code holds it open while a background hook or command still runs (seen with 2.1.351: a
+/// `claude -p` with a watcher never returned), so nothing listens there.
+pub(crate) fn unattended() -> bool {
+    let var = |name: &str| std::env::var(name).ok();
+    nobody_at(
+        var("CLAUDE_CODE_SESSION_ATTENDED").as_deref(),
+        var("CLAUDE_CODE_ENTRYPOINT").as_deref(),
+    )
+}
+
+/// `unattended` from what Claude Code says: whether it is attended, else (an older one) how it was started.
+fn nobody_at(attended: Option<&str>, entry: Option<&str>) -> bool {
+    match attended {
+        Some(attended) => attended == "0",
+        None => entry.is_some_and(|e| e.starts_with("sdk")),
+    }
+}
+
+/// Whether the chat this program runs in has its watcher from the hook.
+pub(crate) fn hooked_here() -> bool {
+    me(None)
+        .and_then(|me| me.config)
+        .is_some_and(|profile| hook::runs(&profile))
 }
 
 /// Chat `session`'s transcript in config folder `config`, to name it by its first message.
@@ -146,18 +198,22 @@ pub(crate) fn folder(dir: &Path) -> String {
         .collect()
 }
 
-/// A chat's first message, shortened: what the person asked it first.
+/// A chat nothing was said in yet, by `title`.
+pub(crate) const UNTITLED: &str = "A chat without messages yet";
+
+/// A chat's first message, shortened: what the person asked it first. Read line by line, as the hook asks at every
+/// message and a transcript grows long.
 pub(crate) fn title(transcript: &Path) -> String {
-    let text = std::fs::read_to_string(transcript).unwrap_or_default();
-    for line in text.lines().take(400) {
-        let Ok(value) = serde_json::from_str::<serde_json::Value>(line) else {
+    let lines = std::fs::File::open(transcript).map(|f| std::io::BufReader::new(f).lines());
+    for line in lines.into_iter().flatten().take(400).map_while(Result::ok) {
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(&line) else {
             continue;
         };
         if value["type"] != "user" {
             continue;
         }
         let content = &value["message"]["content"];
-        let said = match content {
+        let text = match content {
             serde_json::Value::String(s) => s.clone(),
             serde_json::Value::Array(parts) => parts
                 .iter()
@@ -167,14 +223,19 @@ pub(crate) fn title(transcript: &Path) -> String {
                 .join(" "),
             _ => String::new(),
         };
-        let said = said.split_whitespace().collect::<Vec<_>>().join(" ");
-        // Commands, hooks and reminders are written in tags; the person's words are not.
-        if said.is_empty() || said.starts_with('<') || said.starts_with("Caveat:") {
-            continue;
+        if let Some(said) = said(&text) {
+            return said;
         }
-        return shorten(&said, 60);
     }
-    "A chat without messages yet".to_owned()
+    UNTITLED.to_owned()
+}
+
+/// A message as a chat is named by it, shortened; none for one the person did not write.
+pub(crate) fn said(text: &str) -> Option<String> {
+    let said = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    // Commands, hooks and reminders are written in tags; the person's words are not.
+    let written = !said.is_empty() && !said.starts_with('<') && !said.starts_with("Caveat:");
+    written.then(|| shorten(&said, 60))
 }
 
 fn shorten(text: &str, max: usize) -> String {
@@ -242,7 +303,7 @@ pub(crate) fn connected(profile: &Path) -> bool {
     profile.join("skills/artoo/SKILL.md").is_file()
 }
 
-/// How much of Artoo is in a Claude Code profile: both its parts, one of them, or neither.
+/// How much of Artoo is in a Claude Code profile: all its parts, some of them, or none.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Link {
     Whole,
@@ -265,43 +326,112 @@ pub(crate) fn has_server(profile: &Path) -> bool {
     })
 }
 
-/// The profile's state, from its two parts: the server and the skill. Returned with the parts for the tooltip.
-pub(crate) fn link(profile: &Path) -> (Link, bool, bool) {
-    let (server, skill) = (has_server(profile), connected(profile));
-    let state = match (server, skill) {
-        (true, true) => Link::Whole,
-        (false, false) => Link::Not,
-        _ => Link::Partly,
-    };
-    (state, server, skill)
+/// Artoo's parts in a Claude Code profile.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Parts {
+    pub server: bool,
+    pub skill: bool,
+    /// The hook that keeps a chat's watcher running; not there in a profile connected before Artoo had it.
+    pub hook: bool,
+}
+
+impl Parts {
+    pub fn of(profile: &Path) -> Self {
+        Self {
+            server: has_server(profile),
+            skill: connected(profile),
+            hook: hook::has(profile),
+        }
+    }
+
+    pub fn link(self) -> Link {
+        match (self.server, self.skill, self.hook) {
+            (true, true, true) => Link::Whole,
+            (false, false, false) => Link::Not,
+            _ => Link::Partly,
+        }
+    }
+}
+
+/// Whether a profile was connected before Artoo had its hook: connecting again adds it.
+pub(crate) fn connected_without_hook() -> bool {
+    (profiles().iter())
+        .map(|p| Parts::of(p))
+        .any(|p| p.server && p.skill && !p.hook)
+}
+
+/// Takes Artoo out of every Claude Code profile: its server, its skill and its hook, nothing else. Returns what
+/// happened, per profile.
+fn disconnect() -> Result<String, String> {
+    let claude = program();
+    let (mut done, mut failed) = (Vec::new(), Vec::new());
+    for profile in profiles() {
+        if Parts::of(&profile).link() == Link::Not {
+            continue;
+        }
+        let name = profile
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        // The hook first: it is what runs by itself.
+        let hook = hook::remove(&profile);
+        if let Some(claude) = &claude {
+            let mut remove = std::process::Command::new(claude);
+            remove.args(["mcp", "remove", "-s", "user", "artoo"]);
+            in_profile(&mut remove, &profile);
+            let _ = remove.output();
+        }
+        let _ = std::fs::remove_dir_all(profile.join("skills").join("artoo"));
+        match hook {
+            Err(why) => failed.push(format!("{name}: {why}")),
+            Ok(()) if has_server(&profile) => failed.push(format!(
+                "{name}: its MCP server is still there; `claude mcp remove -s user artoo` takes it out"
+            )),
+            Ok(()) => done.push(name),
+        }
+    }
+    if !failed.is_empty() {
+        return Err(failed.join("; "));
+    }
+    if done.is_empty() {
+        return Err("no Claude Code profile has Artoo.".into());
+    }
+    Ok(format!("Disconnected: {}.", done.join(", ")))
+}
+
+/// `command` run in `profile`; `~/.claude` is the default one, no variable names it.
+fn in_profile(command: &mut std::process::Command, profile: &Path) {
+    if profile.file_name().is_some_and(|n| n != ".claude") {
+        command.env("CLAUDE_CONFIG_DIR", profile);
+    }
 }
 
 /// Adds Artoo's MCP server to every Claude Code profile, for every project (user scope),
-/// replacing an older entry, and the skill beside it. Returns what happened, per profile.
+/// replacing an older entry, the skill and the hook beside it. Returns what happened, per profile.
 pub(crate) fn connect() -> Result<String, String> {
     let claude = program().ok_or("Claude Code's `claude` was not found.")?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let version = (std::process::Command::new(&claude)
+        .arg("--version")
+        .output())
+    .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+    .unwrap_or_default();
+    let hooks = hook::runs_on(&version);
     let profiles = profiles();
     let mut done = Vec::new();
     for profile in &profiles {
-        let env = |c: &mut std::process::Command| {
-            // `~/.claude` is the default profile: no variable names it.
-            if profile.file_name().is_some_and(|n| n != ".claude") {
-                c.env("CLAUDE_CONFIG_DIR", profile);
-            }
-        };
         // GitLance's entry too, the name Artoo had: its program may be gone.
         for name in ["artoo", agents::OLD_NAME] {
             let mut remove = std::process::Command::new(&claude);
             remove.args(["mcp", "remove", "-s", "user", name]);
-            env(&mut remove);
+            in_profile(&mut remove, profile);
             let _ = remove.output();
         }
         let mut add = std::process::Command::new(&claude);
         add.args(["mcp", "add", "-s", "user", "artoo", "--"])
             .arg(&exe)
             .arg("mcp");
-        env(&mut add);
+        in_profile(&mut add, profile);
         let out = add.output().map_err(|e| e.to_string())?;
         let name = profile
             .file_name()
@@ -309,6 +439,10 @@ pub(crate) fn connect() -> Result<String, String> {
             .unwrap_or_default();
         if out.status.success() {
             write_skill(profile).map_err(|e| format!("{name}: {e}"))?;
+            if hooks {
+                hook::add(profile, &exe.display().to_string())
+                    .map_err(|e| format!("{name}: {e}"))?;
+            }
             let _ = std::fs::remove_dir_all(profile.join("skills").join(agents::OLD_NAME));
             done.push(name);
         } else {
@@ -321,10 +455,16 @@ pub(crate) fn connect() -> Result<String, String> {
     if done.is_empty() {
         return Err("No Claude Code profile found (~/.claude).".into());
     }
-    Ok(format!(
-        "Connected: {}. New chats start the watcher; open chats need a restart or “listen to Artoo”.",
-        done.join(", ")
-    ))
+    let done = done.join(", ");
+    Ok(if hooks {
+        format!(
+            "Connected: {done}. A chat listens from the next message written in it; one already open needs a restart for Artoo's tools."
+        )
+    } else {
+        format!(
+            "Connected: {done}, without the hook that lets chats listen by themselves: Claude Code {version} is too old for it. Update it and connect again."
+        )
+    })
 }
 
 #[cfg(test)]
@@ -368,26 +508,70 @@ mod tests {
     }
 
     #[test]
-    fn a_profile_is_connected_partly_or_not_from_its_server_and_its_skill() {
+    fn a_profile_is_connected_partly_or_not_from_its_parts() {
         let profile = tempfile::tempdir().unwrap();
         let p = profile.path();
-        // Neither.
-        assert_eq!(link(p), (Link::Not, false, false));
+        let state = || (Parts::of(p).link(), Parts::of(p));
+        let parts = |server, skill, hook| Parts {
+            server,
+            skill,
+            hook,
+        };
+        // None of them.
+        assert_eq!(state(), (Link::Not, parts(false, false, false)));
         // The skill only.
         write_skill(p).unwrap();
-        assert_eq!(link(p), (Link::Partly, false, true));
-        // Both.
+        assert_eq!(state(), (Link::Partly, parts(false, true, false)));
+        // The server too: as it was connected before the hook, still partly, so Connect is offered.
         std::fs::write(
             p.join(".claude.json"),
             r#"{"mcpServers":{"artoo":{"command":"artoo","args":["mcp"]}}}"#,
         )
         .unwrap();
-        assert_eq!(link(p), (Link::Whole, true, true));
-        // The server only.
-        std::fs::remove_dir_all(p.join("skills")).unwrap();
-        assert_eq!(link(p), (Link::Partly, true, false));
+        assert_eq!(state(), (Link::Partly, parts(true, true, false)));
+        // All three.
+        hook::add(p, "/x/Artoo").unwrap();
+        assert_eq!(state(), (Link::Whole, parts(true, true, true)));
         // Another server is not Artoo's.
+        std::fs::remove_dir_all(p.join("skills")).unwrap();
+        hook::remove(p).unwrap();
         std::fs::write(p.join(".claude.json"), r#"{"mcpServers":{"other":{}}}"#).unwrap();
-        assert_eq!(link(p), (Link::Not, false, false));
+        assert_eq!(state(), (Link::Not, parts(false, false, false)));
+    }
+
+    #[test]
+    fn nobody_is_at_a_headless_run_and_someone_at_a_chat() {
+        assert!(nobody_at(Some("0"), Some("sdk-cli")));
+        assert!(!nobody_at(Some("1"), Some("cli")));
+        assert!(!nobody_at(Some("1"), Some("claude-vscode")));
+        assert!(nobody_at(None, Some("sdk-ts")) && !nobody_at(None, Some("cli")));
+        assert!(!nobody_at(None, None));
+    }
+
+    #[test]
+    fn a_chat_closed_while_it_slept_is_over_and_one_open_sleeps_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let bus = Bus::at(dir.path().join("agents"));
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("--list")
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        child.wait().unwrap();
+        for (session, pid) in [("closed", child.id()), ("open", std::process::id())] {
+            bus.listen(&agents::Chat {
+                session: session.into(),
+                project: "/p".into(),
+                pid,
+                watcher: 1,
+                beat: agents::now(),
+                life: agents::Life::Asleep,
+                ..Default::default()
+            })
+            .unwrap();
+        }
+        beat(&bus, Path::new("/p"));
+        assert_eq!(bus.chat("closed").unwrap().life, agents::Life::Ended);
+        assert!(bus.chat("open").unwrap().asleep());
     }
 }

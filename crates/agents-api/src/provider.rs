@@ -42,6 +42,11 @@ pub trait Provider: Send + Sync {
         Err(format!("{} is connected by hand", self.name()))
     }
 
+    /// Takes back all that `connect` added: what happened, or why it did not.
+    fn disconnect(&self) -> Result<String, String> {
+        Err(format!("{} is disconnected by hand", self.name()))
+    }
+
     /// Where it was found on this machine, said under Connect ("Profiles: .claude"); none when there is nothing to say.
     fn found(&self) -> Option<String> {
         None
@@ -70,7 +75,8 @@ pub trait Provider: Send + Sync {
     }
 
     /// One beat for project `project`: its sessions there that run no watcher of their own listen through the app,
-    /// and what was sent to one is handed over. Nothing for one whose chats watch themselves.
+    /// and what was sent to one is handed over; for one whose chats watch themselves, the sleeping ones that closed
+    /// are told apart.
     fn beat(&self, _project: &Path) {}
 }
 

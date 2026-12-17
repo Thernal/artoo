@@ -1,7 +1,8 @@
 //! Set up's Agents (#143 B): Settings → Agents at its shortest — Claude Code with its profiles and whether each has
 //! Artoo, Connect for them all; Codex, the command that adds it by hand. Offered again once to agents connected under
-//! GitLance, the name Artoo had.
+//! GitLance, the name Artoo had, and once to profiles connected before the hook that keeps their chats listening.
 
+use crate::claude::{Link, Parts};
 use crate::connect::Connect;
 use crate::connect::state;
 use crate::{agents, claude, codex};
@@ -17,7 +18,7 @@ use gpui::{
 };
 use std::rc::Rc;
 
-/// Each Claude Code profile (`~/.claude`) and whether Artoo is in it; whether Codex has it — looked at as the page
+/// Each Claude Code profile (`~/.claude`) and whether Artoo is in it, all its parts; whether Codex has it — looked at as the page
 /// opens, its tab is picked and a connect ends.
 #[derive(Default)]
 struct Seen {
@@ -31,7 +32,10 @@ impl Seen {
     fn look(&mut self) {
         self.profiles = claude::profiles()
             .iter()
-            .map(|p| (crate::connect::profile_name(p), claude::connected(p)))
+            .map(|p| {
+                let whole = Parts::of(p).link() == Link::Whole;
+                (crate::connect::profile_name(p), whole)
+            })
             .collect();
         self.codex = codex::connected();
         self.codex_here = codex::installed();
@@ -64,14 +68,17 @@ pub(crate) fn part(connect: Entity<Connect>, frame: Rc<dyn Frame>, cx: &mut App)
             shown.update(cx, |s, _| s.look()).ok();
         })),
         again: Some(Rc::new(|_| {
-            let again = storage::read("renamed.txt").is_empty() && agents::connected_as_gitlance();
-            if again {
-                storage::save(
-                    "renamed.txt",
-                    "agents offered to connect again\n".to_owned(),
-                );
-            }
-            again
+            // Each once: a profile left as it is is not asked about at every start.
+            let once = |file: &str, due: fn() -> bool| {
+                let again = storage::read(file).is_empty() && due();
+                if again {
+                    storage::save(file, "agents offered to connect again\n".to_owned());
+                }
+                again
+            };
+            let renamed = once("renamed.txt", agents::connected_as_gitlance);
+            let hook = once("agents-hook.txt", claude::connected_without_hook);
+            renamed || hook
         })),
     }
 }
@@ -125,7 +132,7 @@ fn body(
         state(
             "setup-claude-state",
             "circle-check",
-            "Connected: listens with Artoo agent-watch".into(),
+            "Connected: its chats listen by themselves".into(),
         )
     } else {
         let label = if s.profiles.len() > 1 {
@@ -179,9 +186,9 @@ fn body(
                 .tip_two(
                     path.clone(),
                     if *on {
-                        "connected, Artoo’s MCP server in its settings"
+                        "connected: Artoo’s MCP server, skill and hook"
                     } else {
-                        "not connected yet"
+                        "not connected yet, or only in part"
                     },
                 )
         }))

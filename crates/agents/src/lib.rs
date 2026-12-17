@@ -18,6 +18,7 @@ mod connect;
 mod contract;
 mod drafts;
 mod form;
+mod hook;
 mod inbox;
 mod mcp;
 mod notes;
@@ -132,9 +133,10 @@ pub fn serve_mcp(hosts: Arc<dyn Hosts>) {
     mcp::run(hosts)
 }
 
-/// A chat's watcher (`agent-watch`): its chat's comments handed over, then it exits so the agent wakes.
+/// A chat's watcher (`agent-watch`, `--hook` from Claude Code's hook): its chat's comments handed over, then it exits
+/// so the agent wakes.
 pub fn watch() {
-    watch::run()
+    watch::run(std::env::args().skip(2).any(|a| a == "--hook"))
 }
 
 /// The parts of a tab that offers its agents' notes, its chats and its comments to them; none in one that does not.

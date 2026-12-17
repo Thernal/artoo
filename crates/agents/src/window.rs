@@ -487,6 +487,8 @@ impl AgentsWindow {
             Some(("needs you", theme::warning()))
         } else if matches!(s.doing, sessions::Doing::Working(_)) {
             Some(("working", theme::agent()))
+        } else if matches!(s.doing, sessions::Doing::Asleep(_)) {
+            Some(("asleep", theme::faint()))
         } else {
             None
         };

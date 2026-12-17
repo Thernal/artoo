@@ -1,8 +1,8 @@
 //! The Agents tab's sessions (#220): what each of the project's sessions is doing, in the order the list shows them —
 //! those waiting for the reviewer first, then by their last message, the ended ones last and only for the day they
-//! ended. Pure: the window draws what this says.
+//! ended; one asleep is said so, whatever waits for it. Pure: the window draws what this says.
 
-use crate::agents::Chat;
+use crate::agents::{Chat, Life};
 use artoo_agents_api::comment::{Comment, FormKind, Kind, State, kind_of};
 use artoo_agents_api::conversation::{Entry, Message, Said, conversation, working_on};
 use artoo_ui_kit::format;
@@ -18,6 +18,8 @@ pub enum Doing {
     Working(usize),
     /// Listening, nothing to do; `last` the words it ended on, if any.
     Done,
+    /// Nobody wrote in it for hours, so it does not listen; this many comments wait until someone does.
+    Asleep(usize),
     /// Gone, with nothing waiting.
     Ended,
 }
@@ -69,6 +71,11 @@ impl Session {
             Doing::Working(n) => format!("Working on {n} of your comments"),
             Doing::Done if !self.said.is_empty() => self.said.clone(),
             Doing::Done => format!("Done {}", format::clock(self.last)),
+            Doing::Asleep(0) => "Asleep · listens again once you write in it".to_owned(),
+            Doing::Asleep(n) => format!(
+                "Asleep · takes your {} once you write in it",
+                format::plural(*n, "comment")
+            ),
             Doing::Ended => format!("Ended {}", format::clock(self.last)),
         }
     }
@@ -81,6 +88,7 @@ impl Session {
             Doing::Working(1) => "working on your comment".to_owned(),
             Doing::Working(_) => "working on your comments".to_owned(),
             Doing::Done => format!("done {}", format::clock(self.last)),
+            Doing::Asleep(_) => "asleep, listens again once you write in it".to_owned(),
             Doing::Ended => format!("ended {}", format::clock(self.last)),
         };
         format!("{} · {how}", self.chat.agent)
@@ -137,6 +145,8 @@ pub fn sessions(
                     Doing::WaitsOk
                 }
                 Some(r) => Doing::Asks(format::one_line(&r.body, false)),
+                None if chat.asleep() => Doing::Asleep(working),
+                None if chat.life == Life::Ended => Doing::Ended,
                 None if working > 0 => Doing::Working(working),
                 None if chat.listening() => Doing::Done,
                 None => Doing::Ended,
@@ -283,6 +293,29 @@ mod tests {
         assert_eq!(list[0].head_line(), "Claude Code · waits for your OK");
         let old = chat("old", now - 3 * 86400);
         assert!(sessions(&[old], &[], &[], &[], now).is_empty());
+    }
+
+    #[test]
+    fn one_asleep_is_not_working_on_what_waits_for_it_and_one_over_has_ended() {
+        let now = crate::agents::now();
+        let mut asleep = chat("a", now);
+        asleep.life = Life::Asleep;
+        let waits = sent(1, "a", now - 5);
+        let list = sessions(std::slice::from_ref(&asleep), &[waits], &[], &[], now);
+        assert_eq!(list[0].doing, Doing::Asleep(1));
+        assert!(!list[0].ended());
+        assert_eq!(
+            list[0].line(),
+            "Asleep · takes your 1 comment once you write in it"
+        );
+        let list = sessions(&[asleep.clone()], &[], &[], &[], now);
+        assert_eq!(
+            list[0].line(),
+            "Asleep · listens again once you write in it"
+        );
+        asleep.life = Life::Ended;
+        let list = sessions(&[asleep], &[sent(1, "a", now)], &[], &[], now);
+        assert!(list[0].ended());
     }
 
     #[test]

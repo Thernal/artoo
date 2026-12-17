@@ -28,6 +28,8 @@ struct PickChat {
     title: String,
     agent: String,
     listening: bool,
+    /// Asleep: what is sent waits until someone writes in it.
+    asleep: bool,
     /// A session the app watches for (#18, Codex's): limited.
     limited: bool,
 }
@@ -73,6 +75,7 @@ impl SendCard {
             .into_iter()
             .map(|c| PickChat {
                 listening: c.listening(),
+                asleep: c.asleep(),
                 limited: c.limited(),
                 session: c.session,
                 title: c.title,
@@ -89,6 +92,7 @@ impl SendCard {
                         session,
                         agent: provider.name().into(),
                         listening: false,
+                        asleep: false,
                         limited: false,
                     });
                 }
@@ -100,6 +104,7 @@ impl SendCard {
                 title: "New chat".into(),
                 agent: provider.name().into(),
                 listening: true,
+                asleep: false,
                 limited: false,
             });
         }
@@ -127,6 +132,7 @@ impl SendCard {
                 title: c.title.clone(),
                 agent: c.agent.clone(),
                 listening: true,
+                asleep: false,
                 limited: c.limited(),
             })
             .collect();
@@ -253,6 +259,8 @@ impl Render for CardView {
                 ("+", "opens a terminal".to_owned())
             } else if chat.listening {
                 ("●", "listening".to_owned())
+            } else if chat.asleep {
+                ("○", "asleep, gets them once you write in it".to_owned())
             } else {
                 ("○", "gets them when it listens".to_owned())
             };
@@ -348,7 +356,7 @@ impl Render for CardView {
                             .text_size(px(12.))
                             .text_color(theme::faint())
                             .child(
-                                "A Claude Code chat listens once it runs Artoo's watcher (Settings → Agents); a Codex session open here listens by itself.",
+                                "A Claude Code chat listens from your next message in it (Settings → Agents connects it); a Codex session open here listens by itself.",
                             ),
                     )
                     // Its keys only while ⌘ is held, their room kept (Design round 76, A1).

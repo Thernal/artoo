@@ -445,6 +445,7 @@ pub fn chats(project: &Path) -> Vec<Chat> {
                 pid: 0,
                 watcher: 0,
                 beat: agents::now(),
+                ..Default::default()
             })
         })
         .collect()

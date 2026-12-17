@@ -193,7 +193,7 @@ their notes, and a file another chat is changing says so over its diff.
 
 | Agent | Setup |
 |---|---|
-| **Claude Code** | Settings → Agents → Connect adds Artoo's MCP server to every Claude Code profile, with a `artoo` skill telling the agent when to open its changes for you. A chat then runs `Artoo agent-watch` in the background and wakes when comments arrive. |
+| **Claude Code** | Settings → Agents → Connect adds Artoo's MCP server to every Claude Code profile, with a `artoo` skill telling the agent when to open its changes for you. A hook in the profile keeps each chat listening in the background, with no messages in it, and wakes it when comments arrive; after four hours without a message the chat sleeps, and your next message there wakes it, with what you sent meanwhile. Disconnect takes it all out again. |
 | **Codex** (limited) | `codex mcp add artoo -- <Artoo> mcp`. A Codex running in a terminal in the project then listens by itself. Not seen yet: Codex in VS Code or the Codex app. |
 
 </details>

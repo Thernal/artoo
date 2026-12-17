@@ -30,3 +30,10 @@ Call `open_changes`:
 
 Notes again on the same changes replace your earlier ones; answers to them come back as review comments. When a tool
 says Artoo is not running, call `open_artoo` first.
+
+## The reviewer's comments
+
+They reach this chat by themselves: Artoo's hook in this Claude Code profile runs its watcher in the background and
+wakes the chat when some arrive. Do not start `agent-watch` yourself, and never with the Monitor tool. Only when the
+artoo server's instructions tell you to start it (a profile without the hook), run it with Bash and
+`run_in_background`.

@@ -1,9 +1,10 @@
 //! Connecting the agents (Settings → Agents, and Set up's Agents, #143): each kind of agent in its order (#171 phase
 //! 5) — Connect for one Artoo connects itself (Claude Code: every profile, off the window's thread) and what came of
-//! it, where it was found, and the command that does it by hand; only the command for one connected by hand (Codex).
+//! it, where it was found, the command that does it by hand, and Disconnect, which takes back all it added; only the
+//! command for one connected by hand (Codex).
 
 use crate::agents;
-use crate::claude::Link;
+use crate::claude::{Link, Parts};
 use artoo_agents_api::provider::Provider;
 use artoo_shell_api::settings::Rows;
 use artoo_ui_kit::hover::Hover as _;
@@ -29,6 +30,15 @@ impl Connect {
     /// Artoo's MCP server added to `provider` (every Claude Code profile), in the background; a chat already open
     /// needs a restart.
     pub fn connect(&mut self, provider: Arc<dyn Provider>, cx: &mut Context<Self>) {
+        self.run(provider, true, cx)
+    }
+
+    /// What `connect` added to `provider` taken back, in the background.
+    pub fn disconnect(&mut self, provider: Arc<dyn Provider>, cx: &mut Context<Self>) {
+        self.run(provider, false, cx)
+    }
+
+    fn run(&mut self, provider: Arc<dyn Provider>, on: bool, cx: &mut Context<Self>) {
         if self.busy {
             return;
         }
@@ -40,7 +50,13 @@ impl Connect {
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move { provider.connect() })
+                .spawn(async move {
+                    if on {
+                        provider.connect()
+                    } else {
+                        provider.disconnect()
+                    }
+                })
                 .await;
             this.update(cx, |this, cx| {
                 this.busy = false;
@@ -48,7 +64,8 @@ impl Connect {
                     name,
                     match result {
                         Ok(text) => text,
-                        Err(text) => format!("Not connected — {text}"),
+                        Err(text) if on => format!("Not connected — {text}"),
+                        Err(text) => format!("Not disconnected — {text}"),
                     },
                 ));
                 cx.notify();
@@ -332,16 +349,15 @@ impl Render for AgentsSettings {
             let profiles: Vec<Profile> = if word == "claude" {
                 (crate::claude::profiles().iter())
                     .map(|p| {
-                        let (state, server, skill) = crate::claude::link(p);
+                        let parts = Parts::of(p);
                         Profile {
                             path: profile_name(p),
                             folder: p
                                 .file_name()
                                 .map(|n| n.to_string_lossy().into_owned())
                                 .unwrap_or_default(),
-                            link: state,
-                            server,
-                            skill,
+                            link: parts.link(),
+                            parts,
                         }
                     })
                     .collect()
@@ -403,7 +419,7 @@ impl Render for AgentsSettings {
                         end.push(state(
                             "agents-state-claude",
                             "circle-check",
-                            "Connected: listens with Artoo agent-watch".into(),
+                            "Connected: its chats listen by themselves".into(),
                         ));
                     }
                     end.push(
@@ -429,13 +445,28 @@ impl Render for AgentsSettings {
                         .into_any_element(),
                     );
                 }
+                // All of it taken back, the hook in each profile's settings with it.
+                if profiles.iter().any(|p| p.link != Link::Not) {
+                    let (connect, provider) = (self.connect.clone(), to_connect.clone());
+                    end.push(
+                        icon_button(
+                            format!("agents-disconnect-{word}"),
+                            "log-out",
+                            "Disconnect: Artoo's server, skill and hook out of every profile",
+                        )
+                        .on_click(move |_: &ClickEvent, _, cx| {
+                            connect.update(cx, |c, cx| c.disconnect(provider.clone(), cx))
+                        })
+                        .into_any_element(),
+                    );
+                }
             }
             card.push(
                 row(format!("agents-row-{word}"), name.to_owned(), facts, end).into_any_element(),
             );
             // One row a profile: its folder, its glyph, Connect again on the one that failed and its reason under it.
             for (ix, p) in profiles.iter().enumerate() {
-                let (glyph, tip) = profile_state(&p.path, p.link, p.server, p.skill);
+                let (glyph, tip) = profile_state(&p.path, p.parts);
                 let failure_here = failed_in.as_ref().filter(|(at, _)| *at == ix);
                 // The profile and the reason it failed are one piece of the card: no hairline between them.
                 let mut piece = div().flex().flex_col();
@@ -553,29 +584,24 @@ struct Profile {
     /// Its folder's name, as a failure names it.
     folder: String,
     link: Link,
-    server: bool,
-    skill: bool,
+    parts: Parts,
 }
 
 /// A profile's folder as it is shown: under the home folder, `~/…`, the whole of it (cut in its middle where the room
 /// is short, `hover::name`).
 /// A profile's glyph and tooltip: one glyph for connected, partly, not; the tooltip names the parts.
-pub(crate) fn profile_state(
-    path: &str,
-    link: Link,
-    server: bool,
-    skill: bool,
-) -> (&'static str, String) {
+pub(crate) fn profile_state(path: &str, parts: Parts) -> (&'static str, String) {
     let yes = |on: bool| if on { "yes" } else { "not yet" };
-    match link {
+    match parts.link() {
         Link::Whole => ("circle-check", format!("{path}: connected")),
         Link::Not => ("circle-dashed", format!("{path}: not connected yet")),
         Link::Partly => (
             "circle-half",
             format!(
-                "Partly connected: Server {} · Skill {}",
-                yes(server),
-                yes(skill)
+                "Partly connected: Server {} · Skill {} · Hook {}",
+                yes(parts.server),
+                yes(parts.skill),
+                yes(parts.hook)
             ),
         ),
     }
@@ -641,12 +667,21 @@ mod state_tests {
 
     #[test]
     fn each_state_has_its_glyph_and_names_its_parts() {
-        let whole = profile_state(".claude", Link::Whole, true, true);
+        let parts = |server, skill, hook| Parts {
+            server,
+            skill,
+            hook,
+        };
+        let whole = profile_state(".claude", parts(true, true, true));
         assert_eq!(whole, ("circle-check", ".claude: connected".to_owned()));
-        let not = profile_state(".claude", Link::Not, false, false);
+        let not = profile_state(".claude", parts(false, false, false));
         assert_eq!(not.0, "circle-dashed");
-        let partly = profile_state(".claude-work", Link::Partly, true, false);
+        // Connected before Artoo had its hook.
+        let partly = profile_state(".claude-work", parts(true, true, false));
         assert_eq!(partly.0, "circle-half");
-        assert_eq!(partly.1, "Partly connected: Server yes · Skill not yet");
+        assert_eq!(
+            partly.1,
+            "Partly connected: Server yes · Skill yes · Hook not yet"
+        );
     }
 }
