@@ -58,6 +58,7 @@ impl ItemPage {
             alone: chrome.alone,
             zen_one: chrome.zen_one,
             typing: chrome.typing,
+            side: chrome.side,
         };
         self.review
             .update(cx, |rv, cx| rv.render_column(look, host, cx))

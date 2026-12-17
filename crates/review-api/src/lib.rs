@@ -661,6 +661,8 @@ pub struct ColumnLook {
     pub zen_one: bool,
     /// The part's input with the keyboard (the find bar's field, the line typed after `c`).
     pub typing: Option<&'static str>,
+    /// The page has a side panel: whether it is shown; the toolbar's first control toggles it (⌘J).
+    pub side: Option<bool>,
 }
 
 /// The file a page reads through the tab's review.
@@ -813,6 +815,8 @@ pub enum PaneEvent {
     ExpandAll { folded: bool },
     /// View ▾ pressed: its menu hangs from `under`, the button.
     ViewMenu { under: gpui::Bounds<gpui::Pixels> },
+    /// The toolbar's side panel toggle, as ⌘J.
+    SidePanel,
     /// The review's chip: the open file, marked read, unmarked, else marked and the next one not read opened.
     Review,
     /// A changed image looked at another way.

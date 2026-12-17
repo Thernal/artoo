@@ -6,6 +6,8 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **A commit's page as designed.** Its bar is Cherry-pick…, the host and ⋯; the previous and the next commit are
+  [ and ]. The diff's toolbar starts with the side panel's toggle, lit while it is shown (⌘J).
 - **A merged request as designed.** Its state is the merge glyph on the requests' colour, after its number in the
   preview and first among the page's pills; the page says who opened it and the line under says into what. A
   passed pipeline reads "Pipeline passed". In the Inbox, a review asked for shows who asked, the eye on their face.

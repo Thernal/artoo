@@ -489,6 +489,8 @@ pub struct Chrome {
     pub zen_one: bool,
     /// The part's input with the keyboard, by its id (`Input::id`).
     pub typing: Option<&'static str>,
+    /// The page has a side panel: whether it is shown (⌘J), for the diff toolbar's toggle.
+    pub side: Option<bool>,
 }
 
 /// What the features of one tab offer one another, by type: a contract's handle, `Rc<dyn …>`.

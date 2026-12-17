@@ -3260,6 +3260,11 @@ impl Workspace {
     }
 
     fn toggle_sidebar(&mut self, _: &ToggleSidebar, _: &mut Window, cx: &mut Context<Self>) {
+        self.toggle_side_panel(cx);
+    }
+
+    /// ⌘J, or the diff toolbar's side panel toggle: the side panel shown or hidden on this space.
+    pub(super) fn toggle_side_panel(&mut self, cx: &mut Context<Self>) {
         // Folded into the menu, narrow or for the diff's room: it opens as the drawer (#80, #195).
         if self.side_folded() && !self.side_icons(cx).is_empty() {
             return self.toggle_drawer(None, cx);
@@ -3638,6 +3643,8 @@ impl Workspace {
             alone,
             zen_one: self.zen_one && self.zen.is_some(),
             typing: self.part_typing(cx),
+            // Shown beside the page; folded into the menu or hidden, the toggle is off.
+            side: (!self.side_icons(cx).is_empty()).then(|| self.side_on() && !self.side_folded()),
         }
     }
 
@@ -3759,6 +3766,7 @@ impl artoo_review_api::Host for TabHost {
                 }
                 PaneEvent::Unified(on) => this.set_option(Opt::Unified, on, cx),
                 PaneEvent::ExpandAll { folded } => this.expand_all(folded, cx),
+                PaneEvent::SidePanel => this.toggle_side_panel(cx),
                 PaneEvent::ViewMenu { under } => {
                     // The menu hangs from the button, its right edge on the button's.
                     let at = Point::new(under.right() - px(menu::WIDTH), under.bottom() + px(6.));

@@ -712,30 +712,8 @@ impl Workspace {
                         )),
                     );
                 }
-                for (id, icon, label, key, next) in [
-                    ("bar-previous-commit", "back", "Previous", "[", false),
-                    ("bar-next-commit", "forward", "Next", "]", true),
-                ] {
-                    out.push(
-                        BarAction::new(
-                            id,
-                            bar_icon(id, icon, format!("{label} commit  {key}")).on_click(
-                                cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                    this.step_item_commit(next, cx);
-                                }),
-                            ),
-                        )
-                        .folds(
-                            MenuItem::new(
-                                format!("{label} commit"),
-                                on_tab(&tab, move |this, cx| {
-                                    this.step_item_commit(next, cx);
-                                }),
-                            )
-                            .key(key),
-                        ),
-                    );
-                }
+                // The previous and the next commit are [ and ], keys alone: Design's bar has Cherry-pick…, the host
+                // and ⋯ (round 89, B1).
             }
             // Its own page has them from the first frame, while its diff is still read (round 41).
             (REQUESTS, Some(Page::Request(_) | Page::RequestVersions(..)))

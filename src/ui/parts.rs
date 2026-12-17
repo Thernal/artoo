@@ -316,6 +316,7 @@ impl Frame for TabFrame {
                 alone: None,
                 zen_one: false,
                 typing: None,
+                side: None,
             })
     }
 

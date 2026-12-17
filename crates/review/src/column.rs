@@ -35,6 +35,7 @@ impl Review {
                     bar,
                     under,
                     menu_open,
+                    side,
                     ..
                 } = look;
                 return island()
@@ -44,7 +45,7 @@ impl Review {
                     .border_2()
                     .border_color(border)
                     .children(top)
-                    .child(self.render_toolbar(bar, menu_open, host))
+                    .child(self.render_toolbar(bar, side, menu_open, host))
                     .children(under)
                     .child(div().p(px(24.)).child(motion::shimmer("diff-loading", 9)))
                     .into_any_element();
@@ -68,9 +69,10 @@ impl Review {
             alone,
             zen_one,
             typing,
+            side,
         } = look;
         top.push(
-            self.render_toolbar(bar, menu_open, host.clone())
+            self.render_toolbar(bar, side, menu_open, host.clone())
                 .into_any_element(),
         );
         top.extend(under);
@@ -136,8 +138,30 @@ impl Review {
 
     /// The diff's toolbar, read left to right: what is shown (`bar`), then how it is drawn. What has no room folds
     /// into View ▾ (`toolbar_fold`); narrower still it wraps, how it is drawn under what is shown, never out of view.
-    fn render_toolbar(&self, bar: Option<AnyElement>, menu_open: bool, host: Rc<dyn Host>) -> Div {
+    fn render_toolbar(
+        &self,
+        bar: Option<AnyElement>,
+        side: Option<bool>,
+        menu_open: bool,
+        host: Rc<dyn Host>,
+    ) -> Div {
         let fold = self.toolbar_fold();
+        // The side panel's toggle first, lit while it is shown (Design's diff bar, `sidet`; ⌘J).
+        let toggle = side.map(|on| {
+            let host = host.clone();
+            artoo_ui_kit::components::icon_button(
+                "diff-side-panel",
+                "sidebar",
+                artoo_ui_kit::components::Size::Bar,
+            )
+            .when(on, |s| s.bg(theme::selected()))
+            .tooltip_show_delay(artoo_ui_kit::hover::LONG)
+            .tooltip(|_, cx| {
+                cx.new(|_| artoo_ui_kit::hover::Tip("Side panel  ⌘J"))
+                    .into()
+            })
+            .on_click(move |_, _, cx| host.pane(artoo_review_api::PaneEvent::SidePanel, cx))
+        });
         if bar.is_none() {
             self.tools.left.set(0.);
         }
@@ -154,6 +178,7 @@ impl Review {
             .py(px(6.))
             .border_b_1()
             .border_color(theme::island_border())
+            .children(toggle)
             .children(bar.map(|bar| {
                 // Measured with its count: without it, the width it comes back at stays.
                 div()
