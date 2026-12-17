@@ -335,7 +335,8 @@ impl Workspace {
         let open = self.toggled_agent.contains(&id) == resolved;
         let selecting = self.selecting(this.clone());
         let (fold, delete, raw) = (this.clone(), this.clone(), this.clone());
-        let (editing, asking) = (this.clone(), this);
+        let (editing, menu) = (this.clone(), this.clone());
+        let asking = this;
         let draft = comment.state == State::Draft;
         // The agent it is for, by its name.
         let to = self
@@ -702,6 +703,17 @@ impl Workspace {
             .pl(px(indent))
             .pr(px(12.))
             .py(px(6.))
+            // Its right click: the comment's menu (Edit, copy, Stop listening, Archive, Delete).
+            .on_mouse_down(
+                gpui::MouseButton::Right,
+                move |e: &gpui::MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    menu.update(cx, |this, cx| {
+                        this.agent_comment_menu(id, e.position, answer, cx)
+                    })
+                    .ok();
+                },
+            )
             .child(
                 // No line at its left (Design round 70 C2): the faces say whose each note is. In the Inbox a card
                 // with its edge all round, as Design's thread (round 90, A5).

@@ -222,6 +222,14 @@ pub enum InboxEvent {
     Snooze(gpui::Point<gpui::Pixels>),
     /// The ⋯ in the pane's head, at `0`: the row selected's menu (Design's "More: Unsubscribe, Mark unread").
     More(gpui::Point<gpui::Pixels>),
+    /// Note `note` of the notice selected's discussion right-clicked: its menu (Reply, its link and words copied, it
+    /// on the host).
+    NoteMenu {
+        /// The notice's key.
+        key: String,
+        note: u64,
+        at: gpui::Point<gpui::Pixels>,
+    },
 }
 
 /// How the tab answers the Inbox's clicks.
@@ -410,6 +418,12 @@ pub enum Act {
     },
     /// Pending comment `id` published alone (#138).
     SendNow(u64),
+    /// Note `note` of discussion `thread` right-clicked in the Discussions window: its menu (`ThreadEvent::Menu`'s).
+    NoteMenu {
+        thread: usize,
+        note: u64,
+        at: gpui::Point<gpui::Pixels>,
+    },
     /// Pending comment `id`'s right click in the Discussions window: Send now, Delete (#199).
     PendingMenu {
         id: u64,
@@ -640,6 +654,21 @@ pub enum ThreadEvent {
     Delete(u64),
     /// Cancel on the question.
     KeepNote,
+    /// Note `note` right-clicked: Reply, its link and words copied, the host, Edit and Delete for one's own, Resolve.
+    Menu {
+        note: u64,
+        at: gpui::Point<gpui::Pixels>,
+    },
+}
+
+/// Comment `note` on request page `page`: GitLab's `#note_<id>`; GitHub's `#discussion_r<id>` for one on a line of
+/// code (`on_code`), else `#issuecomment-<id>`.
+pub fn comment_link(page: &str, note: u64, github: bool, on_code: bool) -> String {
+    match (github, on_code) {
+        (false, _) => format!("{page}#note_{note}"),
+        (true, true) => format!("{page}#discussion_r{note}"),
+        (true, false) => format!("{page}#issuecomment-{note}"),
+    }
 }
 
 /// What answers a discussion's clicks.
@@ -1093,6 +1122,8 @@ pub trait Requests {
     /// a notice of no comment.
     fn notice_key(&self, ix: usize, cx: &App) -> Option<String>;
     fn notice_link(&self, ix: usize, cx: &App) -> Option<String>;
+    /// Note `note` of notice `ix`'s discussion: its words, and its link on the host.
+    fn notice_note(&self, ix: usize, note: u64, cx: &App) -> Option<(String, Option<String>)>;
     /// The notice keyed `key`, by its place; the request of notice `ix`; the request of the notice selected.
     fn notice_by_key(&self, key: &str, cx: &App) -> Option<usize>;
     fn notice_request(&self, ix: usize, cx: &App) -> Option<u64>;

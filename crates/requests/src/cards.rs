@@ -12,7 +12,9 @@ use artoo_ui_kit::format::{self, plural};
 use artoo_ui_kit::hover::{self, Hover};
 use artoo_ui_kit::markdown;
 use artoo_ui_kit::{discussion, icons, px, theme};
-use gpui::{AnyElement, App, ClickEvent, Div, FontWeight, div, prelude::*};
+use gpui::{
+    AnyElement, App, ClickEvent, Div, FontWeight, MouseButton, MouseDownEvent, div, prelude::*,
+};
 use std::rc::Rc;
 
 /// What a click on a card does.
@@ -34,6 +36,8 @@ struct Card {
     /// The first note, and the last when there are more.
     first: (String, bool, Option<i64>, String),
     last: Option<(String, bool, Option<i64>, String)>,
+    /// The ids of those two notes, for their right click's menu; none for a pending comment.
+    ids: [Option<u64>; 2],
     /// How many notes stand between the two.
     between: usize,
     place: Place,
@@ -99,6 +103,10 @@ impl Requests {
                 id: t.id.clone(),
                 first: said(first),
                 last: t.notes.last().filter(|_| t.notes.len() > 1).map(said),
+                ids: [
+                    Some(first.id),
+                    t.notes.last().filter(|_| t.notes.len() > 1).map(|n| n.id),
+                ],
                 between: t.notes.len().saturating_sub(2),
                 place: Place {
                     file: t.path.as_ref().map(|p| {
@@ -157,6 +165,7 @@ impl Requests {
             let card = Card {
                 first: ("You".to_owned(), true, None, d.body.clone()),
                 last: None,
+                ids: [None, None],
                 between: 0,
                 place: Place {
                     file: self.draft_place(d).map(|(p, new, old)| {
@@ -261,6 +270,7 @@ impl Requests {
             id: key,
             first,
             last,
+            ids,
             between,
             place,
             pending,
@@ -295,6 +305,24 @@ impl Requests {
             .map(|m| m.author.clone());
         // A note as Design round 86 draws it: the face at the left, the name, its role and when on a line, what was
         // said under the name.
+        // A note's right click: its menu, as in the diff (a discussion's notes; a pending comment has none).
+        let menu_on = |el: Div, note: Option<u64>| match (thread, note) {
+            (Some(thread), Some(note)) => {
+                let acts = acts.clone();
+                el.on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    acts(
+                        Act::NoteMenu {
+                            thread,
+                            note,
+                            at: e.position,
+                        },
+                        cx,
+                    )
+                })
+            }
+            _ => el,
+        };
         let note = |n: usize,
                     (name, mine, when, body): &(String, bool, Option<i64>, String),
                     one_line: bool| {
@@ -467,7 +495,7 @@ impl Requests {
             .cursor_pointer()
             .when(waits, |s| s.opacity(FADED))
             .child(head)
-            .child(note(0, &first, folded));
+            .child(menu_on(note(0, &first, folded), ids[0]));
         if !folded {
             if between > 0 {
                 el = el.child(
@@ -480,7 +508,7 @@ impl Requests {
                 );
             }
             if let Some(last) = &last {
-                el = el.child(note(1, last, false));
+                el = el.child(menu_on(note(1, last, false), ids[1]));
             }
         }
         el

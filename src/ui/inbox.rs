@@ -69,27 +69,59 @@ impl Workspace {
         }
     }
 
-    /// The ⋯ in an agent's answer's head: Mark unread, the question and its place copied; Stop listening to its chat,
-    /// Archive and Delete the note. Opening it is the row's click, so no row here does that.
-    pub(super) fn answer_menu(&mut self, id: u64, at: Point<Pixels>, cx: &mut Context<Self>) {
+    /// An agent's comment's menu: the ⋯ in its answer's head in the Inbox (`inbox`), its right click in the diff and
+    /// the Agents window. Mark unread (the Inbox's); Edit a draft; its words, the agent's answer and its place copied;
+    /// Stop listening to its chat, Archive, Delete (with Undo). Opening it is its click, so no row here does that.
+    pub(super) fn agent_comment_menu(
+        &mut self,
+        id: u64,
+        at: Point<Pixels>,
+        inbox: bool,
+        cx: &mut Context<Self>,
+    ) {
         use super::menu::{Act, Entry};
         let Some(c) = self.comments(cx).iter().find(|c| c.id == id).cloned() else {
             return;
         };
         let glyph = |name| Lead::Icon(name, theme::muted());
-        let key = format!("agent:{}:{}", c.id, c.replies.len());
-        let mut read = vec![
+        let mut first = Vec::new();
+        if inbox {
+            let key = format!("agent:{}:{}", c.id, c.replies.len());
+            first.push(
+                Entry::new(
+                    "Mark unread",
+                    Act::new(move |this, _, cx| this.mark_unread(key.clone(), cx)),
+                )
+                .lead(glyph("eye")),
+            );
+        }
+        if c.state == crate::comment::State::Draft {
+            first.push(
+                Entry::new(
+                    "Edit",
+                    Act::new(move |this, _, cx| {
+                        this.start_edit(super::composer::Change::Agent(id), cx)
+                    }),
+                )
+                .lead(glyph("pencil")),
+            );
+        }
+        let mut copy = vec![
             Entry::new(
-                "Mark unread",
-                Act::new(move |this, _, cx| this.mark_unread(key.clone(), cx)),
+                "Copy text",
+                Act::copy_said(c.body.clone(), "Comment".into()),
             )
-            .lead(glyph("eye")),
+            .lead(glyph("copy")),
         ];
-        let mut copy = Vec::new();
-        if let Some(asked) = c.replies.last().map(|r| r.body.clone()) {
+        if let Some(said) = c.replies.last().map(|r| r.body.clone()) {
+            let what = if inbox {
+                "Copy question"
+            } else {
+                "Copy answer"
+            };
             copy.push(
-                Entry::new("Copy question", Act::copy_said(asked, "Question".into()))
-                    .lead(glyph("copy")),
+                Entry::new(what, Act::copy_said(said, "The agent's words".into()))
+                    .lead(glyph("bot")),
             );
         }
         let place = c.reads();
@@ -100,7 +132,6 @@ impl Workspace {
             )
             .lead(glyph("file")),
         );
-        read.append(&mut copy);
         let mut put = Vec::new();
         let listening = c
             .sent
@@ -120,28 +151,44 @@ impl Workspace {
                 .lead(glyph("circle-slash")),
             );
         }
-        put.push(
-            Entry::new(
-                "Archive",
-                Act::new(move |this, _, cx| {
-                    this.inbox_step(true, cx);
-                    this.agents.archive(id, true, cx);
-                    this.refresh_rows(cx);
-                }),
-            )
-            .lead(glyph("archive")),
-        );
+        let archived = c.archived;
+        if c.state != crate::comment::State::Draft {
+            put.push(
+                Entry::new(
+                    if archived { "Unarchive" } else { "Archive" },
+                    Act::new(move |this, _, cx| {
+                        if inbox {
+                            this.inbox_step(true, cx);
+                        }
+                        this.agents.archive(id, !archived, cx);
+                        this.refresh_rows(cx);
+                    }),
+                )
+                .lead(glyph("archive")),
+            );
+        }
         put.push(
             Entry::new(
                 "Delete",
                 Act::new(move |this, _, cx| {
-                    this.inbox_step(true, cx);
+                    if inbox {
+                        this.inbox_step(true, cx);
+                    }
                     this.delete_draft(id, cx);
                 }),
             )
             .danger(),
         );
-        self.open_menu(Point::new(at.x, at.y + px(18.)), vec![read, put], cx);
+        let groups = [first, copy, put]
+            .into_iter()
+            .filter(|g| !g.is_empty())
+            .collect();
+        let at = if inbox {
+            Point::new(at.x, at.y + px(18.))
+        } else {
+            at
+        };
+        self.open_menu(at, groups, cx);
     }
 
     /// The ⋯ in a notice's head (Design: "More: Unsubscribe, Mark unread"): Mark unread, the comment's link copied,
@@ -181,6 +228,45 @@ impl Workspace {
         }
         groups.retain(|g| !g.is_empty());
         self.open_menu(Point::new(at.x, at.y + px(18.)), groups, cx);
+    }
+
+    /// A comment of a notice's discussion right-clicked in the Inbox: Reply; its link and words copied, it on the host.
+    fn inbox_note_menu(&mut self, ix: usize, note: u64, at: Point<Pixels>, cx: &mut Context<Self>) {
+        use super::menu::{Act, Entry};
+        let Some((body, link)) = self
+            .requests_api()
+            .and_then(|r| r.notice_note(ix, note, cx))
+        else {
+            return;
+        };
+        let glyph = |name| Lead::Icon(name, theme::muted());
+        let reply = vec![
+            Entry::new(
+                "Reply",
+                Act::new(move |this, _, cx| this.reply_in_inbox(cx)),
+            )
+            .lead(glyph("message")),
+        ];
+        let mut copy = Vec::new();
+        if let Some(link) = &link {
+            copy.push(
+                Entry::new(
+                    "Copy link to comment",
+                    Act::copy_said(link.clone(), "Link to the comment".into()),
+                )
+                .lead(glyph("link")),
+            );
+        }
+        copy.push(
+            Entry::new("Copy text", Act::copy_said(body, "Comment".into())).lead(glyph("copy")),
+        );
+        if let Some(link) = link {
+            let host = if self.on_github() { "GitHub" } else { "GitLab" };
+            copy.push(
+                Entry::new(format!("Open in {host}"), Act::open_url(link)).lead(glyph("external")),
+            );
+        }
+        self.open_menu(at, vec![reply, copy], cx);
     }
 
     /// Row `key` (a notice's, an answer's) not read again; the next row selected, as a mail app does, so looking at
@@ -535,6 +621,11 @@ impl Workspace {
             InboxEvent::OpenRequest(iid) => self.open_request_or_browser(iid, false, cx),
             InboxEvent::ReadAll => self.read_all_notices(cx),
             InboxEvent::Snooze(at) => self.snooze_menu(at, cx),
+            InboxEvent::NoteMenu { key, note, at } => {
+                if let Some(ix) = self.requests_api().and_then(|r| r.notice_by_key(&key, cx)) {
+                    self.inbox_note_menu(ix, note, at, cx);
+                }
+            }
             InboxEvent::More(at) => {
                 if let Some(InboxRow::Notice(ix)) = self.inbox_current(cx) {
                     self.notice_menu(ix, at, cx);
@@ -606,7 +697,9 @@ impl Workspace {
                 AnswerEvent::Open(id) => this.open_agent_note(id, cx),
                 AnswerEvent::Done => this.inbox_done(cx),
                 AnswerEvent::Snooze(at) => this.snooze_menu(at, cx),
-                AnswerEvent::More(id, at) => this.answer_menu(id, at, cx),
+                AnswerEvent::More(id, at) => {
+                    this.agent_comment_menu(id, Point::new(at.x, at.y + px(18.)), true, cx)
+                }
             })
             .ok();
         })

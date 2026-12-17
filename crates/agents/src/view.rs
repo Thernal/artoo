@@ -58,7 +58,7 @@ pub fn note_card(
 ) -> AnyElement {
     let id = note.id;
     let (letter, hue) = look.mark;
-    let (answer, dismiss) = (on.clone(), on);
+    let (answer, dismiss, menu) = (on.clone(), on.clone(), on);
     let bar = div()
         .flex()
         .items_center()
@@ -119,6 +119,14 @@ pub fn note_card(
         .pl(px(indent))
         .pr(px(12.))
         .py(px(6.))
+        // Its right click: Reply, its words and place copied, Hide.
+        .on_mouse_down(
+            gpui::MouseButton::Right,
+            move |e: &gpui::MouseDownEvent, _, cx| {
+                cx.stop_propagation();
+                menu(NoteEvent::Menu(id, e.position), cx)
+            },
+        )
         .child(note_frame(hue).child(bar).child(markdown::body(
             &note.body,
             look.rich,

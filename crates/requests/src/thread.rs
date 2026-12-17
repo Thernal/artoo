@@ -243,14 +243,27 @@ pub fn render_thread(
                 }),
                 (!own).then(|| ((look.card)(&note.author, &note.login), note.created)),
             );
-            // Hovering a note shows its reaction bar.
-            let hover = on.clone();
+            // Hovering a note shows its reaction bar; a right click, its menu.
+            let (hover, menu) = (on.clone(), on.clone());
             div()
                 .id(("note-hover", note_id as usize))
                 .relative()
                 .pl(px(GUTTER))
                 .when(note_waits && !sending, |s| s.opacity(FADED))
                 .child(note_el)
+                .on_mouse_down(
+                    gpui::MouseButton::Right,
+                    move |e: &gpui::MouseDownEvent, _, cx| {
+                        cx.stop_propagation();
+                        menu(
+                            ThreadEvent::Menu {
+                                note: note_id,
+                                at: e.position,
+                            },
+                            cx,
+                        )
+                    },
+                )
                 .on_hover(move |hovered: &bool, _, cx| {
                     hover(
                         ThreadEvent::Hover {

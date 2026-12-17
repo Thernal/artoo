@@ -226,6 +226,46 @@ impl Workspace {
         }
     }
 
+    /// An agent's note on its change right-clicked, under its line or in the Agents window: Reply; its words and place
+    /// copied; Hide (Undo on the toast).
+    fn agent_note_menu(&mut self, id: u64, at: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
+        use super::menu::{Act, Entry};
+        use artoo_ui_kit::menu::Lead;
+        let Some((body, place, name)) =
+            crate::notes::note(self.agents.notes(cx), id).map(|(_, n)| {
+                let name = n.path.rsplit('/').next().unwrap_or(&n.path);
+                (
+                    n.body.clone(),
+                    format!("{}:{}", n.path, n.line),
+                    format!("{name}:{}", n.line),
+                )
+            })
+        else {
+            return;
+        };
+        let glyph = |name| Lead::Icon(name, artoo_ui_kit::theme::muted());
+        let reply = vec![
+            Entry::new(
+                "Reply",
+                Act::new(move |this, _, cx| this.answer_note(id, cx)),
+            )
+            .lead(glyph("message")),
+        ];
+        let copy = vec![
+            Entry::new("Copy text", Act::copy_said(body, "Note".into())).lead(glyph("copy")),
+            // Its name says it; the whole path is what is copied.
+            Entry::new(format!("Copy {name}"), Act::copy_said(place, name)).lead(glyph("file")),
+        ];
+        let hide = vec![
+            Entry::new(
+                "Hide",
+                Act::new(move |this, _, cx| this.hide_notes(Some(id), String::new(), true, cx)),
+            )
+            .lead(glyph("eye")),
+        ];
+        self.open_menu(at, vec![reply, copy, hide], cx);
+    }
+
     /// What answers a note's clicks: Reply the tab's composer, Hide the agents'.
     fn note_on(this: WeakEntity<Self>) -> OnNote {
         Rc::new(move |event, cx| {
@@ -233,6 +273,7 @@ impl Workspace {
                 NoteEvent::Answer(id) => this.answer_note(id, cx),
                 NoteEvent::Hide(id) => this.hide_notes(Some(id), String::new(), true, cx),
                 NoteEvent::HideAll(uid) => this.hide_notes(None, uid, true, cx),
+                NoteEvent::Menu(id, at) => this.agent_note_menu(id, at, cx),
                 NoteEvent::Show(id) => {
                     let at = crate::notes::note(this.agents.notes(cx), id)
                         .map(|(_, n)| (n.path.clone(), n.line));

@@ -1412,6 +1412,7 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
                 // The request's author, tagged where they wrote (Design round 73 A2, as the Overview's cards).
                 let author = request.map(|m| m.author.as_str());
                 let notes = t.notes.iter().map(|note| {
+                    let (menu, note_id, key) = (on.clone(), note.id, n.key.clone());
                     // Sent from here or the diff: faded until the host answers; the read after it is the Inbox's
                     // next look (#139).
                     let waits = waiting.note(n.iid, u64::MAX, note.id);
@@ -1443,6 +1444,18 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
                         .pt(px(12.))
                         .px(px(14.))
                         .pb(px(4.))
+                        // Its right click: the comment's menu, as in the diff.
+                        .on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, _, cx| {
+                            cx.stop_propagation();
+                            menu(
+                                InboxEvent::NoteMenu {
+                                    key: key.clone(),
+                                    note: note_id,
+                                    at: e.position,
+                                },
+                                cx,
+                            )
+                        })
                         .child(discussion::avatar(&note.author, note.login == me, 20.))
                         .child(
                             div()

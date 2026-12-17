@@ -6,6 +6,11 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **A right click on any comment opens its menu.** A merge request's comment — in the diff, the Discussions window,
+  Overview's cards and the Inbox: Reply, Quote reply, Copy link to comment, Copy text, Open in GitLab (GitHub);
+  Edit and Delete… on your own (Delete asked on a toast: the host keeps no undo); Resolve or Unresolve thread. Your
+  comment to an agent — in the diff, the Agents window and the Inbox: Edit a draft, Copy text, Copy answer, Copy its
+  place, Stop listening, Archive, Delete. An agent's note on its change: Reply, Copy text, Copy its place, Hide.
 - **The ⋯ in the Inbox's heads has a menu.** An agent's question: Mark unread, Copy question, Copy its place, Stop
   listening, Archive, Delete (with Undo). A merge request's notice: Mark unread, Copy link to comment (GitLab's
   `#note_`, GitHub's `#discussion_r` or `#issuecomment-`), the request's link and number. Mark unread moves to the next

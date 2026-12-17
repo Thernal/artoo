@@ -1467,6 +1467,24 @@ impl artoo_requests_api::Requests for Handle {
         self.read_notices_with(cx, |n| n.list.get(ix).map(|n| n.key.clone()))?
     }
 
+    fn notice_note(&self, ix: usize, note: u64, cx: &App) -> Option<(String, Option<String>)> {
+        let requests = self.0.upgrade()?;
+        let rq = requests.read(cx);
+        let (iid, body, on_code) = self.read_notices_with(cx, |n| {
+            let notice = n.list.get(ix)?;
+            let t = n.thread_of(notice.iid, notice.note?)?;
+            let body = t.notes.iter().find(|x| x.id == note)?.body.clone();
+            Some((notice.iid, body, t.path.is_some()))
+        })??;
+        let link = rq.web.as_ref().map(|web| {
+            let page = rq
+                .find(iid)
+                .map_or_else(|| web.request(iid), |m| m.url.clone());
+            artoo_requests_api::comment_link(&page, note, web.github, on_code)
+        });
+        Some((body, link))
+    }
+
     fn notice_link(&self, ix: usize, cx: &App) -> Option<String> {
         let requests = self.0.upgrade()?;
         let rq = requests.read(cx);
@@ -1482,7 +1500,9 @@ impl artoo_requests_api::Requests for Handle {
         let page = rq
             .find(iid)
             .map_or_else(|| web.request(iid), |m| m.url.clone());
-        Some(crate::link::comment(&page, note, web.github, on_code))
+        Some(artoo_requests_api::comment_link(
+            &page, note, web.github, on_code,
+        ))
     }
 
     fn notice_by_key(&self, key: &str, cx: &App) -> Option<usize> {

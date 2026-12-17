@@ -1019,6 +1019,13 @@ impl AgentsWindow {
                                         .child(artoo_core::markdown::plain(&x.body)),
                                 )
                                 .tip(format!("{}:{}", x.path, x.line))
+                                .on_mouse_down(gpui::MouseButton::Right, {
+                                    let on = on.clone();
+                                    move |e: &gpui::MouseDownEvent, _, cx| {
+                                        cx.stop_propagation();
+                                        on(NoteEvent::Menu(id, e.position), cx)
+                                    }
+                                })
                                 .on_click(move |_: &ClickEvent, _, cx| on(NoteEvent::Show(id), cx))
                                 .into_any_element()
                         })

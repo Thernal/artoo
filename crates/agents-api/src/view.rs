@@ -43,6 +43,9 @@ pub trait AgentsHost {
 pub enum Act {
     /// Comment `id` shown on its line.
     Show(u64),
+    /// Comment `id` right-clicked at `1`: its menu (Edit a draft, its words and place copied, Stop listening,
+    /// Archive, Delete).
+    Menu(u64, gpui::Point<gpui::Pixels>),
     /// These sent, to the chat their route takes.
     Send(Vec<u64>),
     /// The card that sends every draft to the chat picked in it.
@@ -111,6 +114,8 @@ pub enum NoteEvent {
     HideAll(String),
     /// Note `id`'s line in the diff, from its row in the Agents window (Design round 90, B1).
     Show(u64),
+    /// Note `id` right-clicked at `1`: its menu (Reply, its words and place copied, Hide).
+    Menu(u64, gpui::Point<gpui::Pixels>),
 }
 
 /// What answers a note's clicks.

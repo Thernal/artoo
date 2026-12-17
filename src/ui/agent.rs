@@ -237,6 +237,7 @@ impl Workspace {
                 self.light(id, cx);
             }
             Act::ShowChanges => self.open_working_tree(cx),
+            Act::Menu(id, at) => self.agent_comment_menu(id, at, false, cx),
             Act::Send(ids) => self.send_agent(ids, cx),
             Act::PickChat => self.open_agent_pick(cx),
             Act::SendTo {

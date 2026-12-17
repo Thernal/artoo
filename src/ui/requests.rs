@@ -639,6 +639,7 @@ impl Workspace {
                 self.confirm_note = None;
                 cx.notify()
             }
+            ThreadEvent::Menu { note, at } => self.note_menu(ix, note, at, cx),
         }
     }
 
@@ -974,6 +975,139 @@ impl Workspace {
         )
         .danger();
         self.open_menu(at, vec![vec![send], vec![delete]], cx);
+    }
+
+    /// A note's right click, in the diff or the Discussions window: Reply and Quote reply; its link and words copied,
+    /// it on the host; Edit and Delete for one's own (Delete asked on a toast: the host keeps no undo); Resolve.
+    fn note_menu(
+        &mut self,
+        thread: usize,
+        note: u64,
+        at: gpui::Point<gpui::Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        use super::menu::{Act, Entry};
+        let Some(t) = self.request_thread(thread, cx) else {
+            return;
+        };
+        let Some(n) = t.notes.iter().find(|n| n.id == note).cloned() else {
+            return;
+        };
+        let glyph = |name| Lead::Icon(name, theme::muted());
+        let can_act = self.request_target(cx).is_some() && !self.is_temp(note);
+        let own = self.request_login(cx).as_deref() == Some(n.login.as_str());
+        let mut talk = Vec::new();
+        if can_act {
+            let quote = (n.body.lines())
+                .map(|l| format!("> {l}"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            talk.push(
+                Entry::new(
+                    "Reply",
+                    Act::new(move |this, _, cx| this.start_reply(thread, cx)),
+                )
+                .lead(glyph("message")),
+            );
+            talk.push(
+                Entry::new(
+                    "Quote reply",
+                    Act::new(move |this, _, cx| {
+                        this.start_reply(thread, cx);
+                        this.insert_into_compose(&format!("{quote}\n\n"));
+                        cx.notify();
+                    }),
+                )
+                .lead(glyph("corner-left-up")),
+            );
+        }
+        let link = self
+            .current_request(cx)
+            .and_then(|iid| self.request_url(iid, cx))
+            .map(|page| {
+                artoo_requests_api::comment_link(&page, note, self.on_github(), t.path.is_some())
+            });
+        let mut copy = Vec::new();
+        if let Some(link) = &link {
+            copy.push(
+                Entry::new(
+                    "Copy link to comment",
+                    Act::copy_said(link.clone(), "Link to the comment".into()),
+                )
+                .lead(glyph("link")),
+            );
+        }
+        copy.push(
+            Entry::new(
+                "Copy text",
+                Act::copy_said(n.body.clone(), "Comment".into()),
+            )
+            .lead(glyph("copy")),
+        );
+        if let Some(link) = link {
+            let host = if self.on_github() { "GitHub" } else { "GitLab" };
+            copy.push(
+                Entry::new(format!("Open in {host}"), Act::open_url(link)).lead(glyph("external")),
+            );
+        }
+        let mut change = Vec::new();
+        if can_act && own {
+            change.push(
+                Entry::new(
+                    "Edit",
+                    Act::new(move |this, _, cx| {
+                        this.start_edit(super::composer::Change::Note { thread, note }, cx)
+                    }),
+                )
+                .lead(glyph("pencil")),
+            );
+        }
+        if can_act {
+            change.push(
+                Entry::new(
+                    if t.resolved {
+                        "Unresolve thread"
+                    } else {
+                        "Resolve thread"
+                    },
+                    Act::new(move |this, _, cx| this.toggle_resolved(thread, cx)),
+                )
+                .lead(glyph("circle-check")),
+            );
+        }
+        if can_act && own {
+            change.push(
+                Entry::new(
+                    "Delete\u{2026}",
+                    Act::new(move |this, _, cx| this.ask_delete_note(thread, note, cx)),
+                )
+                .danger(),
+            );
+        }
+        let groups = [talk, copy, change]
+            .into_iter()
+            .filter(|g| !g.is_empty())
+            .collect();
+        self.open_menu(at, groups, cx);
+    }
+
+    /// Delete from a note's menu: a toast asks, its Delete deleting it on the host (which keeps no undo).
+    fn ask_delete_note(&mut self, thread: usize, note: u64, cx: &mut Context<Self>) {
+        let host = if self.on_github() { "GitHub" } else { "GitLab" };
+        let tab = cx.weak_entity();
+        let delete = Rc::new(move |cx: &mut App| {
+            tab.update(cx, |this, cx| this.delete_own_note(thread, note, cx))
+                .ok();
+        });
+        self.toasts.update(cx, |t, cx| {
+            t.show_with(
+                Words::new(format!("Delete your comment on {host}?")),
+                "Delete",
+                delete,
+                cx,
+            )
+        });
+        cx.notify();
     }
 
     /// ⌘K's Send now: the pending comment ⌥N stands on, else the only one (#199).
@@ -1575,6 +1709,7 @@ pub(super) fn acts_of(this: WeakEntity<Workspace>) -> Acts {
             }
             Act::CommentOnRequest => this.start_request_comment(cx),
             Act::PendingMenu { id, at } => this.pending_menu(id, at, cx),
+            Act::NoteMenu { thread, note, at } => this.note_menu(thread, note, at, cx),
             Act::ReplyMentioning { thread, login } => this.reply_mentioning(thread, &login, cx),
             Act::ShowThread(ix) => this.show_thread(ix, cx),
             Act::ParagraphNote(k) => this.start_paragraph_note(k, cx),

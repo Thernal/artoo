@@ -562,7 +562,7 @@ impl Requests {
             if !whole {
                 end.push(when(artoo_ui_kit::format::short_ago(t.notes[0].created)));
             }
-            let mut shown = card_notes(ix, t, me, look.rich, whole);
+            let mut shown = card_notes(ix, t, me, look.rich, whole, &acts);
             // A long one read whole keeps its first two notes and its last two, its middle folded to a line that
             // unfolds it (Design round 88, A3).
             let folded = shown.len().saturating_sub(2 * KEPT);
@@ -1028,7 +1028,7 @@ impl Requests {
         card(
             ("comment-old", ix),
             false,
-            card_notes(ix, t, me, look.rich, false),
+            card_notes(ix, t, me, look.rich, false, acts),
             card_foot(false, place, end),
         )
         .group("outdated-card")
@@ -1058,8 +1058,16 @@ const KEPT: usize = 2;
 
 /// A card's notes: who began it, the notes counted at its line's end, and their words cut to two lines (Design round
 /// 88, A1); read `whole` (a general one opened), every note with its time.
-fn card_notes(ix: usize, t: &Thread, me: Option<&str>, rich: bool, whole: bool) -> Vec<gpui::Div> {
+fn card_notes(
+    ix: usize,
+    t: &Thread,
+    me: Option<&str>,
+    rich: bool,
+    whole: bool,
+    acts: &Acts,
+) -> Vec<gpui::Div> {
     let note = |k: usize, n: &artoo_hosts_api::Note, aside: Option<AnyElement>, lines: usize| {
+        let (acts, note) = (acts.clone(), n.id);
         card_note(
             ("comment-mr-note", ix * 1000 + k),
             &n.author,
@@ -1069,6 +1077,18 @@ fn card_notes(ix: usize, t: &Thread, me: Option<&str>, rich: bool, whole: bool) 
             lines,
             t.resolved && !whole,
         )
+        // Its right click: the note's menu, as in the diff.
+        .on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, _, cx| {
+            cx.stop_propagation();
+            acts(
+                Act::NoteMenu {
+                    thread: ix,
+                    note,
+                    at: e.position,
+                },
+                cx,
+            )
+        })
     };
     if whole {
         return (t.notes.iter().enumerate())

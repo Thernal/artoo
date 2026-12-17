@@ -397,9 +397,16 @@ fn card(c: &Comment, group: Group, look: &Rc<Look>, keyed: bool, cx: &App) -> An
         Group::Drafts => Some(theme::warning()),
         _ => None,
     };
-    let show = look.clone();
+    let (show, menu) = (look.clone(), look.clone());
     div()
         .id(("agent-thread", id as usize))
+        .on_mouse_down(
+            gpui::MouseButton::Right,
+            move |e: &gpui::MouseDownEvent, _, cx| {
+                cx.stop_propagation();
+                menu.act(Act::Menu(id, e.position), cx)
+            },
+        )
         .mx(px(8.))
         .mb(px(8.))
         .px(px(10.))
