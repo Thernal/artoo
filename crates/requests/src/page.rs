@@ -228,8 +228,10 @@ impl Requests {
             (MrState::Opened, true) => "want to merge",
             (MrState::Opened, false) => "wants to merge",
             (MrState::Closed, _) => "wanted to merge",
-            (MrState::Merged, _) => "asked to merge",
+            // Merged, as Design's round 87 B1: who opened it; the line under says into what.
+            (MrState::Merged, _) => "opened it,",
         };
+        let merged = m.state == MrState::Merged;
         let said = match commits {
             0 => format!("{verb} from"),
             n => format!("{verb} {} from", plural(n, "commit")),
@@ -256,13 +258,14 @@ impl Requests {
                 m.source.clone(),
                 true,
             ))
-            .child("into")
-            .child(hover::ref_chip(
-                ("overview-target", m.iid as usize),
-                None,
-                m.target.clone(),
-                false,
-            ));
+            .when(!merged, |s| {
+                s.child("into").child(hover::ref_chip(
+                    ("overview-target", m.iid as usize),
+                    None,
+                    m.target.clone(),
+                    false,
+                ))
+            });
         let pill = artoo_ui_kit::components::pill;
         let glyph =
             |name: &'static str, color: Rgba| icons::icon(name).size(px(14.)).text_color(color);
@@ -660,6 +663,10 @@ impl Requests {
 /// The request's state as the head's first pill (Design round 86): a dot in its colour, its word; yours to change,
 /// a chevron and Mark as ready or as a draft.
 fn state_pill(m: &Mr, edit: Option<Acts>) -> gpui::Stateful<Div> {
+    // Merged, as Design's round 87 B1: the merge glyph on the requests' tint.
+    if m.state == MrState::Merged {
+        return crate::list::merged_pill("overview-state").tip("State");
+    }
     let (word, color) = match m.state {
         MrState::Merged => ("Merged", theme::accent()),
         MrState::Closed => ("Closed", theme::removed()),
@@ -695,7 +702,7 @@ fn pipeline_pill_word(p: &artoo_hosts_api::Pipeline) -> String {
             Some((job, _)) => format!("Failed at {job}"),
             None => "Failed".to_owned(),
         },
-        "success" => "Passed".to_owned(),
+        "success" => "Pipeline passed".to_owned(),
         "running" => match &p.progress {
             Some(g) => format!("Running \u{b7} {} of {}", g.done, g.total),
             None => "Running".to_owned(),

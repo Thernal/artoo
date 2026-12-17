@@ -964,9 +964,11 @@ fn notice_face(n: &Notice) -> (Face, Option<&'static str>) {
     match n.kind {
         Kind::Failed => glyph("circle-x", theme::removed()),
         Kind::Unmergeable => glyph("merge", theme::warning()),
-        Kind::Review => glyph("eye", theme::code(8).into()),
+        // Who asked, with the eye on their face (Design's Inbox: `kind: 'eye'`); the eye alone when nobody is named.
+        Kind::Review if n.who.trim().is_empty() => glyph("eye", theme::code(8).into()),
         kind => {
             let badge = match kind {
+                Kind::Review => "eye",
                 Kind::Mention => "at-sign",
                 Kind::Reply | Kind::OnYours => "message",
                 Kind::Resolved | Kind::Approval => "circle-check",

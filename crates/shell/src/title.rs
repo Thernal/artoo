@@ -40,9 +40,22 @@ fn project_row(
     projects: Vec<TabInfo>,
     host: Rc<dyn TitleHost>,
     menu: Rc<dyn TitleHost>,
-) -> impl IntoElement {
+) -> gpui::AnyElement {
     let at = projects.iter().position(|p| p.active);
     let here = at.map(|ix| &projects[ix]);
+    // The welcome alone in its window, no project yet: the app's name, plain (Design round 73, B1).
+    if here.is_none_or(|p| p.root.is_none()) && projects.len() <= 1 {
+        return div()
+            .id("repo-menu")
+            .flex()
+            .items_center()
+            .h(px(artoo_ui_kit::height::ROW))
+            .px(px(6.))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(theme::body())
+            .child(repo)
+            .into_any_element();
+    }
     let (mark, hue) = match here {
         Some(p) => (
             initials(&p.title),
@@ -113,6 +126,7 @@ fn project_row(
             host.project_list(under, window, cx)
         })
         .children(near)
+        .into_any_element()
 }
 
 /// ⌃ held over the project (Design round 66 B1): the one before it, itself and the one after as whole rows — mark,

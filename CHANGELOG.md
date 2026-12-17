@@ -6,6 +6,10 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **A merged request as designed.** Its state is the merge glyph on the requests' colour, after its number in the
+  preview and first among the page's pills; the page says who opened it and the line under says into what. A
+  passed pipeline reads "Pipeline passed". In the Inbox, a review asked for shows who asked, the eye on their face.
+  A window with no project yet is titled Artoo, plain.
 - **A comment's composer as designed.** Who reads it is a pill over the text (Everyone on !398 ▾, or Your agent),
   and its tools are Design's: Bold, Code, Link, List, Mention someone and the clip. The emoji picker (⌃⌘E) and the
   preview (⌘⇧P) stay on their keys and in the folded tools' menu. While it has the keys, a soft ring of its colour

@@ -1662,8 +1662,9 @@ fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
                 ),
         );
     // Design round 69 A1: the number and who, Open alone at the top with ⋯ for the copies; the title; the branches;
-    // the description; the facts as labelled rows.
+    // the description; the facts as labelled rows. A merged one's pill after its number (round 87, A2).
     let head = head
+        .children((m.state == MrState::Merged).then(|| merged_pill(("preview-merged", iid))))
         .child(discussion::avatar(author, mine, 16.))
         .child(hover::cut(("preview-author", iid), author.to_owned()).min_w_0())
         .child(
@@ -1678,8 +1679,7 @@ fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
             div()
                 .flex_none()
                 .child(format!("{} {}", m.state.word(), format::ago(m.updated)))
-        }))
-        .children((m.state == MrState::Merged).then(|| tag("Merged", theme::accent())));
+        }));
     let more = {
         let menu = acts.clone();
         artoo_ui_kit::components::icon_button(
@@ -2061,6 +2061,27 @@ fn shown_title(m: &Mr) -> String {
         rest = rest[p.len()..].trim_start();
     }
     rest.to_owned()
+}
+
+/// A merged request's state (Design round 87, `.mq-pill`): the merge glyph and Merged in the requests' colour, on
+/// its tint, no edge.
+pub(crate) fn merged_pill(id: impl Into<gpui::ElementId>) -> gpui::Stateful<Div> {
+    let hue = theme::area(theme::Area::Requests);
+    div()
+        .id(id)
+        .flex_none()
+        .h(px(22.))
+        .px(px(8.))
+        .flex()
+        .items_center()
+        .gap(px(5.))
+        .rounded(px(11.))
+        .bg(gpui::Rgba { a: 0.16, ..hue })
+        .text_size(px(12.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(hue)
+        .child(icons::icon("merge").size(px(12.)).text_color(hue))
+        .child("Merged")
 }
 
 #[cfg(test)]
