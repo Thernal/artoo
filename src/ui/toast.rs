@@ -346,13 +346,18 @@ impl Workspace {
         self.toasts.update(cx, |t, cx| t.drop_text(text, cx));
     }
 
-    /// "Draft deleted", `Money.kt:23` under it, with Undo, which puts `comment` back.
+    /// "Draft deleted" ("Note deleted" for one sent), `Money.kt:23` under it, with Undo, which puts `comment` back.
     pub(super) fn toast_deleted(
         &mut self,
         comment: crate::comment::Comment,
         cx: &mut Context<Self>,
     ) {
-        let words = Words::new("Draft deleted").about(comment.reads());
+        let what = if comment.state == crate::comment::State::Draft {
+            "Draft deleted"
+        } else {
+            "Note deleted"
+        };
+        let words = Words::new(what).about(comment.reads());
         let (tab, comment) = (cx.weak_entity(), Cell::new(Some(comment)));
         let undo = Rc::new(move |cx: &mut App| {
             if let Some(comment) = comment.take() {

@@ -107,6 +107,16 @@ fn request(web: &WebRemote, number: u64, requests: Option<&dyn Requests>, cx: &A
     }
 }
 
+/// Comment `note` on request page `page`: GitLab's `#note_<id>`; GitHub's `#discussion_r<id>` for one on a line of
+/// code (`on_code`), else `#issuecomment-<id>`.
+pub(crate) fn comment(page: &str, note: u64, github: bool, on_code: bool) -> String {
+    match (github, on_code) {
+        (false, _) => format!("{page}#note_{note}"),
+        (true, true) => format!("{page}#discussion_r{note}"),
+        (true, false) => format!("{page}#issuecomment-{note}"),
+    }
+}
+
 /// A request's diff, `page` its page: GitLab's Changes, GitHub's Files, or one commit of it.
 fn changes(web: &WebRemote, page: Link, commit: Option<Oid>) -> Link {
     let url = match (web.github, commit) {
@@ -194,6 +204,20 @@ mod tests {
             url: "https://gitlab.example.com/acme/app/-/merge_requests/398".to_owned(),
             what: "!398".to_owned(),
         }
+    }
+
+    #[test]
+    fn a_comments_link_is_its_requests_page_at_it() {
+        let page = "https://host/acme/app/pull/12";
+        assert_eq!(comment(page, 9, false, true), format!("{page}#note_9"));
+        assert_eq!(
+            comment(page, 9, true, true),
+            format!("{page}#discussion_r9")
+        );
+        assert_eq!(
+            comment(page, 9, true, false),
+            format!("{page}#issuecomment-9")
+        );
     }
 
     #[test]

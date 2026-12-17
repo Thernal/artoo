@@ -197,10 +197,10 @@ pub fn answer_preview(
 }
 
 /// The answer's pane's head, staying over it as it scrolls (Design round 90, A1): the agent's face, the request's
-/// number and title or the note's place, then Snooze's clock, Done and, primary, the way to the question's line.
+/// number and title or the note's place, then Snooze's clock, Done, primary the way to the question's line, and ⋯.
 fn answer_head(c: &Comment, from: &From, on: &OnAnswer) -> AnyElement {
     let id = c.id;
-    let (open_on, done_on, snooze_on) = (on.clone(), on.clone(), on.clone());
+    let (open_on, done_on, snooze_on, more_on) = (on.clone(), on.clone(), on.clone(), on.clone());
     // The question is asked on its line: the button says where it leads (I1).
     let asking = c.state != State::Addressed && c.replies.last().is_some_and(|r| r.form.is_some());
     let open = if asking {
@@ -266,6 +266,13 @@ fn answer_head(c: &Comment, from: &From, on: &OnAnswer) -> AnyElement {
             )
             .tip(format!("{open}  ↵"))
             .on_click(move |_: &ClickEvent, _, cx| open_on(AnswerEvent::Open(id), cx)),
+        )
+        .child(
+            components::icon_button("inbox-agent-more", "ellipsis", components::Size::Row)
+                .tip("More")
+                .on_click(move |e: &ClickEvent, _, cx| {
+                    more_on(AnswerEvent::More(id, e.position()), cx)
+                }),
         )
         .into_any_element()
 }

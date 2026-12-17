@@ -15,6 +15,8 @@ use artoo_agents_api::view::{
 pub(super) use artoo_requests_api::InboxRow;
 use artoo_requests_api::{InboxEvent, OnInbox, RowLook};
 use artoo_ui_kit::markdown::Selecting;
+use artoo_ui_kit::menu::Lead;
+use artoo_ui_kit::theme;
 use artoo_ui_kit::toast::Words;
 use gpui::{AnyElement, App, Context, Pixels, Point, WeakEntity, div, prelude::*};
 use std::rc::Rc;
@@ -65,6 +67,130 @@ impl Workspace {
         if let Some(&next) = at.and_then(|a| rows.get(a).or(rows.last())) {
             self.inbox_select(next, cx);
         }
+    }
+
+    /// The ⋯ in an agent's answer's head: Mark unread, the question and its place copied; Stop listening to its chat,
+    /// Archive and Delete the note. Opening it is the row's click, so no row here does that.
+    pub(super) fn answer_menu(&mut self, id: u64, at: Point<Pixels>, cx: &mut Context<Self>) {
+        use super::menu::{Act, Entry};
+        let Some(c) = self.comments(cx).iter().find(|c| c.id == id).cloned() else {
+            return;
+        };
+        let glyph = |name| Lead::Icon(name, theme::muted());
+        let key = format!("agent:{}:{}", c.id, c.replies.len());
+        let mut read = vec![
+            Entry::new(
+                "Mark unread",
+                Act::new(move |this, _, cx| this.mark_unread(key.clone(), cx)),
+            )
+            .lead(glyph("eye")),
+        ];
+        let mut copy = Vec::new();
+        if let Some(asked) = c.replies.last().map(|r| r.body.clone()) {
+            copy.push(
+                Entry::new("Copy question", Act::copy_said(asked, "Question".into()))
+                    .lead(glyph("copy")),
+            );
+        }
+        let place = c.reads();
+        copy.push(
+            Entry::new(
+                format!("Copy {place}"),
+                Act::copy_said(place.clone(), place),
+            )
+            .lead(glyph("file")),
+        );
+        read.append(&mut copy);
+        let mut put = Vec::new();
+        let listening = c
+            .sent
+            .as_ref()
+            .map(|s| s.session.clone())
+            .filter(|s| self.agents.listening(cx).contains(s));
+        if let Some(session) = listening {
+            put.push(
+                Entry::new(
+                    "Stop listening",
+                    Act::new(move |this, _, cx| {
+                        this.agents.stop_listening(&session, cx);
+                        this.refresh_chats(cx);
+                        this.toast_info("Stopped listening to the chat".into(), cx);
+                    }),
+                )
+                .lead(glyph("circle-slash")),
+            );
+        }
+        put.push(
+            Entry::new(
+                "Archive",
+                Act::new(move |this, _, cx| {
+                    this.inbox_step(true, cx);
+                    this.agents.archive(id, true, cx);
+                    this.refresh_rows(cx);
+                }),
+            )
+            .lead(glyph("archive")),
+        );
+        put.push(
+            Entry::new(
+                "Delete",
+                Act::new(move |this, _, cx| {
+                    this.inbox_step(true, cx);
+                    this.delete_draft(id, cx);
+                }),
+            )
+            .danger(),
+        );
+        self.open_menu(Point::new(at.x, at.y + px(18.)), vec![read, put], cx);
+    }
+
+    /// The ⋯ in a notice's head (Design: "More: Unsubscribe, Mark unread"): Mark unread, the comment's link copied,
+    /// then the request's link and number copied.
+    pub(super) fn notice_menu(&mut self, ix: usize, at: Point<Pixels>, cx: &mut Context<Self>) {
+        use super::menu::{Act, Entry};
+        let Some(requests) = self.requests_api() else {
+            return;
+        };
+        let glyph = |name| Lead::Icon(name, theme::muted());
+        let mut first = Vec::new();
+        if let Some(key) = requests.notice_key(ix, cx) {
+            first.push(
+                Entry::new(
+                    "Mark unread",
+                    Act::new(move |this, _, cx| this.mark_unread(key.clone(), cx)),
+                )
+                .lead(glyph("eye")),
+            );
+        }
+        if let Some(url) = requests.notice_link(ix, cx) {
+            first.push(
+                Entry::new(
+                    "Copy link to comment",
+                    Act::copy_said(url, "Link to the comment".into()),
+                )
+                .lead(glyph("link")),
+            );
+        }
+        let mut groups = vec![first];
+        let linked = (requests.notice_request(ix, cx))
+            .and_then(|iid| self.request_url(iid, cx))
+            .and_then(|url| self.linked(&url, cx));
+        if let Some(linked) = linked {
+            // Its Open rows left out: Open request is the head's button.
+            groups.extend(self.link_groups(&linked, cx).into_iter().skip(1));
+        }
+        groups.retain(|g| !g.is_empty());
+        self.open_menu(Point::new(at.x, at.y + px(18.)), groups, cx);
+    }
+
+    /// Row `key` (a notice's, an answer's) not read again; the next row selected, as a mail app does, so looking at
+    /// it does not read it at once.
+    fn mark_unread(&mut self, key: String, cx: &mut Context<Self>) {
+        self.inbox_step(true, cx);
+        if let Some(requests) = self.requests_api() {
+            requests.mark_unread(key, cx);
+        }
+        cx.notify();
     }
 
     /// j k in the Inbox: the next or previous listed notice.
@@ -409,6 +535,11 @@ impl Workspace {
             InboxEvent::OpenRequest(iid) => self.open_request_or_browser(iid, false, cx),
             InboxEvent::ReadAll => self.read_all_notices(cx),
             InboxEvent::Snooze(at) => self.snooze_menu(at, cx),
+            InboxEvent::More(at) => {
+                if let Some(InboxRow::Notice(ix)) = self.inbox_current(cx) {
+                    self.notice_menu(ix, at, cx);
+                }
+            }
         }
     }
 
@@ -475,6 +606,7 @@ impl Workspace {
                 AnswerEvent::Open(id) => this.open_agent_note(id, cx),
                 AnswerEvent::Done => this.inbox_done(cx),
                 AnswerEvent::Snooze(at) => this.snooze_menu(at, cx),
+                AnswerEvent::More(id, at) => this.answer_menu(id, at, cx),
             })
             .ok();
         })

@@ -1454,6 +1454,37 @@ impl artoo_requests_api::Requests for Handle {
         }
     }
 
+    fn mark_unread(&self, key: String, cx: &mut App) {
+        if let Some(notices) = self.notices() {
+            notices.update(cx, |n, cx| {
+                n.mark_unread(&key);
+                cx.notify();
+            });
+        }
+    }
+
+    fn notice_key(&self, ix: usize, cx: &App) -> Option<String> {
+        self.read_notices_with(cx, |n| n.list.get(ix).map(|n| n.key.clone()))?
+    }
+
+    fn notice_link(&self, ix: usize, cx: &App) -> Option<String> {
+        let requests = self.0.upgrade()?;
+        let rq = requests.read(cx);
+        let web = rq.web.as_ref()?;
+        let (iid, note, on_code) = self.read_notices_with(cx, |n| {
+            let notice = n.list.get(ix)?;
+            let note = notice.note?;
+            let on_code = n
+                .thread_of(notice.iid, note)
+                .is_some_and(|t| t.path.is_some());
+            Some((notice.iid, note, on_code))
+        })??;
+        let page = rq
+            .find(iid)
+            .map_or_else(|| web.request(iid), |m| m.url.clone());
+        Some(crate::link::comment(&page, note, web.github, on_code))
+    }
+
     fn notice_by_key(&self, key: &str, cx: &App) -> Option<usize> {
         self.read_notices_with(cx, |n| n.list.iter().position(|n| n.key == key))?
     }

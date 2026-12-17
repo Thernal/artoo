@@ -220,6 +220,8 @@ pub enum InboxEvent {
     ReadAll,
     /// Snooze's menu for the row selected, at `0` (Design round 73 B1: its clock in the pane's head, H).
     Snooze(gpui::Point<gpui::Pixels>),
+    /// The ⋯ in the pane's head, at `0`: the row selected's menu (Design's "More: Unsubscribe, Mark unread").
+    More(gpui::Point<gpui::Pixels>),
 }
 
 /// How the tab answers the Inbox's clicks.
@@ -1085,6 +1087,12 @@ pub trait Requests {
     /// Everything listed read, and `others` (the agents' answers' keys) with it; key `key` read.
     fn read_all_notices(&self, others: Vec<String>, cx: &mut App);
     fn mark_read(&self, key: String, cx: &mut App);
+    /// `key` not read again: bold, counted (Mark unread in the ⋯ of a row's pane).
+    fn mark_unread(&self, key: String, cx: &mut App);
+    /// Notice `ix`'s key; the comment it is about on the host — its request's page at it, `…/412#note_9981` —, none for
+    /// a notice of no comment.
+    fn notice_key(&self, ix: usize, cx: &App) -> Option<String>;
+    fn notice_link(&self, ix: usize, cx: &App) -> Option<String>;
     /// The notice keyed `key`, by its place; the request of notice `ix`; the request of the notice selected.
     fn notice_by_key(&self, key: &str, cx: &App) -> Option<usize>;
     fn notice_request(&self, ix: usize, cx: &App) -> Option<u64>;

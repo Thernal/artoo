@@ -1711,15 +1711,7 @@ pub fn notice_head(n: &Notice, ix: usize, on: &OnInbox) -> AnyElement {
         .child(
             components::icon_button("inbox-more", "ellipsis", components::Size::Row)
                 .tip("More")
-                .on_click(move |e: &ClickEvent, _, cx| {
-                    more(
-                        InboxEvent::Menu {
-                            iid,
-                            at: e.position(),
-                        },
-                        cx,
-                    )
-                }),
+                .on_click(move |e: &ClickEvent, _, cx| more(InboxEvent::More(e.position()), cx)),
         )
         .into_any_element()
 }
