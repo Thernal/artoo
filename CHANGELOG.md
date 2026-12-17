@@ -6,6 +6,11 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **Design over the older rules.** A request's page has no orange public edge along its top, and its bar no
+  pipeline chip (the Overview's pills and the side panel say the pipeline). The Changes' toolbar is All changes,
+  Since you viewed and Compare…, then Split · Unified and View: no Commits chip, no files count, Expand all and
+  Collapse all in View alone. Each file's card head is the chevron, the file's glyph, its path, its counts and
+  Viewed, without the change letter, the change count or Open in.
 - **A request's Changes as designed.** No title line over the diff (the title is the Overview's); each file's box
   says Viewed. A version's number is in the body's ink and latest a quiet badge; a note in a discussion tells
   its time short (19h), as the Overview's do.

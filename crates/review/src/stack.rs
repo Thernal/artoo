@@ -202,15 +202,13 @@ pub(crate) fn note_action(
 
 impl Review {
     /// A file's header in the list, the top of the file's card: a click folds or opens it, the
-    /// chip at the right marks it reviewed. Cards stand apart by their frames and the room between them. The active
-    /// card's header has what the file's line had (#188, Design A3): its changes with ↑ ↓, Open in, `V` on its mark;
-    /// `stuck`, it is drawn over the rows while they scroll under it; `open_in`, the tab's, drawn before.
-    #[allow(clippy::too_many_arguments)]
+    /// box at the right marks it viewed. Cards stand apart by their frames and the room between them. As Design's
+    /// Linear card head: the chevron, the file's glyph, its path, its counts and the box (`V` on the active card's);
+    /// `stuck`, it is drawn over the rows while they scroll under it.
     pub fn render_header(
         &self,
         ix: usize,
         stuck: bool,
-        open_in: Option<gpui::AnyElement>,
         this: WeakEntity<Self>,
         host: &Rc<dyn Host>,
         cx: &App,
@@ -284,10 +282,8 @@ impl Review {
                                 },
                             )),
                     )
-                    .child(crate::diff_view::kind_letter(
-                        file,
-                        state == Some(State::Done),
-                    ))
+                    // Its kind of file as its glyph, as Design's card head (`KT`) and the files' list draw it.
+                    .child(artoo_ui_kit::icons::file_icon(file.path(), 14.))
                     .map(|s| {
                         let path = artoo_ui_kit::hover::path_named(("file-path", ix), path)
                             .text_color(if state == Some(State::Done) {
@@ -311,13 +307,6 @@ impl Review {
                     // What the decorators say of it (its owners).
                     .children(self.badges(file, cx))
                     .children(switch)
-                    // The file the keyboard works in: its changes and Open in, from the file's line (#188), before
-                    // its counts: the counts stay by the mark on every card, at the bar's end as the design has them
-                    // (the owner, 2026-11-26), whichever card is the current one. Open in is not asked of the tab for
-                    // the others: a header pinned over the rows is drawn while the review updates.
-                    .when(active, |s| {
-                        s.children(self.change_nav(host)).children(open_in)
-                    })
                     // Changed since the version you viewed: its steps before the counts (Design round 87, D1).
                     .children(self.since_step(ix))
                     .child(

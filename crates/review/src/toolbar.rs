@@ -6,7 +6,7 @@
 use artoo_review_api::ToolbarFold;
 use artoo_ui_kit::controls::group;
 use artoo_ui_kit::hover::Hover;
-use artoo_ui_kit::{components, icons, keys, px, theme};
+use artoo_ui_kit::{components, px, theme};
 use gpui::{AnyElement, ClickEvent, Div, IntoElement, Stateful, canvas, prelude::*};
 use std::cell::Cell;
 
@@ -18,34 +18,9 @@ const HEIGHT: f32 = 28.;
 const GAP: f32 = 8.;
 const PADDING: f32 = 24.;
 
-/// The 28 px track every control of the toolbar's right sits in: Split · Unified, Expand all, View ▾.
+/// The 28 px track every control of the toolbar's right sits in: Split · Unified, View ▾.
 pub fn tool_group() -> Div {
     group().h(px(HEIGHT))
-}
-
-/// A quiet icon button on its own: a framed 28 px square, the glyph centred, its words the tip (find's ↑ ↓ ✕, framed
-/// as the design draws them).
-pub fn square(
-    id: &'static str,
-    name: &'static str,
-    tip: impl Into<gpui::SharedString>,
-    click: impl Fn(&ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static,
-) -> Stateful<Div> {
-    gpui::div()
-        .id(id)
-        .size(px(HEIGHT))
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(artoo_ui_kit::ROW_RADIUS))
-        .border_1()
-        .border_color(theme::island_border())
-        .cursor_pointer()
-        .hover(|s| s.bg(theme::hover()))
-        .child(icons::icon(name).size(px(14.)).text_color(theme::muted()))
-        .tip(tip)
-        .on_click(click)
 }
 
 /// Split and Unified, the one drawing of the layout switch (Design round 21, F1; every toolbar that shows it calls
@@ -78,27 +53,6 @@ pub fn layout(
                 .on_click(one_column),
         )
         .into_any_element()
-}
-
-/// Expand all (`folded`: a file is folded) or Collapse all: its words on their own, as the requests' list draws
-/// Open ▾ beside its tabs (the owner, 2026-11-26); the key the tip.
-pub fn expand_all(
-    folded: bool,
-    click: impl Fn(&ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static,
-) -> AnyElement {
-    // An icon button, its words the tip (the owner, 2026-11-26).
-    let (glyph, tip) = if folded {
-        (
-            "chevrons-up-down",
-            "Expand all  ·  every file open".to_string(),
-        )
-    } else {
-        (
-            "chevrons-down-up",
-            keys::text("Collapse all  ·  every file folded  ⌥⇧A").into_owned(),
-        )
-    };
-    square("expand-all", glyph, tip, click).into_any_element()
 }
 
 /// View as a glyph named in its tooltip (round 76 B): the quiet icon button at the bar's 28, lit while its menu is

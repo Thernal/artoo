@@ -905,10 +905,6 @@ pub trait Requests {
     /// The request open's approval chip and Merge's control, on its bar; `compact` in a narrow window.
     fn approval_chip(&self, compact: bool, cx: &mut App) -> Option<AnyElement>;
     fn merge_control(&self, compact: bool, github: bool, cx: &mut App) -> Option<AnyElement>;
-    /// The request open's pipeline on its bar, `✗ lint` (#188); its words for its row in `⋯`, `Pipeline · lint
-    /// failed`, and its page.
-    fn pipeline_chip(&self, cx: &mut App) -> Option<AnyElement>;
-    fn pipeline_words(&self, cx: &App) -> Option<(String, String)>;
     /// `Description ▾` after the request open's title, its card under it while open; none when it says nothing
     /// (#188). Its card closed: `true` when it was open.
     fn description_button(&self, selecting: Option<Selecting>, cx: &mut App) -> Option<AnyElement>;

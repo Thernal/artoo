@@ -30,47 +30,6 @@ impl Requests {
             && !self.page.side_in
     }
 
-    /// The pipeline on the request's bar (#188): its glyph and the job that failed, `✗ lint`, or its state; when, and
-    /// every job that failed, in its long hover; a click opens it.
-    pub fn render_pipeline_chip(&self) -> Option<impl IntoElement + use<>> {
-        // Your draft keeps the bar for Mark as ready: its pipeline is on the page (Design round 69 B3).
-        if self.your_draft() {
-            return None;
-        }
-        let p = self.pipeline.clone()?;
-        let (_, word, _) = pipeline_word(&p);
-        let (glyph, short, color) = pipeline_short(&p);
-        let url = pipeline_page(&p);
-        let host = words::say("GitLab").into_owned();
-        let when = if p.updated > 0 {
-            format!(" · {}", hover::full_date(p.updated))
-        } else {
-            String::new()
-        };
-        let tip: SharedString = format!("Pipeline {word}{when}\nClick opens it on {host}").into();
-        Some(
-            div()
-                .id("bar-pipeline")
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(px(4.))
-                .px(px(8.))
-                .h(px(22.))
-                .rounded_full()
-                .border_1()
-                .border_color(color)
-                .text_size(px(12.))
-                .text_color(color)
-                .cursor_pointer()
-                .hover(|s| s.bg(theme::hover()))
-                .child(format!("{glyph} {short}"))
-                .tooltip_show_delay(hover::LONG)
-                .tooltip(move |_, cx| cx.new(|_| TipOwned(tip.clone())).into())
-                .on_click(move |_: &ClickEvent, _, cx| cx.open_url(&url)),
-        )
-    }
-
     /// Approve, or who approved: `a` toggles one's approval; `compact`, its key in the tip alone (#186).
     pub fn render_approval_chip(&self, compact: bool, acts: Acts) -> Option<AnyElement> {
         if self.approvals.is_none() && self.bar_first_reading() {
@@ -419,26 +378,6 @@ pub fn bare_title(m: &Mr) -> String {
         .find(|p| lower.starts_with(**p))
         .map_or(title, |p| title[p.len()..].trim_start())
         .to_owned()
-}
-
-/// Where a click on a pipeline goes: the first job that failed, else the pipeline.
-pub fn pipeline_page(p: &Pipeline) -> String {
-    p.failed
-        .first()
-        .map(|(_, u)| u.clone())
-        .filter(|u| !u.is_empty())
-        .unwrap_or_else(|| p.url.clone())
-}
-
-/// A pipeline as a bar or a row says it (#188, #189): the job that failed, `✗ lint`, else its state, `✓ passed`.
-pub fn pipeline_short(p: &Pipeline) -> (&'static str, String, gpui::Rgba) {
-    let (glyph, word, color) = pipeline_word(p);
-    let short = match (p.status.as_str(), p.failed.as_slice()) {
-        ("failed", [(job, _)]) => job.clone(),
-        ("failed", [(job, _), rest @ ..]) => format!("{job} +{}", rest.len()),
-        _ => word,
-    };
-    (glyph, short, color)
 }
 
 /// A pipeline as a drawn glyph (a Lucide icon of the kit) and its colour: a request's rows and preview say its

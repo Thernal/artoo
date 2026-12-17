@@ -730,18 +730,6 @@ impl artoo_requests_api::Requests for Handle {
             .render_merge_control(compact, github, acts)
     }
 
-    fn pipeline_chip(&self, cx: &mut App) -> Option<gpui::AnyElement> {
-        let chip = self.0.upgrade()?.read(cx).render_pipeline_chip()?;
-        Some(gpui::IntoElement::into_any_element(chip))
-    }
-
-    fn pipeline_words(&self, cx: &App) -> Option<(String, String)> {
-        let rq = self.0.upgrade()?;
-        let p = rq.read(cx).pipeline.clone()?;
-        let (_, word, _) = crate::bar::pipeline_word(&p);
-        Some((format!("Pipeline · {word}"), crate::bar::pipeline_page(&p)))
-    }
-
     fn description_button(
         &self,
         selecting: Option<artoo_ui_kit::markdown::Selecting>,

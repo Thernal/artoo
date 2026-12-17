@@ -73,12 +73,9 @@ impl Review {
             alone,
         } = look;
         let file = diff.files.get(self.file);
-        // With every file in one scroll, Open in is the stuck header's: the tab drew it before the review is
-        // updated, and asking it now would read the review again (#188).
-        let (open_in, stuck_open_in) = match self.stack {
-            Some(_) => (None, open_in),
-            None => (open_in, None),
-        };
+        // With every file in one scroll, the cards' heads carry no Open in (Design's Linear card head); one file
+        // shown, its line does (#188).
+        let open_in = open_in.filter(|_| self.stack.is_none());
         let event = |event: fn() -> PaneEvent| {
             let host = host.clone();
             move |_: &ClickEvent, _: &mut gpui::Window, cx: &mut gpui::App| host.pane(event(), cx)
@@ -325,14 +322,14 @@ impl Review {
                         s.bg(theme::editor()).rounded_b(px(ISLAND_RADIUS))
                     })
                     .child(body)
-                    .children(self.stuck_header(stuck_open_in, &host, cx)),
+                    .children(self.stuck_header(&host, cx)),
             )
             .into_any_element()
     }
 
-    /// How the diff is drawn, the toolbar's right: Split · Unified, Expand all or Collapse all with every file in
-    /// one scroll, View ▾ (`menu_open` while its menu is); the same toggles live in the View menu, and what `fold`
-    /// folds is only there (#187). Each is measured as drawn.
+    /// How the diff is drawn, the toolbar's right as Design's: Split · Unified, View ▾ (`menu_open` while its menu
+    /// is); Expand all and Collapse all are the View menu's, and what `fold` folds is only there (#187). Each is
+    /// measured as drawn.
     pub fn render_options(&self, menu_open: bool, fold: ToolbarFold, host: Rc<dyn Host>) -> Div {
         let event = |event: PaneEvent| {
             let host = host.clone();
@@ -372,15 +369,6 @@ impl Review {
                     ),
                 ))
             })
-            .children(
-                (self.stack.is_some() && fold < ToolbarFold::Collapse).then(|| {
-                    let folded = self.any_folded();
-                    measured(
-                        |t| &t.collapse,
-                        crate::toolbar::expand_all(folded, event(PaneEvent::ExpandAll { folded })),
-                    )
-                }),
-            )
             // View ▾ on its own, as the requests' list draws Display ▾ (the owner, 2026-11-26).
             .child(measured(
                 |t| &t.view,
@@ -451,12 +439,7 @@ impl Review {
 
     /// The header of the card at the top of the rows, kept there while its rows scroll under it (#188, Design A3):
     /// once its own has scrolled past, unless it is folded.
-    fn stuck_header(
-        &self,
-        open_in: Option<AnyElement>,
-        host: &Rc<dyn Host>,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
+    fn stuck_header(&self, host: &Rc<dyn Host>, cx: &mut Context<Self>) -> Option<AnyElement> {
         let stack = self.stack.as_ref()?;
         let top = self.diff_list.logical_scroll_top();
         let (b, inside) = stack.locate(top.item_ix);
@@ -472,7 +455,7 @@ impl Review {
                 .left_0()
                 .right_0()
                 .bg(theme::editor())
-                .child(self.render_header(file, true, open_in, this, host, cx))
+                .child(self.render_header(file, true, this, host, cx))
                 .into_any_element(),
         )
     }

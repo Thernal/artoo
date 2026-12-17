@@ -8,8 +8,8 @@ use crate::compare::only_pill;
 use crate::history::{Act, Acts, History, Selection, VersionTab};
 use artoo_branches_api::{Range, RangeOn};
 use artoo_core::git::WebRemote;
+use artoo_review_api::Review;
 use artoo_review_api::diff::{Diff, Header};
-use artoo_review_api::{Review, ToolbarFold};
 use artoo_shell_api::{Piece, Services, Slot};
 use artoo_ui_kit::controls::{chip, chip_lead, group};
 use artoo_ui_kit::format::{self, plural};
@@ -127,21 +127,9 @@ pub fn bar_piece(history: Entity<History>, services: Rc<Services>) -> Piece {
             let narrowed = h
                 .compare_of(route)
                 .is_some_and(|c| c.picked.is_some() && h.selection == Selection::None);
-            // A request's own range takes the first place (#187); the count goes last, for want of room.
+            // A request's own range takes the first place (#187).
             if let Some(on) = h.range_on(route, &*review, cx) {
-                let files = || files_count(diff.files.len(), on);
-                let count = (review.toolbar_fold(cx) < ToolbarFold::Count).then(|| match on.on {
-                    Range::Commits => match h.selection {
-                        Selection::Commit(ix) if ix < h.commits.len() => Count::Words(format!(
-                            "Commit {} of {}",
-                            h.commits.len() - ix,
-                            h.commits.len()
-                        )),
-                        _ => files(),
-                    },
-                    _ => files(),
-                });
-                let switch = range_switch(on, count, &acts);
+                let switch = range_switch(on, &acts);
                 // Two versions compared: their own Files · Commits after the range.
                 if on.on == Range::Compare {
                     return Some(
@@ -277,31 +265,10 @@ fn asks(acts: &Acts, act: Act) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 
     move |_, _, cx| acts(act.clone(), cx)
 }
 
-/// What stands after a request's range: how many files, a glyph and the number, or the commit of how many.
-enum Count {
-    Files(usize, String),
-    Words(String),
-}
-
-/// `n` files of the range `on`, with the sentence that says them.
-fn files_count(n: usize, on: RangeOn) -> Count {
-    let tip = match (on.on, on.read) {
-        (Range::Since, Some(v)) => {
-            format!(
-                "{} changed since v{v}, the version you viewed",
-                plural(n, "file")
-            )
-        }
-        _ => format!("{} changed", plural(n, "file")),
-    };
-    Count::Files(n, tip)
-}
-
-/// A request's range on its Changes (#187, Design A1): `All · Since v2 · Commits · Compare…`, Since only when a push
-/// came after the version you viewed, its tooltip saying so, Compare… from two versions — its menu the pairs, the pair
-/// shown its words (Design round 87, D1; the owner, 2026-12-13: Commits and Compare… both); then `count`, the files
-/// shown or the commit of how many.
-fn range_switch(on: RangeOn, count: Option<Count>, acts: &Acts) -> AnyElement {
+/// A request's range on its Changes as Design's segment: `All changes · Since you viewed · Compare…`, Since only when a
+/// push came after the version you viewed, its tooltip saying so, Compare… from two versions — its menu the pairs, the
+/// pair shown its words (Design round 87, D1).
+fn range_switch(on: RangeOn, acts: &Acts) -> AnyElement {
     let range = |id: &'static str, label: String, range: Range, tip: String| {
         chip(id, label, on.on == range)
             .tip(tip)
@@ -328,12 +295,6 @@ fn range_switch(on: RangeOn, count: Option<Count>, acts: &Acts) -> AnyElement {
                         format!("Since v{n}, the version you viewed{key}"),
                     )
                 }))
-                .child(range(
-                    "range-commits",
-                    "Commits".into(),
-                    Range::Commits,
-                    "One commit at a time".into(),
-                ))
                 .when(on.versions > 1, |g| {
                     let label = match on.pair {
                         Some((a, b)) => format!("Compare v{a} → v{b}"),
@@ -349,29 +310,6 @@ fn range_switch(on: RangeOn, count: Option<Count>, acts: &Acts) -> AnyElement {
                     )
                 }),
         )
-        .children(count.map(|count| {
-            let words = div()
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(px(4.))
-                .text_size(px(12.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(theme::muted());
-            match count {
-                Count::Files(n, tip) => words
-                    .child(
-                        icons::icon("files")
-                            .size(px(13.))
-                            .text_color(theme::muted()),
-                    )
-                    .child(n.to_string())
-                    .id("range-count")
-                    .tip(tip)
-                    .into_any_element(),
-                Count::Words(said) => words.child(said).into_any_element(),
-            }
-        }))
         .into_any_element()
 }
 

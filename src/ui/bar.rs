@@ -89,7 +89,6 @@ impl Workspace {
         // A root's name stands alone: the Inbox's unread are its first row (Design round 73 A1), Branches' counts are
         // its tabs' (Design round 89, A2).
         let count = count.filter(|_| !lacking);
-        let public = space == REQUESTS && page.is_some();
         // Narrow, ‹ is one level up; ⌘[ and the title bar still go back (#80).
         let from = self.nav.from.filter(|_| page.is_some() && !self.compact());
         let links: Vec<Option<Route>> = path.iter().map(|c| c.to.clone()).collect();
@@ -217,7 +216,6 @@ impl Workspace {
                 more_shown,
                 more,
                 room: self.bar_room.clone(),
-                public,
                 hairline: match &page {
                     _ if space == INBOX => self.requests_api().and_then(|r| r.inbox_hairline(cx)),
                     _ if space != REQUESTS || lacking => None,
@@ -716,20 +714,6 @@ impl Workspace {
             (REQUESTS, Some(Page::Request(_) | Page::RequestVersions(..)))
                 if self.on_request_changes(cx) || self.on_request_page(cx) =>
             {
-                // The pipeline joins the bar, `✗ lint` (#188); it folds after Merge and the description. Not on the
-                // Overview, whose pills hold it (Design round 86).
-                if let Some(requests) = self.requests_api()
-                    && self.page_tab(cx) != Some(super::nav::Section::Overview)
-                    && let Some(chip) = requests.pipeline_chip(cx)
-                {
-                    let action = BarAction::new("pipeline", chip).fold_order(3);
-                    out.push(match requests.pipeline_words(cx) {
-                        Some((words, url)) => {
-                            action.folds(MenuItem::new(words, move |_, cx| cx.open_url(&url)))
-                        }
-                        None => action,
-                    });
-                }
                 let pending = self.request_drafts(cx).len();
                 let label = match pending {
                     0 => "Submit review".to_owned(),

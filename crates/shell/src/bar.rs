@@ -1,12 +1,11 @@
 //! The two headers drawn (Design round 66, A1): the path, where you are, in the window's header — ending in the item's
 //! id, each part above it a way up, "‹ Inbox" while a page reached from another space is on screen — and the page's
-//! own 44 px header over the page, its view switch and its actions. A request's header carries the public orange
-//! along its top. What the path is and what a click does are the tab's (`artoo_shell_api::bar`, its contract).
+//! own 44 px header over the page, its view switch and its actions. What the path is and what a click does are the tab's (`artoo_shell_api::bar`, its contract).
 
 use artoo_shell_api::MenuItem;
 use artoo_shell_api::bar::{BarAction, BarHost, BarPath, BarRenderer, BarRoom, PageBar};
 use artoo_ui_kit::hover::{self, Hover, Tip};
-use artoo_ui_kit::{ISLAND_RADIUS, ROW_RADIUS, flat, icons, island, px, theme, words};
+use artoo_ui_kit::{ROW_RADIUS, icons, island, px, theme, words};
 use gpui::{
     AnyElement, ClickEvent, MouseButton, MouseDownEvent, SharedString, canvas, div, prelude::*,
 };
@@ -558,22 +557,7 @@ fn page_bar(bar: PageBar, host: Rc<dyn BarHost>) -> AnyElement {
                 .flex()
                 .children(folded),
         )
-        .children(bar.hairline)
-        // Public: what is done here is seen on GitLab (#71).
-        // Over the island's own border, its top edge turning down with its round corners (a
-        // strip would cross them square).
-        .when(bar.public, |s| {
-            s.child(
-                div()
-                    .absolute()
-                    .top(px(-1.))
-                    .left(px(-1.))
-                    .right(px(-1.))
-                    .bottom(px(-1.))
-                    .rounded(px(if flat() { 0. } else { ISLAND_RADIUS }))
-                    .border_t_2()
-                    .border_color(theme::warning()),
-            )
-        });
+        // No public edge along a request's top: Design's Linear pages have none.
+        .children(bar.hairline);
     island.into_any_element()
 }
