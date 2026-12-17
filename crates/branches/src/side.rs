@@ -102,7 +102,8 @@ pub fn version_rows(h: &History, new_from: Option<usize>, read: Option<usize>, a
                         .flex_none()
                         .w(px(30.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(theme::accent_text())
+                        // The body's ink, as Design's `.crow .vid`: the row's lit fill says which is chosen.
+                        .text_color(theme::text())
                         .child(format!("v{}", v.number)),
                 )
                 .child(
@@ -122,7 +123,8 @@ pub fn version_rows(h: &History, new_from: Option<usize>, read: Option<usize>, a
                 )
                 .children(role.map(|r| tag(r, theme::accent())))
                 .when(ix == latest && role.is_none(), |s| {
-                    s.child(tag("latest", theme::accent()))
+                    // A quiet badge (Design's `bdg('latest', 'info xs')`).
+                    s.child(tag("latest", theme::muted()))
                 })
                 .when(Some(ix) == read && role.is_none(), |s| {
                     s.child(tag("you viewed", theme::muted()))

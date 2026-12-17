@@ -333,14 +333,14 @@ pub struct Base {
 }
 
 impl Requests {
-    /// A note's time, or what it waits for; and whether it waits.
+    /// A note's time, short as Design's threads tell it (`19h`), or what it waits for; and whether it waits.
     pub fn note_time(&self, id: u64, created: i64) -> (String, bool) {
         match self
             .current
             .and_then(|iid| self.waiting.note(iid, self.from, id))
         {
             Some(word) => (word.to_owned(), true),
-            None => (artoo_ui_kit::format::ago(created), false),
+            None => (artoo_ui_kit::format::short_ago(created), false),
         }
     }
 
