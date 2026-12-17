@@ -14,13 +14,6 @@ use gpui::{AnyElement, App, Div, Keystroke, Pixels, Point, Rgba, SharedString, d
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-/// ☺'s tooltip: ⌃⌘E on macOS, where it is bound; elsewhere those keys are ⇧⌘E's (code), and it has none.
-const EMOJI_TIP: &str = if artoo_core::platform::MAC {
-    "Emoji  ⌃⌘E"
-} else {
-    "Emoji"
-};
-
 /// Who a comment is for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Target {
@@ -409,7 +402,7 @@ impl Compose {
         self.emoji = None;
     }
 
-    /// ⌃⌘E, ☺'s key: on macOS alone (`EMOJI_TIP`).
+    /// ⌃⌘E, the emoji picker's key: on macOS alone (elsewhere those keys are ⇧⌘E's, code).
     pub fn emoji_key(key: &Keystroke) -> bool {
         let m = key.modifiers;
         artoo_core::platform::MAC
@@ -625,60 +618,21 @@ impl Compose {
             )
         });
         let open = popup.is_some();
-        let smile = |popup: Option<Div>, act: ComposeActs| {
-            let button = div()
-                .id("compose-emoji")
-                .size(px(26.))
-                .flex()
-                .flex_none()
-                .items_center()
-                .justify_center()
-                .rounded(px(6.))
-                .cursor_pointer()
-                .when(open, |s| s.bg(theme::selected()))
-                .hover(|s| s.bg(theme::hover()))
-                .child(icons::icon("smile").size(px(15.)).text_color(if open {
-                    theme::text()
-                } else {
-                    theme::muted()
-                }))
-                .tooltip_show_delay(hover::LONG)
-                .tooltip(|_, cx| cx.new(|_| hover::Tip(EMOJI_TIP)).into())
-                // On the press: an open picker has just closed itself on it, and stays closed.
-                .on_mouse_down(gpui::MouseButton::Left, move |_, _, cx| {
-                    cx.stop_propagation();
-                    if !open {
-                        act(ComposeAct::Emoji, cx);
-                    }
-                });
-            div().relative().flex_none().children(popup).child(button)
-        };
         let preview = compose.preview;
-        let toggle = act.clone();
         // The clip, last among the tools (#214): a file or an image picked; a paste or a drop does the same.
         let clip_tool = clip.then(|| {
             let act = act.clone();
-            div()
-                .id("compose-clip")
-                .size(px(26.))
-                .flex()
-                .flex_none()
-                .items_center()
-                .justify_center()
-                .rounded(px(6.))
-                .cursor_pointer()
-                .hover(|s| s.bg(theme::hover()))
-                .child(
-                    icons::icon("paperclip")
-                        .size(px(15.))
-                        .text_color(theme::muted()),
-                )
-                .tooltip_show_delay(hover::LONG)
-                .tooltip(|_, cx| {
-                    cx.new(|_| hover::Tip("Attach a file or an image  ⇧⌘A; paste or drop one"))
-                        .into()
-                })
-                .on_click(move |_, _, cx| act(ComposeAct::Clip, cx))
+            crate::components::icon_button(
+                "compose-clip",
+                "paperclip",
+                crate::components::Size::Row,
+            )
+            .tooltip_show_delay(hover::LONG)
+            .tooltip(|_, cx| {
+                cx.new(|_| hover::Tip("Attach a file or an image  ⇧⌘A; paste or drop one"))
+                    .into()
+            })
+            .on_click(move |_, _, cx| act(ComposeAct::Clip, cx))
         });
         // One row at every width (Design shell round 6, #129): who sees it and the writing helpers
         // on the left, the buttons on the right; at S the helpers fold into T, a menu of them.
@@ -720,38 +674,14 @@ impl Compose {
                         open_format(ComposeAct::Format { at, tools }, cx);
                     })
             }))
-            .children((folded && open).then(|| div().relative().flex_none().children(popup.take())))
+            // The emoji picker (⌃⌘E) opens over the tools' start: the row holds Design's tools alone — Bold, Code,
+            // Link, List, Mention, the clip —; the emoji and Preview (⌘⇧P) are keys and the folded menu's.
+            .children(open.then(|| div().relative().flex_none().children(popup.take())))
             .when(!folded, |mut s| {
                 for &h in &tools {
                     s = s.child(tool(h, act.clone()));
-                    if h == Helper::Bullet {
-                        s = s.child(smile(popup.take(), act.clone()));
-                    }
                 }
                 s
-            })
-            .when(!folded, |s| {
-                s.child(
-                    div()
-                        .id("md-preview")
-                        .size(px(26.))
-                        .flex()
-                        .flex_none()
-                        .items_center()
-                        .justify_center()
-                        .rounded(px(6.))
-                        .cursor_pointer()
-                        .when(preview, |s| s.bg(theme::selected()))
-                        .hover(|s| s.bg(theme::hover()))
-                        .child(icons::icon("eye").size(px(15.)).text_color(if preview {
-                            theme::text()
-                        } else {
-                            theme::muted()
-                        }))
-                        .tooltip_show_delay(hover::LONG)
-                        .tooltip(|_, cx| cx.new(|_| hover::Tip("Preview  ⌘⇧P")).into())
-                        .on_click(move |_, _, cx| toggle(ComposeAct::Preview, cx)),
-                )
             })
             .children(clip_tool);
         let edge = div()
@@ -781,6 +711,16 @@ impl Compose {
             .border_1()
             .border_color(tone)
             .bg(theme::base())
+            // A soft ring of its tone round it while it has the keys, as Design's open composer (`.ocomp`).
+            .when(focused, |s| {
+                s.shadow(vec![gpui::BoxShadow {
+                    color: gpui::Rgba { a: 0.14, ..tone }.into(),
+                    offset: gpui::point(px(0.), px(0.)),
+                    blur_radius: px(0.),
+                    spread_radius: px(3.),
+                    inset: false,
+                }])
+            })
             .overflow_hidden()
             .font_family(theme::ui_font())
             .text_size(px(13.))
@@ -1230,6 +1170,50 @@ impl Compose {
                     s.on_click(move |_, _, cx| on(FootEvent::Agent, cx))
                 })
         };
+        // One reader, as Design's composer has it (`.aud`): a pill — its glyph, who, ▾ while ⇥ switches it.
+        if !both {
+            let said: SharedString = format!("Who reads it: {}{switch}", audience.words).into();
+            return div()
+                .id("compose-audience")
+                .h(px(22.))
+                .max_w_full()
+                .min_w_0()
+                .px(px(8.))
+                .flex()
+                .items_center()
+                .gap(px(5.))
+                .rounded_full()
+                .text_size(px(crate::tokens::FONT_SIZE_SMALL))
+                .whitespace_nowrap()
+                .map(|s| match agent {
+                    true => s
+                        .bg(gpui::Rgba { a: 0.10, ..tone })
+                        .text_color(audience.mark.map_or(tone, |(_, hue)| hue)),
+                    false => s.bg(theme::overlay(5)).text_color(theme::body()),
+                })
+                .child(match audience.mark {
+                    Some((letter, hue)) if agent => {
+                        crate::monogram::letter(letter, hue, 14.).into_any_element()
+                    }
+                    _ => icons::icon(if agent { "bot" } else { "users" })
+                        .size(px(12.))
+                        .flex_none()
+                        .text_color(if agent { tone } else { theme::muted() })
+                        .into_any_element(),
+                })
+                .child(hover::cut("compose-audience-words", audience.words.clone()).min_w_0())
+                .when(audience.switch, |s| {
+                    s.child(
+                        icons::icon("chevron-down")
+                            .size(px(10.))
+                            .flex_none()
+                            .text_color(theme::muted()),
+                    )
+                })
+                .tooltip_show_delay(hover::LONG)
+                .tooltip(move |_, cx| cx.new(|_| hover::TipOwned(said.clone())).into())
+                .into_any_element();
+        }
         div()
             .id("compose-audience")
             .h(px(crate::height::ROW))

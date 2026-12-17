@@ -1037,6 +1037,8 @@ pub enum Helper {
     Numbered,
     Quote,
     Link,
+    /// `@` at the caret, a space before it after a word: the names' completion opens (Design's composer tools).
+    Mention,
 }
 
 impl Helper {
@@ -1093,6 +1095,15 @@ pub fn apply(edit: &mut TextEdit, helper: Helper) {
             edit.replace(sel, &with, at..at + inner.len());
         }
         Helper::Code if inner.contains('\n') => apply(edit, Helper::CodeBlock),
+        Helper::Mention => {
+            let lead = if sel.start == 0 || text[..sel.start].ends_with(char::is_whitespace) {
+                "@"
+            } else {
+                " @"
+            };
+            let at = sel.start + lead.len();
+            edit.replace(sel, lead, at..at);
+        }
         _ => match helper.marker() {
             Some(m) => {
                 let wrapped = sel.start >= m.len()
@@ -1390,6 +1401,17 @@ mod tests {
         apply(&mut e, Helper::Link);
         assert_eq!(e.text(), "see [docs](url)");
         assert_eq!(e.selected_text(), Some("url"));
+    }
+
+    #[test]
+    fn mention_puts_an_at_with_a_space_after_a_word() {
+        let mut e = edit("ask", 3..3);
+        apply(&mut e, Helper::Mention);
+        assert_eq!(e.text(), "ask @");
+        assert_eq!(e.caret(), 5);
+        let mut e = edit("", 0..0);
+        apply(&mut e, Helper::Mention);
+        assert_eq!(e.text(), "@");
     }
 
     #[test]

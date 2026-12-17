@@ -6,6 +6,10 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **A comment's composer as designed.** Who reads it is a pill over the text (Everyone on !398 ▾, or Your agent),
+  and its tools are Design's: Bold, Code, Link, List, Mention someone and the clip. The emoji picker (⌃⌘E) and the
+  preview (⌘⇧P) stay on their keys and in the folded tools' menu. While it has the keys, a soft ring of its colour
+  shows round it.
 - **Settings → Accounts as it was designed.** Each account's ⋯ holds Change the token, Sign out, Disable and
   Remove…; + Add an account takes a host and its token; and a project can keep a token of its own, in the keychain on
   macOS, used before the account's.

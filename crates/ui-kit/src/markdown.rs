@@ -1498,6 +1498,7 @@ pub fn helper_look(h: Helper) -> (&'static str, &'static str) {
         Helper::Bullet => ("list", "Bulleted list"),
         Helper::Numbered => ("list-ordered", "Numbered list"),
         Helper::CodeBlock => ("code-block", "Code block — again to close it"),
+        Helper::Mention => ("at-sign", "Mention someone  @"),
     }
 }
 

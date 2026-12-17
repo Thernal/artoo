@@ -487,14 +487,13 @@ impl Workspace {
             "The comment…".into(),
             None,
             None,
+            // Design's composer tools: Bold, Code, Link, List, Mention (the clip after them).
             &[
                 Helper::Bold,
-                Helper::Italic,
                 Helper::Code,
                 Helper::Link,
-                Helper::Quote,
                 Helper::Bullet,
-                Helper::CodeBlock,
+                Helper::Mention,
             ],
             tail,
             this,
@@ -1165,14 +1164,13 @@ impl Workspace {
             placeholder.into(),
             head,
             None,
+            // Design's composer tools: Bold, Code, Link, List, Mention (the clip after them).
             &[
                 Helper::Bold,
-                Helper::Italic,
                 Helper::Code,
                 Helper::Link,
-                Helper::Quote,
                 Helper::Bullet,
-                Helper::CodeBlock,
+                Helper::Mention,
             ],
             tail,
             this,
