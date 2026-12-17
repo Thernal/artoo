@@ -795,7 +795,7 @@ impl Requests {
                 || "Comment on the request".to_owned(),
                 |iid| format!("Comment on {}", words::number(iid)),
             );
-            div()
+            let field = div()
                 .id("comment-on-request")
                 .flex_1()
                 .min_w_0()
@@ -815,7 +815,17 @@ impl Requests {
                     hover::cut("comment-on-request-words", words::say(&says).into_owned()).flex_1(),
                 )
                 .child(keys::caps("⌘↵", keys::On::Plain))
-                .on_click(move |_: &ClickEvent, _, cx| acts(Act::CommentOnRequest, cx))
+                .on_click(move |_: &ClickEvent, _, cx| acts(Act::CommentOnRequest, cx));
+            // Your face before it, as Design's window foot.
+            let me = self.login.clone().unwrap_or_else(|| "you".to_owned());
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(artoo_ui_kit::discussion::avatar(&me, true, 20.))
+                .child(field)
         });
         let foot = match (comment_box, submit, comment) {
             (Some(composer), submit, _) => Some(
