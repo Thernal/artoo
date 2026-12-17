@@ -1461,9 +1461,10 @@ fn row(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> impl IntoElement 
                                         .child(marked(words::number(iid), look.filter)),
                                 )
                                 .child(
+                                    // A draft's without the prefix GitLab keeps in it: the Draft tag says it (Design's list).
                                     hover::cut_in_row(
-                                        m.title.clone(),
-                                        marked(m.title.clone(), look.filter),
+                                        shown_title(m),
+                                        marked(shown_title(m), look.filter),
                                         &title_cut,
                                     )
                                     // Quieter by colour, not by opacity (the design's contrast check).
@@ -2043,8 +2044,28 @@ fn reach_words(error: &str) -> (&'static str, String, String) {
     ("Can't reach ", host.to_owned(), rest)
 }
 
+/// The row's title: a draft's without the prefix its host keeps in it (`Draft:`, `[Draft]`, `WIP:`, as GitLab
+/// reads them), as the row's tag says it.
+fn shown_title(m: &Mr) -> String {
+    if !m.draft {
+        return m.title.clone();
+    }
+    let mut rest = m.title.trim_start();
+    while let Some(p) = ["draft:", "[draft]", "(draft)", "wip:", "[wip]"]
+        .iter()
+        .find(|p| {
+            rest.get(..p.len())
+                .is_some_and(|h| h.eq_ignore_ascii_case(p))
+        })
+    {
+        rest = rest[p.len()..].trim_start();
+    }
+    rest.to_owned()
+}
+
 #[cfg(test)]
 mod tests {
+
     use super::*;
 
     #[test]

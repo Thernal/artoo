@@ -29,6 +29,9 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **Snooze in the Inbox** (H, or the clock in its head): later today, tomorrow at nine or next Monday at nine; the
   row leaves every list and count until then and comes back unread. Undo in its toast. An agent's answer has the
   clock in its head too.
+- **Merge requests' list as designed**: no "Updated" word in its head (the title bar says when it was fetched); a
+  draft's row without the "Draft:" its title keeps, its Draft tag saying it.
+- **Discussions headed by the file's own icon** (Kotlin's K), on the Overview and in the Discussions window.
 - **The Inbox's head as designed**: its tabs at the left, Filter and Display at the right; Filter's field comes with
   ⌘F; no "Updated" word beside the title bar's fetch.
 - **Settings at the menu's foot**, under Plugins, in place of the title bar's gear; ⌘, as before.

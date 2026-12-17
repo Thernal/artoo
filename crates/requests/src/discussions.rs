@@ -281,12 +281,21 @@ fn card_foot(general: bool, where_: String, end: Vec<AnyElement>) -> gpui::Div {
         .flex()
         .items_center()
         .gap(px(6.))
-        .child(
-            icons::icon(if general { "message" } else { "file" })
+        // The file's own icon (its name before `:31`), the message glyph for General.
+        .child(match general {
+            true => icons::icon("message")
                 .flex_none()
                 .size(px(12.))
-                .text_color(theme::faint()),
-        )
+                .text_color(theme::faint())
+                .into_any_element(),
+            false => div()
+                .flex_none()
+                .child(icons::file_icon(
+                    where_.rsplit_once(':').map_or(where_.as_str(), |(f, _)| f),
+                    12.,
+                ))
+                .into_any_element(),
+        })
         .child(
             div()
                 .flex_1()

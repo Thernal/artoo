@@ -393,15 +393,14 @@ impl Requests {
                     .items_center()
                     .gap(px(6.))
                     .min_w_0()
-                    .child(
-                        icons::icon(if place.file.is_some() {
-                            "file"
-                        } else {
-                            "message"
-                        })
-                        .size(px(13.))
-                        .text_color(theme::muted()),
-                    )
+                    // The file's own icon (Kotlin's K, Design's discussion head), the message glyph on the whole.
+                    .child(match &place.file {
+                        Some((name, _)) => icons::file_icon(name, 13.),
+                        None => icons::icon("message")
+                            .size(px(13.))
+                            .text_color(theme::muted())
+                            .into_any_element(),
+                    })
                     .child(at),
             )
             .children(place.since.map(|word| {

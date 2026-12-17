@@ -811,6 +811,14 @@ impl artoo_requests_api::Requests for Handle {
         if !crate::freshness::open_view(rq) {
             return None;
         }
+        // Current, it says nothing here: the title bar says when it was fetched (Design's list head has none), as
+        // the Inbox's.
+        if matches!(
+            rq.slot(),
+            artoo_ui_kit::fresh::Slot::Updated(_) | artoo_ui_kit::fresh::Slot::Kept(_)
+        ) {
+            return None;
+        }
         let this = self.clone();
         Some(crate::freshness::head_slot(rq, self.acts(), move |cx| {
             this.apply_held(cx);
