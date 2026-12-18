@@ -265,7 +265,8 @@ impl Default for Layout {
             fold_places: false,
             opens_flat: true,
             peek_menu: false,
-            menu: 216.,
+            // The Design's 228 with the window's 8 before it.
+            menu: 220.,
             tool: String::new(),
             tool_width: 320.,
             list: 500.,

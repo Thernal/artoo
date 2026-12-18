@@ -232,26 +232,11 @@ impl Appearance {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let (drawn, from) = (self.under[under].clone(), self.under[under].clone());
-        div()
-            .id(id)
+        artoo_ui_kit::controls::select_frame(id)
             .relative()
-            .min_w(px(190.))
-            .h(px(if t.is_some() { 28. } else { 24. }))
-            .px(px(if t.is_some() { 8. } else { 10. }))
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .rounded(px(ROW_RADIUS))
-            .bg(theme::hover())
-            .cursor_pointer()
-            .hover(|s| s.bg(theme::selected()))
             .children(t.map(swatch))
-            .child(div().flex_1().text_size(px(13.)).child(label))
-            .child(
-                icons::icon("chevron")
-                    .size(px(12.))
-                    .text_color(theme::muted()),
-            )
+            .child(label)
+            .child(artoo_ui_kit::controls::select_chevron())
             .child(
                 gpui::canvas(move |bounds, _, _| drawn.set(Some(bounds)), |_, _, _, _| {})
                     .absolute()

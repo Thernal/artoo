@@ -313,13 +313,26 @@ fn row(item: &Route, page: &Route, services: &Services, cx: &App) -> Option<Item
                 .unwrap_or_default();
             let name =
                 (list.iter().find(|b| b.refname == refname)).map_or(refname, |b| b.name.clone());
-            (name, "branch", true)
+            (name, "branch", false)
         }
-        WorkingTreeRoute::KIND => ("Working tree".to_owned(), "files", false),
+        // The Design's: the branch it is on, then Working tree.
+        WorkingTreeRoute::KIND => {
+            let on = (services.get::<Rc<dyn Branches>>()).and_then(|b| {
+                b.list(cx)
+                    .iter()
+                    .find(|b| b.is_head)
+                    .map(|b| b.name.clone())
+            });
+            let label = match on {
+                Some(on) => format!("{on} · Working tree"),
+                None => "Working tree".to_owned(),
+            };
+            (label, "branch", false)
+        }
         ComparisonRoute::KIND => {
             let label = CompareRoute::from_route(page)
                 .map_or_else(|| page.kind.clone(), |c| format!("{} … {}", c.base, c.head));
-            (label, "layers", true)
+            (label, "layers", false)
         }
         _ => return None,
     };
@@ -333,10 +346,11 @@ fn row(item: &Route, page: &Route, services: &Services, cx: &App) -> Option<Item
 }
 
 /// A row's icon in the menu, as the menu draws its rows'.
+/// A page's glyph in the menu, The Design's: 16 px, in Branches' colour.
 fn row_icon(name: &'static str) -> AnyElement {
     artoo_ui_kit::icons::icon(name)
-        .size(px(14.))
-        .text_color(theme::faint())
+        .size(px(16.))
+        .text_color(theme::area(theme::Area::Branches))
         .into_any_element()
 }
 

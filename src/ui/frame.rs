@@ -196,35 +196,42 @@ impl Workspace {
         if !self.project_in_menu() || self.zen.is_some() {
             return Some(spaces);
         }
-        let repo = self
-            .root
-            .as_deref()
-            .map_or_else(|| "Artoo".to_owned(), crate::labels::project_name);
         let folded = self.menu_folded();
-        let head = artoo_shell::project_head(
-            repo,
-            self.rail_tabs(cx),
-            Rc::new(TitleGlue(cx.weak_entity())),
-            folded,
-        );
         Some(
             div()
                 .flex_none()
                 .h_full()
                 .flex()
                 .flex_col()
-                .child(
-                    div()
-                        .flex_none()
-                        .flex()
-                        .when(folded, |d| d.justify_center())
-                        .pl(px(if folded { 0. } else { 6. }))
-                        .pb(px(6.))
-                        .child(head),
-                )
+                .child(self.project_head(folded, cx))
                 .child(div().flex_1().min_h_0().flex().child(spaces))
                 .into_any_element(),
         )
+    }
+}
+
+impl Workspace {
+    /// The project heading the menu, in its room: open, The Design's head 12 under the title bar and the first place 14
+    /// under it (the list's own 4 in); folded, its mark.
+    pub(super) fn project_head(&self, folded: bool, cx: &mut Context<Self>) -> gpui::AnyElement {
+        let repo = self
+            .root
+            .as_deref()
+            .map_or_else(|| "Artoo".to_owned(), crate::labels::project_name);
+        let head = artoo_shell::project_head(
+            repo,
+            self.rail_tabs(cx),
+            Rc::new(TitleGlue(cx.weak_entity())),
+            folded,
+        );
+        div()
+            .flex_none()
+            .flex()
+            .pl(px(2.))
+            .pt(px(if folded { 2. } else { 12. }))
+            .pb(px(if folded { 6. } else { 10. }))
+            .child(head)
+            .into_any_element()
     }
 }
 

@@ -20,16 +20,19 @@ impl ToolsRenderer for Renderer {
     }
 }
 
-/// The stripe of `buttons`.
+/// The stripe's width, the page's edge to the window's (The Design's `.tools`).
+pub const STRIPE: f32 = 40.;
+
+/// The stripe of `buttons`: 28 px ghost buttons 2 apart, the first 6 under the header (The Design's `.tools`).
 fn stripe(buttons: Vec<Button>, toggle: OnTool) -> impl IntoElement {
     div()
         .flex_none()
-        .w(px(44.))
+        .w(px(STRIPE))
         .flex()
         .flex_col()
         .items_center()
-        .gap(px(4.))
-        .pt(px(2.))
+        .gap(px(2.))
+        .pt(px(6.))
         .children(buttons.into_iter().map(|mut b| {
             let under = b.under.take();
             let button = button(b, toggle.clone());
@@ -64,7 +67,7 @@ fn button(b: Button, toggle: OnTool) -> impl IntoElement {
     div()
         .id(id)
         .relative()
-        .size(px(32.))
+        .size(px(28.))
         .flex()
         .items_center()
         .justify_center()

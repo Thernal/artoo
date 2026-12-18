@@ -2085,10 +2085,14 @@ impl artoo_code_api::Code for Handle {
 fn row(route: &Route) -> Option<ItemRow> {
     let page = Page::from_route(route)?;
     let (Page::File(path) | Page::Folder(path)) = &page;
-    let icon = match &page {
-        Page::Folder(_) => artoo_ui_kit::icons::folder_icon(path, 14.),
-        Page::File(_) => artoo_ui_kit::icons::file_icon(path, 14.),
-    };
+    // The Design's: Code's glyph for a file or a folder, 16 px, in Code's colour.
+    let icon = icons::icon(match &page {
+        Page::Folder(_) => "folder",
+        Page::File(_) => "file",
+    })
+    .size(px(16.))
+    .text_color(theme::area(theme::Area::Code))
+    .into_any_element();
     Some(ItemRow {
         icon,
         label: path.rsplit('/').next().unwrap_or(path).to_owned(),

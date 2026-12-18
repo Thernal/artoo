@@ -7,7 +7,7 @@
 use super::faces::{CODE_FACES, UI_FACES, fold_line, short_list};
 pub(super) use super::faces::{face_family, face_label, installed};
 use super::menu::{Act, Entry};
-use super::{ROW_RADIUS, Workspace, icons, px, theme};
+use super::{Workspace, icons, px, theme};
 use artoo_ui_kit::controls::setting_row;
 use artoo_ui_kit::controls::{chip, group};
 use artoo_ui_kit::hover::Hover as _;
@@ -138,24 +138,21 @@ impl Workspace {
         [
             setting_row("Interface", "Interface", "", interface, ui_reset.flatten())
                 .into_any_element(),
-            setting_row(
-                "Code",
-                "Code",
-                match sized {
+            // The Design draws these two without a line under their names: what they would say is their tooltip.
+            setting_row("Code", "Code", "", code, code_reset.flatten())
+                .tip(match sized {
                     true => "Ligatures on, when the face has them",
                     false => "Grows with the interface size.",
-                },
-                code,
-                code_reset.flatten(),
-            )
-            .into_any_element(),
+                })
+                .into_any_element(),
             setting_row(
                 "Interface size",
                 "Interface size",
-                size_line,
+                "",
                 ui_size,
                 size_reset.flatten(),
             )
+            .tip(size_line)
             .into_any_element(),
         ]
     }
@@ -203,30 +200,13 @@ impl Workspace {
         face: Option<&str>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        div()
-            .id(if code { "face-code" } else { "face-ui" })
-            .min_w(px(190.))
-            .h(px(24.))
-            .px(px(10.))
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .rounded(px(ROW_RADIUS))
-            .bg(theme::hover())
-            .cursor_pointer()
-            .hover(|s| s.bg(theme::selected()))
+        artoo_ui_kit::controls::select_frame(if code { "face-code" } else { "face-ui" })
             .child(
                 div()
-                    .flex_1()
-                    .text_size(px(13.))
                     .font_family(face_family(code, face))
                     .child(face_label(code, face)),
             )
-            .child(
-                icons::icon("chevron")
-                    .size(px(12.))
-                    .text_color(theme::muted()),
-            )
+            .child(artoo_ui_kit::controls::select_chevron())
             .on_click(cx.listener(move |this, ev: &ClickEvent, _, cx| {
                 this.open_faces(code, ev.position(), cx)
             }))
@@ -290,20 +270,9 @@ impl Workspace {
 /// A size in use on a 24 px box, a menu's button.
 fn size_picker(id: &'static str, wide: f32, label: String) -> gpui::Stateful<gpui::Div> {
     let menu = wide > 100.;
-    div()
-        .id(id)
+    artoo_ui_kit::controls::select_frame(id)
         .flex_none()
         .w(px(wide))
-        .h(px(24.))
-        .px(px(10.))
-        .flex()
-        .items_center()
-        .gap(px(8.))
-        .rounded(px(ROW_RADIUS))
-        .bg(theme::hover())
-        .cursor_pointer()
-        .hover(|s| s.bg(theme::selected()))
-        .text_size(px(13.))
         .child(
             div()
                 .flex_1()

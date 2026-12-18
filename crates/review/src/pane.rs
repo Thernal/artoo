@@ -4,7 +4,6 @@
 //! an image). What other features put on it comes drawn in a `PaneLook`; a click on it goes to the host
 //! (`PaneEvent`).
 
-use crate::diff_view::file_tag;
 use crate::review::{Host, PaneEvent, Review};
 use crate::reviewed::State;
 use crate::toolbar::ToolRoom;
@@ -12,7 +11,7 @@ use artoo_review_api::viewers::Drawing;
 use artoo_review_api::{SinceRead, ToolbarFold};
 use artoo_ui_kit::components;
 use artoo_ui_kit::hover::Hover;
-use artoo_ui_kit::{ISLAND_RADIUS, ROW_RADIUS, hover, island, keys, px, theme};
+use artoo_ui_kit::{ISLAND_RADIUS, ROW_RADIUS, island, keys, px, theme};
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, MouseButton, Rgba, Stateful, canvas, div,
     prelude::*,
@@ -190,7 +189,9 @@ impl Review {
                     // Its kind of file as its glyph, as Design's file line (`KT`).
                     .child(artoo_ui_kit::icons::file_icon(f.path(), 14.))
                     .map(|s| {
-                        let path = hover::path_named("file-path", path);
+                        let viewed =
+                            self.review_state(self.file) == Some(crate::reviewed::State::Done);
+                        let path = crate::stack::head_path("file-path", path, f, viewed);
                         // Changed since it was ticked: said beside the path (#209).
                         match self.ticked_chip(self.file) {
                             Some(chip) => s
@@ -200,14 +201,6 @@ impl Review {
                             None => s.child(path.flex_1()),
                         }
                     })
-                    // The working tree's part it is (#22): staged, not staged, untracked; with
-                    // every file in one scroll the card's own header has it.
-                    .children(
-                        self.stack
-                            .is_none()
-                            .then(|| file_tag(diff.tags.word(self.file)))
-                            .flatten(),
-                    )
                     // What the decorators say of it (its owners).
                     .children(self.badges(f, cx))
                     // An SVG read as its source can go back to the picture.

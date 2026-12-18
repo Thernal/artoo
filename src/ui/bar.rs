@@ -226,6 +226,7 @@ impl Workspace {
                     }
                     Some(_) => None,
                 },
+                editing: matches!(page, Some(Page::Request(_))) && self.edited().is_some(),
             },
             host,
             cx,
@@ -1197,8 +1198,9 @@ fn title(
 ) -> AnyElement {
     use super::hover::{CutInTip, Hover};
     let style = |title: gpui::Stateful<gpui::Div>| {
+        // The Design's current crumb: 13, medium, white.
         title
-            .font_weight(FontWeight::SEMIBOLD)
+            .font_weight(FontWeight::MEDIUM)
             .text_color(theme::text())
             .when(mono, |s| s.font_family(theme::code_font()))
     };

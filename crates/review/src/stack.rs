@@ -273,12 +273,8 @@ impl Review {
                     // Its kind of file as its glyph, as Design's card head (`KT`) and the files' list draw it.
                     .child(artoo_ui_kit::icons::file_icon(file.path(), 14.))
                     .map(|s| {
-                        let path = artoo_ui_kit::hover::path_named(("file-path", ix), path)
-                            .text_color(if state == Some(State::Done) {
-                                theme::muted()
-                            } else {
-                                theme::text()
-                            });
+                        let path =
+                            head_path(("file-path", ix), path, file, state == Some(State::Done));
                         // Changed since it was ticked: said beside the path (#209).
                         match self.ticked_chip(ix) {
                             Some(chip) => s
@@ -288,10 +284,7 @@ impl Review {
                             None => s.child(path.flex_1()),
                         }
                     })
-                    // The working tree's part it is (#22): staged, not staged, untracked.
-                    .children(crate::diff_view::file_tag(
-                        self.diff.as_ref().and_then(|d| d.tags.word(ix)),
-                    ))
+                    // No working-tree part here (The Design's round 67, C2): the files' list says it, by its groups.
                     // What the decorators say of it (its owners).
                     .children(self.badges(file, cx))
                     .children(switch)
@@ -1185,6 +1178,28 @@ impl Review {
         }
         Some((file, row))
     }
+}
+
+/// A file's path on its head (The Design's `.fh .fp`): in the code's face at 12, its folder quiet, the name semibold in
+/// its change's colour half toward the body's (modified in the info blue); muted once viewed.
+pub(crate) fn head_path(
+    id: impl Into<gpui::ElementId>,
+    path: String,
+    file: &FileDiff,
+    viewed: bool,
+) -> gpui::Stateful<gpui::Div> {
+    use artoo_core::git::ChangeKind;
+    let toward = crate::changes_view::toward_body;
+    artoo_ui_kit::hover::path_named(id, path)
+        .font_family(theme::code_font())
+        .text_size(px(12.))
+        .text_color(match (viewed, &file.change) {
+            (true, _) => theme::muted(),
+            (false, ChangeKind::Added) => toward(theme::added()),
+            (false, ChangeKind::Modified) => toward(theme::info()),
+            (false, ChangeKind::Deleted) => toward(theme::removed()),
+            (false, _) => toward(theme::renamed()),
+        })
 }
 
 #[cfg(test)]

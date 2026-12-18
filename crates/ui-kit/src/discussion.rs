@@ -176,11 +176,11 @@ pub fn avatar(name: &str, me: bool, size: f32) -> Div {
             .overflow_hidden()
             .child(gpui::img(picture).size(px(size)).rounded_full());
     }
-    // The colour from the username, when a host named them (#112): the same person looks the same by name or by
-    // username; one hue from it (Design's identities, #276); the initial from what is shown. You in the accent.
+    // One hue from the name shown, as The Design computes it (its identities: FNV-1a over the name, #276), so a person
+    // has The Design's colour; the initial from it too. You in the accent.
     let (color, ground) = match me {
         true => (theme::accent_text(), theme::tint(theme::T::Accent, 16)),
-        false => theme::identity(&crate::people::login_of(name)),
+        false => theme::identity(name),
     };
     let letter: String = name
         .chars()

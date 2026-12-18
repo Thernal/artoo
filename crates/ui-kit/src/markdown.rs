@@ -659,17 +659,29 @@ fn block(block: &Block, ctx: &mut Ctx) -> AnyElement {
         Block::List { start, items } => div()
             .flex()
             .flex_col()
-            .gap(px(2.))
+            .gap(px(if items.iter().any(|i| i.task.is_some()) {
+                0.
+            } else {
+                2.
+            }))
             .children(items.iter().enumerate().map(|(n, item)| {
+                // A task as The Design draws one (`.task`): its square, 15, the done one green, 8 from the words, 26
+                // high, the words in the body's ink, done or not.
                 let marker = match (item.task, start) {
-                    (Some(true), _) => "☑".to_owned(),
-                    (Some(false), _) => "☐".to_owned(),
-                    (None, Some(s)) => format!("{}.", s + n as u64),
-                    (None, None) => "•".to_owned(),
+                    (Some(done), _) => {
+                        crate::icons::icon(if done { "check-square" } else { "square" })
+                            .size(px(15.))
+                            .text_color(if done { theme::added() } else { theme::muted() })
+                            .into_any_element()
+                    }
+                    (None, Some(s)) => format!("{}.", s + n as u64).into_any_element(),
+                    (None, None) => "•".into_any_element(),
                 };
+                let task = item.task.is_some();
                 div()
                     .flex()
-                    .gap(px(6.))
+                    .gap(px(if task { 8. } else { 6. }))
+                    .when(task, |s| s.min_h(px(26.)).items_center())
                     .when(item.mark == Some(Mark::Added), |s| {
                         s.bg(theme::added_line()).rounded(px(3.))
                     })
@@ -682,21 +694,11 @@ fn block(block: &Block, ctx: &mut Ctx) -> AnyElement {
                     .child(
                         div()
                             .flex_none()
-                            .min_w(px(14.))
-                            .text_color(if item.task == Some(true) {
-                                theme::added()
-                            } else {
-                                theme::faint()
-                            })
+                            .when(!task, |s| s.min_w(px(14.)))
+                            .text_color(theme::faint())
                             .child(marker),
                     )
-                    .child(
-                        blocks_of(&item.blocks, ctx)
-                            .flex_1()
-                            .min_w_0()
-                            .gap(px(2.))
-                            .when(item.task == Some(true), |s| s.text_color(theme::muted())),
-                    )
+                    .child(blocks_of(&item.blocks, ctx).flex_1().min_w_0().gap(px(2.)))
             }))
             .into_any_element(),
         Block::Table { head, rows } => {

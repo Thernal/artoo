@@ -1334,7 +1334,9 @@ const INTERFACE_SIZE: Named = Named::new(APPEARANCE, "Interface size")
     .words("zoom scale bigger smaller")
     .value(|| format!("{:.0} %", artoo_ui_kit::ui_zoom() * 100.));
 const PANES: Named = Named::new(APPEARANCE, "Panes").words("islands flat borders gaps layout");
-const ANIMATIONS: Named = Named::new(APPEARANCE, "Animations").words("motion reduce");
+const ANIMATIONS: Named = Named::new(APPEARANCE, "Animations")
+    .detail("Springs when panes open, fold and move.")
+    .words("motion reduce");
 const FOLDED_MENU: Named = Named::new(APPEARANCE, "Folded to its glyphs")
     .detail("The page gets the room.")
     .words("menu fold rail icons sidebar");

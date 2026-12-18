@@ -208,18 +208,17 @@ pub fn setting_row_to(
         keys::text(&detail).into_owned(),
     );
     let why = found_by(&title, &format!("{shown} {line}"));
-    // The row is one line; what it said under its name is its tooltip.
+    // The Design's `.srow`: 52 high at least, its name medium, what it says of itself under it, small and muted.
     setting_frame(&title, div().id(gpui::ElementId::Name(group.clone())))
         .group(group.clone())
-        .when(!line.is_empty(), |r| r.tip(line.clone()))
         // In its card the row is lit or ringed to the card's edges, not past them (`setting_frame`).
         .mx(px(0.))
         .px(px(16.))
         .flex()
         .items_center()
         .gap_3()
-        .min_h(px(44.))
-        .py(px(5.))
+        .min_h(px(52.))
+        .py(px(8.))
         .children(reset.is_some().then(|| {
             div()
                 .flex_none()
@@ -233,7 +232,17 @@ pub fn setting_row_to(
                 .min_w_0()
                 .flex()
                 .flex_col()
-                .child(found_marked(shown))
+                .child(
+                    div()
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .child(found_marked(shown)),
+                )
+                .children((!line.is_empty()).then(|| {
+                    div()
+                        .text_size(px(12.))
+                        .text_color(theme::muted())
+                        .child(found_marked(line.clone()))
+                }))
                 .children(why.map(|word| {
                     div()
                         .text_size(px(11.))
@@ -335,6 +344,35 @@ pub fn setting_act(name: &str) -> Option<SettingAct> {
 
 /// A row of Settings drawn its own way (an agent's, a host's) framed as `setting_row` frames its own: lit when a door
 /// led to it, ringed when the keyboard is on it, and counted among the rows ⇥ walks.
+/// A picker's button in a setting's row, The Design's `.sel`: 28 high, its edge on the faintest fill, small medium
+/// words, a 14 px chevron at its end (`select_chevron`).
+pub fn select_frame(id: impl Into<gpui::ElementId>) -> gpui::Stateful<Div> {
+    div()
+        .id(id)
+        .h(px(28.))
+        .pl(px(10.))
+        .pr(px(8.))
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .rounded(px(ROW_RADIUS))
+        .border_1()
+        .border_color(theme::border())
+        .bg(theme::overlay(3))
+        .text_size(px(12.))
+        .font_weight(gpui::FontWeight::MEDIUM)
+        .text_color(theme::text())
+        .cursor_pointer()
+        .hover(|s| s.bg(theme::overlay(6)))
+}
+
+/// A picker's chevron (`select_frame`).
+pub fn select_chevron() -> gpui::Svg {
+    crate::icons::icon("chevron")
+        .size(px(14.))
+        .text_color(theme::muted())
+}
+
 pub fn setting_frame<E: Styled + ParentElement + FluentBuilder>(name: &SharedString, row: E) -> E {
     let (lit, focus) = LOOK.with(|l| {
         let l = l.borrow();

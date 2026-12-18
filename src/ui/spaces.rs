@@ -359,7 +359,7 @@ impl Workspace {
         let row =
             (pages.and_then(|p| (p.row)(&open.item, &open.page, cx))).unwrap_or_else(|| ItemRow {
                 icon: icons::icon("layers")
-                    .size(px(14.))
+                    .size(px(16.))
                     .text_color(theme::faint())
                     .into_any_element(),
                 label: open.page.kind.clone(),
@@ -628,10 +628,11 @@ impl Workspace {
         let (next, previous) = self.open_steps();
         // A row as the menu draws it, with what a drop on it does.
         let to_open = |open: OpenRow, drops: Drops, pinned: bool, cx: &Context<Self>| Open {
-            // Where it stands in the order opened (Design round 67, A2): a place's own page (Code's file) first.
+            // Where it stands in the order opened (Design round 67, A2): a place's own page (Code's file) last, as The
+            // Design's Open has it.
             order: (open.item.as_ref())
                 .and_then(|item| self.nav.open.iter().position(|o| &o.item == item))
-                .map_or(0, |at| at + 1),
+                .map_or(usize::MAX, |at| at + 1),
             // ⌘ held: the key that steps to it from the page on screen (#193), on its row in its space alone.
             held: (open.item.as_ref())
                 .filter(|_| !pinned && open.head.is_none())
@@ -772,11 +773,20 @@ impl Workspace {
                 waiting: self.waiting(space, cx),
                 shut: self.nav.folded.contains(&space),
                 // A pinned page is Pinned's, one in a group of the Groups tab is that tab's: not its place's.
+                // Its own page counts too (Code's file): The Design's `Code 1` over it.
                 pages: match space == GROUPS {
                     true => 0,
-                    false => (self.open_items(space).iter())
-                        .filter(|o| !self.nav.pinned.contains(&o.item) && !shared.contains(&o.item))
-                        .count(),
+                    false => {
+                        (self.open_items(space).iter())
+                            .filter(|o| {
+                                !self.nav.pinned.contains(&o.item) && !shared.contains(&o.item)
+                            })
+                            .count()
+                            + usize::from(
+                                self.page_of(space)
+                                    .is_some_and(|p| self.item_of(p).is_none()),
+                            )
+                    }
                 },
                 opens,
                 opens_moving: self.motion.recent(&format!("opens-{}", space.id())),
@@ -877,6 +887,16 @@ impl Workspace {
         }
         // Over the page while open, and while it folds back.
         let over = peeking || self.motion.recent("places-fold");
+        // The Design's peek is the whole menu, its project's head open at its top, over the folded mark too: 4 higher
+        // than the open menu's, its places where the open menu's are.
+        let head = (over && self.project_in_menu() && self.zen.is_none()).then(|| {
+            div()
+                .mt(px(-4.))
+                .mb(px(4.))
+                .child(self.project_head(false, cx))
+                .into_any_element()
+        });
+        let raised = head.is_some();
         Some(
             div()
                 .id("menu-peek")
@@ -890,10 +910,12 @@ impl Workspace {
                         div()
                             .id("menu-peek-panel")
                             .absolute()
-                            .top_0()
+                            // The folded head's room above (its 2, 32 and 6).
+                            .top(px(if raised { -40. } else { 0. }))
                             .bottom_0()
                             .left_0()
                             .flex()
+                            .flex_col()
                             .bg(theme::base())
                             .rounded(px(10.))
                             .border_1()
@@ -903,7 +925,8 @@ impl Workspace {
                             .on_hover(cx.listener(|this, over: &bool, _, cx| {
                                 this.peek_hover(false, *over, cx)
                             }))
-                            .child(menu),
+                            .children(head)
+                            .child(div().flex_1().min_h_0().flex().child(menu)),
                     )
                     .with_priority(1)
                     .into_any_element(),

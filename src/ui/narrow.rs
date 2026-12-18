@@ -313,7 +313,7 @@ pub const SIDE: f32 = 1100.;
 /// The least the diff keeps: under it the side panel folds, then the tool window floats (#195).
 pub const ROOM: f32 = 480.;
 /// The menu folded to icons.
-pub(super) const MENU_ICONS: f32 = 52.;
+pub(super) const MENU_ICONS: f32 = 44.;
 /// What the frame takes besides the menu, the side panel and the tool window — the rail, the stripe, the gaps and the
 /// two handles: at 1 100 px a 300 px side panel and a 320 px tool window left the diff 305 px, the menu folded. Only
 /// until the pages' area is first drawn and measured.

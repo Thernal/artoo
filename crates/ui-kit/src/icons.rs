@@ -165,6 +165,15 @@ const ICONS: &[(&str, &str)] = &[
         ),
     ),
     ("check", lucide!(r#"<path d="M20 6 9 17l-5-5"/>"#)),
+    // A description's task, done and not (The Design's `.task`: check-square and square).
+    (
+        "check-square",
+        lucide!(r#"<rect width="18" height="18" x="3" y="3" rx="2"/>"# r#"<path d="m9 12 2 2 4-4"/>"#),
+    ),
+    (
+        "square",
+        lucide!(r#"<rect width="18" height="18" x="3" y="3" rx="2"/>"#),
+    ),
     // Tasks' own glyph, as the design draws its tab (Lucide's square-check-big; the owner, 2026-11-27).
     (
         "square-check",

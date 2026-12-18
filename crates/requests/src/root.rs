@@ -321,16 +321,15 @@ fn row(item: &Route, services: &Services, cx: &App) -> Option<ItemRow> {
         .map(|s| format!(" · {}", s.word().to_lowercase()))
         .unwrap_or_default();
     let label = format!("{} {title}{state}", words::number(number));
-    // Its icon says where it stands: open in green, a draft faint, merged in purple, closed in red.
+    // The Design's: Merge requests' glyph in its colour, 16 px; a closed one in red, a draft faint, as its words say.
     let tint = match m.as_ref().map(|m| (m.state, m.draft)) {
-        Some((artoo_core::mr::MrState::Merged, _)) => theme::agent(),
         Some((artoo_core::mr::MrState::Closed, _)) => theme::removed(),
-        Some((_, true)) | None => theme::faint(),
-        Some(_) => theme::added(),
+        Some((artoo_core::mr::MrState::Opened, true)) => theme::faint(),
+        _ => theme::area(theme::Area::Requests),
     };
     Some(ItemRow {
         icon: artoo_ui_kit::icons::icon("pull-request")
-            .size(px(14.))
+            .size(px(16.))
             .text_color(tint)
             .into_any_element(),
         tip: label.clone(),

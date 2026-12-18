@@ -138,7 +138,8 @@ fn page(page: Page, host: Rc<dyn SettingsHost>) -> AnyElement {
                                 .mx_auto()
                                 .flex()
                                 .flex_col()
-                                .gap(px(24.))
+                                // The Design's `.sbody`: 40 by 48 in, 28 between its title and its groups.
+                                .gap(px(28.))
                                 .px(px(48.))
                                 .py(px(40.))
                                 .when(!searching, |s| {
@@ -164,11 +165,11 @@ fn page(page: Page, host: Rc<dyn SettingsHost>) -> AnyElement {
 /// The column the rows are drawn in (#203).
 const COLUMN: f32 = 640.;
 
-/// The section's title (Design round 92): the title size, over its groups.
+/// The section's title, The Design's `.shead h1`: the display size, semibold, its line 20 high.
 fn heading(text: impl Into<SharedString>) -> impl IntoElement {
     div()
-        .pb(px(4.))
-        .text_size(px(tokens::FONT_SIZE_TITLE))
+        .text_size(px(tokens::FONT_SIZE_DISPLAY))
+        .line_height(px(20.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(theme::text())
         .child(text.into())

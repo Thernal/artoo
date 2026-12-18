@@ -14,7 +14,7 @@ use gpui::{
 use std::rc::Rc;
 
 /// The title bar's height.
-const TITLE_BAR: f32 = 38.;
+const TITLE_BAR: f32 = 40.;
 
 /// The title bar's renderer, installed by `install`.
 pub(crate) struct Renderer;
@@ -78,23 +78,31 @@ fn project_row(
         })
         .flex()
         .items_center()
+        // The Design's `.ws`: 30 high, the mark (18) 6 in, the name semibold, a 12 px chevron.
         .gap(px(8.))
-        .h(px(artoo_ui_kit::height::ROW))
-        .pl(px(5.))
-        .pr(px(6.))
+        .h(px(30.))
+        .pl(px(6.))
+        .pr(px(4.))
         .rounded(px(ROW_RADIUS))
         .font_weight(FontWeight::SEMIBOLD)
         .cursor_pointer()
         .hover(|s| s.bg(theme::hover()))
         .child(monogram(&mark, hue, 18.))
         .child(repo)
-        .child(icons::icon("chevron").text_color(theme::muted()))
         .child(
+            icons::icon("chevron")
+                .size(px(12.))
+                .text_color(theme::body()),
+        )
+        .child(
+            // At the row's own corner, not after its padding: the list opens under the row's edge (The Design's 10).
             canvas(
                 |bounds, _, _| AT.with(|a| a.set(Some(bounds))),
                 |_, _, _, _| {},
             )
             .absolute()
+            .top_0()
+            .left_0()
             .size_full(),
         )
         .on_hover(|over, window, _| {
@@ -108,9 +116,7 @@ fn project_row(
             };
             cx.stop_propagation();
             let dy = f32::from(e.delta.pixel_delta(px(16.)).y);
-            if let Some(to) = crate::rail::scroll_step(dy).and_then(|d| at.checked_add_signed(d))
-                && to < n
-            {
+            if let Some(to) = crate::rail::scroll_step(dy).and_then(|d| step(at, d, n)) {
                 wheel.switch_project(to, window, cx);
             }
         })
@@ -153,14 +159,15 @@ pub fn project_head(
     let (list, menu, wheel) = (host.clone(), host.clone(), host);
     div()
         .id("repo-mark")
-        .size(px(artoo_ui_kit::height::ROW))
+        // Folded, the Design's: a 32 px square, the mark 20.
+        .size(px(32.))
         .flex()
         .items_center()
         .justify_center()
         .rounded(px(ROW_RADIUS))
         .cursor_pointer()
         .hover(|s| s.bg(theme::hover()))
-        .child(monogram(&mark, hue, 18.))
+        .child(monogram(&mark, hue, 20.))
         .tooltip_show_delay(hover::LONG)
         .tooltip(move |_, cx| {
             cx.new(|_| hover::TipOwned(format!("{repo} · ⌃ + scroll to switch").into()))
@@ -175,9 +182,7 @@ pub fn project_head(
             };
             cx.stop_propagation();
             let dy = f32::from(e.delta.pixel_delta(px(16.)).y);
-            if let Some(to) = crate::rail::scroll_step(dy).and_then(|d| at.checked_add_signed(d))
-                && to < n
-            {
+            if let Some(to) = crate::rail::scroll_step(dy).and_then(|d| step(at, d, n)) {
                 wheel.switch_project(to, window, cx);
             }
         })
@@ -185,21 +190,41 @@ pub fn project_head(
         .into_any_element()
 }
 
+/// Project `at` of `n` stepped `d` by ⌃ + scroll: a reel past three (The Design's, mobile-shell over the first), the
+/// last's next the first again; two step to each other and stop.
+fn step(at: usize, d: isize, n: usize) -> Option<usize> {
+    match n {
+        0..=2 => at.checked_add_signed(d).filter(|&to| to < n),
+        _ => Some((at as isize + d).rem_euclid(n as isize) as usize),
+    }
+}
+
 /// ⌃ held over the project (Design round 66 B1): the one before it, itself and the one after as whole rows — mark,
 /// name, the way ⌃ + scroll goes to it — under the title bar, and the way said beside them.
 fn neighbours(projects: &[TabInfo], at: usize) -> impl IntoElement + use<> {
-    const ROW: f32 = 28.;
+    // The Design's: the head's own row stays where it is, lit, its neighbours 26 above and below it in one card; the
+    // tip beside the head.
+    const ROW: f32 = 26.;
+    const HEAD: f32 = 30.;
+    let n = projects.len();
     let rows: Vec<(usize, &'static str)> = [
-        at.checked_sub(1).map(|ix| (ix, "arrow-up")),
+        step(at, -1, n)
+            .filter(|&ix| ix != at)
+            .map(|ix| (ix, "arrow-up")),
         Some((at, "")),
-        (at + 1 < projects.len()).then_some((at + 1, "arrow-down")),
+        step(at, 1, n)
+            .filter(|&ix| ix != at)
+            .map(|ix| (ix, "arrow-down")),
     ]
     .into_iter()
     .flatten()
     .collect();
     let lit = rows.iter().position(|(ix, _)| *ix == at).unwrap_or(0);
     let panel = div()
-        .w(px(220.))
+        .absolute()
+        .left(px(-4.))
+        .top(px(HEAD / 2. - 4. - lit as f32 * ROW - ROW / 2.))
+        .w(px(218.))
         .p(px(4.))
         .rounded(px(artoo_ui_kit::tokens::RADIUS_MD))
         .border_1()
@@ -210,45 +235,63 @@ fn neighbours(projects: &[TabInfo], at: usize) -> impl IntoElement + use<> {
             let p = &projects[ix];
             div()
                 .h(px(ROW))
-                .px(px(6.))
+                .pl(px(6.))
+                .pr(px(6.))
                 .flex()
                 .items_center()
                 .gap(px(8.))
                 .rounded(px(ROW_RADIUS))
                 .when(ix == at, |s| {
-                    s.bg(theme::selected()).text_color(theme::text())
+                    s.bg(theme::selected())
+                        .text_color(theme::text())
+                        .font_weight(FontWeight::SEMIBOLD)
                 })
-                .when(ix != at, |s| s.text_color(theme::muted()))
+                .when(ix != at, |s| {
+                    s.text_color(theme::muted()).font_weight(FontWeight::MEDIUM)
+                })
                 .child(monogram(
                     &initials(&p.title),
                     crate::rail::project_hue(p.root.as_deref(), &p.title),
                     18.,
                 ))
                 .child(hover::cut(("near", ix), p.title.clone()).flex_1())
+                .when(ix == at, |s| {
+                    s.child(
+                        icons::icon("chevron")
+                            .size(px(12.))
+                            .text_color(theme::body()),
+                    )
+                })
                 .children(
                     (!way.is_empty())
                         .then(|| icons::icon(way).size(px(12.)).text_color(theme::faint())),
                 )
         }));
-    // A tooltip's box, the kit's (Design round 67, 85).
-    let said = artoo_ui_kit::components::tooltip_box()
-        .mt(px(4. + lit as f32 * ROW + 2.))
+    // A tooltip's box, the kit's (Design round 67, 85), beside the head.
+    let said = div()
+        .absolute()
+        .left(px(221.))
+        .top_0()
+        .h(px(HEAD))
         .flex()
         .items_center()
-        .gap(px(6.))
-        .text_color(theme::secondary())
-        .font_weight(FontWeight::NORMAL)
-        .whitespace_nowrap()
-        .child(keys::cap_one("⌃"))
-        .child("+ scroll to switch");
+        .child(
+            artoo_ui_kit::components::tooltip_box()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .text_color(theme::secondary())
+                .font_weight(FontWeight::NORMAL)
+                .whitespace_nowrap()
+                .child(keys::cap_one("⌃"))
+                .child("+ scroll to switch"),
+        );
     deferred(
         div()
             .absolute()
-            .top(px(artoo_ui_kit::height::ROW + 6.))
-            .left(px(-4.))
-            .flex()
-            .items_start()
-            .gap(px(8.))
+            .top_0()
+            .left_0()
+            .size_full()
             .child(panel)
             .child(said),
     )
@@ -455,5 +498,21 @@ fn nav_button(
             .tooltip(move |_, cx| cx.new(|_| hover::TipOwned(tip.clone())).into())
     } else {
         button.opacity(0.45)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::step;
+
+    #[test]
+    fn three_projects_are_a_reel_two_are_not() {
+        assert_eq!(step(0, -1, 3), Some(2));
+        assert_eq!(step(2, 1, 3), Some(0));
+        assert_eq!(step(1, 1, 3), Some(2));
+        assert_eq!(step(0, -1, 2), None);
+        assert_eq!(step(1, 1, 2), None);
+        assert_eq!(step(0, 1, 2), Some(1));
+        assert_eq!(step(0, 1, 1), None);
     }
 }

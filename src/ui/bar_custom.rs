@@ -118,10 +118,11 @@ impl Tool {
             Tool::AskAgent => "Ask the agent",
             Tool::CopyLink => "Copy link",
             Tool::OpenHost => "Open on the host",
-            Tool::Refresh => "Refresh",
+            // The Design's name for ⌘R here: what it does to the request.
+            Tool::Refresh => "Fetch",
             Tool::MarkViewed => "Mark all viewed",
             Tool::Separator => "Separator",
-            Tool::Space => "Space",
+            Tool::Space => "Flexible space",
         }
     }
 
@@ -136,7 +137,7 @@ impl Tool {
             Tool::CopyLink => "link",
             Tool::OpenHost => "external",
             Tool::Refresh => "refresh",
-            Tool::MarkViewed => "list-checks",
+            Tool::MarkViewed => "eye",
             // Drawn as a line and a dashed box in the palette; their names exist for a glyph's sake.
             Tool::Separator => "minus",
             Tool::Space => "arrow-left-right",
@@ -158,6 +159,16 @@ impl Tool {
             Tool::MarkViewed => "bar-tool-viewed",
             Tool::Separator | Tool::Space => "bar-tool-gap",
         }
+    }
+
+    /// The page's own button for it is the filled one (Design's palette lights its box, its default set draws it so).
+    fn primary(self) -> bool {
+        self == Tool::Approve
+    }
+
+    /// The page's own button for it is its words alone; the others have their glyph before them.
+    fn worded(self) -> bool {
+        matches!(self, Tool::Submit | Tool::Approve)
     }
 
     /// Whether the bar may hold it more than once.
@@ -336,33 +347,58 @@ impl Render for DragDefault {
     }
 }
 
-/// A tool's glyph in its 30 × 24 box, a separator's and a space's dashed (Design's palette).
+/// A tool's glyph in its 40 × 28 box (Design's `.cu-bx`): framed on the faintest fill, the filled button's on the
+/// accent, a separator's and a space's in a dashed frame.
 fn tile_glyph(tool: Tool, lifted: bool) -> gpui::Div {
     let dashed = matches!(tool, Tool::Separator | Tool::Space);
+    let lit = tool.primary();
     div()
         .flex_none()
-        .w(px(30.))
-        .h(px(24.))
+        .w(px(40.))
+        .h(px(28.))
         .flex()
         .items_center()
         .justify_center()
         .rounded(px(6.))
-        .border_1()
-        .map(|d| match dashed {
-            true => d.border_dashed().border_color(theme::faint()),
-            false => d.border_color(theme::island_border()),
+        .map(|d| match (dashed, lit) {
+            (true, _) => d
+                .border(px(3.))
+                .border_dashed()
+                .border_color(theme::quiet()),
+            (false, true) => d,
+            (false, false) => d.border_1().border_color(theme::border()),
         })
-        .bg(if lifted {
-            theme::floating()
+        .bg(match (lit, lifted) {
+            (true, _) => theme::accent(),
+            (false, true) => theme::floating(),
+            (false, false) => theme::overlay(3),
+        })
+        .text_color(if lit {
+            theme::on_accent()
         } else {
-            theme::chip()
+            theme::body()
         })
-        .text_color(theme::muted())
         .child(match tool {
-            Tool::Separator => div().w(px(1.)).h(px(12.)).bg(theme::faint()),
-            _ => div().flex().child(icons::icon(tool.icon()).size(px(14.))),
+            Tool::Separator => div().w(px(1.)).h(px(14.)).bg(theme::overlay(20)),
+            Tool::Space => div()
+                .text_size(px(13.))
+                .text_color(theme::quiet())
+                .child("↔"),
+            // An svg takes no colour from its parent: the box's ink given to the glyph.
+            _ => div()
+                .flex()
+                .child(icons::icon(tool.icon()).size(px(15.)).text_color(if lit {
+                    theme::on_accent()
+                } else {
+                    theme::body()
+                })),
         })
 }
+
+/// The sheet's width (Design's `.cust.bystate`), its frame's hairline in it.
+const SHEET: f32 = 762.;
+/// Its palette's six columns: the sheet's room inside 18 each side, 8 between.
+const TILE: f32 = (SHEET - 2. - 36. - 5. * 8.) / 6.;
 
 impl Workspace {
     /// The request on screen's state, as its bar is set for it.
@@ -483,8 +519,8 @@ impl Workspace {
                     .gap(px(6.))
                     .child(
                         icons::icon(tool.icon())
-                            .size(px(14.))
-                            .text_color(theme::muted()),
+                            .size(px(16.))
+                            .text_color(theme::body()),
                     )
                     .child(label),
                 };
@@ -567,20 +603,19 @@ impl Workspace {
     }
 
     /// The bar's end while it is edited: a tool dropped there goes last.
+    /// Nothing shows of it (The Design's bar has no end box): 16 wide over the gaps around it, it adds none.
     fn bar_end(&self, count: usize, cx: &mut Context<Self>) -> BarAction {
         BarAction::new(
             "bar-edit-end",
             div()
                 .id("bar-edit-end")
                 .flex_none()
-                .w(px(28.))
-                .h(px(24.))
+                .w(px(16.))
+                .mx(px(-12.))
+                .h(px(28.))
                 .rounded(px(6.))
-                .border_1()
-                .border_dashed()
-                .border_color(theme::faint())
-                .drag_over::<DragTool>(|s, _, _, _| s.border_color(theme::accent()))
-                .drag_over::<DragDefault>(|s, _, _, _| s.border_color(theme::accent()))
+                .drag_over::<DragTool>(|s, _, _, _| s.border_l_2().border_color(theme::accent()))
+                .drag_over::<DragDefault>(|s, _, _, _| s.bg(theme::selected()))
                 .on_drop(cx.listener(move |this, d: &DragTool, _, cx| {
                     this.drop_tool(d.tool, d.from, Some(count), cx)
                 }))
@@ -590,7 +625,7 @@ impl Workspace {
 
     /// The sheet's state's bar, as it is set now: only while a merge request is the page, the sheet left open on
     /// another page shows nothing there.
-    fn edited(&self) -> Option<(BarState, Vec<Tool>)> {
+    pub(super) fn edited(&self) -> Option<(BarState, Vec<Tool>)> {
         let (on, state) = self.customizing?;
         let shown = match self.shown_page() {
             Some(super::nav::Page::Request(iid)) => iid == on,
@@ -659,7 +694,7 @@ impl Workspace {
     /// The sheet under the page's header (D1): the state whose bar it is (D3), its palette, its default set, then
     /// what it applies to, Show and Done. A tool of the bar dropped on it leaves the bar.
     pub(super) fn render_bar_sheet(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let (state, tools) = self.edited()?;
+        let (state, _) = self.edited()?;
         let own = self.request_bar_state(cx);
         let states = BarState::ALL
             .into_iter()
@@ -681,29 +716,24 @@ impl Workspace {
                 )
             });
         let tiles = palette(state).into_iter().map(|tool| {
-            let held = !tool.repeats() && tools.contains(&tool);
             let label = self.tool_label(tool);
             div()
                 .id(SharedString::from(format!("bar-tile-{}", tool.id())))
-                .w(px(102.))
-                .py(px(6.))
+                .w(px(TILE))
                 .flex()
                 .flex_col()
                 .items_center()
-                .gap(px(4.))
+                .gap(px(6.))
                 .rounded(px(6.))
                 .cursor_grab()
                 .hover(|s| s.bg(theme::hover()))
-                // Already in the bar: lit, as Design's Approve.
-                .child(
-                    tile_glyph(tool, false)
-                        .when(held, |g| g.bg(theme::accent()).text_color(theme::base())),
-                )
+                .child(tile_glyph(tool, false))
                 .child(
                     div()
                         .max_w_full()
                         .px(px(2.))
-                        .text_size(px(12.))
+                        .text_size(px(11.5))
+                        .line_height(px(14.))
                         .text_color(theme::muted())
                         .child(super::hover::cut(
                             SharedString::from(format!("bar-tile-name-{}", tool.id())),
@@ -717,25 +747,25 @@ impl Workspace {
                     this.drop_tool(tool, None, None, cx)
                 }))
         });
+        // The default set as the bar draws it (Design's `.cu-row`): the page's own buttons, its `⋯` at the end.
         let default_set = default_bar(state).into_iter().map(|tool| {
-            div()
-                .flex_none()
-                .px(px(8.))
-                .h(px(24.))
-                .flex()
-                .items_center()
-                .gap(px(4.))
-                .rounded(px(6.))
-                .border_1()
-                .border_color(theme::island_border())
-                .text_size(px(12.))
-                .text_color(theme::text())
-                .child(
+            artoo_ui_kit::components::button(
+                SharedString::from(format!("bar-default-{}", tool.id())),
+                match tool.primary() {
+                    true => artoo_ui_kit::components::Kind::Primary,
+                    false => artoo_ui_kit::components::Kind::Outlined,
+                },
+                artoo_ui_kit::components::Size::Bar,
+            )
+            .gap(px(6.))
+            .when(!tool.worded(), |b| {
+                b.child(
                     icons::icon(tool.icon())
-                        .size(px(13.))
-                        .text_color(theme::muted()),
+                        .size(px(16.))
+                        .text_color(theme::body()),
                 )
-                .child(self.tool_label(tool))
+            })
+            .child(self.tool_label(tool))
         });
         let said = match own {
             Some(own) if own != state => format!(
@@ -745,28 +775,45 @@ impl Workspace {
             ),
             _ => "For every merge request".to_owned(),
         };
-        let shows = Show::ALL
-            .into_iter()
-            .fold(artoo_ui_kit::controls::group(), |group, show| {
-                group.child(
-                    artoo_ui_kit::controls::chip(
-                        SharedString::from(format!("bar-show-{}", show.key())),
-                        show.label(),
-                        self.bars.show == show,
-                    )
-                    .on_click(
-                        cx.listener(move |this, _: &ClickEvent, _, cx| this.set_show(show, cx)),
-                    ),
-                )
-            });
-        let sheet = artoo_ui_kit::components::floating_card()
+        // Show is a select (Design's `.sel`): its three ways in a menu.
+        let shows = artoo_ui_kit::controls::select_frame("bar-show")
+            .child(self.bars.show.label())
+            .child(artoo_ui_kit::controls::select_chevron())
+            .on_click(cx.listener(|this, ev: &ClickEvent, _, cx| {
+                let now = this.bars.show;
+                let entries = (Show::ALL.into_iter())
+                    .map(|show| {
+                        super::menu::Entry::new(
+                            show.label(),
+                            super::menu::Act::new(move |this, _, cx| this.set_show(show, cx)),
+                        )
+                        .checked(show == now)
+                    })
+                    .collect();
+                this.open_titled(ev.position(), vec![(None, entries)], cx);
+            }));
+        // From under the page's header, its edge on the header's foot (Design's `.cust`): square at the top.
+        let sheet = div()
             .id("bar-sheet")
             .occlude()
-            .w(px(644.))
-            .p(px(14.))
+            .w(px(SHEET))
+            .pt(px(16.))
+            .px(px(18.))
+            .pb(px(14.))
             .flex()
             .flex_col()
-            .gap(px(12.))
+            .gap(px(14.))
+            .bg(theme::dialog())
+            .border_1()
+            .border_color(theme::float_ring())
+            .rounded_b(px(10.))
+            .shadow(vec![gpui::BoxShadow {
+                color: theme::scrim().into(),
+                offset: gpui::point(px(0.), px(20.)),
+                blur_radius: px(48.),
+                spread_radius: px(0.),
+                inset: false,
+            }])
             .text_size(px(13.))
             // A tool of the bar dropped here leaves it.
             .drag_over::<DragTool>(|s, d, _, _| match d.from {
@@ -787,40 +834,73 @@ impl Workspace {
                         div()
                             .flex_1()
                             .min_w_0()
+                            .font_weight(gpui::FontWeight::MEDIUM)
                             .text_color(theme::text())
                             .child("Drag what you use into the bar, or out of it"),
                     )
                     .child(
                         div()
                             .text_size(px(12.))
-                            .text_color(theme::faint())
+                            .text_color(theme::quiet())
                             .child("The bar when it is"),
                     )
                     .child(states),
             )
-            .child(div().flex().flex_wrap().children(tiles))
-            .child(div().h(px(1.)).bg(theme::island_border()))
             .child(
                 div()
-                    .text_size(px(12.))
-                    .text_color(theme::faint())
-                    .child("…or drag the default set back"),
-            )
-            .child(
-                div()
-                    .id("bar-default-set")
-                    .p(px(6.))
                     .flex()
-                    .gap(px(6.))
-                    .rounded(px(8.))
-                    .border_1()
-                    .border_color(theme::island_border())
-                    .cursor_grab()
-                    .children(default_set)
-                    .on_drag(DragDefault(state), |d, _, _, cx| cx.new(|_| d.clone())),
+                    .flex_wrap()
+                    .gap_x(px(8.))
+                    .gap_y(px(12.))
+                    .children(tiles),
             )
             .child(
                 div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .pt(px(12.))
+                    .border_t_1()
+                    .border_color(theme::island_border())
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .line_height(px(20.))
+                            .text_color(theme::quiet())
+                            .child("…or drag the default set back"),
+                    )
+                    .child(
+                        div()
+                            .id("bar-default-set")
+                            .p(px(6.))
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .rounded(px(8.))
+                            .bg(theme::overlay(2))
+                            .border_1()
+                            .border_color(theme::island_border())
+                            .cursor_grab()
+                            .children(default_set)
+                            .child(div().flex_1())
+                            .child(
+                                div()
+                                    .size(px(28.))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(
+                                        icons::icon("ellipsis")
+                                            .size(px(16.))
+                                            .text_color(theme::muted()),
+                                    ),
+                            )
+                            .on_drag(DragDefault(state), |d, _, _, cx| cx.new(|_| d.clone())),
+                    ),
+            )
+            .child(
+                div()
+                    .h(px(28.))
                     .flex()
                     .items_center()
                     .gap(px(8.))
@@ -829,13 +909,13 @@ impl Workspace {
                             .flex_1()
                             .min_w_0()
                             .text_size(px(12.))
-                            .text_color(theme::faint())
+                            .text_color(theme::quiet())
                             .child(said),
                     )
                     .child(
                         div()
                             .text_size(px(12.))
-                            .text_color(theme::faint())
+                            .text_color(theme::quiet())
                             .child("Show"),
                     )
                     .child(shows)
@@ -848,7 +928,7 @@ impl Workspace {
                     ),
             );
         Some(
-            gpui::deferred(div().absolute().top(px(46.)).right(px(4.)).child(sheet))
+            gpui::deferred(div().absolute().top(px(42.)).right(px(6.)).child(sheet))
                 .with_priority(2)
                 .into_any_element(),
         )

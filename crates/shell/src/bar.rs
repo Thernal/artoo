@@ -97,6 +97,17 @@ fn measure(keep: impl Fn(f32) -> bool + 'static) -> impl IntoElement {
     .size_full()
 }
 
+/// The path's separator, The Design's `.cs`: a 12 px chevron in the crumbs' ink, 4 px either side.
+const SEP: f32 = 12.;
+const SEP_GAP: f32 = 4.;
+
+fn sep() -> impl IntoElement {
+    icons::icon("chevron-right")
+        .size(px(SEP))
+        .flex_none()
+        .text_color(theme::muted())
+}
+
 /// A crumb's words, to measure.
 struct Sized {
     text: String,
@@ -132,7 +143,7 @@ fn fit(
                     run.font.family = theme::code_font();
                 }
                 if bold {
-                    run.font.weight = gpui::FontWeight::SEMIBOLD;
+                    run.font.weight = gpui::FontWeight::MEDIUM;
                 }
                 f32::from(
                     window
@@ -142,7 +153,7 @@ fn fit(
                 )
             };
             // Each crumb: its words, a note's dot, the gap, `›`, and the path's gap after it.
-            let sep = width("›", false, false, size) + 12.;
+            let sep = SEP + 2. * SEP_GAP;
             let own = |c: &Sized| {
                 width(&c.text, c.mono, false, size) + if c.dot { 10. } else { 0. } + sep
             };
@@ -248,7 +259,7 @@ fn page_path(bar: BarPath, host: Rc<dyn BarHost>) -> AnyElement {
                     .flex_none()
                     .flex()
                     .items_center()
-                    .gap(px(6.))
+                    .gap(px(SEP_GAP))
                     .child(
                         div()
                             .id("crumb-fold")
@@ -267,7 +278,7 @@ fn page_path(bar: BarPath, host: Rc<dyn BarHost>) -> AnyElement {
                                 move |_, cx| cx.new(|_| hover::TipOwned(whole.clone())).into()
                             }),
                     )
-                    .child(div().flex_none().text_color(theme::faint()).child("›")),
+                    .child(sep()),
             );
         }
         if gone.contains(&n) {
@@ -283,7 +294,7 @@ fn page_path(bar: BarPath, host: Rc<dyn BarHost>) -> AnyElement {
                 .min_w_0()
                 .flex()
                 .items_center()
-                .gap(px(6.))
+                .gap(px(SEP_GAP))
                 .child(
                     div()
                         .id(SharedString::from(format!("crumb-{n}")))
@@ -327,7 +338,7 @@ fn page_path(bar: BarPath, host: Rc<dyn BarHost>) -> AnyElement {
                         })
                         .children(crumb.list),
                 )
-                .child(div().flex_none().text_color(theme::faint()).child("›")),
+                .child(sep()),
         )
     });
     let (going_back, up) = (host.clone(), host.clone());
@@ -342,7 +353,7 @@ fn page_path(bar: BarPath, host: Rc<dyn BarHost>) -> AnyElement {
         .h_full()
         .flex()
         .items_center()
-        .gap(px(12.))
+        .gap(px(SEP_GAP))
         .overflow_hidden()
         .whitespace_nowrap()
         // A page's own way back (#260): `‹` at the start, its words and keys in the tooltip.
@@ -354,6 +365,7 @@ fn page_path(bar: BarPath, host: Rc<dyn BarHost>) -> AnyElement {
                 artoo_ui_kit::components::Size::Row,
             )
             .ml(px(-6.))
+            .mr(px(8.))
             .tip_two(back.tip, back.keys)
             .on_click(move |_: &ClickEvent, window, cx| run(window, cx))
         }))
@@ -366,27 +378,24 @@ fn page_path(bar: BarPath, host: Rc<dyn BarHost>) -> AnyElement {
                 artoo_ui_kit::components::Size::Row,
             )
             .ml(px(-6.))
+            .mr(px(8.))
             .tip_two(format!("Back to {}", words::say(from)), "⌘[")
             .on_click(move |_: &ClickEvent, window, cx| going_back.back(window, cx))
         }))
         // A pinned page of another project shown where you are: its project's mark starts the path.
-        .children(bar.mark.map(|(mark, tip)| {
-            div()
-                .id("bar-mark")
-                .flex_none()
-                .mr(px(-8.))
-                .child(mark)
-                .tip(tip)
-        }))
+        .children(
+            bar.mark
+                .map(|(mark, tip)| div().id("bar-mark").flex_none().child(mark).tip(tip)),
+        )
         .children(bar.project.map(|project| {
             div()
                 .flex_none()
                 .flex()
                 .items_center()
-                .gap(px(6.))
+                .gap(px(SEP_GAP))
                 .text_color(theme::muted())
                 .child(project)
-                .child(div().text_color(theme::faint()).child("›"))
+                .child(sep())
         }))
         .child(
             div()
@@ -395,7 +404,7 @@ fn page_path(bar: BarPath, host: Rc<dyn BarHost>) -> AnyElement {
                 .min_w_0()
                 .flex()
                 .items_center()
-                .gap(px(6.))
+                .gap(px(SEP_GAP))
                 .overflow_hidden()
                 .text_color(theme::muted())
                 // The room it has: the folders folded into `…` are fitted to it.
@@ -495,8 +504,7 @@ fn page_bar(bar: PageBar, host: Rc<dyn BarHost>) -> AnyElement {
             .items_center()
             .justify_center()
             .rounded(px(ROW_RADIUS))
-            .border_1()
-            .border_color(theme::island_border())
+            // A ghost button, The Design's `.btn.ico.gh`: no frame until the pointer is on it.
             .cursor_pointer()
             .hover(|s| s.bg(theme::hover()))
             // As the bar's other icon buttons (`bar_icon`): an svg takes no colour from its parent.
@@ -547,6 +555,21 @@ fn page_bar(bar: PageBar, host: Rc<dyn BarHost>) -> AnyElement {
                 .flex()
                 .items_center()
                 .gap(px(ACTIONS_GAP))
+                // Being set: a ring of the accent 2 px around them, its glow beyond (Design's `.acts.editing`).
+                .when(bar.editing, |s| {
+                    s.m(px(-2.))
+                        .p(px(1.))
+                        .rounded(px(8.))
+                        .border_1()
+                        .border_color(theme::tint(theme::T::Accent, 75))
+                        .shadow(vec![gpui::BoxShadow {
+                            color: theme::tint(theme::T::Accent, 18).into(),
+                            offset: gpui::point(px(0.), px(0.)),
+                            blur_radius: px(0.),
+                            spread_radius: px(4.),
+                            inset: false,
+                        }])
+                })
                 .children(shown)
                 .children(more_button),
         )

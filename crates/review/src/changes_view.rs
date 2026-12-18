@@ -1002,13 +1002,17 @@ fn name_color(file: &FileDiff, reviewed: bool) -> gpui::Rgba {
     if reviewed {
         return theme::muted();
     }
-    let kind = match file.change {
+    toward_body(match file.change {
         ChangeKind::Added => theme::added(),
         ChangeKind::Modified => theme::area(theme::Area::Code),
         ChangeKind::Deleted => theme::removed(),
         ChangeKind::Renamed | ChangeKind::Copied => theme::renamed(),
         ChangeKind::TypeChanged => theme::warning(),
-    };
+    })
+}
+
+/// `kind` 52 % over the body's ink, as Design mixes a file's name (`color-mix(… 52%, var(--fg-body))`).
+pub(crate) fn toward_body(kind: gpui::Rgba) -> gpui::Rgba {
     let (body, t) = (theme::body(), 0.52);
     gpui::Rgba {
         r: kind.r * t + body.r * (1. - t),

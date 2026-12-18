@@ -123,14 +123,14 @@ impl Workspace {
                 }),
             )
             .lead(Lead::Mark(initials(&tab.title).into(), hue))
-            .name();
+            .project();
             let under = (tab.host.clone())
                 .or_else(|| (tab.root.as_deref()).map(artoo_ui_kit::format::home_relative));
             if let Some(under) = under {
                 entry = entry.under(under);
             }
             if tab.active {
-                entry = entry.value("check", "", "The project on screen", None);
+                entry = entry.on().value("check", "", "The project on screen", None);
             }
             entry
         });
@@ -139,7 +139,7 @@ impl Workspace {
             Act::new(|this, _, cx| this.search(super::palette_lists::PROJECTS, cx)),
         )
         .icon("plus");
-        let way = (n > 1).then(|| Entry::off("Or ⌃ + scroll on the mark"));
+        let way = (n > 1).then(|| Entry::off("⌃ + scroll on the mark switches too"));
         self.open_titled(
             at,
             vec![

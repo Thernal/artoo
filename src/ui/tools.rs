@@ -245,10 +245,10 @@ impl Workspace {
         ))
     }
 
-    /// The gap between the page and the stripe, a tool window open or not: opening one moves
-    /// nothing outside it, the header above included (#68).
+    /// The gap at the page's right where no stripe is (the Inbox's, #195): the stripe is the page's edge to the
+    /// window's (The Design's), a tool window open or not, so opening one moves nothing outside it (#68).
     pub(super) fn stripe_gap(&self) -> Option<impl IntoElement + use<>> {
-        (self.root.is_some() && self.zen.is_none() && !self.settings_open)
+        (self.root.is_some() && self.zen.is_none() && !self.settings_open && self.at_inbox())
             .then(|| div().flex_none().w(px(super::gap())))
     }
 }

@@ -18,17 +18,29 @@ use gpui::{
 };
 use std::rc::Rc;
 
-/// The menu's width folded to icons; open, it is the reader's, its edge dragged (#186).
-const ICONS: f32 = 52.;
-/// The menu's side padding, folded or open.
-const EDGE: f32 = 6.;
-/// A space's icon (17 px) from its row's start: centred in the folded menu, as far in open — ⌘B moves no icon
-/// sideways (the owner, 2026-12-05: a pixel's shift was felt) —, and further under a project.
-const CENTRED: f32 = (ICONS - 2. * EDGE - 17.) / 2.;
+/// The menu's width folded to icons; open, it is the reader's, its edge dragged (#186). The window keeps `gap()` (8)
+/// before it, so the page starts at 52 folded, as The Design's.
+const ICONS: f32 = 44.;
+/// The menu's padding at its start, after the window's 8: The Design's rows start 10 from the window's edge.
+const EDGE: f32 = 2.;
+/// Its padding at the end: The Design's rows end 8 before the page.
+const EDGE_END: f32 = 8.;
+/// A folded row, The Design's: 32 square.
+const FOLDED_ROW: f32 = 32.;
+/// A row's glyph (The Design: 16 px).
+const GLYPH: f32 = 16.;
+/// A space's icon from its row's start: centred in the folded row, as far in open — ⌘B moves no icon sideways (the
+/// owner, 2026-12-05: a pixel's shift was felt) —, and further under a project.
+const CENTRED: f32 = (FOLDED_ROW - GLYPH) / 2.;
 const INSET: f32 = CENTRED;
 const NESTED: f32 = 28.;
 /// What is open under a space, its tree's line, from where the space's icon starts.
 const UNDER: f32 = 7.;
+
+thread_local! {
+    /// Where Open's ⋯ was drawn, for its menu to open beside it.
+    static MORE_AT: std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>> = const { std::cell::Cell::new(None) };
+}
 
 /// A space being dragged in the menu.
 #[derive(Clone, Copy)]
@@ -310,10 +322,10 @@ fn reveal(places: &Places, key: String) -> impl IntoElement + use<> {
 /// A space's hue in the menu: the app's own by their colour roles, a plugin's by its name.
 fn space_hue(name: &str) -> gpui::Rgba {
     match name {
-        "inbox" => theme::accent(),
-        "code" => theme::renamed(),
-        "requests" => theme::agent(),
-        "branches" => theme::added(),
+        "inbox" => theme::area(theme::Area::Inbox),
+        "code" => theme::area(theme::Area::Code),
+        "requests" => theme::area(theme::Area::Requests),
+        "branches" => theme::area(theme::Area::Branches),
         "groups" => theme::muted(),
         other => artoo_ui_kit::monogram::hue(other),
     }
@@ -464,15 +476,16 @@ fn sections(
                 .id(id)
                 .flex_none()
                 .h(px(28.))
-                .mt(px(10.))
-                .pl(px(INSET + 2.))
+                .mt(px(13.))
+                .pl(px(INSET))
                 .pr(px(8.))
                 .flex()
                 .items_center()
                 .gap(px(4.))
                 .rounded(px(ROW_RADIUS))
                 .text_size(px(12.))
-                .text_color(theme::faint())
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme::muted())
                 .child(title)
                 .when_some(shut, |s, (shut, host, space)| {
                     // Its chevron while it is folded, or under the pointer.
@@ -514,6 +527,10 @@ fn sections(
             continue;
         }
         places.push(d.head);
+        // Folded by space, The Design's rail: 8 more between one place's pages and the next's.
+        if !flat && !rail.is_empty() && !d.rail.is_empty() {
+            rail.push(div().flex_none().h(px(8.)).into_any_element());
+        }
         rail.extend(d.rail);
         // In the order opened: no place's head, its pages among the others (Design round 67, A2).
         if named && flat {
@@ -529,8 +546,10 @@ fn sections(
             div()
                 .id((id.clone(), 40usize))
                 .flex_none()
-                .h(px(artoo_ui_kit::height::ROW))
-                .pl(px(INSET + 2.))
+                // The Design: the place's glyph in its colour and its name, quiet, over its pages.
+                .h(px(22.))
+                .mt(px(7.))
+                .pl(px(INSET + 3.))
                 .pr(px(8.))
                 .flex()
                 .items_center()
@@ -538,16 +557,25 @@ fn sections(
                 .rounded(px(ROW_RADIUS))
                 .cursor_pointer()
                 .text_size(px(12.))
-                .text_color(theme::faint())
+                .text_color(theme::quiet())
                 .hover(|s| s.bg(theme::hover()).text_color(theme::muted()))
-                .child(icons::icon(d.icon).size(px(12.)).text_color(theme::faint()))
+                .child(
+                    icons::icon(d.icon)
+                        .size(px(12.))
+                        .text_color(space_hue(space.name())),
+                )
                 .child(
                     div()
                         .flex_1()
                         .min_w_0()
                         .child(words::say(d.label).into_owned()),
                 )
-                .child(d.pages.to_string())
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(d.pages.to_string()),
+                )
                 .tooltip_show_delay(hover::LONG)
                 .tooltip(move |_, cx| cx.new(|_| Tip("Show or hide what is open here")).into())
                 .on_click(move |_: &ClickEvent, window, cx| toggle.toggle(space, window, cx))
@@ -591,8 +619,24 @@ fn sections(
                     .group_hover("menu-section-open", |s| s.opacity(1.))
                     .tooltip_show_delay(hover::LONG)
                     .tooltip(|_, cx| cx.new(|_| Tip("Open pages: grouping, closing")).into())
+                    .child(
+                        canvas(
+                            |bounds, _, _| MORE_AT.with(|a| a.set(Some(bounds))),
+                            |_, _, _, _| {},
+                        )
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full(),
+                    )
+                    // The Design's: its menu beside it, its first row level with it.
                     .on_click(move |e: &ClickEvent, window, cx| {
-                        more.opens_menu(e.position(), window, cx)
+                        let at = MORE_AT
+                            .with(std::cell::Cell::get)
+                            .map_or(e.position(), |b| {
+                                point(b.right() + px(8.), b.top() - px(1.))
+                            });
+                        more.opens_menu(at, window, cx)
                     }),
                 )
                 .into_any_element(),
@@ -682,18 +726,16 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
         let line = div()
             .id(id.clone())
             .relative()
-            .h(px(32.))
+            .h(px(if folded { 32. } else { 28. }))
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(10.))
+            .gap(px(9.))
             .pr(px(8.))
             .rounded(px(ROW_RADIUS))
-            .text_color(if within {
-                theme::text()
-            } else {
-                theme::muted()
-            })
+            .text_size(px(13.))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(if within { theme::text() } else { theme::body() })
             .when(on, |s| {
                 s.bg(theme::selected())
                     .when(!foot, |s| s.child(reveal(menu.places, id.to_string())))
@@ -711,19 +753,21 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                     .map(|cap| cap.right(px(30.)).bottom(px(8.))),
             )
             .group(id.clone())
-            // Each place's icon plain, as Design draws the menu (its space colours are an option there, off): the
-            // muted ink, the text's on the place you are in or under the pointer.
-            .child(
+            // Each place's glyph in its colour, its pages' too (The Design: "the menu: each space in its colour");
+            // the foot's (Plugins, Settings) plain.
+            .child({
+                let hue = (!foot).then(|| space_hue(space.name()));
                 icons::icon(row.icon)
-                    .size(px(17.))
-                    .text_color(match within {
-                        true => theme::text(),
-                        false => theme::muted(),
+                    .size(px(GLYPH))
+                    .text_color(match hue {
+                        Some(hue) => hue,
+                        None if within => theme::text(),
+                        None => theme::muted(),
                     })
-                    .when(!row.inert, |s| {
+                    .when(!row.inert && hue.is_none(), |s| {
                         s.group_hover(id.clone(), |s| s.text_color(theme::text()))
-                    }),
-            )
+                    })
+            })
             .when(named, |s| {
                 // The names fade in as the menu widens, and out as it narrows (#56, 2).
                 // Moving, the name is clipped by the menu's edge, not cut again with `…` at every frame (the owner,
@@ -754,8 +798,8 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                 .children(n.filter(|_| !folded).map(|n| {
                     div()
                         .flex_none()
-                        .text_size(px(11.))
-                        .text_color(theme::faint())
+                        .text_size(px(12.))
+                        .text_color(theme::muted())
                         .child(n.to_string())
                 }))
                 .children(disclose)
@@ -765,20 +809,21 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
             .when(folded, |s| {
                 s.children(n.map(|n| {
                     let badge = div()
+                        // The Design's `.rb`: a 14 px chip on the glyph's corner, white on the chip's grey.
                         .absolute()
                         .top(px(3.))
-                        .left(px(CENTRED + 11.5))
+                        .left(px(CENTRED + 8.))
                         .min_w(px(14.))
                         .h(px(14.))
                         .px(px(3.))
                         .rounded_full()
-                        .bg(theme::accent())
+                        .bg(theme::chip())
                         .flex()
                         .items_center()
                         .justify_center()
                         .text_size(px(9.))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(theme::base())
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(theme::text())
                         .child(n.min(99).to_string());
                     motion::toward(
                         badge,
@@ -902,7 +947,8 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                 // A pinned page's × takes its mark's slot under the pointer alone (Design round 49, the owner's
                 // note): on screen, it shows its mark as the others do.
                 let marked = open.mark.is_some();
-                let closes = if marked { pointed } else { on || pointed };
+                // The Design draws no × at rest, the page on screen's neither: it shows under the pointer.
+                let closes = pointed;
                 let (pick, close, menu_row, rename) =
                     (host.clone(), host.clone(), host.clone(), host.clone());
                 let dot = |color: gpui::Rgba, tip: &'static str| {
@@ -930,34 +976,26 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                     })
                     .flex_none()
                     .min_h(px(28.))
-                    // Under its place's head in Open, a step in from it (Design round 77).
-                    .ml(px(if nested { UNDER + NESTED } else { INSET }))
-                    .pl(px(8. + indent(depth)))
+                    // The Design: a page as a place's row, its glyph where the places' are; under its place's head
+                    // (by space) a step in.
+                    .when(nested, |s| s.ml(px(UNDER + NESTED)))
+                    .pl(px(CENTRED + if flat { 0. } else { 6. } + indent(depth)))
                     .pr(px(6.))
                     .relative()
                     .flex()
                     .items_center()
-                    .gap(px(8.))
-                    .text_size(px(12.))
+                    .gap(px(9.))
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::MEDIUM)
                     .cursor_pointer()
+                    .rounded(px(ROW_RADIUS))
                     .when(on, |s| {
-                        s.border_l_1()
-                            .border_color(gpui::transparent_black())
-                            // Over the tree's line, where its 1 px is on the other rows.
-                            .child(
-                                artoo_ui_kit::controls::rail(theme::accent(), 2., 0.).left(px(-1.)),
-                            )
-                            .rounded_r(px(ROW_RADIUS))
-                            .bg(theme::selected())
+                        s.bg(theme::selected())
                             .text_color(theme::text())
                             .child(reveal(menu.places, format!("{id}:{}", open.tip)))
                     })
-                    // No tree's line under Open (Design round 77): the row lit under the pointer.
                     .when(!on, |s| {
-                        s.border_l_1()
-                            .border_color(gpui::transparent_black())
-                            .rounded(px(ROW_RADIUS))
-                            .text_color(theme::muted())
+                        s.text_color(theme::body())
                             .hover(|s| s.bg(theme::hover()).text_color(theme::text()))
                     })
                     // Picked with shift, for ⌘W.
@@ -1234,7 +1272,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
             .absolute()
             .top(px(4.))
             .left(px(EDGE))
-            .right(px(EDGE))
+            .right(px(EDGE_END))
             .h(px(EDGE_ZONE))
             .border_t_2()
             .border_color(gpui::transparent_black())
@@ -1256,8 +1294,14 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
         .min_h_0()
         .flex()
         .flex_col()
-        .gap(px(2.))
-        .px(px(EDGE))
+        // The Design's pitch: 29 open (28 + 1), 34 folded (32 + 2).
+        .gap(px(if folded { 2. } else { 1. }))
+        .pl(px(EDGE))
+        .pr(px(if folded {
+            ICONS - EDGE - FOLDED_ROW
+        } else {
+            EDGE_END
+        }))
         .pt(px(4.))
         .pb(px(4.))
         // Taller than the window, it scrolls (#146).
@@ -1342,7 +1386,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                 moving,
                 motion::BASE,
                 |project, v| {
-                    let centred = (ICONS - 2. * EDGE - 22.) / 2.;
+                    let centred = (FOLDED_ROW - 22.) / 2.;
                     project.pl(px(motion::mix(centred, 6., v)))
                 },
             )
@@ -1364,8 +1408,13 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
             .flex_none()
             .flex()
             .flex_col()
-            .gap(px(2.))
-            .px(px(EDGE))
+            .gap(px(1.))
+            .pl(px(EDGE))
+            .pr(px(if folded {
+                ICONS - EDGE - FOLDED_ROW
+            } else {
+                EDGE_END
+            }))
             .py(px(4.))
             .border_t_1()
             .border_color(theme::island_border())

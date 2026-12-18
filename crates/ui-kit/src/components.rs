@@ -404,7 +404,7 @@ pub fn count(n: impl Into<SharedString>) -> Div {
 
 /// A page's tabs, side by side (Design's `.tabs`): no frame of their own.
 pub fn tabs() -> Div {
-    div().flex_none().flex().items_center().gap(px(2.))
+    div().flex_none().flex().items_center().gap(px(4.))
 }
 
 /// A view's tab: 24, small type; chosen, a fill and an edge; else its words brighten on the faintest fill under the

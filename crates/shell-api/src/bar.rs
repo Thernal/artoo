@@ -153,6 +153,8 @@ pub struct PageBar {
     pub room: Rc<BarRoom>,
     /// The hairline along the bar's foot while a read takes long (round 41), drawn over it.
     pub hairline: Option<AnyElement>,
+    /// Its actions are being set (Customize bar…, Design round 67 D1): framed in the accent, `⋯` with them.
+    pub editing: bool,
 }
 
 /// What a click on the bar does.

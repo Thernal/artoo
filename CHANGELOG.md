@@ -6,6 +6,18 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **The window's sizes, type and colours as The Design draws them.** The menu is 228 wide with 28-high rows (16 px
+  icons, 13 px names) and its spaces and their pages in their own colours again; the project's head is 30 high, its
+  list of projects has a row for each with its host under the name. The path's separators are chevrons, the page's
+  name in it no longer bold. Folded, the menu's glyphs sit in 32 px squares with the count in a chip. Settings has The
+  Design's title and spacing, each row's description under its name, and its pickers are one kind of select. Tasks in
+  a description are check boxes. A person's colour comes from the name shown, as everywhere in The Design. The tool
+  stripe on the right is 40 wide with 28 px buttons, so the page reaches as far as The Design's. A file's path on its
+  card is in the code's face, its name in its change's colour, and the working tree's cards drop the staged glyph
+  (the files' list says it by its groups). With three projects or more, ⌃ + scroll on the mark goes round.
+- **Customize the bar as The Design draws it.** The sheet hangs from the page's header, its tools in framed boxes (the
+  filled button's lit), the default set drawn as the bar draws it, and Show is a select; the bar being set is ringed
+  in the accent. ⌘R's tool is called Fetch, and the space Flexible space.
 - **The path and the comments as Design draws them.** A page reached from another place has a ‹ at the start of the
   path, "Back to Branches ⌘[" in its tooltip, and the path stays whole: a request's is `payments-service › Merge
   requests › !398`. A commit of the main line sits under the branch's name alone, and Settings' path is theirs
@@ -17,8 +29,7 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **Overview's discussions as Design's cards.** The head is the place and Changed alone (no count, no Waiting on you,
   no fold chevron: a click on the head still folds the card); the first note holds the discussion's ⋯, the menu its
   right click opens.
-- **The menu's places plain, as Design draws them.** Their icons in the muted ink, lit on the place you are in; Plugins
-  carries no count (its page says what waits).
+- **Plugins carries no count in the menu.** Its page says what waits.
 - **Plugins opens with its search not lit.** A click in the field or ⌘F gives it the keyboard.
 - **The project heads the menu, as Design draws it.** No column of projects on the left: the project's mark, name and
   ▾ sit at the top of the menu, a click listing the window's projects (⌃ + scroll still steps through them), and the

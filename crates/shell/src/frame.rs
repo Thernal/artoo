@@ -185,7 +185,7 @@ fn body(body: Body) -> AnyElement {
                 !zen,
                 moving,
                 motion::BASE,
-                |stripe, v| stripe.max_w(px(44. * v)).opacity(v),
+                |stripe, v| stripe.max_w(px(crate::tools::STRIPE * v)).opacity(v),
             )
         }))
         .into_any_element()

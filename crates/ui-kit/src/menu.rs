@@ -28,6 +28,10 @@ pub struct Entry<A> {
     pub under: Option<(String, bool)>,
     /// The label is a name, cut in its middle when long, its whole in its hover (a project's, Design round 77 D1).
     pub name: bool,
+    /// A project's row, The Design's `.wm-i`: 38 high, its name medium, the host under it in the caption's size.
+    pub project: bool,
+    /// What is on screen: the selected fill (The Design's `.wm-i.on`).
+    pub on: bool,
     /// A glyph at the row's right end with its sentence as the tooltip, in place of `key` (Open in's
     /// `This project's editor before`).
     pub note: Option<(&'static str, String)>,
@@ -88,6 +92,8 @@ impl<A> Entry<A> {
             lead: None,
             under: None,
             name: false,
+            project: false,
+            on: false,
             note: None,
             switch: None,
             quiet: None,
@@ -222,6 +228,28 @@ impl<A> Entry<A> {
     pub fn name(mut self) -> Self {
         self.name = true;
         self
+    }
+
+    /// A project's row (`project`), its label a name.
+    pub fn project(mut self) -> Self {
+        self.name = true;
+        self.project = true;
+        self
+    }
+
+    /// The row of what is on screen (`on`).
+    pub fn on(mut self) -> Self {
+        self.on = true;
+        self
+    }
+
+    /// Its row's height.
+    fn height(&self) -> f32 {
+        match (self.project, self.under.is_some()) {
+            (true, _) => 38.,
+            (false, true) => TALL,
+            (false, false) => ROW,
+        }
     }
 }
 
@@ -494,8 +522,9 @@ impl<A: Clone + 'static> Menu<A> {
                     // and its fill is taken away.
                     let danger = matches!(entry.lead, Some(Lead::Icon("trash", _)));
                     row(("ctx-entry", (g * 100 + i) as u64), off)
-                        .h(px(if entry.under.is_some() { TALL } else { ROW }))
-                        .gap_2()
+                        .h(px(entry.height()))
+                        .gap(px(if entry.project { 10. } else { 8. }))
+                        .when(entry.on, |s| s.bg(theme::overlay(6)))
                         .when(danger && !off, |s| s.text_color(theme::removed()))
                         .when(off, |s| {
                             s.bg(gpui::transparent_black())
@@ -573,13 +602,24 @@ impl<A: Clone + 'static> Menu<A> {
                                             } else {
                                                 hover::cut("label", entry.label.clone())
                                             }
-                                            .font_weight(gpui::FontWeight::SEMIBOLD),
+                                            .font_weight(if entry.project {
+                                                gpui::FontWeight::MEDIUM
+                                            } else {
+                                                gpui::FontWeight::SEMIBOLD
+                                            })
+                                            // The Design's `.wm-t`: lines at 1.25.
+                                            .when(entry.project, |s| s.line_height(px(16.))),
                                         )
                                         .child(
                                             hover::cut("under", under)
                                                 .text_size(px(11.))
                                                 .when(code, |s| s.font_family(theme::code_font()))
-                                                .text_color(theme::faint()),
+                                                .text_color(if entry.project {
+                                                    theme::muted()
+                                                } else {
+                                                    theme::faint()
+                                                })
+                                                .when(entry.project, |s| s.line_height(px(14.))),
                                         ),
                                 )
                                 .children(detail.map(|d| {
@@ -679,9 +719,7 @@ impl<A: Clone + 'static> Menu<A> {
 
     /// The panel's height, before the window's room cuts it.
     fn height(menu: &Panel<A>) -> f32 {
-        let rows: f32 = (menu.groups.iter().flatten())
-            .map(|e| if e.under.is_some() { TALL } else { ROW })
-            .sum();
+        let rows: f32 = (menu.groups.iter().flatten()).map(Entry::height).sum();
         let heads = menu.titles.iter().flatten().count();
         rows + heads as f32 * HEAD + menu.groups.len() as f32 * 9. + PAD * 2.
     }
@@ -700,7 +738,7 @@ impl<A: Clone + 'static> Menu<A> {
                 if (gi, ei) == (g, i) {
                     return y;
                 }
-                y += if e.under.is_some() { TALL } else { ROW };
+                y += e.height();
             }
         }
         y
