@@ -872,7 +872,13 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
         };
         // Open in the order opened (Design round 67, A2): its pages alone, out of their groups, to be put in that
         // order among every place's.
-        let flat = menu.flat && named && !foot;
+        // Pinned and Groups keep their rows, and Groups its groups: only Open is one list.
+        let section = [
+            artoo_shell_api::spaces::PINNED,
+            artoo_shell_api::spaces::GROUPS,
+        ]
+        .contains(&space);
+        let flat = menu.flat && named && !foot && !section;
         let mut flat_rows = Vec::new();
         let opens = opens
             .into_iter()

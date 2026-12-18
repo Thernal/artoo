@@ -129,6 +129,62 @@ fn project_row(
         .into_any_element()
 }
 
+/// The project heading the menu of spaces (Design's `.ws`: the projects not a rail nor tabs): the same row as the title
+/// bar's — its mark, its name and ▾, a click listing the window's projects, ⌃ + scroll stepping through them. The menu
+/// folded to its glyphs, the mark alone tops them (Design's rail: `.ri.proj`).
+pub fn project_head(
+    repo: String,
+    projects: Vec<TabInfo>,
+    host: Rc<dyn TitleHost>,
+    folded: bool,
+) -> AnyElement {
+    if !folded {
+        return project_row(repo, projects, host.clone(), host);
+    }
+    let (at, n) = (projects.iter().position(|p| p.active), projects.len());
+    let here = at.map(|ix| &projects[ix]);
+    let (mark, hue) = match here {
+        Some(p) => (
+            initials(&p.title),
+            crate::rail::project_hue(p.root.as_deref(), &p.title),
+        ),
+        None => (initials(&repo), crate::rail::project_hue(None, &repo)),
+    };
+    let (list, menu, wheel) = (host.clone(), host.clone(), host);
+    div()
+        .id("repo-mark")
+        .size(px(artoo_ui_kit::height::ROW))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(ROW_RADIUS))
+        .cursor_pointer()
+        .hover(|s| s.bg(theme::hover()))
+        .child(monogram(&mark, hue, 18.))
+        .tooltip_show_delay(hover::LONG)
+        .tooltip(move |_, cx| {
+            cx.new(|_| hover::TipOwned(format!("{repo} · ⌃ + scroll to switch").into()))
+                .into()
+        })
+        .on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, window, cx| {
+            menu.project_menu(e.position, window, cx)
+        })
+        .on_scroll_wheel(move |e: &ScrollWheelEvent, window, cx| {
+            let Some(at) = at.filter(|_| e.modifiers.control) else {
+                return;
+            };
+            cx.stop_propagation();
+            let dy = f32::from(e.delta.pixel_delta(px(16.)).y);
+            if let Some(to) = crate::rail::scroll_step(dy).and_then(|d| at.checked_add_signed(d))
+                && to < n
+            {
+                wheel.switch_project(to, window, cx);
+            }
+        })
+        .on_click(move |e, window, cx| list.project_list(e.position(), window, cx))
+        .into_any_element()
+}
+
 /// ⌃ held over the project (Design round 66 B1): the one before it, itself and the one after as whole rows — mark,
 /// name, the way ⌃ + scroll goes to it — under the title bar, and the way said beside them.
 fn neighbours(projects: &[TabInfo], at: usize) -> impl IntoElement + use<> {
@@ -229,26 +285,32 @@ fn title_bar(bar: TitleBar, host: Rc<dyn TitleHost>) -> impl IntoElement {
                     div()
                         .flex()
                         .gap(px(2.))
-                        .children((controls && bar.open).then(|| {
-                            // What a click does, its tooltip's words and the hint's after it (#193).
-                            let folding = if bar.folded {
-                                "Expand the menu"
-                            } else {
-                                "Collapse the menu"
-                            };
-                            nav_button(
-                                "fold-places",
-                                "sidebar",
-                                format!("{folding}  ⌘B").into(),
-                                true,
-                            )
-                            .on_click(move |_, window, cx| {
-                                fold.fold(window, cx);
-                                keys::teach(folding, "⌘B", window, cx)
-                            })
-                            .relative()
-                            .children(keys::held_cap("⌘B"))
-                        })),
+                        // Design's header has no fold: ⌘B folds the menu, the project heading it (`project_head`)
+                        // when neither a rail nor tabs show the projects.
+                        .children(
+                            (controls && bar.open && (bar.project.is_some() || tabbed)).then(
+                                || {
+                                    // What a click does, its tooltip's words and the hint's after it (#193).
+                                    let folding = if bar.folded {
+                                        "Expand the menu"
+                                    } else {
+                                        "Collapse the menu"
+                                    };
+                                    nav_button(
+                                        "fold-places",
+                                        "sidebar",
+                                        format!("{folding}  ⌘B").into(),
+                                        true,
+                                    )
+                                    .on_click(move |_, window, cx| {
+                                        fold.fold(window, cx);
+                                        keys::teach(folding, "⌘B", window, cx)
+                                    })
+                                    .relative()
+                                    .children(keys::held_cap("⌘B"))
+                                },
+                            ),
+                        ),
                 )
                 .children(bar.tabs.filter(|_| controls))
                 .children(

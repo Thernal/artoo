@@ -233,7 +233,8 @@ pub struct Layout {
     pub side: std::collections::BTreeMap<String, bool>,
     /// The menu of spaces is folded to icons.
     pub fold_places: bool,
-    /// The menu's Open lists its pages in the order they were opened, not under their places (Design round 67, A2).
+    /// The menu's Open lists its pages in the order they were opened, not under their places (Design round 67, A2):
+    /// Design's way, so the first; kept as `opens_as_opened`, the older `opens_flat` (false by default) forgotten.
     pub opens_flat: bool,
     /// A hover on the folded menu opens it whole over the page, rather than naming the glyph (Design round 67, B2).
     pub peek_menu: bool,
@@ -262,7 +263,7 @@ impl Default for Layout {
             show_sidebar: true,
             side: Default::default(),
             fold_places: false,
-            opens_flat: false,
+            opens_flat: true,
             peek_menu: false,
             menu: 216.,
             tool: String::new(),
@@ -306,7 +307,7 @@ impl Layout {
                         .collect();
                 }
                 "fold_places" => layout.fold_places = value == "true",
-                "opens_flat" => layout.opens_flat = value == "true",
+                "opens_as_opened" => layout.opens_flat = value != "false",
                 "peek_menu" => layout.peek_menu = value == "true",
                 "tool" => layout.tool = value.to_owned(),
                 "spaces" => layout.spaces = value.to_owned(),
@@ -342,7 +343,7 @@ impl std::fmt::Display for Layout {
             .collect();
         writeln!(f, "side={}", side.join(","))?;
         writeln!(f, "fold_places={}", self.fold_places)?;
-        writeln!(f, "opens_flat={}", self.opens_flat)?;
+        writeln!(f, "opens_as_opened={}", self.opens_flat)?;
         writeln!(f, "peek_menu={}", self.peek_menu)?;
         writeln!(f, "menu={}", self.menu)?;
         writeln!(f, "tool={}", self.tool)?;
@@ -429,20 +430,24 @@ impl MarkStyle {
     }
 }
 
-/// How several open repositories are shown (redesign round 2): a rail of projects on the left, or tabs in the
-/// title bar. The projects inside the menu of spaces went (#205): a Menu kept lands on Tabs.
+/// How several open repositories are shown: Design's, the project at the menu's head (its mark, its name and ▾, a click
+/// listing the window's projects, ⌃ + scroll stepping through them), the window's header its path; or a rail of
+/// projects on the left (redesign round 2); or tabs in the title bar. Kept as `projects_shown`: the older `projects`
+/// (the rail by default) is forgotten, Design's head being first.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Projects {
     #[default]
+    Menu,
     Rail,
     Tabs,
 }
 
 impl Projects {
-    pub const ALL: [Projects; 2] = [Projects::Rail, Projects::Tabs];
+    pub const ALL: [Projects; 3] = [Projects::Menu, Projects::Rail, Projects::Tabs];
 
     pub fn label(self) -> &'static str {
         match self {
+            Projects::Menu => "In the menu",
             Projects::Rail => "Rail",
             Projects::Tabs => "Tabs",
         }
@@ -450,16 +455,14 @@ impl Projects {
 
     fn key(self) -> &'static str {
         match self {
+            Projects::Menu => "menu",
             Projects::Rail => "rail",
             Projects::Tabs => "tabs",
         }
     }
 
     fn from_key(key: &str) -> Option<Self> {
-        match key {
-            "menu" => Some(Projects::Tabs),
-            _ => Self::ALL.into_iter().find(|p| p.key() == key),
-        }
+        Self::ALL.into_iter().find(|p| p.key() == key)
     }
 }
 
@@ -553,7 +556,7 @@ impl Default for Settings {
             keys_seen: false,
             open_in: OpenIn::Ask,
             last_new_tab: false,
-            projects: Projects::Rail,
+            projects: Projects::Menu,
             flat: false,
             animations: true,
             check_updates: true,
@@ -593,7 +596,9 @@ impl Settings {
                 "keys_seen" => settings.keys_seen = value == "true",
                 "open_in" => settings.open_in = OpenIn::from_key(value).unwrap_or_default(),
                 "last_new_tab" => settings.last_new_tab = value == "true",
-                "projects" => settings.projects = Projects::from_key(value).unwrap_or_default(),
+                "projects_shown" => {
+                    settings.projects = Projects::from_key(value).unwrap_or_default()
+                }
                 "flat" => settings.flat = value == "true",
                 "animations" => settings.animations = value != "false",
                 "check_updates" => settings.check_updates = value != "false",
@@ -636,7 +641,7 @@ impl std::fmt::Display for Settings {
         writeln!(f, "keys_seen={}", self.keys_seen)?;
         writeln!(f, "open_in={}", self.open_in.key())?;
         writeln!(f, "last_new_tab={}", self.last_new_tab)?;
-        writeln!(f, "projects={}", self.projects.key())?;
+        writeln!(f, "projects_shown={}", self.projects.key())?;
         writeln!(f, "flat={}", self.flat)?;
         writeln!(f, "animations={}", self.animations)?;
         writeln!(f, "check_updates={}", self.check_updates)?;
@@ -789,10 +794,14 @@ mod tests {
     }
 
     #[test]
-    fn the_menu_layout_kept_lands_on_tabs_and_a_fold_option_is_forgotten() {
-        let settings = Settings::parse("projects=menu\nfold_generated=false\n");
-        assert_eq!(settings.projects, Projects::Tabs);
+    fn the_older_projects_choice_and_a_fold_option_are_forgotten() {
+        let settings = Settings::parse("projects=rail\nfold_generated=false\n");
+        assert_eq!(settings.projects, Projects::Menu);
         assert!(!settings.to_string().contains("fold_generated"));
+        assert_eq!(
+            Settings::parse("projects_shown=rail\n").projects,
+            Projects::Rail
+        );
     }
 
     #[test]

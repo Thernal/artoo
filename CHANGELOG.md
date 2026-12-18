@@ -6,6 +6,12 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **The project heads the menu, as Design draws it.** No column of projects on the left: the project's mark, name and
+  ▾ sit at the top of the menu, a click listing the window's projects (⌃ + scroll still steps through them), and the
+  header's path starts with the project's name. Folded (⌘B), the mark alone tops the glyphs. The rail and the tabs
+  are still in Settings → Show projects as; the choice is asked afresh, Design's first.
+- **Open is one list in the order opened.** Its pages no longer stand under their places; Group by space, in Open's
+  ⋯, brings that back. Pinned and Groups keep their rows either way.
 - **A right click on any comment opens its menu.** A merge request's comment — in the diff, the Discussions window,
   Overview's cards and the Inbox: Reply, Quote reply, Copy link to comment, Copy text, Open in GitLab (GitHub);
   Edit and Delete… on your own (Delete asked on a toast: the host keeps no undo); Resolve or Unresolve thread. Your

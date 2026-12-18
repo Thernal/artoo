@@ -126,16 +126,45 @@ impl Workspace {
     ) -> impl IntoElement {
         // In Tabs mode the tabs take the project's place (D21).
         let tabs = self.render_title_tabs(cx);
+        // Design's: the project heads the menu (`render_menu_column`), the header's path starting with its name.
+        let in_menu = self.project_in_menu();
         // The window's projects for the mark's ⌃ + scroll and its list; the tabs are them in Tabs mode.
         let projects = match tabs {
-            None => self.rail_tabs(cx),
-            Some(_) => Vec::new(),
+            None if !in_menu => self.rail_tabs(cx),
+            _ => Vec::new(),
         };
-        let project = tabs.is_none().then(|| {
+        let project = (tabs.is_none() && !in_menu).then(|| {
             self.root
                 .as_deref()
                 .map_or_else(|| "Artoo".to_owned(), crate::labels::project_name)
         });
+        let path = match (in_menu, self.root.as_deref()) {
+            (true, Some(root)) => path.map(|path| {
+                let name = crate::labels::project_name(root);
+                let list = cx.weak_entity();
+                div()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .id("crumb-project")
+                            .flex_none()
+                            .cursor_pointer()
+                            .hover(|s| s.text_color(theme::text()))
+                            .child(name)
+                            .on_click(move |e: &gpui::ClickEvent, _, cx| {
+                                list.update(cx, |this, cx| this.project_list(e.position(), cx))
+                                    .ok();
+                            }),
+                    )
+                    .child(div().flex_none().text_color(theme::faint()).child("›"))
+                    .child(path)
+                    .into_any_element()
+            }),
+            _ => path,
+        };
         let mut items: Vec<gpui::AnyElement> = self.bar_items(cx);
         items.extend(self.render_fetch(cx).map(IntoElement::into_any_element));
         items.extend(self.render_status(cx).map(IntoElement::into_any_element));
@@ -154,6 +183,54 @@ impl Workspace {
             },
             Rc::new(TitleGlue(cx.weak_entity())),
             cx,
+        )
+    }
+}
+
+impl Workspace {
+    /// The projects are shown as Design draws them: the project heading the menu, neither a rail nor tabs.
+    pub(super) fn project_in_menu(&self) -> bool {
+        super::projects() == crate::storage::Projects::Menu
+    }
+
+    /// The menu of spaces, the project heading it when it is shown there (Design's `.ws`; folded, its mark alone).
+    pub(super) fn render_menu_column(
+        &self,
+        spaces: Option<gpui::AnyElement>,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
+        let spaces = spaces?;
+        if !self.project_in_menu() || self.zen.is_some() {
+            return Some(spaces);
+        }
+        let repo = self
+            .root
+            .as_deref()
+            .map_or_else(|| "Artoo".to_owned(), crate::labels::project_name);
+        let folded = self.menu_folded();
+        let head = artoo_shell::project_head(
+            repo,
+            self.rail_tabs(cx),
+            Rc::new(TitleGlue(cx.weak_entity())),
+            folded,
+        );
+        Some(
+            div()
+                .flex_none()
+                .h_full()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .when(folded, |d| d.justify_center())
+                        .pl(px(if folded { 0. } else { 6. }))
+                        .pb(px(6.))
+                        .child(head),
+                )
+                .child(div().flex_1().min_h_0().flex().child(spaces))
+                .into_any_element(),
         )
     }
 }
@@ -801,10 +878,16 @@ impl Render for Workspace {
                                 let (me, lent) = (cx.entity_id(), self.lend_rows(cx));
                                 host.update(cx, |host, cx| {
                                     *host.lent.borrow_mut() = Some((me, lent));
-                                    host.render_spaces(cx).map(IntoElement::into_any_element)
+                                    let spaces =
+                                        host.render_spaces(cx).map(IntoElement::into_any_element);
+                                    host.render_menu_column(spaces, cx)
                                 })
                             }
-                            None => self.render_spaces(cx).map(IntoElement::into_any_element),
+                            None => {
+                                let spaces =
+                                    self.render_spaces(cx).map(IntoElement::into_any_element);
+                                self.render_menu_column(spaces, cx)
+                            }
                         },
                         page: {
                             let foot = self.render_link_foot(window, cx);

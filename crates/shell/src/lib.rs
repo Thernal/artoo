@@ -20,6 +20,17 @@ mod title;
 mod tools;
 mod welcome;
 
+/// The project heading the menu of spaces (Design's `.ws`), its mark alone while the menu is folded: the app puts it
+/// over the menu when neither a rail nor tabs show the projects.
+pub fn project_head(
+    repo: String,
+    projects: Vec<artoo_shell_api::tabs::TabInfo>,
+    host: std::rc::Rc<dyn artoo_shell_api::title::TitleHost>,
+    folded: bool,
+) -> gpui::AnyElement {
+    title::project_head(repo, projects, host, folded)
+}
+
 /// The frame's renderers, for every window (the kits' wiring: `LocalX provides XImpl`), and the editors Artoo
 /// ships, which Open in opens files in.
 pub fn install(cx: &mut gpui::App) {
