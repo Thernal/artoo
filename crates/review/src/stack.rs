@@ -926,7 +926,7 @@ impl Review {
         };
         let order: Vec<usize> = crate::changes::file_items(
             &diff.files,
-            self.options.list_files,
+            self.flat(),
             "",
             &HashSet::new(),
             diff.tags.unstaged,

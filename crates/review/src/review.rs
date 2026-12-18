@@ -104,6 +104,9 @@ pub struct Review {
     pub collapsed: HashSet<String>,
     /// The Changes list's rows as last built, and what they were built from (`Review::items`): a diff of thousands of
     /// files is not laid out as a tree again at every frame (#249).
+    /// Changes drawn as a new request's (Design's): one flat list, no boxes, no file glyphs, no Tree | List. Set
+    /// each time the side panel draws the section.
+    pub plain: std::cell::Cell<bool>,
     pub items_built: std::cell::RefCell<
         Option<(
             crate::lists::ItemsOf,
@@ -258,6 +261,7 @@ impl Review {
             diff: None,
             file: 0,
             collapsed: HashSet::new(),
+            plain: Default::default(),
             items_built: Default::default(),
             sel: None,
             selecting: false,

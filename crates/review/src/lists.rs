@@ -53,6 +53,11 @@ impl Review {
         }
     }
 
+    /// The Changes list is one flat list: as its view is set, or a new request's (`plain`).
+    pub fn flat(&self) -> bool {
+        self.options.list_files || self.plain.get()
+    }
+
     /// The Changes list's rows: built again only when the diff, the list's form, the filter or a folder's fold
     /// changed since they were last.
     pub fn items(&self) -> Rc<Vec<FileItem>> {
@@ -61,7 +66,7 @@ impl Review {
         };
         let of = ItemsOf {
             diff: diff.clone(),
-            list: self.options.list_files,
+            list: self.flat(),
             filter: self.pfilter.clone(),
             collapsed: folds(&self.collapsed),
         };
@@ -72,7 +77,7 @@ impl Review {
         }
         let items = Rc::new(file_items(
             &diff.files,
-            self.options.list_files,
+            self.flat(),
             &self.pfilter,
             &self.collapsed,
             diff.tags.unstaged,
@@ -92,7 +97,7 @@ impl Review {
         match &self.diff {
             Some(diff) => files_of(&file_items(
                 &diff.files,
-                self.options.list_files,
+                self.flat(),
                 &self.pfilter,
                 &HashSet::new(),
                 diff.tags.unstaged,

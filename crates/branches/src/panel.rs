@@ -193,7 +193,7 @@ impl Render for Panel {
             let (tag, acts) = (tag(ListZone::Commits), acts.clone());
             sections.extend(
                 self.history
-                    .update(cx, |h, cx| h.compare_section(&tag, web, acts, cx)),
+                    .update(cx, |h, cx| h.compare_section(&tag, web, creating, acts, cx)),
             );
         }
 
@@ -204,7 +204,7 @@ impl Render for Panel {
             .get::<Rc<dyn artoo_review_api::Review>>()
             .zip(services.get::<Rc<dyn artoo_review_api::Host>>())
             .and_then(|(review, host)| {
-                review.changes_section(tag(ListZone::Files), held, host, cx)
+                review.changes_section(tag(ListZone::Files), held, creating, host, cx)
             });
         if let Some((changes, open)) = changes.filter(|_| !shows.no_changes) {
             if open {
@@ -522,6 +522,7 @@ impl History {
         &self,
         tag: &str,
         web: Option<WebRemote>,
+        creating: bool,
         acts: Acts,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
@@ -541,7 +542,12 @@ impl History {
             title: format!("Commits{tag}"),
             count: Some(n.to_string()),
             summary: c.summary(),
-            end: if folded { Vec::new() } else { vec![range] },
+            // A new request's page says the two over its title, as its pickers: its head has no range (Design).
+            end: if folded || creating {
+                Vec::new()
+            } else {
+                vec![range]
+            },
             folded,
             opens: true,
         };

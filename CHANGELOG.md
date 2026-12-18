@@ -6,6 +6,9 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **A new merge request as Design draws it.** Its changes are one list (the name, its folder under it, the counts),
+  with no boxes and no Tree | List, and its commits' head no longer repeats the two branches its pickers show. A
+  project with no remote yet still starts the description from its target's template.
 - **Overview's discussions as Design's cards.** The head is the place and Changed alone (no count, no Waiting on you,
   no fold chevron: a click on the head still folds the card); the first note holds the discussion's ⋯, the menu its
   right click opens.

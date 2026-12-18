@@ -398,10 +398,14 @@ impl Requests {
         });
         let pair = self.refresh_create(here);
         // The description: the target's template, else the one commit's message body.
-        let target_tip = self
-            .creating
-            .as_ref()
-            .and_then(|n| remote_tip(here.branches, &n.target));
+        // The remote's target, else the branch here when the project has no remote yet (Push and create pushes it).
+        let target_tip = self.creating.as_ref().and_then(|n| {
+            remote_tip(here.branches, &n.target).or_else(|| {
+                (here.branches.iter())
+                    .find(|b| b.kind == RefKind::Local && b.name == n.target)
+                    .map(|b| b.tip)
+            })
+        });
         if let Some(n) = self.creating.as_mut() {
             n.templates = match (&repo, target_tip) {
                 (Some(r), Some(t)) => {

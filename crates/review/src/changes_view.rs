@@ -38,6 +38,8 @@ pub struct SectionLook {
     pub list: ChangesLook,
     /// Folded or open whatever it was left: a comparison's, folded while its commits are open.
     pub held: Option<bool>,
+    /// A new request's: one flat list, as Design draws it (`Review::plain`).
+    pub plain: bool,
 }
 
 /// The Changes section's key in `storage::PANEL`: open or folded.
@@ -113,8 +115,10 @@ impl Review {
             }
         };
         // Tree | List in the head while it is open, as the design has it (the owner, 2026-11-26); View ▾ has it too.
+        // A new request's list has none: Design draws it flat.
+        self.plain.set(look.plain);
         let list = self.options.list_files;
-        let files_as = (!folded).then(|| {
+        let files_as = (!folded && !look.plain).then(|| {
             let switch = |id: &'static str, word: &'static str, on: bool, to: bool| {
                 let host = host.clone();
                 let glyph = if to { "list" } else { "tree" };
@@ -383,7 +387,7 @@ impl Review {
         let start = range.start;
         // As tall as its rows (a tree's 28, a flat list's 42), shrinking to share the height: the list draws no
         // height of its own.
-        let tree = !self.options.list_files && self.pfilter.trim().is_empty();
+        let tree = !self.flat() && self.pfilter.trim().is_empty();
         let tall = range.len() as f32 * if tree { 28. } else { 42. } + 6.;
         gpui::uniform_list(
             id,
@@ -541,7 +545,7 @@ impl Review {
         let Some(diff) = &self.diff else {
             return div().into_any_element();
         };
-        let tree = !self.options.list_files && self.pfilter.trim().is_empty();
+        let tree = !self.flat() && self.pfilter.trim().is_empty();
         // A file's row: its status and name always, its +/− while the list has 240 px (#79); its
         // tooltip the whole path.
         match item {
@@ -754,8 +758,11 @@ impl Review {
             .h(px(40.))
             .gap_2()
             .when(done, |s| s.text_color(theme::muted()))
-            .children(self.row_box(ix, host, cx))
-            .child(icons::file_icon(path, 14.))
+            // A new request's rows are Design's: the name, its folder under it and its counts.
+            .when(!self.plain.get(), |s| {
+                s.children(self.row_box(ix, host, cx))
+                    .child(icons::file_icon(path, 14.))
+            })
             .child(
                 div()
                     .flex_1()
@@ -765,7 +772,10 @@ impl Review {
                     .child(
                         div()
                             .font_weight(gpui::FontWeight::MEDIUM)
-                            .text_color(name_color(file, done))
+                            .text_color(match self.plain.get() {
+                                true => theme::text(),
+                                false => name_color(file, done),
+                            })
                             .name_in_tip()
                             .child(name),
                     )

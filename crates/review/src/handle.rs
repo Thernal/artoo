@@ -49,6 +49,7 @@ impl artoo_review_api::Review for Handle {
         &self,
         tag: String,
         held: Option<bool>,
+        plain: bool,
         host: Rc<dyn Host>,
         cx: &mut App,
     ) -> Option<(gpui::AnyElement, bool)> {
@@ -62,7 +63,12 @@ impl artoo_review_api::Review for Handle {
             writing: typing == Some(crate::commit_box::INPUT),
             draft: host.draft(cx),
         };
-        let look = crate::changes_view::SectionLook { tag, list, held };
+        let look = crate::changes_view::SectionLook {
+            tag,
+            list,
+            held,
+            plain,
+        };
         rv.update(cx, |rv, cx| rv.changes_section(look, host, cx))
     }
 
