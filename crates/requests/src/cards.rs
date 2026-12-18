@@ -3,12 +3,11 @@
 //! and when on top, its chevron folding it to two lines; the first note and the last with `N more` between; the
 //! place last, with `Changed` or `Line gone` when the line moved on, and whose turn.
 
-use crate::discussions::waiting_on;
 use crate::pagefresh::mark;
 use crate::requests::{Act, Acts, Requests};
 use crate::waiting::FADED;
 use artoo_hosts_api::{Draft, Note, Thread};
-use artoo_ui_kit::format::{self, plural};
+use artoo_ui_kit::format;
 use artoo_ui_kit::hover::{self, Hover};
 use artoo_ui_kit::markdown;
 use artoo_ui_kit::{discussion, icons, px, theme};
@@ -26,8 +25,6 @@ struct Place {
     file: Option<(String, Option<u32>)>,
     /// `Changed`, `Line gone`: the line since it was written.
     since: Option<&'static str>,
-    /// Whose move it is: an icon and its words.
-    turn: Option<(&'static str, String)>,
 }
 
 /// A card to draw.
@@ -114,10 +111,6 @@ impl Requests {
                         (name.to_owned(), t.new_line.or(t.old_line))
                     }),
                     since: self.line_since(t),
-                    turn: waiting_on(t, me).map(|w| match w.as_str() {
-                        "waiting on you" => ("reply", "Waiting on you".to_owned()),
-                        _ => ("clock", w.replacen('w', "W", 1)),
-                    }),
                 },
                 pending: (self.drafts.iter()).any(|d| d.reply_to.as_deref() == Some(t.id.as_str())),
                 waits: self.thread_waits(&t.id).is_some()
@@ -173,7 +166,6 @@ impl Requests {
                         (name, new.or(old))
                     }),
                     since: None,
-                    turn: None,
                 },
                 pending: true,
                 waits: self.draft_waits(d.id).is_some(),
@@ -281,22 +273,13 @@ impl Requests {
             resolvable,
             resolved,
         } = card;
+        // No fold of its own in Design's head: a click on the head folds the card or unfolds it.
         let fold = {
             let (acts, key) = (acts.clone(), key.clone());
-            artoo_ui_kit::components::icon_button(
-                (id.0, id.1 * 2 + 1),
-                if folded {
-                    "chevron-right"
-                } else {
-                    "chevron-down"
-                },
-                artoo_ui_kit::components::Size::Inner,
-            )
-            .tip(if folded { "Unfold" } else { "Fold" })
-            .on_click(move |_: &ClickEvent, _, cx| {
+            move |_: &ClickEvent, _: &mut gpui::Window, cx: &mut App| {
                 cx.stop_propagation();
                 acts(Act::FoldCard(key.clone()), cx)
-            })
+            }
         };
         // The request's author, tagged where they wrote (Design round 86).
         let author = self
@@ -323,76 +306,102 @@ impl Requests {
             }
             _ => el,
         };
-        let note = |n: usize,
-                    (name, mine, when, body): &(String, bool, Option<i64>, String),
-                    one_line: bool| {
-            let role = (author.as_deref() == Some(name.as_str())).then(|| {
-                div()
-                    .flex_none()
-                    .px(px(6.))
-                    .rounded(px(4.))
-                    .border_1()
-                    .border_color(theme::selected())
-                    .text_size(px(11.))
-                    .line_height(px(16.))
-                    .text_color(theme::muted())
-                    .child("Author")
-            });
-            let said = if one_line {
-                hover::cut(("overview-folded", id.1), format::one_line(body, true))
-                    .text_color(theme::muted())
-                    .into_any_element()
-            } else {
-                div()
-                    .text_color(theme::body())
-                    .child(markdown::body(
-                        body,
-                        true,
-                        format!("overview-card-{key}-{n}"),
-                        base,
-                        None,
-                        cx,
-                    ))
-                    .into_any_element()
-            };
-            div()
-                .flex()
-                .gap(px(10.))
-                .pt(px(12.))
-                .px(px(14.))
-                .pb(px(4.))
-                .child(discussion::avatar(name, *mine, 20.))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .text_size(px(13.))
-                        .child(
-                            div()
-                                .h(px(20.))
-                                .flex()
-                                .items_center()
-                                .gap(px(8.))
-                                .child(
-                                    hover::cut(("overview-who", n), name.clone())
-                                        .min_w_0()
-                                        .font_weight(FontWeight::MEDIUM),
-                                )
-                                .children(role)
-                                .children(when.map(|at| {
-                                    div()
-                                        .flex_none()
-                                        .text_size(px(12.))
-                                        .text_color(theme::faint())
-                                        .child(format::short_ago(at))
-                                })),
-                        )
-                        .child(said),
+        // The first note holds the discussion's ⋯ (Design's note): the menu its right click opens.
+        let more = thread.zip(ids[0]).map(|(thread, note)| {
+            let acts = acts.clone();
+            artoo_ui_kit::components::icon_button(
+                (id.0, id.1 * 2 + 1),
+                "ellipsis",
+                artoo_ui_kit::components::Size::Inner,
+            )
+            .tip("More")
+            .on_click(move |e: &ClickEvent, _, cx| {
+                cx.stop_propagation();
+                acts(
+                    Act::NoteMenu {
+                        thread,
+                        note,
+                        at: e.position(),
+                    },
+                    cx,
                 )
-        };
-        let notes = between + 1 + usize::from(last.is_some());
+            })
+        });
+        let mut more = more;
+        let mut note =
+            |n: usize,
+             (name, mine, when, body): &(String, bool, Option<i64>, String),
+             one_line: bool| {
+                let more = if n == 0 { more.take() } else { None };
+                let role = (author.as_deref() == Some(name.as_str())).then(|| {
+                    div()
+                        .flex_none()
+                        .px(px(6.))
+                        .rounded(px(4.))
+                        .border_1()
+                        .border_color(theme::selected())
+                        .text_size(px(11.))
+                        .line_height(px(16.))
+                        .text_color(theme::muted())
+                        .child("Author")
+                });
+                let said = if one_line {
+                    hover::cut(("overview-folded", id.1), format::one_line(body, true))
+                        .text_color(theme::muted())
+                        .into_any_element()
+                } else {
+                    div()
+                        .text_color(theme::body())
+                        .child(markdown::body(
+                            body,
+                            true,
+                            format!("overview-card-{key}-{n}"),
+                            base,
+                            None,
+                            cx,
+                        ))
+                        .into_any_element()
+                };
+                div()
+                    .flex()
+                    .gap(px(10.))
+                    .pt(px(12.))
+                    .px(px(14.))
+                    .pb(px(4.))
+                    .child(discussion::avatar(name, *mine, 20.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .text_size(px(13.))
+                            .child(
+                                div()
+                                    .h(px(20.))
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(8.))
+                                    .child(
+                                        hover::cut(("overview-who", n), name.clone())
+                                            .min_w_0()
+                                            .font_weight(FontWeight::MEDIUM),
+                                    )
+                                    .children(role)
+                                    .children(when.map(|at| {
+                                        div()
+                                            .flex_none()
+                                            .text_size(px(12.))
+                                            .text_color(theme::faint())
+                                            .child(format::short_ago(at))
+                                    }))
+                                    .children(more.map(|more| {
+                                        div().flex_1().flex().justify_end().child(more)
+                                    })),
+                            )
+                            .child(said),
+                    )
+            };
         let at = match &place.file {
             Some((name, line)) => div()
                 .flex()
@@ -402,8 +411,8 @@ impl Requests {
                 .children(line.map(|n| div().child(format!(":{n}")))),
             None => div().font_family(theme::code_font()).child("General"),
         };
-        // Its place heads it, a band (Design round 86): the file and line, or General; Changed; the notes; whose
-        // turn; pending; the fold.
+        // Its place heads it, a band (Design round 86): the file and line, or General; Changed; pending. A click on
+        // it folds the card.
         let mut head = div()
             .h(px(34.))
             .flex_none()
@@ -440,34 +449,7 @@ impl Requests {
                     .text_color(theme::warning())
                     .child(word)
             }))
-            .child(div().flex_1())
-            .children((notes > 1).then(|| {
-                div()
-                    .id(("overview-count", id.1))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(px(3.))
-                    .text_color(theme::faint())
-                    .child(
-                        icons::icon("message")
-                            .size(px(12.))
-                            .text_color(theme::faint()),
-                    )
-                    .child(notes.to_string())
-                    .tip(plural(notes, "note"))
-            }))
-            .children(place.turn.map(|(icon, said)| {
-                // Waiting on you is a tag on the head (Design round 70 A1); another's turn a quiet glyph.
-                if icon == "reply" {
-                    return waiting_tag(("overview-turn", id.1)).tip(said);
-                }
-                div()
-                    .id(("overview-turn", id.1))
-                    .flex_none()
-                    .child(icons::icon(icon).size(px(13.)).text_color(theme::faint()))
-                    .tip(said)
-            }));
+            .child(div().flex_1());
         if pending {
             head = head.child(
                 div()
@@ -481,9 +463,12 @@ impl Requests {
                     .tip("Pending: only you see it until the review is submitted"),
             );
         }
-        let head = head.child(fold).when(!folded || thread.is_some(), |h| {
-            h.border_b_1().border_color(theme::island_border())
-        });
+        let head = head
+            .id(("overview-head", id.1))
+            .on_click(fold)
+            .when(!folded || thread.is_some(), |h| {
+                h.border_b_1().border_color(theme::island_border())
+            });
         let mut el = div()
             .id(id)
             .flex()
@@ -567,27 +552,4 @@ impl Requests {
             .when(thread.is_none(), |el| el.pb(px(8.)))
             .on_click(move |_: &ClickEvent, _, cx| open(cx))
     }
-}
-
-/// "Waiting on you" as a tag on a discussion's head (Design round 70 A1): a clock and the words in Code's colour, on
-/// its faint tint.
-fn waiting_tag(id: (&'static str, usize)) -> gpui::Stateful<Div> {
-    let tone = theme::area(theme::Area::Code);
-    div()
-        .id(id)
-        .flex_none()
-        .h(px(18.))
-        .px(px(6.))
-        .flex()
-        .items_center()
-        .gap(px(4.))
-        .rounded(px(4.))
-        .border_1()
-        .border_color(gpui::Rgba { a: 0.30, ..tone })
-        .bg(gpui::Rgba { a: 0.08, ..tone })
-        .text_size(px(11.))
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(tone)
-        .child(icons::icon("clock").size(px(12.)).text_color(tone))
-        .child("Waiting on you")
 }

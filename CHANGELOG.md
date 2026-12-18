@@ -6,6 +6,12 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **Overview's discussions as Design's cards.** The head is the place and Changed alone (no count, no Waiting on you,
+  no fold chevron: a click on the head still folds the card); the first note holds the discussion's ⋯, the menu its
+  right click opens.
+- **The menu's places plain, as Design draws them.** Their icons in the muted ink, lit on the place you are in; Plugins
+  carries no count (its page says what waits).
+- **Plugins opens with its search not lit.** A click in the field or ⌘F gives it the keyboard.
 - **The project heads the menu, as Design draws it.** No column of projects on the left: the project's mark, name and
   ▾ sit at the top of the menu, a click listing the window's projects (⌃ + scroll still steps through them), and the
   header's path starts with the project's name. Folded (⌘B), the mark alone tops the glyphs. The rail and the tabs

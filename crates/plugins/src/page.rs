@@ -378,8 +378,11 @@ pub(crate) struct Page {
     text: String,
     area: Area,
     picked: Option<Key>,
-    /// Shown once this run: the search is open from then on, and the tab was chosen.
+    /// Shown once this run: the tab was chosen.
     shown: Rc<std::cell::Cell<bool>>,
+    /// The search asked for, by a press in its field or ⌘F: only then is it open and takes the keyboard (Design
+    /// draws the page with its field not lit); let go empty, it waits again.
+    armed: Rc<std::cell::Cell<bool>>,
     /// The trust question floats over the list, under its row, rather than on the plugin's page.
     from_row: bool,
     scroll: ScrollHandle,
@@ -399,6 +402,7 @@ impl Page {
             area: Area::default(),
             picked: None,
             shown: Rc::default(),
+            armed: Rc::default(),
             from_row: false,
             searching: false,
             scroll: ScrollHandle::new(),
@@ -480,9 +484,8 @@ impl Page {
             .or_else(|| list.first())
     }
 
-    /// The page on screen; `fresh` when it was just gone to. The first time, it opens on Installed when updates
-    /// wait (P10), and GitHub is searched.
-    fn show(&mut self, fresh: bool, cx: &mut Context<Self>) {
+    /// The page on screen. The first time, it opens on Installed when updates wait (P10), and GitHub is searched.
+    fn show(&mut self, cx: &mut Context<Self>) {
         if !self.shown.get() {
             self.shown.set(true);
             if market::waiting(cx) > 0 {
@@ -490,9 +493,7 @@ impl Page {
             }
         }
         market::opened(cx);
-        if fresh {
-            self.frame.take_keyboard(SEARCH, cx);
-        }
+        // The search waits for a click or ⌘F, as Design draws the page: its field not lit on arrival.
         self.read_picked(cx);
         cx.notify();
     }
@@ -1207,6 +1208,8 @@ impl Page {
                 if self.text.is_empty() { "⌘F" } else { "esc" },
                 keys::On::Plain,
             ));
+        let armed = self.armed.clone();
+        let field = field.on_mouse_down(gpui::MouseButton::Left, move |_, _, _| armed.set(true));
         input_box(field, SEARCH, &self.frame).into_any_element()
     }
 
@@ -2282,13 +2285,21 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
     let (go, find) = (frame.clone(), frame.clone());
     let (shows, steps, opens, bars) = (page.clone(), page.clone(), page.clone(), page.clone());
     let (k, l, sel) = (page.clone(), page.clone(), page.clone());
-    let shown = page.read(cx).shown.clone();
+    let (shown, armed) = (page.read(cx).shown.clone(), page.read(cx).armed.clone());
+    let arm = armed.clone();
     let input = Input {
         id: SEARCH,
         // Read while the page draws (its field asks who is typing): a cell, not the page.
-        open: Rc::new(move |_| shown.get()),
+        open: Rc::new(move |_| shown.get() && armed.get()),
         key: Rc::new(move |event, _, cx| k.update(cx, |p, cx| p.key(event, cx))),
-        left: Rc::new(move |cx| l.update(cx, |_, cx| cx.notify())),
+        left: Rc::new(move |cx| {
+            l.update(cx, |p, cx| {
+                if p.text.is_empty() {
+                    p.armed.set(false);
+                }
+                cx.notify()
+            })
+        }),
         selected: Rc::new(move |cx| sel.read(cx).area.edit.selected_text().map(str::to_owned)),
         caret: Rc::new(|_| false),
     };
@@ -2363,6 +2374,7 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
                     }
                     other if other.starts_with("search=") => {
                         p.text = other["search=".len()..].to_owned();
+                        p.armed.set(true);
                     }
                     _ => {}
                 }
@@ -2378,7 +2390,10 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
             ),
             (
                 Box::new(FindPlugins),
-                Rc::new(move |_, cx| find.take_keyboard(SEARCH, cx)),
+                Rc::new(move |_, cx| {
+                    arm.set(true);
+                    find.take_keyboard(SEARCH, cx)
+                }),
             ),
         ],
         inputs: vec![input],
@@ -2406,8 +2421,8 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
             ),
             view: page.clone().into(),
             side: None,
-            show: Rc::new(move |_: Option<&Route>, fresh: bool, cx: &mut App| {
-                shows.update(cx, |p, cx| p.show(fresh, cx))
+            show: Rc::new(move |_: Option<&Route>, _: bool, cx: &mut App| {
+                shows.update(cx, |p, cx| p.show(cx))
             }),
             keys: Some(ListKeys {
                 step: Rc::new(move |down, cx| steps.update(cx, |p, cx| p.step(down, cx))),

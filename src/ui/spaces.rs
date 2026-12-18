@@ -815,7 +815,8 @@ impl Workspace {
                     foot.info.label,
                     foot.info.icon,
                     key_of(foot.info.go),
-                    (foot.waiting)(cx),
+                    // Design's foot rows carry no count: Plugins' updates are its page's to say.
+                    0,
                 )
             })
             .chain([foot_row(

@@ -543,7 +543,7 @@ fn sections(
                 .child(
                     icons::icon(d.icon)
                         .size(px(12.))
-                        .text_color(space_hue(space.name())),
+                        .text_color(theme::faint()),
                 )
                 .child(
                     div()
@@ -715,21 +715,19 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                     .map(|cap| cap.right(px(30.)).bottom(px(8.))),
             )
             .group(id.clone())
-            // Each space's icon in its own hue, so the eye tells the rows apart (the owner, 2026-12-03); the foot's
-            // stay plain.
-            .child({
-                let hue = (!foot).then(|| space_hue(space.name()));
+            // Each place's icon plain, as Design draws the menu (its space colours are an option there, off): the
+            // muted ink, the text's on the place you are in or under the pointer.
+            .child(
                 icons::icon(row.icon)
                     .size(px(17.))
-                    .text_color(match hue {
-                        Some(hue) => hue,
-                        None if within => theme::text(),
-                        None => theme::muted(),
+                    .text_color(match within {
+                        true => theme::text(),
+                        false => theme::muted(),
                     })
-                    .when(!row.inert && hue.is_none(), |s| {
+                    .when(!row.inert, |s| {
                         s.group_hover(id.clone(), |s| s.text_color(theme::text()))
-                    })
-            })
+                    }),
+            )
             .when(named, |s| {
                 // The names fade in as the menu widens, and out as it narrows (#56, 2).
                 // Moving, the name is clipped by the menu's edge, not cut again with `…` at every frame (the owner,
