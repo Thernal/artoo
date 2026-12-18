@@ -540,11 +540,7 @@ fn sections(
                 .text_size(px(12.))
                 .text_color(theme::faint())
                 .hover(|s| s.bg(theme::hover()).text_color(theme::muted()))
-                .child(
-                    icons::icon(d.icon)
-                        .size(px(12.))
-                        .text_color(theme::faint()),
-                )
+                .child(icons::icon(d.icon).size(px(12.)).text_color(theme::faint()))
                 .child(
                     div()
                         .flex_1()
