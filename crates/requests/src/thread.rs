@@ -209,10 +209,10 @@ pub fn render_thread(
                     })
                     .children(pills)
                     .into_any_element(),
-                (bar.is_some() || (editable && reveal)).then(|| {
+                (bar.is_some() || (editable && reveal) || n == 0).then(|| {
                     // `e` edits the last of one's notes in the discussion with the keyboard.
                     let key = (focused && look.mine == Some(note_id)).then_some("e");
-                    let edit = on.clone();
+                    let (edit, more) = (on.clone(), on.clone());
                     div()
                         .flex()
                         .items_center()
@@ -238,6 +238,25 @@ pub fn render_thread(
                         // One's own note goes from GitLab too, after a confirm (#76).
                         .children((editable && reveal).then(|| {
                             delete_button(note_id, look.confirm == Some(note_id), tight, on.clone())
+                        }))
+                        // The first note holds the discussion's ⋯ (Design's note): the menu its right click opens.
+                        .children((n == 0).then(|| {
+                            artoo_ui_kit::components::icon_button(
+                                ("note-more", note_id as usize),
+                                "ellipsis",
+                                artoo_ui_kit::components::Size::Inner,
+                            )
+                            .tip("More")
+                            .on_click(move |e: &ClickEvent, _, cx| {
+                                cx.stop_propagation();
+                                more(
+                                    ThreadEvent::Menu {
+                                        note: note_id,
+                                        at: e.position(),
+                                    },
+                                    cx,
+                                );
+                            })
                         }))
                         .into_any_element()
                 }),

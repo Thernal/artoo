@@ -6,6 +6,11 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **The path and the comments as Design draws them.** A page reached from another place has a ‹ at the start of the
+  path, "Back to Branches ⌘[" in its tooltip, and the path stays whole: a request's is `payments-service › Merge
+  requests › !398`. A commit of the main line sits under the branch's name alone, and Settings' path is theirs
+  alone, with no project. The first comment of a discussion has its ⋯ (its right-click menu) in the Inbox and in the
+  diff. The Inbox's request facts drop the Author row, and the reply box asks with the first name.
 - **A new merge request as Design draws it.** Its changes are one list (the name, its folder under it, the counts),
   with no boxes and no Tree | List, and its commits' head no longer repeats the two branches its pickers show. A
   project with no remote yet still starts the description from its target's template.

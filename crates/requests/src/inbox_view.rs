@@ -1377,7 +1377,9 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
         Some(editor) => editor,
         None => {
             let placeholder = if thread.is_some() {
-                format!("Reply to {}…", n.who)
+                // The first name, as Design's composer says it.
+                let first = n.who.split_whitespace().next().unwrap_or(&n.who);
+                format!("Reply to {first}…")
             } else {
                 format!("Comment on {}…", words::number(n.iid))
             };
@@ -1411,8 +1413,29 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
             Some(t) => {
                 // The request's author, tagged where they wrote (Design round 73 A2, as the Overview's cards).
                 let author = request.map(|m| m.author.as_str());
-                let notes = t.notes.iter().map(|note| {
+                let notes = t.notes.iter().enumerate().map(|(i, note)| {
                     let (menu, note_id, key) = (on.clone(), note.id, n.key.clone());
+                    // The first note holds the discussion's ⋯ (Design's note): the menu its right click opens.
+                    let more = (i == 0).then(|| {
+                        let (more, key) = (on.clone(), n.key.clone());
+                        artoo_ui_kit::components::icon_button(
+                            ("inbox-note-more", note_id as usize),
+                            "ellipsis",
+                            artoo_ui_kit::components::Size::Inner,
+                        )
+                        .tip("More")
+                        .on_click(move |e: &ClickEvent, _, cx| {
+                            cx.stop_propagation();
+                            more(
+                                InboxEvent::NoteMenu {
+                                    key: key.clone(),
+                                    note: note_id,
+                                    at: e.position(),
+                                },
+                                cx,
+                            )
+                        })
+                    });
                     // Sent from here or the diff: faded until the host answers; the read after it is the Inbox's
                     // next look (#139).
                     let waits = waiting.note(n.iid, u64::MAX, note.id);
@@ -1483,7 +1506,10 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
                                                 .text_size(px(12.))
                                                 .text_color(theme::faint())
                                                 .child(when),
-                                        ),
+                                        )
+                                        .children(more.map(|more| {
+                                            div().flex_1().flex().justify_end().child(more)
+                                        })),
                                 )
                                 .child(div().text_color(theme::body()).child(markdown::body(
                                     &note.body,
@@ -1809,20 +1835,12 @@ fn request_facts(m: &Mr, facts: Option<&crate::list::Facts>) -> Div {
         MrState::Opened if m.draft => ("Draft", theme::warning()),
         MrState::Opened => ("Open", theme::added()),
     };
-    let mut rows = vec![
-        row(
-            "State",
-            div()
-                .child(artoo_ui_kit::components::dot_in(color))
-                .child(state),
-        ),
-        row(
-            "Author",
-            div()
-                .child(discussion::avatar(&m.author, false, 18.))
-                .child(m.author.clone()),
-        ),
-    ];
+    let mut rows = vec![row(
+        "State",
+        div()
+            .child(artoo_ui_kit::components::dot_in(color))
+            .child(state),
+    )];
     if let Some(p) = facts.and_then(|f| f.pipeline.as_ref()) {
         let (name, color) = crate::bar::pipeline_icon(p);
         let (_, said, _) = crate::bar::pipeline_word(p);

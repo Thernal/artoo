@@ -331,6 +331,7 @@ fn page_path(bar: BarPath, host: Rc<dyn BarHost>) -> AnyElement {
         )
     });
     let (going_back, up) = (host.clone(), host.clone());
+    let own_back = bar.back.is_some();
     let room = bar.room.clone();
     // clip: the header's room; its folders fold into `…` and its crumbs cut with an ellipsis (#184), so nothing reaches
     // its edge.
@@ -356,21 +357,17 @@ fn page_path(bar: BarPath, host: Rc<dyn BarHost>) -> AnyElement {
             .tip_two(back.tip, back.keys)
             .on_click(move |_: &ClickEvent, window, cx| run(window, cx))
         }))
-        .children(bar.from.map(|from| {
-            div()
-                .id("bar-from")
-                .flex_none()
-                .px(px(8.))
-                .rounded_full()
-                .bg(theme::hover())
-                .text_size(px(11.))
-                .text_color(theme::muted())
-                .cursor_pointer()
-                .hover(|s| s.text_color(theme::text()))
-                .child(format!("‹ {}", words::say(from)))
-                .tooltip_show_delay(hover::LONG)
-                .tooltip(|_, cx| cx.new(|_| Tip("Back where you came from  ⌘[")).into())
-                .on_click(move |_: &ClickEvent, window, cx| going_back.back(window, cx))
+        // Reached from another space: Design's way back, `‹` at the path's start, the place in its tooltip, the
+        // path itself left whole.
+        .children(bar.from.filter(|_| !own_back).map(|from| {
+            artoo_ui_kit::components::icon_button(
+                "bar-from",
+                "chevron-left",
+                artoo_ui_kit::components::Size::Row,
+            )
+            .ml(px(-6.))
+            .tip_two(format!("Back to {}", words::say(from)), "⌘[")
+            .on_click(move |_: &ClickEvent, window, cx| going_back.back(window, cx))
         }))
         // A pinned page of another project shown where you are: its project's mark starts the path.
         .children(bar.mark.map(|(mark, tip)| {
@@ -380,6 +377,16 @@ fn page_path(bar: BarPath, host: Rc<dyn BarHost>) -> AnyElement {
                 .mr(px(-8.))
                 .child(mark)
                 .tip(tip)
+        }))
+        .children(bar.project.map(|project| {
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .text_color(theme::muted())
+                .child(project)
+                .child(div().text_color(theme::faint()).child("›"))
         }))
         .child(
             div()

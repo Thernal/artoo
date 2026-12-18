@@ -123,6 +123,9 @@ pub struct BarPath {
     /// Its project's mark before the path, with its tooltip: a pinned page of another project shown where you are
     /// (Design round 49), which has no way back of its own.
     pub mark: Option<(AnyElement, String)>,
+    /// The project heading the path, after the way back (Design's `payments-service › Merge requests › !398`, the
+    /// project at the menu's head).
+    pub project: Option<AnyElement>,
     /// Narrow: the path is ‹, one level up (#80).
     pub up: bool,
     pub crumbs: Vec<Crumb>,

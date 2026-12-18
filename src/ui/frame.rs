@@ -115,6 +115,26 @@ impl Workspace {
 
     // ---- rendering -----------------------------------------------------------------------
 
+    /// The project heading the page's path, in Design's Menu mode (the project at the menu's head): its name, a click
+    /// its list of projects.
+    pub(super) fn project_crumb(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+        let root = self.root.as_deref().filter(|_| self.project_in_menu())?;
+        let name = crate::labels::project_name(root);
+        let list = cx.weak_entity();
+        Some(
+            div()
+                .id("crumb-project")
+                .cursor_pointer()
+                .hover(|s| s.text_color(theme::text()))
+                .child(name)
+                .on_click(move |e: &gpui::ClickEvent, _, cx| {
+                    list.update(cx, |this, cx| this.project_list(e.position(), cx))
+                        .ok();
+                })
+                .into_any_element(),
+        )
+    }
+
     /// The title bar is the window's, never the page's (#70); drawn by the shell
     /// (`artoo_shell::title`).
     /// `path` is where you are, the page's path (`render_bars`), drawn from `path_at` on when there is room.
@@ -138,33 +158,6 @@ impl Workspace {
                 .as_deref()
                 .map_or_else(|| "Artoo".to_owned(), crate::labels::project_name)
         });
-        let path = match (in_menu, self.root.as_deref()) {
-            (true, Some(root)) => path.map(|path| {
-                let name = crate::labels::project_name(root);
-                let list = cx.weak_entity();
-                div()
-                    .min_w_0()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(
-                        div()
-                            .id("crumb-project")
-                            .flex_none()
-                            .cursor_pointer()
-                            .hover(|s| s.text_color(theme::text()))
-                            .child(name)
-                            .on_click(move |e: &gpui::ClickEvent, _, cx| {
-                                list.update(cx, |this, cx| this.project_list(e.position(), cx))
-                                    .ok();
-                            }),
-                    )
-                    .child(div().flex_none().text_color(theme::faint()).child("›"))
-                    .child(path)
-                    .into_any_element()
-            }),
-            _ => path,
-        };
         let mut items: Vec<gpui::AnyElement> = self.bar_items(cx);
         items.extend(self.render_fetch(cx).map(IntoElement::into_any_element));
         items.extend(self.render_status(cx).map(IntoElement::into_any_element));

@@ -389,9 +389,9 @@ fn path(route: &Route, drawing: &Drawing, services: &Services, cx: &App) -> Opti
         .route();
         let mut name = PathUp::new(named(refname), Some(page.clone()));
         name.mono = true;
-        // The branch checked out: its name alone over its commits, its page being the Working tree (Design's
-        // `Branches › main › 3e472a5`).
-        if working(refname) {
+        // The branch checked out, or the main line: its name alone over its commits, its page being the Working
+        // tree or its commits themselves (Design's `Branches › main › e98ee07`).
+        if working(refname) || branches.main_line(refname, cx) {
             return vec![name];
         }
         vec![name, PathUp::new("Commits", Some(page))]

@@ -376,7 +376,8 @@ fn path(
     // The request's own page: its number, then its title.
     let own = |number: u64| PagePath {
         lead: None,
-        up: Vec::new(),
+        // Under the requests (Design's `Merge requests › !398`).
+        up: vec![PathUp::new("Merge requests", None)],
         name: words::number(number),
         mono: false,
         hover: tip(number),

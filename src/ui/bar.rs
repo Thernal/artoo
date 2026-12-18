@@ -173,6 +173,7 @@ impl Workspace {
                                 format!("{name}: this page's project"),
                             )
                         }),
+                    project: self.project_crumb(cx).filter(|_| self.host_tab.is_none()),
                     up: false,
                     crumbs,
                     title_text: words::say(&name).into_owned(),
@@ -243,6 +244,7 @@ impl Workspace {
                 from: None,
                 back: None,
                 mark: None,
+                project: None,
                 up: false,
                 crumbs: vec![bar::Crumb {
                     label: "Settings".to_owned(),
