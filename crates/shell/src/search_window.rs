@@ -100,6 +100,8 @@ enum Pick {
         open: Opens,
         tried: Option<Doing>,
         current: bool,
+        /// Its list opens on it, unchecked (`Find::start`).
+        start: bool,
     },
 }
 
@@ -152,7 +154,7 @@ fn found_items(finds: Vec<Find>) -> Vec<Item> {
             detail: f.detail,
             key: f.key,
             in_folder: f.in_folder || f.file.is_some(),
-            icon: f.file,
+            icon: f.file.or_else(|| f.wear.file_icon.clone()),
             glyph: f.glyph,
             dots: f.dots,
             face: f.face,
@@ -164,6 +166,7 @@ fn found_items(finds: Vec<Find>) -> Vec<Item> {
                 open: f.open,
                 tried: f.tried,
                 current: f.current,
+                start: f.start,
             },
         })
         .collect()
@@ -398,7 +401,12 @@ impl Machine {
                 && matches!(p.kind, Kind::List(_))
             {
                 p.at = (p.items.iter())
-                    .position(|i| matches!(i.pick, Pick::Found { current: true, .. }))
+                    .position(|i| {
+                        matches!(
+                            i.pick,
+                            Pick::Found { current: true, .. } | Pick::Found { start: true, .. }
+                        )
+                    })
                     .unwrap_or(0);
             }
         });
@@ -592,7 +600,17 @@ impl Machine {
                 text: "",
                 all: true,
             };
-            items.extend(found_items((recent.find)(ask, cx)).into_iter().take(5));
+            // ⌘E's Recent alone, not what is open (The Design's 29, round 91 D1), nor where ⌘E starts.
+            let recent = found_items((recent.find)(ask, cx))
+                .into_iter()
+                .filter(|i| i.group.as_ref() != "Open")
+                .map(|mut i| {
+                    if let Pick::Found { start, .. } = &mut i.pick {
+                        *start = false;
+                    }
+                    i
+                });
+            items.extend(recent.take(5));
         }
         items
     }

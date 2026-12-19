@@ -88,8 +88,23 @@ impl Workspace {
         }
     }
 
+    /// Row `item`, just moved, lit a moment: the accent's tint, then its fade, as a page just pinned is.
+    fn light_moved(&mut self, item: Route, cx: &mut Context<Self>) {
+        self.moved_lit = Some(item);
+        cx.spawn(async move |this, cx| {
+            let lit = artoo_shell_api::spaces::LIT + artoo_shell_api::spaces::LIT_FADE;
+            cx.background_executor().timer(lit).await;
+            this.update(cx, |this, cx| {
+                this.moved_lit = None;
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     /// After a change from `before`: the order follows the tree, and it is kept; a group no page is left in stays
-    /// (#253). What changed more than an order is said with Undo: a group gone to Groups, the Groups tab gone.
+    /// (#253). What changed more than an order is said with Undo: the Groups section gone.
     pub(super) fn regrouped(&mut self, before: Before, cx: &mut Context<Self>) {
         self.regrouped_moving(before, None, cx);
     }
@@ -100,18 +115,10 @@ impl Workspace {
         self.sync_groups();
         self.gather_open();
         let was = &before.groups;
-        let came = (self.nav.groups.all(&List::Groups).into_iter())
-            .find(|(_, g)| {
-                (was.find(&Unit::Group(g.id)))
-                    .and_then(|(list, _)| was.home(&list))
-                    .is_some_and(|home| home != List::Groups)
-            })
-            .map(|(_, g)| g.name.clone());
         let gone = !was.shared.is_empty() && self.nav.groups.shared.is_empty();
-        let words = match came {
-            Some(name) => Some(Words::new(format!("{name} moved to Groups"))),
-            None if gone => Some(Words::new("Groups closed")),
-            _ => moved.and_then(|unit| {
+        let words = match gone {
+            true => Some(Words::new("Groups closed")),
+            false => moved.and_then(|unit| {
                 let from = was.find(unit)?.0;
                 let (to, _) = self.nav.groups.find(unit)?;
                 // A group the drop made has its name typed next: that is what is said, not where the row went.
@@ -119,9 +126,14 @@ impl Workspace {
                 (from != to && !made).then(|| {
                     let name = self.unit_name(unit, cx);
                     Words::new(format!("{name} moved to {}", self.list_name(&to, cx)))
+                        .lead(name.len())
                 })
             }),
         };
+        // A page that went into a group is lit there a moment (The Design's 24).
+        if let (Some(_), Some(Unit::Page(item))) = (&words, moved) {
+            self.light_moved(item.clone(), cx);
+        }
         if let Some(words) = words {
             let (tab, back) = (cx.weak_entity(), Cell::new(Some(before)));
             let undo = Rc::new(move |cx: &mut App| {
@@ -190,15 +202,16 @@ impl Workspace {
         out
     }
 
-    /// What a row is called in a toast: a group by its name, a page by its row's words.
+    /// What a row is called in a toast: a group by its name, a page by its number, else its row's words.
     fn unit_name(&self, unit: &Unit, cx: &App) -> String {
         match unit {
             Unit::Group(id) => {
                 (self.nav.groups.get(*id)).map_or_else(String::new, |g| g.name.clone())
             }
-            Unit::Page(item) => {
-                (self.nav.opened(item)).map_or_else(String::new, |o| self.item_row(o, cx).label)
-            }
+            // A page by its number when it has one, as The Design's toasts say it (`!412 moved to Release 2.5`).
+            Unit::Page(item) => (self.nav.opened(item)).map_or_else(String::new, |o| {
+                super::pinned::short(&self.item_row(o, cx).label)
+            }),
         }
     }
 
@@ -302,47 +315,49 @@ impl Workspace {
     }
 
     /// `Move to ▸` in the menu of a page or a group: where it may go, a second menu opened on hover.
-    pub(super) fn move_to_entry(&self, unit: Unit, cx: &App) -> Entry {
+    pub(super) fn move_to_entry(&self, unit: Unit) -> Entry {
         Entry::new("Move to", Act::new(|_, _, _| {}))
             .icon("folders")
-            .subs(self.move_groups(unit, cx))
+            .subs(self.move_groups(unit))
+            .sub_head("Groups")
     }
 
-    /// The tops of the menu in its order: each tab's list, and the Groups tab's, with their names.
-    fn menu_tops(&self, cx: &App) -> Vec<(List, &'static str)> {
-        let offered = self.offered_spaces(cx);
-        (artoo_shell_api::spaces::ordered(&self.layout.spaces, &offered).into_iter())
-            .map(|s| (list_of(s.space), s.label))
-            .collect()
-    }
-
-    /// Where `unit` may go, in the menu's order: the groups of each tab and of Groups, each in by how deep it is,
-    /// the one it is in checked; for a group the tops it may go to (its tab, Groups); for a page New group… last.
-    fn move_groups(&self, unit: Unit, cx: &App) -> Vec<Vec<Entry>> {
+    /// Where `unit` may go (The Design's 25): under the heading Groups every group, flat in the tree's order, the one
+    /// it is in checked, and for a group in a group the top of Groups first; for a page New group…, then Pinned.
+    fn move_groups(&self, unit: Unit) -> Vec<Vec<Entry>> {
         let (groups, tabs) = (self.synced_groups(), self.open_tabs());
         let here = groups.find(&unit).map(|(list, _)| list);
         let goes = |list: &List| {
             self.drop_plan(&groups, &tabs, &unit, Target::List(list.clone()))
                 .is_some()
         };
-        let mut menu: Vec<Vec<Entry>> = Vec::new();
-        for (top, label) in self.menu_tops(cx) {
-            let mut entries = Vec::new();
-            if matches!(unit, Unit::Group(_)) && here.as_ref() != Some(&top) && goes(&top) {
-                entries.push(self.move_entry(&unit, top.clone(), label.to_owned()));
-            }
-            // Each group with its folder, as the design's second menu (the owner, 2026-11-26); one with subgroups
-            // opens them in a menu beside it on hover, itself first in it (the owner, 2026-12-03: not indented).
-            let all = groups.all(&top);
-            let mut at = 0;
-            entries.extend(self.move_level(&unit, &all, &mut at, 0, here.as_ref(), &goes));
-            if !entries.is_empty() {
-                menu.push(entries);
+        let mut entries = Vec::new();
+        if matches!(unit, Unit::Group(_)) && here != Some(List::Groups) && goes(&List::Groups) {
+            entries.push(
+                self.move_entry(&unit, List::Groups, "Top level".to_owned())
+                    .icon("layers"),
+            );
+        }
+        for (_, group) in groups.all(&List::Groups) {
+            let into = List::Group(group.id);
+            if here.as_ref() == Some(&into) {
+                entries.push(
+                    Entry::new(group.name.clone(), Act::new(|_, _, _| {}))
+                        .icon("layers")
+                        .checked(true),
+                );
+            } else if goes(&into) {
+                entries.push(
+                    self.move_entry(&unit, into, group.name.clone())
+                        .icon("layers"),
+                );
             }
         }
+        let mut menu = vec![entries];
         if let (Unit::Page(item), Some(list)) = (&unit, here) {
             let item = item.clone();
-            menu.push(vec![
+            let new = {
+                let item = item.clone();
                 Entry::new(
                     "New group\u{2026}",
                     Act::new(move |this, _, cx| {
@@ -351,57 +366,20 @@ impl Workspace {
                         this.start_group_rename(id, cx);
                     }),
                 )
-                .icon("plus"),
-            ]);
+                .icon("folder-plus")
+            };
+            menu.push(vec![new]);
+            if !self.nav.pinned.contains(&item) {
+                menu.push(vec![
+                    Entry::new(
+                        "Pinned",
+                        Act::new(move |this, _, cx| this.pin_page(&item, cx)),
+                    )
+                    .icon("pin"),
+                ]);
+            }
         }
         menu
-    }
-
-    /// The groups of `all` (the tree in its order, each with how deep it is) from `at` on that are `depth` deep, until
-    /// one less deep: each where `unit` may go or is, with its subgroups in a menu beside it.
-    fn move_level(
-        &self,
-        unit: &Unit,
-        all: &[(usize, &super::groups::Group)],
-        at: &mut usize,
-        depth: usize,
-        here: Option<&List>,
-        goes: &dyn Fn(&List) -> bool,
-    ) -> Vec<Entry> {
-        let mut out = Vec::new();
-        while let Some((d, group)) = all.get(*at).copied() {
-            if d < depth {
-                break;
-            }
-            *at += 1;
-            let into = List::Group(group.id);
-            let own = if here == Some(&into) {
-                Some(
-                    Entry::new(group.name.clone(), Act::new(|_, _, _| {}))
-                        .icon("folder")
-                        .checked(true),
-                )
-            } else {
-                goes(&into).then(|| {
-                    self.move_entry(unit, into, group.name.clone())
-                        .icon("folder")
-                })
-            };
-            let under = self.move_level(unit, all, at, d + 1, here, goes);
-            if under.is_empty() {
-                out.extend(own);
-                continue;
-            }
-            let mut subs = Vec::new();
-            subs.extend(own.map(|own| vec![own]));
-            subs.push(under);
-            out.push(
-                Entry::new(group.name.clone(), Act::new(|_, _, _| {}))
-                    .icon("folder")
-                    .subs(subs),
-            );
-        }
-        out
     }
 
     fn move_entry(&self, unit: &Unit, into: List, name: String) -> Entry {
@@ -475,7 +453,7 @@ impl Workspace {
         let first = (!deepest).then_some(sub).into_iter();
         let mut menu = vec![
             first
-                .chain([rename, self.move_to_entry(Unit::Group(id), cx)])
+                .chain([rename, self.move_to_entry(Unit::Group(id))])
                 .chain((!empty).then_some(ungroup))
                 .collect(),
         ];
@@ -499,11 +477,9 @@ impl Workspace {
             self.item_context(&item, at, cx);
         } else if let Some(name) = row.strip_prefix("group:") {
             let groups = self.synced_groups();
-            let id = (self.menu_tops(cx).into_iter()).find_map(|(top, _)| {
-                (groups.all(&top).into_iter())
-                    .find(|(_, g)| g.name == name)
-                    .map(|(_, g)| g.id)
-            });
+            let id = (groups.all(&List::Groups).into_iter())
+                .find(|(_, g)| g.name == name)
+                .map(|(_, g)| g.id);
             if let Some(id) = id {
                 self.group_context(id, at, cx);
             }

@@ -8,7 +8,7 @@ use artoo_shell_api::spaces::{
     DropAt, Drops, Head, Open, Places, Space, SpaceRow, SpacesHost, SpacesMenu, SpacesRenderer,
 };
 use artoo_ui_kit::controls::DragLabel;
-use artoo_ui_kit::hover::{self, CutInTip, Hover, Tip, TipOwned};
+use artoo_ui_kit::hover::{self, CutInTip, Hover, Tip, TipOwned, TipTwo};
 use artoo_ui_kit::monogram::{initials, monogram};
 use artoo_ui_kit::motion::{self};
 use artoo_ui_kit::{ROW_RADIUS, icons, px, theme, words};
@@ -27,8 +27,10 @@ const EDGE: f32 = 2.;
 const EDGE_END: f32 = 8.;
 /// A folded row, The Design's: 32 square.
 const FOLDED_ROW: f32 = 32.;
-/// A row's glyph (The Design: 16 px).
+/// A folded row's glyph (The Design's `.ri > .icon`: 16 px); the slot an open row's sits in.
 const GLYPH: f32 = 16.;
+/// An open row's glyph, a place's or a page's (The Design's `.s-d .ni .icon`: 15 px), 10 before its words.
+const ROW_GLYPH: f32 = 15.;
 /// A space's icon from its row's start: centred in the folded row, as far in open — ⌘B moves no icon sideways (the
 /// owner, 2026-12-05: a pixel's shift was felt) —, and further under a project.
 const CENTRED: f32 = (FOLDED_ROW - GLYPH) / 2.;
@@ -40,19 +42,33 @@ const UNDER: f32 = 7.;
 thread_local! {
     /// Where Open's ⋯ was drawn, for its menu to open beside it.
     static MORE_AT: std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>> = const { std::cell::Cell::new(None) };
+    /// The row right-clicked last and where its menu opened: lit while that menu is open (The Design's `.ni.hot`).
+    static MENU_ROW: std::cell::RefCell<Option<(SharedString, gpui::Point<gpui::Pixels>)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Row `row` right-clicked at `at`: its menu opens there.
+fn menu_opened(row: &SharedString, at: gpui::Point<gpui::Pixels>) {
+    MENU_ROW.with(|m| *m.borrow_mut() = Some((row.clone(), at)));
+}
+
+/// Whether row `row`'s menu is the one open (`menu` forgets one closed before the rows are drawn).
+fn menu_open_on(row: &SharedString) -> bool {
+    MENU_ROW.with(|m| m.borrow().as_ref().is_some_and(|(r, _)| r == row))
 }
 
 /// A space being dragged in the menu.
 #[derive(Clone, Copy)]
 pub struct DragSpace(pub Space);
 
-/// What follows the pointer while a row is dragged: its words, under the pointer, so the row it is over shows what
-/// a drop would do.
-struct Ghost(SharedString);
+/// What follows the pointer while a row is dragged: its glyph and its words, under the pointer, so the row it is over
+/// shows what a drop would do.
+struct Ghost(SharedString, Option<(&'static str, gpui::Rgba)>);
 
 impl Render for Ghost {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        // The Design's `.ghost`: a row's size and type, lifted off the menu, at most 250 wide.
+        // The Design's `.ghost`: a row's size and type, its glyph 15 and 10 before its words, lifted off the menu, at
+        // most 250 wide.
         div().pt(px(30.)).pl(px(24.)).child(
             div()
                 .h(px(28.))
@@ -60,6 +76,13 @@ impl Render for Ghost {
                 .px(px(8.))
                 .flex()
                 .items_center()
+                .gap(px(10.))
+                .children(self.1.map(|(glyph, hue)| {
+                    icons::icon(glyph)
+                        .size(px(ROW_GLYPH))
+                        .flex_none()
+                        .text_color(hue)
+                }))
                 .rounded(px(6.))
                 .bg(theme::hover_card())
                 .border_1()
@@ -210,7 +233,24 @@ fn drag_of(key: SharedString, label: SharedString) -> DragRow {
 
 fn ghost(drag: &DragRow, cx: &mut gpui::App) -> gpui::Entity<Ghost> {
     artoo_shell_api::spaces::set_dragging(cx, drag.key.clone());
-    cx.new(|_| Ghost(drag.label.clone()))
+    cx.new(|_| Ghost(drag.label.clone(), key_glyph(&drag.key)))
+}
+
+/// The glyph of the row a key names, in its place's colour, as its row draws it: a request's, a branch's, a file's
+/// (a pinned page's by the page it names); a group's chevron.
+fn key_glyph(key: &str) -> Option<(&'static str, gpui::Rgba)> {
+    if key.starts_with("group=") {
+        return Some(("chevron-right", theme::quiet()));
+    }
+    // A pinned page's key holds its page's route: `pin{"project":…,"item":"requests.request{…}"}`.
+    let route = key.split_once("\"item\":\"").map_or(key, |(_, item)| item);
+    let (place, glyph) = match route.split_once('.')?.0 {
+        "requests" => ("requests", "pull-request"),
+        "branches" => ("branches", "branch"),
+        "code" => ("code", "file"),
+        _ => return None,
+    };
+    Some((glyph, space_hue(place)))
 }
 
 /// A group's head (#246, Design round 48): its chevron, its name — or the field it is typed in — and how many pages
@@ -237,11 +277,15 @@ fn group_head(
     let row = row_id(id, &open);
     let drag = drag_of(key.clone(), open.label.clone().into());
     let drops = zones(host, space, &row, key, open.drops);
+    let (hot, menu_of) = (menu_open_on(&row), row.clone());
     div()
         .id(row)
         .relative()
         .flex_none()
         .h(px(28.))
+        // Being dragged, faint where it stands (`.dragging`); its menu open, lit (`.hot`).
+        .when(open.dragging, |s| s.opacity(0.35))
+        .when(hot && !open.on, |s| s.bg(theme::hover()))
         // The Design's `.ni.grp`: its chevron where a row's glyph is (`step` further under Open, as its pages), its
         // name as a row's, no tree's line.
         .when(nested, |s| s.ml(px(UNDER + NESTED)))
@@ -302,6 +346,7 @@ fn group_head(
             move |_, cx| cx.new(|_| TipOwned(tip.clone())).into()
         })
         .on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, window, cx| {
+            menu_opened(&menu_of, e.position);
             menu_row.row_menu(space, n, e.position, window, cx)
         })
         .on_click(move |e: &ClickEvent, window, cx| match e.click_count() {
@@ -556,10 +601,12 @@ fn sections(
                     true => (&mut pinned_part, "menu-section-pinned", "Pinned"),
                     false => (&mut groups_part, "menu-section-groups", "Groups"),
                 };
-                // Pinned's head at its box's top, the room above it the box's own (it lights on a drag).
+                // Pinned's head at its box's top, the room above it the box's own (it lights on a drag); Groups' 10
+                // further down (`.gsec`).
                 part.push(
                     section(id, title, Some((d.shut, host.clone(), d.space)))
                         .when(d.space == pinned, |s| s.mt(px(0.)))
+                        .when(d.space == grouped, |s| s.mt(px(23.)))
                         .into_any_element(),
                 );
                 part.extend(d.opens);
@@ -582,46 +629,53 @@ fn sections(
         }
         let (toggle, space) = (host.clone(), d.space);
         let id = space.id();
+        // The Design's `.og`: its `.ogh` with its pages right under it, 6 under the place before it (`.og + .og`).
+        let first = open_part.is_empty();
+        let head = div()
+            .id((id.clone(), 40usize))
+            .flex_none()
+            // The Design: the place's glyph in its colour and its name, quiet, over its pages.
+            .h(px(24.))
+            .pl(px(INSET))
+            .pr(px(8.))
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .rounded(px(ROW_RADIUS))
+            .cursor_pointer()
+            .text_size(px(12.))
+            .text_color(theme::quiet())
+            .hover(|s| s.bg(theme::hover()).text_color(theme::muted()))
+            .child(
+                icons::icon(d.icon)
+                    .size(px(13.))
+                    .text_color(space_hue(space.name())),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(words::say(d.label).into_owned()),
+            )
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(d.pages.to_string()),
+            )
+            .tooltip_show_delay(hover::LONG)
+            .tooltip(move |_, cx| cx.new(|_| Tip("Show or hide what is open here")).into())
+            .on_click(move |_: &ClickEvent, window, cx| toggle.toggle(space, window, cx));
         open_part.push(
             div()
-                .id((id.clone(), 40usize))
                 .flex_none()
-                // The Design: the place's glyph in its colour and its name, quiet, over its pages.
-                .h(px(22.))
-                .mt(px(7.))
-                .pl(px(INSET + 3.))
-                .pr(px(8.))
                 .flex()
-                .items_center()
-                .gap(px(6.))
-                .rounded(px(ROW_RADIUS))
-                .cursor_pointer()
-                .text_size(px(12.))
-                .text_color(theme::quiet())
-                .hover(|s| s.bg(theme::hover()).text_color(theme::muted()))
-                .child(
-                    icons::icon(d.icon)
-                        .size(px(12.))
-                        .text_color(space_hue(space.name())),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(words::say(d.label).into_owned()),
-                )
-                .child(
-                    div()
-                        .text_size(px(11.))
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(d.pages.to_string()),
-                )
-                .tooltip_show_delay(hover::LONG)
-                .tooltip(move |_, cx| cx.new(|_| Tip("Show or hide what is open here")).into())
-                .on_click(move |_: &ClickEvent, window, cx| toggle.toggle(space, window, cx))
+                .flex_col()
+                .when(!first, |s| s.mt(px(6.)))
+                .child(head)
+                .children(d.opens)
                 .into_any_element(),
         );
-        open_part.extend(d.opens);
     }
     let mut out = places;
     if !rail.is_empty() {
@@ -714,6 +768,13 @@ fn sections(
 }
 
 fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
+    // A row's menu closed, or another menu open: no row is lit for it.
+    MENU_ROW.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.as_ref().is_some_and(|(_, at)| Some(*at) != menu.menu_at) {
+            *m = None;
+        }
+    });
     let folded = menu.folded;
     let (open, edge) = (menu.width, menu.edge);
     // Folding or unfolding: the names fade while the menu narrows or widens, and the icons
@@ -805,7 +866,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(9.))
+            .gap(px(if folded { 9. } else { 10. }))
             .pr(px(8.))
             .rounded(px(ROW_RADIUS))
             .text_size(px(13.))
@@ -833,7 +894,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
             .child({
                 let hue = (!foot).then(|| space_hue(space.name()));
                 icons::icon(row.icon)
-                    .size(px(GLYPH))
+                    .size(px(if folded { GLYPH } else { ROW_GLYPH }))
                     .text_color(match hue {
                         Some(hue) => hue,
                         None if within => theme::text(),
@@ -1043,8 +1104,12 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                         .tooltip_show_delay(hover::LONG)
                         .tooltip(move |_, cx| cx.new(|_| Tip(tip)).into())
                 };
+                let (hot, menu_of) = (menu_open_on(&row), row.clone());
                 let drawn = div()
                     .id(row.clone())
+                    // Being dragged, faint where it stands (`.dragging`); its menu open, lit (`.hot`).
+                    .when(open.dragging, |s| s.opacity(0.35))
+                    .when(hot && !on && !picked, |s| s.bg(theme::hover()))
                     .on_hover({
                         let row = row.clone();
                         move |&over, window, _| {
@@ -1070,7 +1135,8 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                     .relative()
                     .flex()
                     .items_center()
-                    .gap(px(9.))
+                    // Its page's glyph `ROW_GLYPH`, 10 before its words (`.s-d .ni`).
+                    .gap(px(10.))
                     .text_size(px(13.))
                     .font_weight(FontWeight::MEDIUM)
                     .cursor_pointer()
@@ -1104,7 +1170,8 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                             .and_then(artoo_ui_kit::keys::held_cap)
                             .map(|cap| cap.right(px(30.)).bottom(px(6.))),
                     )
-                    // Just pinned: the focus ring a moment, then a fade (Design round 49).
+                    // Just pinned, or just moved into a group: the accent's tint a moment, then a fade (The Design's
+                    // `.ni.just`).
                     .when(open.lit, |s| {
                         let (lit, fade) = (
                             artoo_shell_api::spaces::LIT.as_secs_f32(),
@@ -1115,11 +1182,10 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                                 .absolute()
                                 .top_0()
                                 .bottom_0()
-                                .left(px(-1.))
+                                .left_0()
                                 .right_0()
                                 .rounded(px(ROW_RADIUS))
-                                .border_2()
-                                .border_color(theme::accent_mark())
+                                .bg(theme::tint(theme::T::Accent, 14))
                                 .with_animation(
                                     SharedString::from(format!("{row}-lit")),
                                     gpui::Animation::new(std::time::Duration::from_secs_f32(
@@ -1262,10 +1328,19 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                     .tooltip_show_delay(hover::LONG)
                     .tooltip({
                         let tip: SharedString = open.tip.into();
-                        move |_, cx| cx.new(|_| TipOwned(tip.clone())).into()
+                        // Its title, and under it what more it says (`Named by you · Rename…`), muted.
+                        move |_, cx| match tip.split_once('\n') {
+                            Some((title, line)) => {
+                                let (title, line) =
+                                    (title.to_owned().into(), line.to_owned().into());
+                                cx.new(|_| TipTwo(title, line)).into()
+                            }
+                            None => cx.new(|_| TipOwned(tip.clone())).into(),
+                        }
                     })
                     // Its link, and a request's number (#162).
                     .on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, window, cx| {
+                        menu_opened(&menu_of, e.position);
                         menu_row.row_menu(space, n, e.position, window, cx)
                     })
                     // Shift picks a run of them to close together with ⌘W.
@@ -1299,9 +1374,9 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
             row.opens_moving || moving,
             format!("{id}-opens"),
             shows,
-            // The Design's: a section's rows 1 apart (`.sg`), a place's pages none (`.og`).
+            // The Design's: a section's rows 1 apart (`.sg`), 1 under its head as the menu's rows are; a place's pages
+            // none, right under its `.ogh` (`.og`).
             div()
-                .pt(px(1.))
                 .flex()
                 .flex_col()
                 .gap(px(if section { 1. } else { 0. }))

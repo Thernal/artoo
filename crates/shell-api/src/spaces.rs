@@ -217,8 +217,11 @@ pub struct Open {
     /// Its project's mark, a pinned page's (Design round 49): in a 16×16 slot at the row's end, its tooltip the
     /// project's name; under the pointer the × takes the slot — never both, nothing moves.
     pub mark: Option<(AnyElement, String)>,
-    /// Lit for a moment, just pinned (Design round 49): the focus ring for `LIT`, then gone in `LIT_FADE`.
+    /// Lit for a moment, just pinned or just moved into a group (The Design's 18 and 24, `.just`): the accent's tint
+    /// for `LIT`, then gone in `LIT_FADE`.
     pub lit: bool,
+    /// Being dragged: faint where it stands until it is let go (The Design's 23, `.dragging`).
+    pub dragging: bool,
     /// The key that steps to it from the page on screen (`⌥⌘→`), shown over it while ⌘ is held (#193).
     pub held: Option<&'static str>,
     /// Where it stands in the order the pages were opened: Open lists them so while `SpacesMenu::flat` (Design round

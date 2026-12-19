@@ -328,8 +328,9 @@ fn row(item: &Route, services: &Services, cx: &App) -> Option<ItemRow> {
         _ => theme::area(theme::Area::Requests),
     };
     Some(ItemRow {
+        // 15 px, as the menu's rows' glyphs (The Design's `.s-d .ni .icon`).
         icon: artoo_ui_kit::icons::icon("pull-request")
-            .size(px(16.))
+            .size(px(15.))
             .text_color(artoo_ui_kit::icons::lit_or(tint))
             .into_any_element(),
         tip: label.clone(),

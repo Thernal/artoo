@@ -51,6 +51,13 @@ pub struct Wear {
     /// Its detail says what it does: right after its name, in the text's face, cut first (a plugin's, Design round 91
     /// C1).
     pub about: bool,
+    /// A person's face at the row's end, by their name (a request's author, Design round 91 D1); empty for none.
+    pub author: String,
+    /// Its detail in the code's font (a commit's id, Design round 91 D1).
+    pub code: bool,
+    /// The icon of the file at this path, its words not a file's name and folder (a file read in a request, its
+    /// request at the row's end: Design round 91 D1).
+    pub file_icon: Option<String>,
 }
 
 /// A row's state: a glyph by the kit's name, an optional number, and the sentence that says it.

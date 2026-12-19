@@ -47,6 +47,8 @@ pub struct Entry<A> {
     pub tip: Option<(String, Option<String>)>,
     /// A second menu, in groups, opened beside the row while the pointer is on it (Move to ▸).
     pub subs: Option<Vec<Vec<Entry<A>>>>,
+    /// The heading over the second menu's first group (Move to's `Groups`).
+    pub sub_head: Option<SharedString>,
 }
 
 /// A fact at a row's end.
@@ -101,6 +103,7 @@ impl<A> Entry<A> {
             go: None,
             tip: None,
             subs: None,
+            sub_head: None,
         }
     }
 
@@ -149,6 +152,12 @@ impl<A> Entry<A> {
     pub fn subs(mut self, groups: Vec<Vec<Entry<A>>>) -> Self {
         self.subs = Some(groups.into_iter().filter(|g| !g.is_empty()).collect());
         self.sub()
+    }
+
+    /// `head` over the second menu's first group, as a menu's headings are (The Design's Move to: `Groups`).
+    pub fn sub_head(mut self, head: impl Into<SharedString>) -> Self {
+        self.sub_head = Some(head.into());
+        self
     }
 
     /// An icon before the label, in the muted colour (the design's menus: Rename's pencil, Move to's folder).
@@ -677,6 +686,12 @@ impl<A: Clone + 'static> Menu<A> {
                                         .child(d)
                                 }))
                                 .into_any_element(),
+                            // A name (a project's, its host left out) is cut in its middle, its whole in its hover;
+                            // a project's in the medium weight (The Design's `.wm-t b`).
+                            (None, None) if entry.name => hover::name("label", entry.label.clone())
+                                .flex_1()
+                                .when(entry.project, |s| s.font_weight(gpui::FontWeight::MEDIUM))
+                                .into_any_element(),
                             (None, None) => {
                                 hover::cut("label", keys::text(&entry.label).into_owned())
                                     .when_some(entry.face.clone(), |s, face| s.font_family(face))
@@ -847,13 +862,13 @@ impl<A: Clone + 'static> Menu<A> {
             (Vec::new(), Vec::new(), y);
         for (level, &(g, i)) in self.sub.iter().enumerate() {
             let parent = panels.last().unwrap_or(menu);
-            let Some(groups) = (parent.groups.get(g))
-                .and_then(|e| e.get(i))
-                .and_then(|e| e.subs.clone())
-                .filter(|groups| !groups.is_empty())
+            let entry = (parent.groups.get(g)).and_then(|e| e.get(i));
+            let Some(groups) =
+                (entry.and_then(|e| e.subs.clone())).filter(|groups| !groups.is_empty())
             else {
                 break;
             };
+            let head = entry.and_then(|e| e.sub_head.clone());
             let width = if groups.iter().flatten().any(|e| e.under.is_some()) {
                 WIDTH + 40.
             } else {
@@ -873,7 +888,9 @@ impl<A: Clone + 'static> Menu<A> {
                     gpui::px(x * zoom),
                     gpui::px((top + Self::row_top(parent, g, i) - (PAD + 1.)) * zoom),
                 ),
-                titles: vec![None; groups.len()],
+                titles: (0..groups.len())
+                    .map(|g| head.clone().filter(|_| g == 0))
+                    .collect(),
                 groups,
                 ws_head: false,
                 plain: None,

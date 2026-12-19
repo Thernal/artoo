@@ -89,11 +89,9 @@ impl Workspace {
         link.ok().map(|l| l.url)
     }
 
-    /// An open row's right click under Branches or Merge requests: its link, then closing it, the others, all of
-    /// them, the merged ones (#194).
+    /// An open row's right click (The Design's 25): Rename…, Pin to every project, Move to ▸; Copy link, Open in the
+    /// host; Close, Close the others.
     pub(super) fn item_context(&mut self, item: &Route, at: Point<Pixels>, cx: &mut Context<Self>) {
-        let mut groups = self.item_groups(item, cx);
-        // Rename… first, alone (Design round 10, U1).
         let rename = {
             let item = item.clone();
             Entry::new(
@@ -103,7 +101,6 @@ impl Workspace {
             .icon("pencil")
             .key("or double-click")
         };
-        // Pin to every project after it, then Move to ▸ its groups (Design round 77, C1).
         let pin = {
             let item = item.clone();
             Entry::new(
@@ -112,73 +109,47 @@ impl Workspace {
             )
             .icon("pin")
         };
-        let first = vec![
+        let mut groups = vec![vec![
             rename,
             pin,
-            self.move_to_entry(super::groups::Unit::Page(item.clone()), cx),
-        ];
-        groups.insert(0, first);
-        groups.push(self.close_entries(item, cx));
+            self.move_to_entry(super::groups::Unit::Page(item.clone())),
+        ]];
+        groups.extend(self.item_links(item, cx));
+        groups.push(self.close_entries(item));
         self.open_menu(at, groups, cx);
     }
 
-    /// An open row's link entries.
-    fn item_groups(&self, item: &Route, cx: &App) -> Vec<Vec<Entry>> {
-        let link = match Page::from_route(item) {
-            Some(Page::Request(iid)) => {
-                let linked = (self.request_url(iid, cx)).and_then(|url| self.linked(&url, cx));
-                return linked.map(|l| self.link_groups(&l, cx)).unwrap_or_default();
-            }
-            Some(Page::Branch(refname)) => {
-                return (self.branch_list(cx).iter())
-                    .position(|b| b.refname == refname)
-                    .and_then(|ix| self.branch_groups(ix, cx))
-                    .unwrap_or_default();
-            }
-            Some(_) => return Vec::new(),
+    /// An open row's link: Copy link and Open in the host, a request's or a branch's, a comparison's page's.
+    fn item_links(&self, item: &Route, cx: &App) -> Option<Vec<Entry>> {
+        let page = match Page::from_route(item) {
+            Some(Page::Request(_) | Page::Branch(_)) => item.clone(),
+            Some(_) => return None,
             // A comparison: its link is its page's.
             None => match self.nav.opened(item).map(|o| o.page.clone()) {
-                Some(page) if matches!(Page::from_route(&page), Some(Page::Compare(..))) => {
-                    self.route_link(&page, false, cx)
-                }
-                _ => return Vec::new(),
+                Some(page) if matches!(Page::from_route(&page), Some(Page::Compare(..))) => page,
+                _ => return None,
             },
         };
-        match (link, &self.web) {
-            (Ok(link), Some(web)) => {
-                let open = Entry::new(
-                    format!("Open in {} ↗", web.name()),
-                    Act::open_url(link.url.clone()),
-                );
-                vec![
-                    vec![Entry::new("Copy link", copied(link)).key("↗")],
-                    vec![open],
-                ]
-            }
-            (Err(_), Some(_)) => vec![vec![Entry::off("No link: only on this Mac")]],
-            _ => Vec::new(),
-        }
+        let web = self.web.as_ref()?;
+        Some(match self.route_link(&page, false, cx) {
+            Ok(link) => vec![
+                Entry::new("Copy link", copied(link.clone())).icon("link"),
+                Entry::new(format!("Open in {}", web.name()), Act::open_url(link.url))
+                    .icon("external"),
+            ],
+            Err(_) => vec![Entry::off("No link: only on this Mac").icon("link")],
+        })
     }
 
-    /// Closing from an open row's menu: it (⌘W), the others under its space, all of them, the merged or closed
-    /// requests (#194).
-    fn close_entries(&self, item: &Route, cx: &App) -> Vec<Entry> {
+    /// Closing from an open row's menu: it (⌘W), the others under its space.
+    fn close_entries(&self, item: &Route) -> Vec<Entry> {
         let Some(space) = self.item_space(item) else {
             return Vec::new();
         };
-        let items: Vec<Route> = (self.open_items(space).into_iter())
+        let others: Vec<Route> = (self.open_items(space).into_iter())
             .map(|o| o.item.clone())
+            .filter(|i| i != item)
             .collect();
-        let gone: Vec<Route> = (items.iter())
-            .filter(|i| match Page::from_route(i) {
-                Some(Page::Request(iid)) => (self.requests_api())
-                    .and_then(|r| r.find(iid, cx))
-                    .is_some_and(|m| m.state != artoo_core::mr::MrState::Opened),
-                _ => false,
-            })
-            .cloned()
-            .collect();
-        let others: Vec<Route> = items.iter().filter(|i| *i != item).cloned().collect();
         let closing = |items: Vec<Route>| {
             Act::new(move |this, _, cx| {
                 for item in &items {
@@ -186,25 +157,16 @@ impl Workspace {
                 }
             })
         };
-        let mut entries = vec![
+        vec![
             Entry::new("Close", closing(vec![item.clone()]))
                 .icon("x")
                 .key("⌘W"),
             if others.is_empty() {
-                Entry::off("Close others")
+                Entry::off("Close the others")
             } else {
-                Entry::new("Close others", closing(others))
+                Entry::new("Close the others", closing(others))
             },
-            Entry::new("Close all", closing(items)),
-        ];
-        if space == super::spaces::REQUESTS {
-            entries.push(if gone.is_empty() {
-                Entry::off("Close merged")
-            } else {
-                Entry::new(format!("Close merged ({})", gone.len()), closing(gone))
-            });
-        }
-        entries
+        ]
     }
 
     /// The link of file `path` in the diff on screen, where the host anchors its files.

@@ -555,7 +555,7 @@ impl Workspace {
 }
 
 /// The words a toast names a page by: its number (`!412`), else its title.
-fn short(label: &str) -> String {
+pub(super) fn short(label: &str) -> String {
     let (number, title) = super::nav::split_number(label);
     if number.trim().is_empty() {
         title.to_owned()
@@ -584,12 +584,7 @@ impl Workspace {
             pinned.add(&root, item, &label)
         }) {
             self.light_pin(key(&root, item), cx);
-            self.said_with_undo(
-                format!("{} pinned to every project", short(&label)),
-                before,
-                None,
-                cx,
-            );
+            self.said_with_undo(short(&label), "pinned to every project", before, None, cx);
         }
     }
 
@@ -600,7 +595,7 @@ impl Workspace {
         };
         let before = of(cx);
         if let Some(pin) = change(cx, |pinned| pinned.remove(&project, &item)) {
-            self.said_with_undo(format!("{} unpinned", short(&pin.label)), before, None, cx);
+            self.said_with_undo(short(&pin.label), "unpinned", before, None, cx);
         }
     }
 
@@ -612,15 +607,17 @@ impl Workspace {
         };
         let before = of(cx);
         if let Some(pin) = change(cx, |pinned| pinned.remove(&root, &opened.item)) {
-            let words = format!("{} closed in every project", short(&pin.label));
-            self.said_with_undo(words, before, Some(opened), cx);
+            let name = short(&pin.label);
+            self.said_with_undo(name, "closed in every project", before, Some(opened), cx);
         }
     }
 
-    /// `words` in a toast, its Undo putting Pinned back as it was `before` — and page `reopen` open here again.
+    /// `name` and what befell it in a toast, the name bold (The Design's `<b>!412</b> pinned to every project`), its
+    /// Undo putting Pinned back as it was `before` — and page `reopen` open here again.
     fn said_with_undo(
         &mut self,
-        words: String,
+        name: String,
+        what: &str,
         before: Pinned,
         reopen: Option<Opened>,
         cx: &mut Context<Self>,
@@ -646,7 +643,8 @@ impl Workspace {
             change(cx, |pinned| *pinned = before);
         });
         self.toasts.update(cx, |t, cx| {
-            t.show_with(artoo_ui_kit::toast::Words::new(words), "Undo", undo, cx)
+            let words = artoo_ui_kit::toast::Words::new(format!("{name} {what}")).lead(name.len());
+            t.show_with(words, "Undo", undo, cx)
         });
     }
 
@@ -1052,7 +1050,8 @@ impl Workspace {
         });
         self.regroup(cx, |groups, tabs| groups.ungroup(id, &|item| tabs.of(item)));
         self.said_with_undo(
-            format!("{} pinned to every project", group.name),
+            group.name.clone(),
+            "pinned to every project",
             before,
             None,
             cx,

@@ -266,11 +266,24 @@ fn recent(tab: WeakEntity<Workspace>) -> Finds {
                     }
                     _ => r.label.clone(),
                 };
-                let find = Find::new("Recent", label, r.detail.clone(), open);
+                // A request its number first and its author's face at the end, a commit its id in the code's font
+                // (Design round 91, D1).
                 match &r.key {
-                    super::recents::Key::File { .. } => find.glyph("file"),
-                    super::recents::Key::Commit(_) => find.glyph("commit"),
-                    super::recents::Key::Request(_) => find.glyph("pull-request"),
+                    super::recents::Key::File { path, .. } => {
+                        Find::new("Recent", label, r.detail.clone(), open).file_icon(path.clone())
+                    }
+                    super::recents::Key::Commit(id) => {
+                        Find::new("Recent", label, super::format::short(*id), open)
+                            .glyph("commit")
+                            .code()
+                    }
+                    super::recents::Key::Request(iid) => {
+                        let author = (this.find_request(*iid, cx)).map(|m| m.author).unwrap_or_default();
+                        let label = format!("{} {label}", super::words::number(*iid));
+                        Find::new("Recent", label, String::new(), open)
+                            .glyph("pull-request")
+                            .author(author)
+                    }
                 }
             });
         let mut finds: Vec<Find> = open.chain(places).collect();
@@ -279,7 +292,7 @@ fn recent(tab: WeakEntity<Workspace>) -> Finds {
             && first_shown
             && let Some(find) = finds.get_mut(1)
         {
-            find.current = true;
+            find.start = true;
         }
         finds
     })

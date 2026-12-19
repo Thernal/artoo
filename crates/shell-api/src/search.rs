@@ -141,8 +141,10 @@ pub struct Find {
     pub dots: Vec<crate::palette::Dot>,
     /// A face, its row drawn in it (#24).
     pub face: Option<SharedString>,
-    /// The one in force (the theme on the window): its list opens on it.
+    /// The one in force (the theme on the window): its list opens on it, checked.
     pub current: bool,
+    /// Its list opens on it, unchecked: ⌘E's place before the one on screen, so ↵ goes back (#194).
+    pub start: bool,
     /// What it tries as the selection comes to it (a theme on the whole window), its list's `closed` putting it
     /// back.
     pub tried: Option<Doing>,
@@ -170,6 +172,7 @@ impl Find {
             dots: Vec::new(),
             face: None,
             current: false,
+            start: false,
             tried: None,
             swatch: None,
             aside: None,
@@ -285,6 +288,30 @@ impl Find {
 
     pub fn face(mut self, face: SharedString) -> Self {
         self.face = Some(face);
+        self
+    }
+
+    /// `name`'s face at its row's end (a request's author).
+    pub fn author(mut self, name: impl Into<String>) -> Self {
+        self.wear.author = name.into();
+        self
+    }
+
+    /// The icon of the file at `path` before it, its detail at the row's end (a file read in a request).
+    pub fn file_icon(mut self, path: impl Into<String>) -> Self {
+        self.wear.file_icon = Some(path.into());
+        self
+    }
+
+    /// Its detail in the code's font (a commit's id).
+    pub fn code(mut self) -> Self {
+        self.wear.code = true;
+        self
+    }
+
+    /// Its list opens on it, with no check (`start`).
+    pub fn start(mut self) -> Self {
+        self.start = true;
         self
     }
 

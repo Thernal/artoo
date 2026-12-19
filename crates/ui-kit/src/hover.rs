@@ -826,14 +826,17 @@ pub struct TipTwo(pub SharedString, pub SharedString);
 
 impl Render for TipTwo {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        // The Design's `.tipbox.side-tip`: the title, 2 over its line in the caption's size.
         let tip = crate::components::tooltip_box()
             .mt(px(6.))
-            .max_w(px(300.))
+            .max_w(px(440.))
             .flex()
             .flex_col()
+            .gap(px(2.))
             .child(SharedString::from(keys::text(&self.0).into_owned()))
             .child(
                 div()
+                    .text_size(px(11.))
                     .text_color(theme::secondary())
                     .child(SharedString::from(keys::text(&self.1).into_owned())),
             );

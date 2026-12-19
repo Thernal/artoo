@@ -87,6 +87,11 @@ fn rows(
         }
         let (run, aside) = (host.clone(), host.clone());
         let (number, title) = request_number(&item.label);
+        // A file read before, at its line: the line fainter after its name (Design's `.pz-ln`, round 91 D1).
+        let (title, line) = match item.icon.is_some() && !item.file {
+            true => file_line(title),
+            false => (title, None),
+        };
         // What it does after its name (a plugin's): the name bold, its words in the text's face (Design round 91, C1).
         let about = item.wear.about;
         rows.push(
@@ -128,8 +133,18 @@ fn rows(
                     .when_some(item.face, |s, face| s.font_family(face))
                     .when(!item.file && !about, |s| s.flex_1())
                     .when(item.file || about, |s| s.flex_none().max_w(px(320.)))
-                    .when(about, |s| s.font_weight(gpui::FontWeight::SEMIBOLD)),
+                    .when(about, |s| s.font_weight(gpui::FontWeight::SEMIBOLD))
+                    .when(line.is_some(), |s| s.flex_initial().min_w_0()),
                 )
+                .children(line.map(|line| {
+                    // Right after the name (the row's gap taken back), the room up to the detail its own.
+                    div()
+                        .flex_none()
+                        .flex_grow(1.)
+                        .ml(px(-10.))
+                        .text_color(theme::faint())
+                        .child(line.to_owned())
+                }))
                 .child(
                     // A file's folder gives way first, cut in its middle so its last folders stay, in the code's font
                     // (Design round 93, A3); a command's key never does.
@@ -145,9 +160,15 @@ fn rows(
                             .id("detail")
                             .flex_none()
                             .text_size(px(11.))
+                            .when(item.wear.code, |s| s.font_family(theme::code_font()))
                             .child(item.detail)
                     }
                     .text_color(theme::muted()),
+                )
+                // Who wrote it, their face (Design's `av(…, 'sm')`: 20 round).
+                .children(
+                    (!item.wear.author.is_empty())
+                        .then(|| artoo_ui_kit::discussion::avatar(&item.wear.author, false, 20.)),
                 )
                 .children((!item.wear.value.is_empty()).then(|| {
                     div()
@@ -209,7 +230,7 @@ fn rows(
                         .flex_none()
                         .text_size(px(11.))
                         .text_color(theme::faint())
-                        .child(keys::text(&item.key).into_owned())
+                        .child(keys::text(&capital(&item.key)).into_owned())
                 }))
                 // The one in force, checked (#204).
                 .children((item.checked || item.swatch.is_some()).then(|| {
@@ -517,6 +538,16 @@ fn scopes(
         .into_any_element()
 }
 
+/// A file's label split at its line (`Money.kt:23` → `Money.kt`, `:23`); any other, whole.
+fn file_line(label: &str) -> (&str, Option<&str>) {
+    match label.rfind(':') {
+        Some(at) if at + 1 < label.len() && label[at + 1..].bytes().all(|b| b.is_ascii_digit()) => {
+            (&label[..at], Some(&label[at..]))
+        }
+        _ => (label, None),
+    }
+}
+
 /// A request's label split at its number (`!398 Refactor…` → `!398`, `Refactor…`); any other, whole.
 fn request_number(label: &str) -> (Option<&str>, &str) {
     match label.split_once(' ') {
@@ -529,8 +560,20 @@ fn request_number(label: &str) -> (Option<&str>, &str) {
     }
 }
 
-/// The foot: each key after its words, in a cap — the tab on with its key and how to move (a search), then
-/// open and close. A list without tabs says the last two.
+/// A key's letter in capitals, as The Design writes keys (`⇧⌘C`, `A`): the keymap writes it small (`⇧⌘c`); a word
+/// (`esc`) or a sign (`⌘[`) stays.
+fn capital(key: &str) -> String {
+    let letter_at = key.char_indices().find(|(_, c)| !"⌃⌥⇧⌘".contains(*c));
+    match letter_at {
+        Some((at, c)) if c.is_ascii_lowercase() && at + 1 == key.len() => {
+            format!("{}{}", &key[..at], c.to_ascii_uppercase())
+        }
+        _ => key.to_owned(),
+    }
+}
+
+/// The foot, The Design's `.pz-foot` (round 91, D1 and D2): each key after its words, in a cap — open first, the tab
+/// on with its key and how to move (a search), close at the far end. A list without tabs says open and close.
 fn foot(on: Option<String>, verb: &str) -> AnyElement {
     // Only while ⌘ is held (the owner, 2026-11-26: no keyboard hints in sight): the list ends at its last row.
     if !keys::showing() {
@@ -541,7 +584,7 @@ fn foot(on: Option<String>, verb: &str) -> AnyElement {
         div()
             .flex()
             .items_center()
-            .gap(px(6.))
+            .gap(px(5.))
             .child(say.to_owned())
             .children((!key.is_empty()).then(|| keys::caps_shown(key, keys::On::Plain)))
     };
@@ -549,12 +592,13 @@ fn foot(on: Option<String>, verb: &str) -> AnyElement {
         .flex()
         .items_center()
         .gap(px(14.))
+        .h(px(36.))
         .px(px(14.))
-        .py(px(8.))
         .border_t_1()
         .border_color(theme::island_border())
-        .text_size(px(11.))
+        .text_size(px(artoo_ui_kit::tokens::FONT_SIZE_SMALL))
         .text_color(theme::muted())
+        .child(hint(verb, "↵"))
         .children(on.map(|on| {
             let (label, key) = on.split_once(" · ").unwrap_or((on.as_str(), ""));
             // A tab with a key of its own says it first and can run an action (`>`); one without is a place
@@ -571,7 +615,6 @@ fn foot(on: Option<String>, verb: &str) -> AnyElement {
             }
         }))
         .child(div().flex_1())
-        .child(hint(verb, "↵"))
         .child(match bare {
             true => hint("", "esc"),
             false => hint("close", "esc"),
@@ -582,6 +625,24 @@ fn foot(on: Option<String>, verb: &str) -> AnyElement {
 #[cfg(test)]
 mod tests {
     use super::request_number;
+
+    #[test]
+    fn a_files_label_gives_its_line_and_any_other_stays_whole() {
+        use super::file_line;
+        assert_eq!(file_line("Money.kt:23"), ("Money.kt", Some(":23")));
+        assert_eq!(file_line("Money.kt"), ("Money.kt", None));
+        assert_eq!(file_line("a:b"), ("a:b", None));
+    }
+
+    #[test]
+    fn a_keys_letter_is_written_in_capitals_and_a_word_or_a_sign_stays() {
+        use super::capital;
+        assert_eq!(capital("a"), "A");
+        assert_eq!(capital("⌥⇧⌘c"), "⌥⇧⌘C");
+        assert_eq!(capital("⇧⌘↵"), "⇧⌘↵");
+        assert_eq!(capital("esc"), "esc");
+        assert_eq!(capital("⌘["), "⌘[");
+    }
 
     #[test]
     fn a_request_label_gives_its_number_and_any_other_stays_whole() {

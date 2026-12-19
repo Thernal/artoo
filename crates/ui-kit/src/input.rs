@@ -122,6 +122,9 @@ pub struct Look {
     pub mask: bool,
     /// Keeps the layout of a wrapped field.
     pub lines: Option<Lines>,
+    /// Its picked text in the accent's 30 tint, not the 16 of text picked elsewhere: a name retyped in its row (The
+    /// Design's `.ren .sel-t`).
+    pub strong: bool,
 }
 
 /// A move by the lines of a wrapped field as drawn.
@@ -281,11 +284,19 @@ pub fn text_body(
     };
     let end = shown.len();
     // A trailing space gives the caret a place on a last, empty line.
+    // The whole text picked (a field as it opens, a name to retype): its start stays in view, as The Design draws a
+    // row renamed in place, rather than the caret at its end.
+    let whole = selection
+        .as_ref()
+        .is_some_and(|sel| sel.start == 0 && sel.end == text.len() && !text.is_empty());
     let styled = StyledText::new(format!("{shown} ")).with_highlights(selection.map(|sel| {
         (
             to_shown(sel.start)..to_shown(sel.end),
             HighlightStyle {
-                background_color: Some(theme::selection().into()),
+                background_color: Some(match look.strong {
+                    true => theme::tint(theme::T::Accent, 30).into(),
+                    false => theme::selection().into(),
+                }),
                 ..Default::default()
             },
         )
@@ -309,7 +320,9 @@ pub fn text_body(
                 let width = f32::from(bounds.size.width) - 2.;
                 let x = f32::from(at.x - bounds.origin.x);
                 let mut next = scroll.get();
-                if x > width {
+                if whole {
+                    next = 0.;
+                } else if x > width {
                     next += x - width;
                 } else if x < 0. {
                     next += x;

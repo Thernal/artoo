@@ -279,7 +279,7 @@ pub struct Nav {
     pub open: Vec<Opened>,
     /// The groups of them (#246).
     pub groups: Groups,
-    /// The spaces whose open items the menu folds away (Branches at first).
+    /// The spaces whose open items the menu folds away (none at first).
     pub folded: HashSet<Space>,
     /// A space and page to show once the request list is in (a project reopened on one).
     pending_show: Option<(Space, Option<Route>)>,
@@ -307,7 +307,8 @@ impl Default for Nav {
             from: None,
             open: Vec::new(),
             groups: Groups::default(),
-            folded: HashSet::from([BRANCHES]),
+            // Every place's pages shown at first, Branches' too, as The Design draws Open.
+            folded: HashSet::new(),
             pending_show: None,
             picked: Vec::new(),
             pinned: Vec::new(),

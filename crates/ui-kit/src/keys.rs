@@ -407,11 +407,12 @@ pub fn field_cap(spec: &str) -> Option<Div> {
 }
 
 /// The Design's held key (round 76, A2): a small dark button in white — 18 high, 5 in, its hairline edge and a shadow
-/// under it, 500 at 11 px — opaque over what is under it.
+/// under it, 500 at 11 px — opaque over what is under it. What it returns is its place, set by the caller; the cap is
+/// drawn last, over everything, and nothing clips it (the owner, 2026-12-19: one was cut by the menu's edge).
 fn held_badge(spec: &str) -> Option<Div> {
     held().is_some().then(|| {
-        div()
-            .absolute()
+        let cap = div()
+            .flex_none()
             .h(px(18.))
             .min_w(px(18.))
             .px(px(5.))
@@ -438,6 +439,11 @@ fn held_badge(spec: &str) -> Option<Div> {
                 split(spec).concat()
             } else {
                 pc_split(spec).join("+")
-            })
+            });
+        div()
+            .absolute()
+            .flex()
+            .items_center()
+            .child(gpui::deferred(cap).with_priority(3))
     })
 }

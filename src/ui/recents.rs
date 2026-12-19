@@ -61,6 +61,46 @@ impl Workspace {
         self.recents.truncate(KEEP);
     }
 
+    /// A snapshot's places opened lately (`ARTOO_SNAPSHOT_RECENT`), newest first.
+    #[cfg(feature = "snapshot")]
+    pub(super) fn snapshot_recent(&mut self, places: &str, cx: &App) {
+        for place in places.split(';').map(str::trim).rev() {
+            if let Some(file) = place.strip_prefix("file:") {
+                let (file, line) = file
+                    .rsplit_once(':')
+                    .and_then(|(f, l)| Some((f, l.parse().ok()?)))
+                    .map_or((file, None), |(f, l)| (f, Some(l)));
+                let (path, request) = file
+                    .split_once('@')
+                    .and_then(|(p, r)| Some((p, Some(r.parse::<u64>().ok()?))))
+                    .unwrap_or((file, None));
+                let name = path.rsplit('/').next().unwrap_or(path).to_owned();
+                let owner = request.map_or_else(
+                    || path.rsplit_once('/').map_or("", |(dir, _)| dir).to_owned(),
+                    super::words::number,
+                );
+                let key = Key::File {
+                    path: path.to_owned(),
+                    request,
+                };
+                self.remember_at(key, name, file_detail(&owner, line), owner, line);
+            } else if let Some(iid) = place.strip_prefix("request:").and_then(|i| i.parse().ok()) {
+                if let Some(m) = self.find_request(iid, cx) {
+                    let label = m.title.clone();
+                    self.remember_place(Key::Request(iid), label, super::words::number(iid));
+                }
+            } else if let Some((sha, summary)) = place
+                .strip_prefix("commit:")
+                .and_then(|c| c.split_once('|'))
+            {
+                if let Ok(id) = Oid::from_str(sha) {
+                    let detail = format!("commit {}", super::format::short(id));
+                    self.remember_place(Key::Commit(id), summary.to_owned(), detail);
+                }
+            }
+        }
+    }
+
     /// The file on screen is being left (another page, another file): its place in Recent keeps the line it is at
     /// (#192), Code's the top line shown, a diff's the change the keyboard is at.
     pub(super) fn keep_line(&mut self, cx: &App) {

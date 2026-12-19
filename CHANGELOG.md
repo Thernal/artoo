@@ -10,7 +10,7 @@ for someone using the app, not for someone reading the code; the commits follow 
   drawn at The Design's weight.
 - **Menus end with their last row.** Every menu ran 7 px past it.
 - **The project's menus as The Design draws them.** The list of projects drops the host under each name and the
-  ⌃ + scroll hint, its chevron at the row's end, and the project's head stays lit while its menu is open. ⌘-click on
+  ⌃ + scroll hint, and the project's head stays lit while its menu is open. ⌘-click on
   it says where the project lives: the project with its path, then each folder above it (home and disks by their own
   glyph), each opening in Finder.
 - **⌘ held shows each key as a small dark button in white** at its control's corner; the side panel's ⌘J and the path
@@ -34,6 +34,22 @@ for someone using the app, not for someone reading the code; the commits follow 
   restore and "For every merge request" are gone, and the ring round the bar being set has no fill. A merged
   request's tools are Revert (with its own glyph) and Cherry-pick, which no longer ends in "…".
 - **A reviewer who approved** has the check before the word.
+- **Every group lives in Groups.** A group dragged into a space's list, or one an older build kept there, goes to the
+  bottom of Groups; two pages dropped on each other make a group there (or a subgroup inside a group). Branches'
+  pages show in Open from the start. A row is lit while its menu is open, faint while it is dragged, and tinted for a
+  moment after it moved or was pinned; the dragged row's ghost carries its glyph. Groups and Open's places are spaced
+  as The Design spaces them, and the rows' glyphs are 15 px.
+- **A page's menu as The Design's:** Rename…, Pin to every project, Move to; Copy link and Open in GitLab (or "No
+  link: only on this Mac"); Close and Close the others. Move to lists Groups flat under its head, then New group… and
+  Pinned. Toasts name a page by its number in bold ("**!412** moved to Release 2.5").
+- **Renaming in place** keeps the name's start in sight, picked in the accent's stronger tint, the number beside it a
+  space apart; a renamed page's tooltip has its title over "Named by you · Rename…".
+- **The project's head drops its chevron**, ⌘-click on it heads its folders "Show in Finder", and a long project name
+  is cut in its middle in the list of projects, its whole in the tooltip. Keys held over a page are never clipped.
+- **⌘K and ⌘E as The Design's.** With nothing typed ⌘K lists what the page can do, then Recent, not what is open.
+  Recent writes a request with its number and its author's face, a commit with its short id, a file with its type's
+  icon and its line fainter. Keys are written with capital letters (⌥⇧⌘C). ⌘E opens on the place before the one on
+  screen without ticking it. The foot, while ⌘ is held, starts with open ↵ and ends with close.
 
 - **The window's sizes, type and colours as The Design draws them.** The menu is 228 wide with 28-high rows (16 px
   icons, 13 px names) and its spaces and their pages in their own colours again; the project's head is 30 high, its

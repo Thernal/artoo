@@ -443,9 +443,14 @@ fn click_at(
 }
 
 /// A snapshot clicks at `at` (`click_at`): the pointer moved there, pressed and let go, each event drawn after it, as a
-/// hidden window draws only by hand.
+/// hidden window draws only by hand. `double:` first, the press is a double click's second (a row's rename), without
+/// the first's own click.
 #[cfg(feature = "snapshot")]
 async fn snapshot_click(window: gpui::AnyWindowHandle, at: &str, cx: &mut gpui::AsyncApp) {
+    let (at, clicks) = match at.trim().strip_prefix("double:") {
+        Some(at) => (at, 2),
+        None => (at, 1),
+    };
     let Some((position, button, modifiers)) = click_at(at) else {
         return;
     };
@@ -463,14 +468,14 @@ async fn snapshot_click(window: gpui::AnyWindowHandle, at: &str, cx: &mut gpui::
             button,
             position,
             modifiers,
-            click_count: 1,
+            click_count: clicks,
             first_mouse: false,
         }),
         gpui::PlatformInput::MouseUp(gpui::MouseUpEvent {
             button,
             position,
             modifiers,
-            click_count: 1,
+            click_count: clicks,
         }),
     ];
     for event in events {
@@ -1255,9 +1260,17 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
             ws.update(cx, |this, cx| {
                 if let Ok(iid) = iid.parse() {
                     this.open_request(iid, cx);
+                    // Reached from its own place, as The Design draws a request: no way back to the space the
+                    // snapshot started in.
+                    this.nav.from = None;
                 }
             });
             wait(2000).await;
+        }
+        // Places opened lately, newest first, for ⌘E and ⌘K's Recent: `file:<path>@<request>:<line>` (a branch's file
+        // without `@`), `request:<iid>`, `commit:<sha>|<summary>`, `;` between them.
+        if let Ok(places) = std::env::var("ARTOO_SNAPSHOT_RECENT") {
+            ws.update(cx, |this, cx| this.snapshot_recent(&places, cx));
         }
         // Merge's card, or its list of what is in the way, before the keys (#164).
         if std::env::var("ARTOO_SNAPSHOT_VIEW").is_ok_and(|v| v.contains("merge")) {
@@ -1526,7 +1539,7 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                     snapshot_drag(window.into(), drag, cx).await;
                 } else if let Some(scroll) = step.strip_prefix("scroll:") {
                     snapshot_scroll(window.into(), scroll, cx).await;
-                } else if click_at(step).is_some() {
+                } else if click_at(step.strip_prefix("double:").unwrap_or(step)).is_some() {
                     snapshot_click(window.into(), step, cx).await;
                 } else {
                     snapshot_keys(window.into(), step, cx).await;
@@ -1741,6 +1754,8 @@ pub struct Workspace {
     whole: Option<hover::Whole>,
     /// When panes last opened or closed, to draw them coming and going (#56).
     motion: motion::Marks,
+    /// The page a drop or Move to just took into a group: its row lit a moment (The Design's 24, `.just`).
+    moved_lit: Option<artoo_core::route::Route>,
     /// The rows decorators put under the lines laid out last, by their row's id (`Row::Decoration`, `pins.rs`).
     /// Each kept with its file's path, dropped when that file is laid out again.
     decorated: std::cell::RefCell<
@@ -2003,6 +2018,7 @@ impl Workspace {
             side_search: Default::default(),
             undo_waiting: None,
             motion: Default::default(),
+            moved_lit: None,
             decorated: Default::default(),
             last_tool: None,
             win_width: 1480.,

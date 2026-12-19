@@ -85,8 +85,8 @@ fn project_row(
         })
         .flex()
         .items_center()
-        // The Design's `.ws`: 30 high, the mark (18) 6 in, the name semibold; the 12 px chevron at the row's far end
-        // (the owner, 2026-12-19).
+        // The Design's `.ws`: 30 high, the mark (18) 6 in, the name semibold. No chevron (the owner, 2026-12-19: at
+        // the row's end it looked stuck there); the row lights under the pointer and while its list is open.
         .w_full()
         .gap(px(8.))
         .h(px(30.))
@@ -99,12 +99,6 @@ fn project_row(
         .hover(|s| s.bg(theme::hover()))
         .child(monogram(&mark, hue, 18.))
         .child(div().flex_1().min_w_0().child(repo))
-        .child(
-            icons::icon("chevron")
-                .flex_none()
-                .size(px(12.))
-                .text_color(theme::body()),
-        )
         .child(
             // At the row's own corner, not after its padding: the list opens under the row's edge (The Design's 10).
             canvas(
@@ -266,13 +260,6 @@ fn neighbours(projects: &[TabInfo], at: usize) -> impl IntoElement + use<> {
                     18.,
                 ))
                 .child(hover::cut(("near", ix), p.title.clone()).flex_1())
-                .when(ix == at, |s| {
-                    s.child(
-                        icons::icon("chevron")
-                            .size(px(12.))
-                            .text_color(theme::body()),
-                    )
-                })
                 .children(
                     (!way.is_empty())
                         .then(|| icons::icon(way).size(px(12.)).text_color(theme::faint())),

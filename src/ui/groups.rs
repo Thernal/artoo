@@ -1,9 +1,10 @@
 //! Groups and order of the open pages (#246, Design rounds 46 and 48): a tree over them, per project. Each tab (a
-//! space) has its list — its pages and its groups, in order —, and the Groups tab a list of groups whose pages may be
-//! of any tab. A group holds pages and groups (subgroups), as deep as wanted; a page is in one place only. A group
-//! under a tab holds that tab's pages; another tab's page put in it takes the whole top-level group to Groups. A new
-//! or moved group goes to the bottom of its list, and so does a page opened later. Kept in `nav.txt` (`tree=`); a
-//! group stays when its last page leaves, empty, until it is deleted (#253).
+//! space) has its list of pages, in order, and the Groups tab a list of groups whose pages may be of any tab: every
+//! group is the Groups section's (The Design's 21, "a section after Open"), none stands under a tab. A group holds
+//! pages and groups (subgroups), as deep as wanted; a page is in one place only. A new or moved group goes to the
+//! bottom of its list, and so does a page opened later. Kept in `nav.txt` (`tree=`); a group an earlier build kept
+//! under a tab is read back at the bottom of Groups; a group stays when its last page leaves, empty, until it is
+//! deleted (#253).
 
 use artoo_core::route::Route;
 use serde::{Deserialize, Serialize};
@@ -77,8 +78,6 @@ pub(super) enum At {
 /// what a drop there does, or learns it by doing it (#253, Design's Page groups).
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Plan {
-    /// The top-level group that goes to Groups first: another tab's page or group comes into it.
-    pub lift: Option<u64>,
     pub act: Move,
 }
 
@@ -265,25 +264,6 @@ impl Groups {
         }
     }
 
-    /// The top of the tree `list` is under: a tab's list, or the Groups tab's.
-    pub fn home(&self, list: &List) -> Option<List> {
-        match list {
-            List::Group(id) => self.home(&self.find(&Unit::Group(*id))?.0),
-            top => Some(top.clone()),
-        }
-    }
-
-    /// The top-level group `list` is in (itself at the top); none for a top list.
-    fn root(&self, list: &List) -> Option<u64> {
-        let List::Group(id) = list else {
-            return None;
-        };
-        match self.find(&Unit::Group(*id))?.0 {
-            List::Group(parent) => self.root(&List::Group(parent)),
-            _ => Some(*id),
-        }
-    }
-
     /// Whether `list` is group `id` or inside it.
     fn within(&self, list: &List, id: u64) -> bool {
         match list {
@@ -309,14 +289,6 @@ impl Groups {
             pages_in(&g.kids, &mut out);
         }
         out
-    }
-
-    /// The pages of `unit`: itself, or every one under it.
-    fn pages_of(&self, unit: &Unit) -> Vec<Route> {
-        match unit {
-            Unit::Page(item) => vec![item.clone()],
-            Unit::Group(id) => self.pages(*id),
-        }
     }
 
     /// Every group, in the order of the tree, with how deep it is: a tab's under it, the Groups tab's.
@@ -361,8 +333,12 @@ impl Groups {
         self.take(&Unit::Page(item.clone()));
     }
 
-    /// `node` into `list`, before or after `anchor` there, else at its bottom. False when the list is not there.
+    /// `node` into `list`, before or after `anchor` there, else at its bottom. False when the list is not there. A
+    /// group put in a tab's list goes to the bottom of Groups: no group stands under a tab.
     fn put(&mut self, list: &List, node: Node, anchor: Option<(&Unit, bool)>) -> bool {
+        if matches!(list, List::Tab(_)) && matches!(node, Node::Group(_)) {
+            return self.put(&List::Groups, node, None);
+        }
         let Some(nodes) = self.list_mut(list) else {
             return false;
         };
@@ -503,36 +479,16 @@ impl Groups {
         }
     }
 
-    /// Whether `unit` may stand in a list under tab `tab`: a page of it, a group all of whose pages are.
-    fn fits(&self, unit: &Unit, tab: &str, tab_of: &dyn Fn(&Route) -> String) -> bool {
-        self.pages_of(unit).iter().all(|p| tab_of(p) == tab)
-    }
-
-    /// Whether `unit` may go into `list`, and the top-level group that goes to Groups first so that it can.
-    fn admits(
-        &self,
-        unit: &Unit,
-        list: &List,
-        tab_of: &dyn Fn(&Route) -> String,
-    ) -> Option<Option<u64>> {
-        if let Unit::Group(id) = unit
-            && self.within(list, *id)
-        {
-            return None;
-        }
-        // No deeper than `DEEPEST` groups, the group moved and what it holds counted.
-        if let Unit::Group(id) = unit
-            && self.depth(list) + self.height(*id) > DEEPEST
-        {
-            return None;
-        }
-        match (self.home(list)?, list) {
-            (List::Groups, List::Groups) => matches!(unit, Unit::Group(_)).then_some(None),
-            (List::Groups, _) => Some(None),
-            (List::Tab(tab), _) if self.fits(unit, &tab, tab_of) => Some(None),
-            // Another tab's: into a group, its whole top-level group goes to Groups.
-            (List::Tab(_), List::Group(_)) => Some(Some(self.root(list)?)),
-            _ => None,
+    /// Whether `unit` may go into `list`: a group into Groups or a group, never into itself or deeper than
+    /// `DEEPEST`; a page into a group, or into its own tab's list.
+    fn admits(&self, unit: &Unit, list: &List, tab_of: &dyn Fn(&Route) -> String) -> bool {
+        match (unit, list) {
+            (Unit::Group(id), List::Groups | List::Group(_)) => {
+                !self.within(list, *id) && self.depth(list) + self.height(*id) <= DEEPEST
+            }
+            (Unit::Page(_), List::Group(_)) => true,
+            (Unit::Page(item), List::Tab(tab)) => tab_of(item) == *tab,
+            _ => false,
         }
     }
 
@@ -581,16 +537,9 @@ impl Groups {
                 }
             }
         };
-        let lift = self.admits(from, &list, tab_of)?;
-        // A pair of pages under a tab's top is a group of that tab's.
-        if let Move::Pair { with, .. } = &act
-            && let Some(List::Tab(tab)) = self.home(&list)
-            && lift.is_none()
-            && tab_of(with) != tab
-        {
-            return None;
-        }
-        Some(Plan { lift, act })
+        // A pair of pages makes a group in Groups, whatever tabs they are of.
+        (matches!(act, Move::Pair { .. }) || self.admits(from, &list, tab_of))
+            .then_some(Plan { act })
     }
 
     /// `units` dropped together on `to`, in their order (the pages picked with shift, artoo-reports #30): each by its
@@ -621,13 +570,8 @@ impl Groups {
         made
     }
 
-    /// `plan` carried out for `from`: the group lifted to Groups first, if any. The new group's id for a pair.
+    /// `plan` carried out for `from`. The new group's id for a pair.
     pub fn apply(&mut self, from: &Unit, plan: &Plan) -> Option<u64> {
-        if let Some(root) = plan.lift
-            && let Some(node) = self.take(&Unit::Group(root))
-        {
-            self.put(&List::Groups, node, None);
-        }
         match &plan.act {
             Move::Put { list, anchor } => {
                 let node = self.take(from)?;
@@ -684,6 +628,14 @@ impl Groups {
             groups.shared = (groups.unkept(tree.shared, open).into_iter())
                 .filter(|n| matches!(n, Node::Group(_)))
                 .collect();
+            // A group an earlier build kept under a tab: to the bottom of Groups, in its order.
+            for (_, nodes) in &mut groups.tabs {
+                let (lifted, kept): (Vec<Node>, Vec<Node>) = std::mem::take(nodes)
+                    .into_iter()
+                    .partition(|n| matches!(n, Node::Group(_)));
+                *nodes = kept;
+                groups.shared.extend(lifted);
+            }
         } else {
             let kept: Vec<OldKept> = serde_json::from_str(column.strip_prefix(OLD)?).ok()?;
             for (item, tab) in open {
@@ -821,30 +773,28 @@ mod tests {
     }
 
     #[test]
-    fn a_page_dropped_on_another_makes_a_group_at_the_bottom_of_its_list() {
+    fn a_page_dropped_on_another_makes_a_group_at_the_bottom_of_groups() {
         let mut g = tree(&[mr(1), mr(2), mr(3)]);
-        let plan = drop(
+        drop(
             &mut g,
             Unit::Page(mr(3)),
             Target::Row(Unit::Page(mr(1)), At::Onto),
         )
         .unwrap();
-        assert_eq!(plan.lift, None);
-        // The new group does not take the target's place: it is the last of the tab's list.
-        let rows = g.list(&requests()).unwrap();
-        assert_eq!(rows[0], Node::Page(mr(2)));
-        let Node::Group(group) = &rows[1] else {
-            panic!("a group last")
+        // The new group is the Groups section's: the tab's list keeps its other pages alone.
+        assert_eq!(g.list(&requests()).unwrap(), &vec![Node::Page(mr(2))]);
+        let Node::Group(group) = &g.list(&List::Groups).unwrap()[0] else {
+            panic!("a group in Groups")
         };
         assert_eq!(group.kids, vec![Node::Page(mr(1)), Node::Page(mr(3))]);
-        // A page opened later goes under it.
+        // A page opened later goes to the bottom of its tab's list.
         let mut items = vec![mr(1), mr(2), mr(3), mr(4)];
         g.sync(&open(&items));
-        assert_eq!(g.list(&requests()).unwrap()[2], Node::Page(mr(4)));
+        assert_eq!(g.list(&requests()).unwrap()[1], Node::Page(mr(4)));
         // Closed, a page leaves the tree; the last one out leaves the group, empty (#253).
         items.retain(|i| *i != mr(1) && *i != mr(3));
         g.sync(&open(&items));
-        let Node::Group(group) = &g.list(&requests()).unwrap()[1] else {
+        let Node::Group(group) = &g.list(&List::Groups).unwrap()[0] else {
             panic!("the group kept")
         };
         assert!(group.kids.is_empty());
@@ -881,10 +831,10 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_group_is_made_at_a_tabs_bottom_takes_pages_and_is_deleted_by_ungroup() {
+    fn an_empty_group_is_made_at_the_bottom_of_groups_takes_pages_and_is_deleted_by_ungroup() {
         let mut g = tree(&[mr(1), mr(2)]);
         let id = g.start(&requests(), &[]);
-        assert_eq!(g.find(&Unit::Group(id)), Some((requests(), 2)));
+        assert_eq!(g.find(&Unit::Group(id)), Some((List::Groups, 0)));
         assert!(g.pages(id).is_empty());
         drop(
             &mut g,
@@ -925,7 +875,7 @@ mod tests {
             .apply_all(&picked, &Target::Row(Unit::Page(mr(1)), At::Onto), &tab_of)
             .unwrap();
         assert_eq!(g.pages(id), vec![mr(1), mr(2), mr(3), mr(4)]);
-        assert_eq!(pages(&g).len(), 1);
+        assert!(pages(&g).is_empty());
         // Onto a group: all at its bottom, in their order.
         let mut g = tree(&[mr(1), mr(2), mr(3), mr(4)]);
         let a = g.start(&requests(), &[mr(1)]);
@@ -969,29 +919,28 @@ mod tests {
             .is_none()
         );
         // A page dropped on a page inside a group: a subgroup of both, at the bottom of that group.
-        let plan = drop(
+        drop(
             &mut g,
             Unit::Page(mr(4)),
             Target::Row(Unit::Page(mr(1)), At::Onto),
         )
         .unwrap();
-        assert_eq!(plan.lift, None);
         let Some(Node::Group(pair)) = g.get(a).unwrap().kids.last() else {
             panic!("a subgroup last")
         };
         assert_eq!(pair.kids, vec![Node::Page(mr(1)), Node::Page(mr(4))]);
         // The rows, a folded group's own left out.
         g.get_mut(b).unwrap().shut = true;
-        let depths: Vec<usize> = g.rows(&requests()).iter().map(|(d, _)| *d).collect();
+        let depths: Vec<usize> = g.rows(&List::Groups).iter().map(|(d, _)| *d).collect();
         assert_eq!(depths, [0, 1, 1, 1, 2, 2]);
-        // Ungroup lifts what it held a level.
+        // Ungroup lifts what it held a level: its pages home to their tab, its groups into Groups.
         g.ungroup(a, &tab_of);
         assert_eq!(g.find(&Unit::Page(mr(2))), Some((requests(), 0)));
-        assert_eq!(g.find(&Unit::Group(b)), Some((requests(), 1)));
+        assert_eq!(g.find(&Unit::Group(b)), Some((List::Groups, 0)));
     }
 
     #[test]
-    fn another_tabs_page_takes_the_whole_group_to_groups() {
+    fn a_group_takes_any_tabs_pages_and_a_tabs_list_its_own_pages_alone() {
         let mut g = tree(&[mr(1), mr(2), issue(7)]);
         let rel = g.start(&requests(), &[mr(1)]);
         let refunds = g.subgroup(rel).unwrap();
@@ -1001,27 +950,31 @@ mod tests {
             Target::Row(Unit::Group(refunds), At::Onto),
         )
         .unwrap();
-        // A Tasks issue dropped on a group under Merge requests: the top-level group goes to Groups with it.
-        let plan = g
-            .plan(
-                &Unit::Page(issue(7)),
-                Target::Row(Unit::Group(refunds), At::Onto),
-                &tab_of,
-            )
-            .unwrap();
-        assert_eq!(plan.lift, Some(rel));
-        g.apply(&Unit::Page(issue(7)), &plan);
-        assert_eq!(g.find(&Unit::Group(rel)), Some((List::Groups, 0)));
+        // A Tasks issue dropped on a group of merge requests: in it, beside them.
+        drop(
+            &mut g,
+            Unit::Page(issue(7)),
+            Target::Row(Unit::Group(refunds), At::Onto),
+        )
+        .unwrap();
         assert_eq!(g.pages(refunds), vec![mr(2), issue(7)]);
-        // Under a tab's top, another tab's page has no place.
+        assert_eq!(g.find(&Unit::Group(rel)), Some((List::Groups, 0)));
+        // Under a tab's top, another tab's page has no place, nor has a group.
         assert!(
             g.plan(&Unit::Page(issue(7)), Target::List(requests()), &tab_of)
                 .is_none()
         );
-        // Back onto Merge requests only while every page of it is that tab's.
         assert!(
             g.plan(&Unit::Group(rel), Target::List(requests()), &tab_of)
                 .is_none()
+        );
+        assert!(
+            g.plan(
+                &Unit::Group(refunds),
+                Target::Row(Unit::Page(mr(1)), At::Before),
+                &tab_of
+            )
+            .is_some()
         );
         drop(
             &mut g,
@@ -1029,12 +982,14 @@ mod tests {
             Target::List(List::Tab("tasks".into())),
         )
         .unwrap();
-        drop(&mut g, Unit::Group(rel), Target::List(requests())).unwrap();
-        assert!(g.shared.is_empty());
+        assert_eq!(
+            g.find(&Unit::Page(issue(7))),
+            Some((List::Tab("tasks".into()), 0))
+        );
     }
 
     #[test]
-    fn a_group_moved_to_groups_goes_to_its_bottom_and_pages_never_stand_there() {
+    fn groups_stand_in_order_in_groups_and_pages_never_at_its_top() {
         let mut g = tree(&[mr(1), mr(2), mr(3)]);
         let a = g.start(&requests(), &[mr(1)]);
         let b = g.start(&requests(), &[mr(2)]);
@@ -1076,7 +1031,7 @@ mod tests {
         assert!(g.step(&Unit::Group(b), false));
         assert_eq!(g.find(&Unit::Group(b)), Some((List::Groups, 1)));
         assert!(!g.step(&Unit::Group(b), false));
-        // Ungrouped at Groups' top, its pages go home to their tab.
+        // Ungrouped, its pages go home to their tab.
         g.ungroup(a, &tab_of);
         assert_eq!(g.find(&Unit::Page(mr(1))), Some((requests(), 1)));
     }
@@ -1089,7 +1044,6 @@ mod tests {
         let sub = g.subgroup(a).unwrap();
         g.get_mut(a).unwrap().name = "Release 2.5".into();
         g.get_mut(sub).unwrap().shut = true;
-        drop(&mut g, Unit::Group(a), Target::List(List::Groups)).unwrap();
         let line = g.line().unwrap();
         assert!(!line.contains('\t'));
         let back = Groups::read(&line, &open(&items)).unwrap();
@@ -1101,7 +1055,16 @@ mod tests {
         let fewer = Groups::read(&line, &open(&[mr(2)])).unwrap();
         assert_eq!(fewer.order(), vec![mr(2)]);
         assert!(fewer.any());
-        // What an earlier build wrote: flat groups by their pages.
+        // A group an earlier build kept under a tab: at the bottom of Groups.
+        let under = format!(
+            r#"tree={{"tabs":[["requests",["{}",{{"name":"Old","kids":["{}"]}}]]]}}"#,
+            mr(1).text().replace('"', "\\\""),
+            mr(2).text().replace('"', "\\\""),
+        );
+        let read = Groups::read(&under, &open(&items)).unwrap();
+        assert_eq!(read.list(&requests()).unwrap(), &vec![Node::Page(mr(1))]);
+        assert_eq!(read.all(&List::Groups)[0].1.name, "Old");
+        // What an earlier build still wrote: flat groups by their pages.
         let old = format!(
             r#"groups=[{{"name":"Old","shut":true,"items":["{}"]}}]"#,
             mr(2).text().replace('"', "\\\"")
@@ -1109,6 +1072,7 @@ mod tests {
         let read = Groups::read(&old, &open(&items)).unwrap();
         let (list, _) = read.find(&Unit::Page(mr(2))).unwrap();
         assert!(matches!(list, List::Group(_)));
+        assert_eq!(read.all(&List::Groups).len(), 1);
         assert!(Groups::read("code.file{}", &open(&items)).is_none());
         let key = Unit::Group(3).key();
         assert_eq!(Unit::read(&key), Some(Unit::Group(3)));

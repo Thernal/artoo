@@ -378,7 +378,7 @@ impl Workspace {
         let (row_label, row_tip) = match &named {
             Some(name) => (
                 super::nav::named_label(&row.label, name),
-                format!("{}  named by you", row.tip),
+                format!("{}\nNamed by you \u{b7} Rename\u{2026}", row.tip),
             ),
             None => (row.label.clone(), row.tip.clone()),
         };
@@ -458,7 +458,8 @@ impl Workspace {
                 .min_w_0()
                 .flex()
                 .items_center()
-                .gap(px(6.))
+                // A space's width between them, as the row's words have it.
+                .gap(px(4.))
                 .children((!number.is_empty()).then(|| div().flex_none().child(number)))
                 .child(field)
                 .into_any_element(),
@@ -481,7 +482,10 @@ impl Workspace {
                 &self.label_name,
                 true,
                 "Name",
-                super::input::Look::default(),
+                super::input::Look {
+                    strong: true,
+                    ..Default::default()
+                },
                 cx.entity().downgrade(),
             ))
             .on_mouse_down_out(cx.listener(|this, _: &gpui::MouseDownEvent, _, cx| {
@@ -630,6 +634,11 @@ impl Workspace {
         let (next, previous) = self.open_steps();
         // A row as the menu draws it, with what a drop on it does.
         let to_open = |open: OpenRow, drops: Drops, pinned: bool, cx: &Context<Self>| Open {
+            dragging: match (dragged, &open.head, &open.item) {
+                (Some(Unit::Group(id)), Some((head, _)), _) => id == head,
+                (Some(Unit::Page(page)), None, Some(item)) => page == item,
+                _ => false,
+            },
             // Where it stands in the order opened (Design round 67, A2): a place's own page (Code's file) last, as The
             // Design's Open has it.
             order: (open.item.as_ref())
@@ -647,10 +656,11 @@ impl Workspace {
                         None
                     }
                 }),
-            // Just pinned here: lit a moment (Design round 49).
-            lit: pinned
-                && open.head.is_none()
-                && (open.item.as_ref()).is_some_and(|key| self.pin_lit(key)),
+            // Just pinned here, or just moved into a group: lit a moment (The Design's 18 and 24, `.just`).
+            lit: open.head.is_none()
+                && (open.item.as_ref()).is_some_and(|key| {
+                    (pinned && self.pin_lit(key)) || self.moved_lit.as_ref() == Some(key)
+                }),
             // Each by the icon its owner draws: Code's file by its own (#95).
             icon: open.icon,
             picked: open

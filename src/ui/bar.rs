@@ -281,7 +281,7 @@ impl Workspace {
     }
 
     /// The project's name ⌘-clicked (Design round 67, D2): the project and each folder it lives in, up to the disk,
-    /// each with where it is; one picked opens in Finder.
+    /// each with where it is, under "Show in Finder"; one picked opens in Finder.
     pub(super) fn folders_menu(&mut self, at: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
         use super::menu::{Act, Entry};
         let Some(root) = self.root.clone() else {
@@ -322,11 +322,11 @@ impl Workspace {
                 _ => entry.icon("folder"),
             }
         });
-        let foot = Entry::off("Each opens in Finder.").icon("finder");
+        // Said plainly (the owner, 2026-12-19: "lives in" said nothing): what a row does is the menu's title.
         self.open_headed(
             at,
-            format!("{project} lives in"),
-            vec![folders.collect(), vec![foot]],
+            "Show in Finder",
+            vec![folders.collect()],
             // The Design's proxy menu: 252 wide.
             252.,
             cx,

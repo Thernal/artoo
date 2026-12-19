@@ -97,6 +97,9 @@ pub struct Words {
     pub more_tip: Option<SharedString>,
     /// Work under way (`Reverting !412…`): a spinner in the mark, its time not running until it is settled.
     pub working: bool,
+    /// How many bytes of the text, from its start, name what it is about, in bold (The Design's `<b>!412</b> moved
+    /// to Release 2.5`).
+    pub lead: usize,
 }
 
 /// One fact of a toast's body: a glyph before it, or drawn as a pill.
@@ -144,6 +147,14 @@ impl Words {
         Self {
             text: text.into(),
             ..Self::default()
+        }
+    }
+
+    /// The first `bytes` of the text in bold: what it is about (`!412` moved to Release 2.5).
+    pub fn lead(self, bytes: usize) -> Self {
+        Self {
+            lead: bytes,
+            ..self
         }
     }
 
@@ -889,7 +900,10 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
                     let bold = flat.bold.min(title.len());
                     (title, bold)
                 }
-                (None, None) => (title, 0),
+                (None, None) => {
+                    let lead = words.lead.min(title.len());
+                    (title, lead)
+                }
             };
             let bold = gpui::HighlightStyle {
                 font_weight: Some(gpui::FontWeight::SEMIBOLD),
