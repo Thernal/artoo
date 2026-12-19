@@ -54,10 +54,11 @@ impl Laid for FilePins {
             line,
             row: Row::Composer,
         });
-        notes
+        // The marker's card right under its line, over what is said there (The Design's 31, round 91 D3).
+        go.into_iter()
+            .chain(notes)
             .chain(comments)
             .chain(self.fixed.iter().copied())
-            .chain(go)
             .collect()
     }
 

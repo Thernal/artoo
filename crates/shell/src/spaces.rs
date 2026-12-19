@@ -63,30 +63,70 @@ pub struct DragSpace(pub Space);
 
 /// What follows the pointer while a row is dragged: its glyph and its words, under the pointer, so the row it is over
 /// shows what a drop would do.
-struct Ghost(SharedString, Option<(&'static str, gpui::Rgba)>);
+struct Ghost(
+    SharedString,
+    Option<(&'static str, gpui::Rgba, f32)>,
+    Option<usize>,
+);
+
+/// The Design's `.ghost` turn, `rotate(-1.5deg)`: its right end a little up.
+const TILT: f32 = -1.5;
 
 impl Render for Ghost {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        // The Design's `.ghost`: a row's size and type, its glyph 15 and 10 before its words, lifted off the menu, at
-        // most 250 wide.
+    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        // The Design's `.ghost`: a row's size and type, its glyph 15 and 10 before its words, at most 250 wide, lifted
+        // off the menu and turned 1.5° (td-023). gpui turns no box and no words, so the canvas draws them: the card and
+        // its ring as a turned outline, the glyph turned, each letter where the turn puts it. Its shadow, 24 soft,
+        // stays square.
+        let size = px(13.);
+        let font = gpui::Font {
+            weight: FontWeight::MEDIUM,
+            ..gpui::font(theme::ui_font())
+        };
+        let run = |len| gpui::TextRun {
+            len,
+            font: font.clone(),
+            color: theme::text().into(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let lead = self.1.map_or(0., |(_, _, side)| side + 10.);
+        let shaper = window.text_system();
+        let shape =
+            |text: String| shaper.shape_line(text.clone().into(), size, &[run(text.len())], None);
+        // A group's count after its name, 10 apart, small and quiet (`.cnt`).
+        let count = self.2.map(|n| {
+            let text = n.to_string();
+            let run = gpui::TextRun {
+                len: text.len(),
+                font: gpui::font(theme::ui_font()),
+                color: theme::faint().into(),
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            shaper.shape_line(text.into(), px(12.), &[run], None)
+        });
+        let tail = count.as_ref().map_or(0., |c| 10. + f32::from(c.width));
+        let room = px(250. - 16. - lead - tail);
+        let mut line = shape(self.0.to_string());
+        // Too long: cut at its end, as a row's words are.
+        let chars: Vec<char> = self.0.chars().collect();
+        let mut keep = chars.len();
+        while line.width > room && keep > 0 {
+            keep -= 1;
+            line = shape(format!(
+                "{}\u{2026}",
+                chars[..keep].iter().collect::<String>().trim_end()
+            ));
+        }
+        let glyph = self.1;
         div().pt(px(30.)).pl(px(24.)).child(
             div()
+                .w(px(16. + lead + tail) + line.width)
                 .h(px(28.))
-                .max_w(px(250.))
-                .px(px(8.))
-                .flex()
-                .items_center()
-                .gap(px(10.))
-                .children(self.1.map(|(glyph, hue)| {
-                    icons::icon(glyph)
-                        .size(px(ROW_GLYPH))
-                        .flex_none()
-                        .text_color(hue)
-                }))
                 .rounded(px(6.))
-                .bg(theme::hover_card())
-                .border_1()
-                .border_color(theme::float_ring())
                 .shadow(vec![gpui::BoxShadow {
                     color: gpui::Rgba {
                         r: 0.,
@@ -100,11 +140,117 @@ impl Render for Ghost {
                     spread_radius: px(0.),
                     inset: false,
                 }])
-                .text_size(px(13.))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(theme::text())
-                .child(hover::cut("drag-ghost", self.0.clone())),
+                .child(
+                    canvas(
+                        |_, _, _| (),
+                        move |bounds, _, window, cx| {
+                            turned(bounds, glyph, lead, &line, count.as_ref(), window, cx)
+                        },
+                    )
+                    .size_full(),
+                ),
         )
+    }
+}
+
+/// The ghost in `bounds`, turned by `TILT` round its middle: its card, its ring outside it, its glyph, its words, a
+/// group's count.
+fn turned(
+    bounds: gpui::Bounds<gpui::Pixels>,
+    glyph: Option<(&'static str, gpui::Rgba, f32)>,
+    lead: f32,
+    line: &gpui::ShapedLine,
+    count: Option<&gpui::ShapedLine>,
+    window: &mut Window,
+    cx: &mut gpui::App,
+) {
+    let angle = TILT.to_radians();
+    let (sin, cos) = angle.sin_cos();
+    let middle = bounds.center();
+    let turn = |x: f32, y: f32| {
+        let (dx, dy) = (x - f32::from(middle.x), y - f32::from(middle.y));
+        point(
+            middle.x + px(dx * cos - dy * sin),
+            middle.y + px(dx * sin + dy * cos),
+        )
+    };
+    // The card's outline, its corners 6 round, `grow` outside its edge.
+    let outline = |grow: f32| {
+        let r = 6. + grow;
+        let (left, top) = (
+            f32::from(bounds.left()) - grow,
+            f32::from(bounds.top()) - grow,
+        );
+        let (right, bottom) = (
+            f32::from(bounds.right()) + grow,
+            f32::from(bounds.bottom()) + grow,
+        );
+        let corners = [
+            (right - r, top + r, -90f32),
+            (right - r, bottom - r, 0.),
+            (left + r, bottom - r, 90.),
+            (left + r, top + r, 180.),
+        ];
+        (corners.iter())
+            .flat_map(|&(x, y, from)| {
+                (0..=6).map(move |i| {
+                    let a = (from + 15. * i as f32).to_radians();
+                    (x + r * a.cos(), y + r * a.sin())
+                })
+            })
+            .map(|(x, y)| turn(x, y))
+            .collect::<Vec<_>>()
+    };
+    let mut card = gpui::PathBuilder::fill();
+    card.add_polygon(&outline(0.), true);
+    if let Ok(path) = card.build() {
+        window.paint_path(path, theme::hover_card());
+    }
+    let mut ring = gpui::PathBuilder::stroke(px(1.));
+    ring.add_polygon(&outline(0.5), true);
+    if let Ok(path) = ring.build() {
+        window.paint_path(path, theme::float_ring());
+    }
+    if let Some((name, hue, side)) = glyph {
+        let at = gpui::Bounds::new(
+            point(bounds.left() + px(8.), bounds.top() + px((28. - side) / 2.)),
+            gpui::size(px(side), px(side)),
+        );
+        let scale = window.scale_factor();
+        let matrix = gpui::TransformationMatrix::unit()
+            .translate(middle.scale(scale))
+            .rotate(gpui::radians(angle))
+            .translate(middle.scale(-scale));
+        let path = SharedString::from(format!("icons/{name}.svg"));
+        window
+            .paint_svg(at, path, None, matrix, hue.into(), cx)
+            .ok();
+    }
+    // Each letter where the turn puts it, on its line's baseline, the line's middle the card's.
+    let mut words = |line: &gpui::ShapedLine, x: f32, color: gpui::Hsla| {
+        let baseline = f32::from(
+            bounds.top() + (bounds.size.height - line.ascent - line.descent) / 2. + line.ascent,
+        );
+        for run in &line.runs {
+            for g in &run.glyphs {
+                let at = turn(
+                    x + f32::from(g.position.x),
+                    baseline + f32::from(g.position.y),
+                );
+                window
+                    .paint_glyph(at, run.font_id, g.id, line.font_size, color)
+                    .ok();
+            }
+        }
+    };
+    let x = f32::from(bounds.left()) + 8. + lead;
+    words(line, x, theme::text().into());
+    if let Some(count) = count {
+        words(
+            count,
+            x + f32::from(line.width) + 10.,
+            theme::faint().into(),
+        );
     }
 }
 
@@ -114,6 +260,8 @@ impl Render for Ghost {
 struct DragRow {
     key: SharedString,
     label: SharedString,
+    /// A group's: how many pages it holds, after its name in the ghost.
+    count: Option<usize>,
 }
 
 /// The row a drop would take in: the accent, faint, over its words.
@@ -228,19 +376,24 @@ fn zones(
 
 /// The row's drag: its words follow the pointer, and the tab learns which row it is (`spaces::set_dragging`).
 fn drag_of(key: SharedString, label: SharedString) -> DragRow {
-    DragRow { key, label }
+    DragRow {
+        key,
+        label,
+        count: None,
+    }
 }
 
 fn ghost(drag: &DragRow, cx: &mut gpui::App) -> gpui::Entity<Ghost> {
     artoo_shell_api::spaces::set_dragging(cx, drag.key.clone());
-    cx.new(|_| Ghost(drag.label.clone(), key_glyph(&drag.key)))
+    cx.new(|_| Ghost(drag.label.clone(), key_glyph(&drag.key), drag.count))
 }
 
 /// The glyph of the row a key names, in its place's colour, as its row draws it: a request's, a branch's, a file's
 /// (a pinned page's by the page it names); a group's chevron.
-fn key_glyph(key: &str) -> Option<(&'static str, gpui::Rgba)> {
+fn key_glyph(key: &str) -> Option<(&'static str, gpui::Rgba, f32)> {
+    // A group's chevron 12 (The Design's `.lz-ghost .gch`).
     if key.starts_with("group=") {
-        return Some(("chevron-right", theme::quiet()));
+        return Some(("chevron-right", theme::quiet(), 12.));
     }
     // A pinned page's key holds its page's route: `pin{"project":…,"item":"requests.request{…}"}`.
     let route = key.split_once("\"item\":\"").map_or(key, |(_, item)| item);
@@ -250,7 +403,7 @@ fn key_glyph(key: &str) -> Option<(&'static str, gpui::Rgba)> {
         "code" => ("code", "file"),
         _ => return None,
     };
-    Some((glyph, space_hue(place)))
+    Some((glyph, space_hue(place), ROW_GLYPH))
 }
 
 /// A group's head (#246, Design round 48): its chevron, its name — or the field it is typed in — and how many pages
@@ -275,7 +428,10 @@ fn group_head(
     let (click, menu_row) = (host.clone(), host.clone());
     let key = open.key.clone();
     let row = row_id(id, &open);
-    let drag = drag_of(key.clone(), open.label.clone().into());
+    let drag = DragRow {
+        count: Some(head.count),
+        ..drag_of(key.clone(), open.label.clone().into())
+    };
     let drops = zones(host, space, &row, key, open.drops);
     let (hot, menu_of) = (menu_open_on(&row), row.clone());
     div()
@@ -530,20 +686,26 @@ impl Render for RailTip {
     }
 }
 
-/// The menu in its sections (Design round 77): the places, each a row; Pinned after them, before Open, while it holds a
-/// page; Open, what is open in each place under a head of its own — its glyph in its hue, its name, its count — which
-/// folds it; Groups last, while it holds a group. Folded to its icons, the places, then a rule and every page open as its
-/// glyph (Design round 67, B1).
 /// Where Open's ⋯ opens its menu: beside it, its first row level with it (The Design's).
 fn more_menu_at(b: gpui::Bounds<gpui::Pixels>) -> gpui::Point<gpui::Pixels> {
     point(b.right() + px(8.), b.top() - px(1.))
 }
 
+thread_local! {
+    /// A group dragged over the list's end, where a drop puts it last in Groups: Groups lights (The Design's 33).
+    static END_LIT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The menu in its sections (Design round 77): the places, each a row; Pinned after them, before Open, while it holds a
+/// page; Open, what is open in each place under a head of its own — its glyph in its hue, its name, its count — which
+/// folds it; Groups last, while it holds a group, lit with the line at its end while `groups_lit`. Folded to its icons,
+/// the places, then a rule and every page open as its glyph (Design round 67, B1).
 fn sections(
     drawn: Vec<Drawn>,
     named: bool,
     flat: bool,
     menu_at: Option<gpui::Point<gpui::Pixels>>,
+    groups_lit: bool,
     host: &Rc<dyn SpacesHost>,
 ) -> Vec<AnyElement> {
     let (pinned, grouped) = (
@@ -601,12 +763,11 @@ fn sections(
                     true => (&mut pinned_part, "menu-section-pinned", "Pinned"),
                     false => (&mut groups_part, "menu-section-groups", "Groups"),
                 };
-                // Pinned's head at its box's top, the room above it the box's own (it lights on a drag); Groups' 10
+                // Each head at its box's top, the room above it the box's own (it lights on a drag); Groups' 10
                 // further down (`.gsec`).
                 part.push(
                     section(id, title, Some((d.shut, host.clone(), d.space)))
-                        .when(d.space == pinned, |s| s.mt(px(0.)))
-                        .when(d.space == grouped, |s| s.mt(px(23.)))
+                        .mt(px(0.))
                         .into_any_element(),
                 );
                 part.extend(d.opens);
@@ -763,7 +924,38 @@ fn sections(
         );
         out.extend(open_part);
     }
-    out.extend(groups_part);
+    // A group dragged to the list's end lights the whole section, the line at its end where it would go (The Design's
+    // 33, `.gsec.lz-drop` and `.lz-line`).
+    if !groups_part.is_empty() {
+        out.push(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(1.))
+                .mx(px(-1.))
+                .mb(px(-1.))
+                .mt(px(22.))
+                .border_1()
+                .border_color(gpui::transparent_black())
+                .rounded(px(7.))
+                .children(groups_part)
+                .when(groups_lit, |s| {
+                    s.bg(theme::tint(theme::T::Accent, 8))
+                        .border_color(theme::tint(theme::T::Accent, 45))
+                        .child(
+                            div()
+                                .flex_none()
+                                .h(px(2.))
+                                .mt(px(1.))
+                                .mb(px(4.))
+                                .mx(px(8.))
+                                .rounded(px(1.))
+                                .bg(theme::accent_mark()),
+                        )
+                })
+                .into_any_element(),
+        );
+    }
     out
 }
 
@@ -1215,63 +1407,70 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                             .child(open.label)
                             .into_any_element(),
                     })
-                    .children(open.agent.map(|(badge, waiting)| {
-                        div()
-                            .flex_none()
-                            .flex()
-                            .items_center()
-                            .gap(px(4.))
-                            .child(badge)
-                            .when(waiting > 0, |s| {
-                                s.child(
-                                    div()
-                                        .text_size(px(11.))
-                                        .text_color(theme::faint())
-                                        .child(waiting.to_string()),
-                                )
-                            })
-                    }))
-                    .children(open.call.filter(|_| !marked).map(|what| {
-                        let dot = artoo_ui_kit::components::dot_in(theme::warning())
-                            .id(SharedString::from(format!("{row}-call")));
-                        match open.call_line {
-                            Some(line) => dot.tip_two(what, line),
-                            None => dot.tip(what),
+                    // What the row says at its end: an agent, a call, a command that ended, a count, its dots, a
+                    // pinned page's mark. Under the pointer its × comes over them in their place, and they hide where
+                    // they stand: nothing moves (td-027); a row with nothing there cuts its words for the ×.
+                    .when(!editing, |s| {
+                        let mut ends: Vec<AnyElement> = Vec::new();
+                        if let Some((badge, waiting)) = open.agent {
+                            ends.push(
+                                div()
+                                    .flex_none()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(4.))
+                                    .child(badge)
+                                    .when(waiting > 0, |s| {
+                                        s.child(
+                                            div()
+                                                .text_size(px(11.))
+                                                .text_color(theme::faint())
+                                                .child(waiting.to_string()),
+                                        )
+                                    })
+                                    .into_any_element(),
+                            );
                         }
-                    }))
-                    // A part's glyph at the end: a command that ended while the page was away (#260).
-                    .children(
-                        open.end
-                            .filter(|_| !editing)
-                            .map(|(glyph, color, title, line)| {
+                        if let Some(what) = open.call.filter(|_| !marked) {
+                            let dot = artoo_ui_kit::components::dot_in(theme::warning())
+                                .id(SharedString::from(format!("{row}-call")));
+                            ends.push(match open.call_line {
+                                Some(line) => dot.tip_two(what, line).into_any_element(),
+                                None => dot.tip(what).into_any_element(),
+                            });
+                        }
+                        // A part's glyph at the end: a command that ended while the page was away (#260).
+                        if let Some((glyph, color, title, line)) = open.end {
+                            ends.push(
                                 div()
                                     .id(SharedString::from(format!("{row}-end")))
                                     .flex_none()
                                     .child(icons::icon(glyph).size(px(12.)).text_color(color))
                                     .tip_two(title, line)
-                            }),
-                    )
-                    .children(open.count.filter(|_| !editing).map(|n| {
-                        div()
-                            .flex_none()
-                            .text_size(px(11.))
-                            .text_color(theme::faint())
-                            .child(n.to_string())
-                    }))
-                    .children(
-                        (open.drafts && !editing).then(|| dot(theme::agent(), "Unsent drafts")),
-                    )
-                    .children(
-                        (open.news && !editing && !marked)
-                            .then(|| dot(theme::accent(), "New activity")),
-                    )
-                    // A pinned page's mark, in the slot its × takes under the pointer.
-                    .children(
-                        open.mark
-                            .filter(|_| !editing && !closes)
-                            .map(|(mark, project)| {
-                                // The Design's `.pj`: a 16 slot, the mark 14 at 85 %, the dot 6 on its corner ringed
-                                // in the menu's ground.
+                                    .into_any_element(),
+                            );
+                        }
+                        if let Some(n) = open.count {
+                            ends.push(
+                                div()
+                                    .flex_none()
+                                    .text_size(px(11.))
+                                    .text_color(theme::faint())
+                                    .child(n.to_string())
+                                    .into_any_element(),
+                            );
+                        }
+                        if open.drafts {
+                            ends.push(dot(theme::agent(), "Unsent drafts").into_any_element());
+                        }
+                        if open.news && !marked {
+                            ends.push(dot(theme::accent(), "New activity").into_any_element());
+                        }
+                        // A pinned page's mark, in the slot its × takes under the pointer.
+                        if let Some((mark, project)) = open.mark {
+                            // The Design's `.pj`: a 16 slot, the mark 14 at 85 %, the dot 6 on its corner ringed in
+                            // the menu's ground.
+                            ends.push(
                                 div()
                                     .id(SharedString::from(format!("{row}-mark")))
                                     .relative()
@@ -1294,34 +1493,69 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                                             .bg(color)
                                     }))
                                     .tip(project)
-                            }),
-                    )
-                    // Its room only while it shows: a row not on reads to the menu's edge (the design).
-                    .when(!editing && closes, |s| {
+                                    .into_any_element(),
+                            );
+                        }
+                        if ends.is_empty() && !closes {
+                            return s;
+                        }
+                        let side = if marked { 16. } else { 18. };
                         s.child(
                             div()
-                                .id(SharedString::from(format!("{row}-close")))
+                                .relative()
                                 .flex_none()
-                                .size(px(if marked { 16. } else { 18. }))
-                                .when(marked, |s| s.ml(px(4.)))
+                                .min_h(px(18.))
                                 .flex()
                                 .items_center()
-                                .justify_center()
-                                .rounded(px(4.))
-                                .hover(|s| s.bg(theme::hover()))
-                                .child(icons::icon("x").size(px(12.)).text_color(theme::faint()))
-                                .tooltip_show_delay(hover::LONG)
-                                .tooltip(move |_, cx| {
-                                    let tip = if marked {
-                                        "Close in every project  ⌘W"
-                                    } else {
-                                        "Close  ⌘W"
-                                    };
-                                    cx.new(|_| Tip(tip)).into()
-                                })
-                                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                                .on_click(move |_: &ClickEvent, window, cx| {
-                                    close.close(space, n, window, cx)
+                                .when(closes, |s| s.min_w(px(side)))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(10.))
+                                        .when(closes, |s| s.opacity(0.))
+                                        .children(ends),
+                                )
+                                .when(closes, |s| {
+                                    s.child(
+                                        div()
+                                            .absolute()
+                                            .right_0()
+                                            .top_0()
+                                            .bottom_0()
+                                            .flex()
+                                            .items_center()
+                                            .child(
+                                                div()
+                                                    .id(SharedString::from(format!("{row}-close")))
+                                                    .size(px(side))
+                                                    .flex()
+                                                    .items_center()
+                                                    .justify_center()
+                                                    .rounded(px(4.))
+                                                    .hover(|s| s.bg(theme::hover()))
+                                                    .child(
+                                                        icons::icon("x")
+                                                            .size(px(12.))
+                                                            .text_color(theme::faint()),
+                                                    )
+                                                    .tooltip_show_delay(hover::LONG)
+                                                    .tooltip(move |_, cx| {
+                                                        let tip = if marked {
+                                                            "Close in every project  ⌘W"
+                                                        } else {
+                                                            "Close  ⌘W"
+                                                        };
+                                                        cx.new(|_| Tip(tip)).into()
+                                                    })
+                                                    .on_mouse_down(MouseButton::Left, |_, _, cx| {
+                                                        cx.stop_propagation()
+                                                    })
+                                                    .on_click(move |_: &ClickEvent, window, cx| {
+                                                        close.close(space, n, window, cx)
+                                                    }),
+                                            ),
+                                    )
                                 }),
                         )
                     })
@@ -1415,7 +1649,19 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                 .into_any_element()
         })
         .collect::<Vec<_>>();
-    let under = Some(sections(drawn, named, menu.flat, menu.menu_at, &host));
+    // Groups lit only while the list's end takes a group under the pointer.
+    if !menu.end.onto {
+        END_LIT.with(|l| l.set(false));
+    }
+    let groups_lit = menu.end.onto && END_LIT.with(std::cell::Cell::get);
+    let under = Some(sections(
+        drawn,
+        named,
+        menu.flat,
+        menu.menu_at,
+        groups_lit,
+        &host,
+    ));
     let mut drawn: Option<Vec<AnyElement>> = None;
     // After the last space, while a group dragged there would go to the Groups tab (Design round 48, M3).
     let end = menu.end.onto.then(|| {
@@ -1426,14 +1672,17 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
             .flex_none()
             .h(px(28.))
             .mx(px(8.))
-            .flex()
-            .items_center()
-            .justify_end()
-            .border_t_2()
-            .border_color(gpui::transparent_black())
+            // Groups' line takes 7 under its rows while lit: the zone stays where the pointer is.
+            .when(groups_lit, |s| s.mt(px(-7.)))
             .can_drop(|dragged, _, _| dragged.is::<DragRow>())
-            .drag_over::<DragRow>(|s, _, _, _| s.border_color(theme::accent_mark()))
+            .on_drag_move::<DragRow>(|e, window, _| {
+                let over = e.bounds.contains(&e.event.position);
+                if END_LIT.with(|l| l.replace(over)) != over {
+                    window.refresh();
+                }
+            })
             .on_drop(move |dragged: &DragRow, window, cx| {
+                END_LIT.with(|l| l.set(false));
                 host.dropped_on(
                     dragged.key.clone(),
                     artoo_shell_api::spaces::GROUPS,

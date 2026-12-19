@@ -634,8 +634,14 @@ impl Workspace {
         let (next, previous) = self.open_steps();
         // A row as the menu draws it, with what a drop on it does.
         let to_open = |open: OpenRow, drops: Drops, pinned: bool, cx: &Context<Self>| Open {
+            // A group dragged: faint with all it holds, as The Design's 33 draws it.
             dragging: match (dragged, &open.head, &open.item) {
-                (Some(Unit::Group(id)), Some((head, _)), _) => id == head,
+                (Some(Unit::Group(id)), Some((head, _)), _) => {
+                    groups.within(&List::Group(*head), *id)
+                }
+                (Some(Unit::Group(id)), None, Some(item)) if open.depth > 0 => groups
+                    .of(item)
+                    .is_some_and(|g| groups.within(&List::Group(g.id), *id)),
                 (Some(Unit::Page(page)), None, Some(item)) => page == item,
                 _ => false,
             },

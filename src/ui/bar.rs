@@ -322,11 +322,19 @@ impl Workspace {
                 _ => entry.icon("folder"),
             }
         });
+        // Another project from here too (the owner, 2026-12-20): the projects filtered as you type, a path, Browse,
+        // as the list of projects' Add a project… and ⌘T open them.
+        let open = Entry::new(
+            "Open a project…",
+            Act::new(|this, _, cx| this.search(super::palette_lists::PROJECTS, cx)),
+        )
+        .icon("folder-plus")
+        .key("⌘T");
         // Said plainly (the owner, 2026-12-19: "lives in" said nothing): what a row does is the menu's title.
         self.open_headed(
             at,
             "Show in Finder",
-            vec![folders.collect()],
+            vec![folders.collect(), vec![open]],
             // The Design's proxy menu: 252 wide.
             252.,
             cx,

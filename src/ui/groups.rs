@@ -265,7 +265,7 @@ impl Groups {
     }
 
     /// Whether `list` is group `id` or inside it.
-    fn within(&self, list: &List, id: u64) -> bool {
+    pub(super) fn within(&self, list: &List, id: u64) -> bool {
         match list {
             List::Group(g) if *g == id => true,
             List::Group(g) => self

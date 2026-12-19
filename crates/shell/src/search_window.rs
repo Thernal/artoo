@@ -666,7 +666,12 @@ impl Machine {
                 _ => {}
             }
         }
-        // A command whose words match ranks above what shares its word (#192): the commands come first.
+        // A command whose words match ranks above what shares its word (#192): the commands come first. What a scope
+        // offers to do (Browse plugins for the words) comes last, under Actions (The Design's 32 and 236).
+        let (actions, mut items): (Vec<Item>, Vec<Item>) = items
+            .into_iter()
+            .partition(|i| i.group.as_ref() == "Actions");
+        items.extend(actions);
         items
     }
 

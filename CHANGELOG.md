@@ -46,6 +46,13 @@ for someone using the app, not for someone reading the code; the commits follow 
   space apart; a renamed page's tooltip has its title over "Named by you · Rename…".
 - **The project's head drops its chevron**, ⌘-click on it heads its folders "Show in Finder", and a long project name
   is cut in its middle in the list of projects, its whole in the tooltip. Keys held over a page are never clipped.
+- **A dragged row is turned 1.5°**, as The Design's ghost is; a group's carries its count, and the group fades with
+  everything it holds. Dragged to the list's end, a group lights the whole Groups section with the line where it
+  goes. A row's × comes over its dots, count or mark in their place and hides them, so nothing moves under the
+  pointer.
+- **⌘-click on the project's name ends with Open a project…** (⌘T).
+- **The line marker** is a faint ring with an accent bar at its left, and its card sits right under the line, over
+  what is said there. In ⌘K, what a scope offers to do (Browse plugins for the words) comes last.
 - **⌘K and ⌘E as The Design's.** With nothing typed ⌘K lists what the page can do, then Recent, not what is open.
   Recent writes a request with its number and its author's face, a commit with its short id, a file with its type's
   icon and its line fainter. Keys are written with capital letters (⌥⇧⌘C). ⌘E opens on the place before the one on

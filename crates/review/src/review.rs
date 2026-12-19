@@ -466,7 +466,8 @@ impl Review {
                     .into_any_element();
             }
             if outlined {
-                // Over the row, so its height stays the line's.
+                // Over the row, so its height stays the line's: the accent's 45 tint round it, a 2 wide accent bar at
+                // its left (The Design's `.dr.pz-mark`).
                 return div()
                     .relative()
                     .w_full()
@@ -476,7 +477,16 @@ impl Review {
                             .absolute()
                             .inset_0()
                             .border_1()
-                            .border_color(theme::focus()),
+                            .border_color(theme::tint(theme::T::Accent, 45)),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .top_0()
+                            .bottom_0()
+                            .w(px(2.))
+                            .bg(theme::focus()),
                     )
                     .into_any_element();
             }
