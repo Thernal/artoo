@@ -29,6 +29,9 @@ pub struct TitleBar {
     pub path_at: f32,
     /// Settings is open: the header says where you are and nothing else (Design round 66, A4).
     pub settings: bool,
+    /// The tool stripe is at the window's right: the header ends over the page's end, the stripe's column empty
+    /// above it (The Design's search field ends 4 inside the page).
+    pub stripe: bool,
 }
 
 /// What a click on the title bar does.

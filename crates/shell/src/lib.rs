@@ -27,8 +27,15 @@ pub fn project_head(
     projects: Vec<artoo_shell_api::tabs::TabInfo>,
     host: std::rc::Rc<dyn artoo_shell_api::title::TitleHost>,
     folded: bool,
+    lit: bool,
 ) -> gpui::AnyElement {
-    title::project_head(repo, projects, host, folded)
+    title::project_head(repo, projects, host, folded, lit)
+}
+
+/// Where the project's head opens its menus (under its edge): while the window's menu was opened there, the head is
+/// lit (The Design's `.ws.hot`).
+pub fn head_menu_at() -> Option<gpui::Point<gpui::Pixels>> {
+    title::head_menu_at()
 }
 
 /// The frame's renderers, for every window (the kits' wiring: `LocalX provides XImpl`), and the editors Artoo

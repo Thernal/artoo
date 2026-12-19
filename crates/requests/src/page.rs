@@ -432,7 +432,8 @@ impl Requests {
                 .gap(px(4.))
                 .text_size(px(12.))
                 .text_color(color)
-                .child(words)
+                // No words: what the caller puts in it alone, no gap before it.
+                .when(!words.is_empty(), |d| d.child(words))
         };
         let mut sections: Vec<Div> = Vec::new();
         // Who approved first, then who asked for changes, then who is still to answer (Design round 86).
@@ -457,12 +458,13 @@ impl Requests {
                         line()
                             .child(discussion::avatar(&r.name, mine, 16.))
                             .child(hover::cut(("overview-reviewer", ix), r.name.clone()).min_w_0())
+                            // The check before the word (the owner, 2026-12-19).
                             .child(
-                                end(word.to_owned(), color).children(
-                                    (r.said == "approved").then(|| {
+                                end(String::new(), color)
+                                    .children((r.said == "approved").then(|| {
                                         icons::icon("check").size(px(13.)).text_color(color)
-                                    }),
-                                ),
+                                    }))
+                                    .child(word),
                             )
                     }),
                 ),

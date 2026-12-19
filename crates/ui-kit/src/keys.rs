@@ -398,23 +398,40 @@ pub fn hint() -> Option<Div> {
 /// `spec` as a cap over a control's corner while ⌘ is held (#193), whatever modifiers `spec` has: placed over what is
 /// there, so nothing moves. The control it is put in must be `relative`.
 pub fn held_cap(spec: &str) -> Option<Div> {
+    held_badge(spec).map(|cap| cap.top(px(-8.)).right(px(-6.)))
+}
+
+/// `held_cap` inside a field: at its right, 6 in, halfway down (The Design's `.inp .kbd`).
+pub fn field_cap(spec: &str) -> Option<Div> {
+    held_badge(spec).map(|cap| cap.top_0().bottom_0().my_auto().right(px(6.)))
+}
+
+/// The Design's held key (round 76, A2): a small dark button in white — 18 high, 5 in, its hairline edge and a shadow
+/// under it, 500 at 11 px — opaque over what is under it.
+fn held_badge(spec: &str) -> Option<Div> {
     held().is_some().then(|| {
         div()
             .absolute()
-            .right(px(-3.))
-            .bottom(px(-5.))
-            .h(px(15.))
-            .px(px(3.))
+            .h(px(18.))
+            .min_w(px(18.))
+            .px(px(5.))
             .flex()
             .items_center()
+            .justify_center()
             .rounded(px(4.))
             .border_1()
-            .border_color(theme::border())
-            .bg(theme::panel())
-            .shadow_sm()
-            .text_size(px(10.))
+            .border_color(theme::overlay(25))
+            .bg(theme::chip())
+            .shadow(vec![gpui::BoxShadow {
+                color: gpui::rgba(0x0000_0099).into(),
+                offset: gpui::point(px(0.), px(1.)),
+                blur_radius: px(4.),
+                spread_radius: px(0.),
+                inset: false,
+            }])
+            .text_size(px(11.))
             .font_weight(FontWeight::MEDIUM)
-            .text_color(theme::text())
+            .text_color(theme::on_accent())
             .whitespace_nowrap()
             // As the caps spell it: a letter in capitals (`A`, `⇧⌘↵`).
             .child(if platform::MAC {

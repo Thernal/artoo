@@ -330,7 +330,7 @@ fn row(item: &Route, services: &Services, cx: &App) -> Option<ItemRow> {
     Some(ItemRow {
         icon: artoo_ui_kit::icons::icon("pull-request")
             .size(px(16.))
-            .text_color(tint)
+            .text_color(artoo_ui_kit::icons::lit_or(tint))
             .into_any_element(),
         tip: label.clone(),
         label,

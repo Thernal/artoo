@@ -258,7 +258,8 @@ pub struct Layout {
 impl Default for Layout {
     fn default() -> Self {
         Self {
-            sidebar: 300.,
+            // The Design's `.cside`: 264 with its edge.
+            sidebar: 264.,
             branches: 180.,
             show_sidebar: true,
             side: Default::default(),

@@ -45,6 +45,7 @@ fn main() {
         .nth(1)
         .map(PathBuf::from)
         .filter(|p| p.is_dir() || git::Repo::open(p).is_ok());
+    artoo_core::platform::thin_text();
     ui::run(path, install);
 }
 

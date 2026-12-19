@@ -650,8 +650,8 @@ impl Workspace {
         });
     }
 
-    /// A pinned page's right click (Design round 77, A3): Rename…, Unpin, Move to ▸; Close in every project, Close
-    /// others.
+    /// A pinned page's right click (The Design's 16, round 77 A3): Rename…, Unpin, Move to ▸; Copy link; Close in
+    /// every project.
     pub(super) fn pinned_context(
         &mut self,
         key: &Route,
@@ -659,10 +659,6 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         use super::menu::{Act, Entry};
-        let others: Vec<Route> = (of(cx).pins.iter())
-            .map(Pin::key)
-            .filter(|k| k != key)
-            .collect();
         let (rename, unpin, close) = (key.clone(), key.clone(), key.clone());
         let first = vec![
             Entry::new(
@@ -713,18 +709,6 @@ impl Workspace {
             )
             .icon("x")
             .key("⌘W"),
-            if others.is_empty() {
-                Entry::off("Close others")
-            } else {
-                Entry::new(
-                    "Close others",
-                    Act::new(move |this, _, cx| {
-                        for key in &others {
-                            this.close_pinned(key, cx);
-                        }
-                    }),
-                )
-            },
         ];
         self.open_menu(at, vec![first, vec![copy], second], cx);
     }

@@ -35,9 +35,13 @@ pub fn version_rows(h: &History, new_from: Option<usize>, read: Option<usize>, a
     };
     // What changed since the version you read: its two ends say what they are, not from and to (Design A1).
     let since = read.is_some() && from == read && to == Some(latest);
+    // All changes is the latest version whole: its row lit (The Design's 13 and 14, `.crow.on`).
+    let all = matches!(h.selection, Selection::None);
+    // The Design's `.cs-sec`: its rows 2 apart.
     div()
         .flex()
         .flex_col()
+        .gap(px(2.))
         .children(h.versions.iter().enumerate().rev().map(|(ix, v)| {
             let role = if since {
                 None
@@ -49,7 +53,7 @@ pub fn version_rows(h: &History, new_from: Option<usize>, read: Option<usize>, a
                 None
             };
             // In a since-view the row picked is the one it ends at; the other says `you read`.
-            let chosen = role.is_some() || (since && Some(ix) == to);
+            let chosen = role.is_some() || (since && Some(ix) == to) || (all && ix == latest);
             let kind = match format::reason(&v.reason) {
                 "fetch" => "fetched",
                 "unknown" => "version",
@@ -114,12 +118,8 @@ pub fn version_rows(h: &History, new_from: Option<usize>, read: Option<usize>, a
                         .items_center()
                         .gap(px(4.))
                         .cut_in_tip()
-                        .child(kind.to_owned())
-                        .child(
-                            div()
-                                .text_color(theme::muted())
-                                .child(format!("· {}", format::when_word(v.time))),
-                        ),
+                        // One ink, as The Design's `.crow .nl`: `push · today`.
+                        .child(format!("{kind} · {}", format::when_word(v.time))),
                 )
                 .children(role.map(|r| tag(r, theme::accent())))
                 .when(ix == latest && role.is_none(), |s| {

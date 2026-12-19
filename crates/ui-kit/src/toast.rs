@@ -1,4 +1,5 @@
-//! Toasts stacked at the top right, newest at the bottom, read top to bottom (#198): who raised it and what happened
+//! Toasts stacked at the window's bottom right as The Design has them (`.toasts`: 56 from the right, 20 from the
+//! bottom), newest at the bottom (#198): who raised it and what happened
 //! (`Jira · Assigned to you`), the item it is about under it, then its actions — one on the words' row, two under the
 //! words with the main one first and filled (Design round 68, C1 and C2), `⌥↵` on the newest one with a button, and
 //! `⋯` for what its kind offers —; ✕ in the corner. Its time runs unseen, as Linear's, held while the pointer is on
@@ -1002,23 +1003,23 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
         });
         let mut toasts: Vec<(bool, AnyElement)> = toasts.collect();
         let showing = toasts.iter().filter(|(leaving, _)| !leaving).count();
-        // The newest nearest the top, as the deck has it in front.
+        // The newest first: the deck has it in front, the column at its foot.
         toasts.reverse();
         let stack = div()
             .id("toasts")
             .absolute()
-            .top(px(96.))
-            .right(px(55.))
+            .bottom(px(20.))
+            .right(px(56.))
             .on_hover(cx.listener(|this, held: &bool, _, cx| this.hold(*held, cx)));
         let stack = if self.spread || showing < 2 {
-            // Spread under the pointer (or one alone): each in a column, the newest first.
+            // Spread under the pointer (or one alone): each in a column rising from the bottom, the newest lowest.
             stack
                 .flex()
-                .flex_col()
+                .flex_col_reverse()
                 .gap(px(8.))
                 .children(toasts.into_iter().map(|(_, toast)| toast))
         } else {
-            // A deck (round 68 C3): the newest in front, two more behind it, blank, a step down and narrower each.
+            // A deck (The Design's `.deck`): the newest in front, two more behind it, blank, a step up and narrower each.
             let (leaving, mut showing_now): (Vec<_>, Vec<_>) =
                 toasts.into_iter().partition(|(leaving, _)| *leaving);
             let front = showing_now.remove(0).1;
@@ -1026,8 +1027,8 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
                 let k = k as f32;
                 crate::components::floating_card()
                     .absolute()
-                    .top(px(12. * k))
-                    .bottom(px(-12. * k))
+                    .top(px(-12. * k))
+                    .bottom(px(12. * k))
                     .left(px(WIDTH * 0.025 * k))
                     .right(px(WIDTH * 0.025 * k))
                     .bg(theme::hover_card())

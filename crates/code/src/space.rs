@@ -2091,7 +2091,7 @@ fn row(route: &Route) -> Option<ItemRow> {
         Page::File(_) => "file",
     })
     .size(px(16.))
-    .text_color(theme::area(theme::Area::Code))
+    .text_color(icons::lit_or(theme::area(theme::Area::Code)))
     .into_any_element();
     Some(ItemRow {
         icon,

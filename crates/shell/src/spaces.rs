@@ -52,16 +52,33 @@ struct Ghost(SharedString);
 
 impl Render for Ghost {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        // The Design's `.ghost`: a row's size and type, lifted off the menu, at most 250 wide.
         div().pt(px(30.)).pl(px(24.)).child(
             div()
-                .w(px(196.))
-                .px(px(10.))
-                .py(px(4.))
-                .rounded(px(ROW_RADIUS))
-                .bg(theme::selected())
+                .h(px(28.))
+                .max_w(px(250.))
+                .px(px(8.))
+                .flex()
+                .items_center()
+                .rounded(px(6.))
+                .bg(theme::hover_card())
                 .border_1()
-                .border_color(theme::island_border())
-                .text_size(px(12.))
+                .border_color(theme::float_ring())
+                .shadow(vec![gpui::BoxShadow {
+                    color: gpui::Rgba {
+                        r: 0.,
+                        g: 0.,
+                        b: 0.,
+                        a: 0.5,
+                    }
+                    .into(),
+                    offset: gpui::point(px(0.), px(10.)),
+                    blur_radius: px(24.),
+                    spread_radius: px(0.),
+                    inset: false,
+                }])
+                .text_size(px(13.))
+                .font_weight(FontWeight::MEDIUM)
                 .text_color(theme::text())
                 .child(hover::cut("drag-ghost", self.0.clone())),
         )
@@ -86,7 +103,8 @@ fn tint() -> gpui::Rgba {
 
 /// A step in for each group a row stands in, three at most (Design round 48: the name stays readable).
 fn indent(depth: usize) -> f32 {
-    16. * depth.min(3) as f32
+    // The Design's `.lv1`, `.lv2`, `.lv3`: 14 further each.
+    14. * depth.min(3) as f32
 }
 
 /// How tall a row's Before and After strips are, where a drop puts it above or below the row.
@@ -206,6 +224,14 @@ fn group_head(
     head: Head,
     open: Open,
 ) -> AnyElement {
+    // A step in under Open, as its pages (never flat there: a group has no place in the order opened); none in Pinned
+    // and Groups.
+    let section = [
+        artoo_shell_api::spaces::PINNED,
+        artoo_shell_api::spaces::GROUPS,
+    ]
+    .contains(&space);
+    let step = if section { 0. } else { 6. };
     let (click, menu_row) = (host.clone(), host.clone());
     let key = open.key.clone();
     let row = row_id(id, &open);
@@ -216,18 +242,20 @@ fn group_head(
         .relative()
         .flex_none()
         .h(px(28.))
-        // In line with the pages under Open, no tree's line (Design round 77).
-        .ml(px(if nested { UNDER + NESTED } else { INSET }))
-        .pl(px(6. + indent(open.depth)))
+        // The Design's `.ni.grp`: its chevron where a row's glyph is (`step` further under Open, as its pages), its
+        // name as a row's, no tree's line.
+        .when(nested, |s| s.ml(px(UNDER + NESTED)))
+        .pl(px(CENTRED - 1. + step + indent(open.depth)))
         .pr(px(8.))
         .flex()
         .items_center()
-        .gap(px(6.))
+        .gap(px(10.))
         .border_l_1()
         .border_color(gpui::transparent_black())
         .rounded(px(ROW_RADIUS))
-        .text_size(px(12.))
-        .text_color(theme::muted())
+        .text_size(px(13.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(theme::body())
         .cursor_pointer()
         .hover(|s| s.bg(theme::hover()).text_color(theme::text()))
         .when(open.on, |s| {
@@ -248,9 +276,9 @@ fn group_head(
             } else {
                 "chevron-down"
             })
-            .size(px(13.))
+            .size(px(12.))
             .flex_none()
-            .text_color(theme::faint()),
+            .text_color(theme::quiet()),
         )
         .child(match open.editing {
             Some(field) => field,
@@ -265,7 +293,7 @@ fn group_head(
             div()
                 .flex_none()
                 .text_size(px(11.))
-                .text_color(theme::faint())
+                .text_color(theme::quiet())
                 .child(head.count.to_string()),
         )
         .tooltip_show_delay(hover::LONG)
@@ -401,15 +429,18 @@ fn rail_opens(
                         .justify_center()
                         .child(open.icon),
                 )
-                // Not read yet: the dot on its glyph's corner.
+                // Not read yet: the dot on its glyph's corner, cut out of it by a ring of the menu's ground (The
+                // Design's `.ri .rb`).
                 .when(open.news, |s| {
                     s.child(
                         div()
                             .absolute()
-                            .top(px(7.))
-                            .left(px(CENTRED + 13.))
-                            .size(px(6.))
+                            .top(px(5.))
+                            .left(px(CENTRED + 11.))
+                            .size(px(10.))
                             .rounded_full()
+                            .border_2()
+                            .border_color(theme::base())
                             .bg(theme::accent()),
                     )
                 })
@@ -458,10 +489,16 @@ impl Render for RailTip {
 /// page; Open, what is open in each place under a head of its own — its glyph in its hue, its name, its count — which
 /// folds it; Groups last, while it holds a group. Folded to its icons, the places, then a rule and every page open as its
 /// glyph (Design round 67, B1).
+/// Where Open's ⋯ opens its menu: beside it, its first row level with it (The Design's).
+fn more_menu_at(b: gpui::Bounds<gpui::Pixels>) -> gpui::Point<gpui::Pixels> {
+    point(b.right() + px(8.), b.top() - px(1.))
+}
+
 fn sections(
     drawn: Vec<Drawn>,
     named: bool,
     flat: bool,
+    menu_at: Option<gpui::Point<gpui::Pixels>>,
     host: &Rc<dyn SpacesHost>,
 ) -> Vec<AnyElement> {
     let (pinned, grouped) = (
@@ -519,8 +556,11 @@ fn sections(
                     true => (&mut pinned_part, "menu-section-pinned", "Pinned"),
                     false => (&mut groups_part, "menu-section-groups", "Groups"),
                 };
+                // Pinned's head at its box's top, the room above it the box's own (it lights on a drag).
                 part.push(
-                    section(id, title, Some((d.shut, host.clone(), d.space))).into_any_element(),
+                    section(id, title, Some((d.shut, host.clone(), d.space)))
+                        .when(d.space == pinned, |s| s.mt(px(0.)))
+                        .into_any_element(),
                 );
                 part.extend(d.opens);
             }
@@ -596,7 +636,32 @@ fn sections(
         );
         out.extend(rail);
     }
-    out.extend(pinned_part);
+    // A page from elsewhere over Pinned lights the whole section (The Design's 17, `.pinsec.drop`): the accent faint,
+    // ringed. Its own rows reordered light none.
+    if !pinned_part.is_empty() {
+        out.push(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(1.))
+                .mx(px(-1.))
+                .mb(px(-1.))
+                .mt(px(12.))
+                .border_1()
+                .border_color(gpui::transparent_black())
+                .rounded(px(7.))
+                .drag_over::<DragRow>(|s, drag, _, _| {
+                    if drag.key.starts_with("pin{") {
+                        s
+                    } else {
+                        s.bg(theme::tint(theme::T::Accent, 8))
+                            .border_color(theme::tint(theme::T::Accent, 45))
+                    }
+                })
+                .children(pinned_part)
+                .into_any_element(),
+        );
+    }
     if flat {
         flat_rows.sort_by_key(|(order, _)| *order);
         open_part.extend(flat_rows.into_iter().map(|(_, row)| row));
@@ -605,6 +670,8 @@ fn sections(
         // Its ⋯ under the pointer: by place or in the order opened, the others closed, all closed (Design round 67,
         // A2).
         let more = host.clone();
+        let its_menu = menu_at
+            .is_some_and(|at| MORE_AT.with(std::cell::Cell::get).map(more_menu_at) == Some(at));
         out.push(
             section("menu-section-open", "Open", None)
                 .group("menu-section-open")
@@ -615,7 +682,8 @@ fn sections(
                         "ellipsis",
                         artoo_ui_kit::components::Size::Inner,
                     )
-                    .opacity(0.)
+                    // On the pointer's hover, and while its menu is open (the owner, 2026-12-19).
+                    .opacity(if its_menu { 1. } else { 0. })
                     .group_hover("menu-section-open", |s| s.opacity(1.))
                     .tooltip_show_delay(hover::LONG)
                     .tooltip(|_, cx| cx.new(|_| Tip("Open pages: grouping, closing")).into())
@@ -633,9 +701,7 @@ fn sections(
                     .on_click(move |e: &ClickEvent, window, cx| {
                         let at = MORE_AT
                             .with(std::cell::Cell::get)
-                            .map_or(e.position(), |b| {
-                                point(b.right() + px(8.), b.top() - px(1.))
-                            });
+                            .map_or(e.position(), more_menu_at);
                         more.opens_menu(at, window, cx)
                     }),
                 )
@@ -656,6 +722,11 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
     let named = !folded || moving;
     let here = menu.here;
     let nested = !menu.projects.is_empty();
+    // The sections holding the page on screen as a row of theirs (Pinned, Groups, a place's own).
+    let lit_in: Vec<Space> = (menu.rows.iter())
+        .filter(|r| r.opens.iter().any(|o| o.on))
+        .map(|r| r.space)
+        .collect();
     // The pages picked with shift, across the tabs: dragged, one of them takes the others along.
     let picked = (menu.rows.iter())
         .flat_map(|r| r.opens.iter())
@@ -677,9 +748,13 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
             .filter(|_| shut)
             .find_map(|o| o.call.as_ref().map(|what| format!("{}: {what}", o.label)));
         // The space's row is marked when none of what is open under it is the page — at its
-        // root, or with them folded away.
+        // root, or with them folded away. Folded too: the page's own glyph under the places is lit then, not its
+        // place's (The Design's 5).
+        // Nor while the page is a row of Pinned or Groups (The Design's 15–20: !398 lit in Pinned, Merge requests not);
+        // folded, with no such section drawn, its place stays lit.
         let within = here == Some(space);
-        let on = within && (folded || shut || !opens.iter().any(|o| o.on));
+        let elsewhere = named && lit_in.iter().any(|s| *s != space);
+        let on = within && !elsewhere && ((shut && !folded) || !opens.iter().any(|o| o.on));
         let n = Some(row.waiting).filter(|&n| n > 0 && missing.is_none());
         let tip: gpui::SharedString = match missing {
             Some(line) => format!("{label} — {line}"),
@@ -918,6 +993,8 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
         ]
         .contains(&space);
         let flat = menu.flat && named && !foot && !section;
+        // A page or a group a step in under its place's head in Open (`.og .ni.pg`), none in Pinned and Groups.
+        let step = if flat || section { 0. } else { 6. };
         let mut flat_rows = Vec::new();
         let opens = opens
             .into_iter()
@@ -947,6 +1024,15 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                 // A pinned page's × takes its mark's slot under the pointer alone (Design round 49, the owner's
                 // note): on screen, it shows its mark as the others do.
                 let marked = open.mark.is_some();
+                // On a pinned page its news is a dot on its mark's corner, not one of its own (The Design's `.pj.d-new`,
+                // `.pj.d-warn`): what needs you first, else news.
+                let badge = (marked && !editing)
+                    .then(|| match (&open.call, open.news) {
+                        (Some(_), _) => Some(theme::warning()),
+                        (None, true) => Some(theme::accent()),
+                        _ => None,
+                    })
+                    .flatten();
                 // The Design draws no × at rest, the page on screen's neither: it shows under the pointer.
                 let closes = pointed;
                 let (pick, close, menu_row, rename) =
@@ -977,9 +1063,9 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                     .flex_none()
                     .min_h(px(28.))
                     // The Design: a page as a place's row, its glyph where the places' are; under its place's head
-                    // (by space) a step in.
+                    // (by space) a step in (`step`).
                     .when(nested, |s| s.ml(px(UNDER + NESTED)))
-                    .pl(px(CENTRED + if flat { 0. } else { 6. } + indent(depth)))
+                    .pl(px(CENTRED + step + indent(depth)))
                     .pr(px(6.))
                     .relative()
                     .flex()
@@ -1079,7 +1165,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                                 )
                             })
                     }))
-                    .children(open.call.map(|what| {
+                    .children(open.call.filter(|_| !marked).map(|what| {
                         let dot = artoo_ui_kit::components::dot_in(theme::warning())
                             .id(SharedString::from(format!("{row}-call")));
                         match open.call_line {
@@ -1109,21 +1195,38 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                     .children(
                         (open.drafts && !editing).then(|| dot(theme::agent(), "Unsent drafts")),
                     )
-                    .children((open.news && !editing).then(|| dot(theme::accent(), "New activity")))
+                    .children(
+                        (open.news && !editing && !marked)
+                            .then(|| dot(theme::accent(), "New activity")),
+                    )
                     // A pinned page's mark, in the slot its × takes under the pointer.
                     .children(
                         open.mark
                             .filter(|_| !editing && !closes)
                             .map(|(mark, project)| {
+                                // The Design's `.pj`: a 16 slot, the mark 14 at 85 %, the dot 6 on its corner ringed
+                                // in the menu's ground.
                                 div()
                                     .id(SharedString::from(format!("{row}-mark")))
+                                    .relative()
                                     .flex_none()
                                     .size(px(16.))
                                     .ml(px(4.))
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .child(mark)
+                                    .child(div().opacity(0.85).child(mark))
+                                    .children(badge.map(|color| {
+                                        div()
+                                            .absolute()
+                                            .top(px(-5.))
+                                            .right(px(-5.))
+                                            .size(px(10.))
+                                            .rounded_full()
+                                            .border_2()
+                                            .border_color(theme::panel())
+                                            .bg(color)
+                                    }))
                                     .tip(project)
                             }),
                     )
@@ -1196,11 +1299,12 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
             row.opens_moving || moving,
             format!("{id}-opens"),
             shows,
+            // The Design's: a section's rows 1 apart (`.sg`), a place's pages none (`.og`).
             div()
-                .pt(px(2.))
+                .pt(px(1.))
                 .flex()
                 .flex_col()
-                .gap(px(2.))
+                .gap(px(if section { 1. } else { 0. }))
                 .children(opens),
         );
         Drawn {
@@ -1236,7 +1340,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                 .into_any_element()
         })
         .collect::<Vec<_>>();
-    let under = Some(sections(drawn, named, menu.flat, &host));
+    let under = Some(sections(drawn, named, menu.flat, menu.menu_at, &host));
     let mut drawn: Option<Vec<AnyElement>> = None;
     // After the last space, while a group dragged there would go to the Groups tab (Design round 48, M3).
     let end = menu.end.onto.then(|| {

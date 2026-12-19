@@ -10,6 +10,9 @@ pub const TITLEBAR_INSET: f32 = 12.;
 /// No badge on the taskbar's icon here yet (#196).
 pub fn dock_badge(_count: usize) {}
 
+/// Text is drawn without a thickening here already.
+pub fn thin_text() {}
+
 /// The system's default sound (`MessageBeep(MB_OK)`).
 pub fn alert_sound() {
     #[link(name = "user32")]

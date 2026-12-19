@@ -20,6 +20,11 @@ use gpui::{
 use std::collections::HashSet;
 use std::rc::Rc;
 
+/// A tree row's start inside its 6 of margin, and a level's step (The Design's 9: a folder's glyph under the filter's,
+/// a file under it 12 further).
+const TREE_IN: f32 = 7.;
+const TREE_STEP: f32 = 12.;
+
 /// What the tab puts on the Changes list.
 pub struct ChangesLook {
     /// The path filter has the keyboard (`path_filter`).
@@ -361,7 +366,7 @@ impl Review {
                     .flex_col()
                     .flex_initial()
                     .min_h_0()
-                    .child(panel::rule())
+                    .child(panel::gap())
                     .child(section(head).children(list_b))
             }))
             .child(div().flex_1())
@@ -385,10 +390,10 @@ impl Review {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let start = range.start;
-        // As tall as its rows (a tree's 28, a flat list's 42), shrinking to share the height: the list draws no
-        // height of its own.
+        // As tall as its rows (a tree's 28, a flat list's 42, each 2 apart as The Design's `.cs-sec`), shrinking to share
+        // the height: the list draws no height of its own.
         let tree = !self.flat() && self.pfilter.trim().is_empty();
-        let tall = range.len() as f32 * if tree { 28. } else { 42. } + 6.;
+        let tall = range.len() as f32 * if tree { 30. } else { 44. } + 6.;
         gpui::uniform_list(
             id,
             range.len(),
@@ -402,7 +407,7 @@ impl Review {
                             FileItem::Group { group, .. } => group.key().to_owned(),
                         };
                         let row = this.render_file_item(item, counts, draft.as_deref(), &host, cx);
-                        host.tree_row(&path, row, cx)
+                        div().pb(px(2.)).child(host.tree_row(&path, row, cx))
                     })
                     .collect::<Vec<_>>()
             }),
@@ -501,7 +506,8 @@ impl Review {
                                     &host,
                                     cx,
                                 );
-                                host.tree_row(&path, row, cx)
+                                // 2 apart, as The Design's `.cs-sec`.
+                                div().pb(px(2.)).child(host.tree_row(&path, row, cx))
                             })
                             .collect::<Vec<_>>()
                     }),
@@ -568,7 +574,7 @@ impl Review {
                         row(("file", ix), self.file == ix)
                             .h(px(artoo_ui_kit::height::ROW))
                             .gap_2()
-                            .pl(px(8. + *depth as f32 * 14.))
+                            .pl(px(TREE_IN + *depth as f32 * TREE_STEP))
                             // The keys on it: Design's focus ring inside its edge, until the pointer moves.
                             .when(
                                 self.file == ix && self.keyed(None),
@@ -641,8 +647,9 @@ impl Review {
                         .when(self.keyed(Some(path)), artoo_ui_kit::components::focus_ring)
                         .h(px(artoo_ui_kit::height::ROW))
                         .gap_2()
-                        .pl(px(8. + *depth as f32 * 14.))
-                        .text_color(theme::muted())
+                        .pl(px(TREE_IN + *depth as f32 * TREE_STEP))
+                        // A row's ink, as The Design's `.crow`.
+                        .text_color(theme::body())
                         .children(self.folder_box(folder_of(path), &host))
                         // Open is how a folder stands; only a folded one says so.
                         .children(collapsed.then(|| {

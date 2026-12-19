@@ -152,7 +152,10 @@ impl Review {
                 "sidebar",
                 artoo_ui_kit::components::Size::Bar,
             )
+            .relative()
             .when(on, |s| s.bg(theme::selected()))
+            // Its key while ⌘ is held (The Design's 14).
+            .children(artoo_ui_kit::keys::held_cap("⌘J"))
             .tooltip_show_delay(artoo_ui_kit::hover::LONG)
             .tooltip(|_, cx| {
                 cx.new(|_| artoo_ui_kit::hover::Tip("Side panel  ⌘J"))

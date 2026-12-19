@@ -6,6 +6,35 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **Type as thin as The Design's.** On a Mac the app no longer lets the system thicken its type, so every word is
+  drawn at The Design's weight.
+- **Menus end with their last row.** Every menu ran 7 px past it.
+- **The project's menus as The Design draws them.** The list of projects drops the host under each name and the
+  ⌃ + scroll hint, its chevron at the row's end, and the project's head stays lit while its menu is open. ⌘-click on
+  it says where the project lives: the project with its path, then each folder above it (home and disks by their own
+  glyph), each opening in Finder.
+- **⌘ held shows each key as a small dark button in white** at its control's corner; the side panel's ⌘J and the path
+  filter's ⌥⌘P too, the filter's inside the field.
+- **Pinned as The Design draws it.** Its pages sit where the places' do, each with its project's mark at its end and
+  its news a dot on the mark's corner. A page dragged over Pinned lights the whole section. A group in Pinned or in
+  Groups reads as a row: its chevron where a glyph is, its name in the rows' ink. A pinned page of another project
+  starts the path with that project's mark and name. Its menu is Rename…, Unpin, Move to, Copy link and Close in
+  every project (Close others is gone). A place is no longer lit beside its page lit in Pinned or Groups, and Open's
+  pages sit closer together.
+- **Toasts at the window's bottom right**, as The Design has them; a deck's cards behind rise above the front one.
+- **The side panel as The Design draws it.** 264 wide unless you set it; a section's header is a band only while
+  folded, with no rule between sections; the latest version's row is lit while you see all the changes; the files'
+  rows are 2 apart and a folder's name in the rows' ink.
+- **The folded menu and its peek.** The folded menu's selected glyph is white and its unread dot sits ringed at the
+  corner; the peeking menu has The Design's panel and room on the left. The stripe's count is white on the accent at
+  its corner. Open's ⋯ stays while its menu is open, and Close all has no extra room under it.
+- **A markdown file's changes as The Design's:** a changed block has a rule at its left and a tint that fades, and the
+  split view's heads are in the code's face.
+- **Customize the bar is simpler.** The sheet holds the tools to drag, then Show and Done: the default set, its
+  restore and "For every merge request" are gone, and the ring round the bar being set has no fill. A merged
+  request's tools are Revert (with its own glyph) and Cherry-pick, which no longer ends in "…".
+- **A reviewer who approved** has the check before the word.
+
 - **The window's sizes, type and colours as The Design draws them.** The menu is 228 wide with 28-high rows (16 px
   icons, 13 px names) and its spaces and their pages in their own colours again; the project's head is 30 high, its
   list of projects has a row for each with its host under the name. The path's separators are chevrons, the page's
@@ -16,8 +45,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   card is in the code's face, its name in its change's colour, and the working tree's cards drop the staged glyph
   (the files' list says it by its groups). With three projects or more, ⌃ + scroll on the mark goes round.
 - **Customize the bar as The Design draws it.** The sheet hangs from the page's header, its tools in framed boxes (the
-  filled button's lit), the default set drawn as the bar draws it, and Show is a select; the bar being set is ringed
-  in the accent. ⌘R's tool is called Fetch, and the space Flexible space.
+  filled button's lit), and Show is a select; the bar being set is ringed in the accent. ⌘R's tool is called Fetch,
+  and the space Flexible space.
 - **The path and the comments as Design draws them.** A page reached from another place has a ‹ at the start of the
   path, "Back to Branches ⌘[" in its tooltip, and the path stays whole: a request's is `payments-service › Merge
   requests › !398`. A commit of the main line sits under the branch's name alone, and Settings' path is theirs

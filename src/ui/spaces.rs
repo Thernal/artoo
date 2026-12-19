@@ -283,10 +283,7 @@ impl Workspace {
                     row.item = Some(key.clone());
                     row.depth = depth;
                     row.tip = format!("{} · {project}  ⌘W closes", row.tip);
-                    let mark = artoo_shell_api::marks::of(&pin.project)
-                        .draw(14.)
-                        .rounded(px(4.))
-                        .text_size(px(8.));
+                    let mark = artoo_shell_api::marks::of(&pin.project).draw(14.);
                     row.mark = Some((mark.into_any_element(), project));
                     rows.push(row);
                 }
@@ -356,17 +353,22 @@ impl Workspace {
                 && paths.contains(&c.path)
                 && c.drawn_in(&section)
         }) || artoo_shell_api::spaces::has_note(cx, &open.item);
-        let row =
-            (pages.and_then(|p| (p.row)(&open.item, &open.page, cx))).unwrap_or_else(|| ItemRow {
-                icon: icons::icon("layers")
-                    .size(px(16.))
-                    .text_color(theme::faint())
-                    .into_any_element(),
-                label: open.page.kind.clone(),
-                mono: true,
-                tip: open.page.kind.clone(),
-                news: false,
-            });
+        // The folded menu's square of the page on screen: its glyph white (The Design's `.ri.on`); open, the row
+        // keeps its colour.
+        let rail = self.menu_folded() && !(self.layout.peek_menu && self.peek.open);
+        let row = icons::lit(on && rail, || {
+            pages.and_then(|p| (p.row)(&open.item, &open.page, cx))
+        })
+        .unwrap_or_else(|| ItemRow {
+            icon: icons::icon("layers")
+                .size(px(16.))
+                .text_color(theme::faint())
+                .into_any_element(),
+            label: open.page.kind.clone(),
+            mono: true,
+            tip: open.page.kind.clone(),
+            news: false,
+        });
         // What its part says of it beyond the row: a program asks for you, a command ended (#260).
         let mark = (self.parts.iter().filter_map(|p| p.row_mark.as_ref()))
             .find_map(|of| of(&open.item, cx))
@@ -878,6 +880,7 @@ impl Workspace {
                 places: &self.places,
                 folds: &self.folds,
                 heights: &self.heights,
+                menu_at: self.ctx_menu.read(cx).opened_at(),
             },
             host,
             cx,
@@ -910,17 +913,27 @@ impl Workspace {
                         div()
                             .id("menu-peek-panel")
                             .absolute()
-                            // The folded head's room above (its 2, 32 and 6).
-                            .top(px(if raised { -40. } else { 0. }))
+                            // The Design's `.peek`: 6 from the window's left, 42 from its top, 236 wide, on the
+                            // raised ground with the floating ring and a shadow to its right; its rows 10 in (the
+                            // owner, 2026-12-19). The ring is inside the box here, a pixel out there.
+                            .top(px(if raised { -39. } else { 0. }))
                             .bottom_0()
-                            .left_0()
+                            .left(px(-3.))
+                            .w(px(238.))
+                            .pl(px(8.))
                             .flex()
                             .flex_col()
-                            .bg(theme::base())
+                            .bg(theme::panel())
                             .rounded(px(10.))
                             .border_1()
-                            .border_color(theme::island_border())
-                            .shadow_lg()
+                            .border_color(theme::float_ring())
+                            .shadow(vec![gpui::BoxShadow {
+                                color: theme::scrim().into(),
+                                offset: gpui::point(px(16.), px(0.)),
+                                blur_radius: px(44.),
+                                spread_radius: px(0.),
+                                inset: false,
+                            }])
                             .overflow_hidden()
                             .on_hover(cx.listener(|this, over: &bool, _, cx| {
                                 this.peek_hover(false, *over, cx)

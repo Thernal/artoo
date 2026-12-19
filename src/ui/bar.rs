@@ -155,7 +155,8 @@ impl Workspace {
         let path = (self.zen.is_none()).then(|| {
             bar::page_path(
                 bar::BarPath {
-                    // A pinned page shown for another tab: no way back, its project's mark first (Design round 49).
+                    // A pinned page shown for another tab: no way back, its project's mark and name first (The
+                    // Design's 15 and 20, `.cr.cproj`: a 16 px mark, 6 from the name).
                     from: from
                         .filter(|_| self.host_tab.is_none())
                         .map(|s| super::spaces::label(s, cx)),
@@ -163,14 +164,16 @@ impl Workspace {
                     mark: (self.root.as_ref())
                         .filter(|_| self.host_tab.is_some())
                         .map(|root| {
-                            let mark = artoo_shell_api::marks::of(root)
-                                .draw(14.)
-                                .rounded(px(4.))
-                                .text_size(px(8.));
                             let name = crate::labels::project_name(root);
+                            let mark = div()
+                                .flex()
+                                .items_center()
+                                .gap(px(6.))
+                                .child(artoo_shell_api::marks::of(root).draw(16.))
+                                .child(name.clone());
                             (
                                 mark.into_any_element(),
-                                format!("{name}: this page's project"),
+                                format!("In {name}: its branch and files open there"),
                             )
                         }),
                     project: self.project_crumb(cx).filter(|_| self.host_tab.is_none()),
@@ -293,23 +296,41 @@ impl Workspace {
             },
             None => path.display().to_string(),
         };
+        // The Design's `.wsmenu.proxy`: the project first, by its mark and lit, then each folder up to the disk by its
+        // glyph — Home's a house, the disk a drive —; at its foot what a pick does. Its name is not dragged out (gpui
+        // drags nothing out of the window): the foot says only Finder.
+        let project = crate::labels::project_name(&root);
+        let hue = artoo_shell_api::marks::hue_of(Some(&root), &project);
         let folders = root.ancestors().map(|path| {
             let name = match path.file_name() {
                 Some(name) => name.to_string_lossy().into_owned(),
                 None => "Macintosh HD".to_owned(),
             };
-            let icon = match () {
-                _ if path == root => "folder",
-                _ if Some(path) == home.as_deref() => "house",
-                _ if path.parent().is_none() => "laptop",
-                _ => "folder",
-            };
             let open = path.to_path_buf();
-            Entry::new(name, Act::new(move |_, _, cx| cx.open_with_system(&open)))
-                .icon(icon)
-                .under(said(path))
+            let entry = Entry::new(name, Act::new(move |_, _, cx| cx.open_with_system(&open)))
+                .project()
+                .under(said(path));
+            match () {
+                _ if path == root => entry
+                    .lead(artoo_ui_kit::menu::Lead::Mark(
+                        super::rail::initials(&project).into(),
+                        hue,
+                    ))
+                    .on(),
+                _ if Some(path) == home.as_deref() => entry.icon("house"),
+                _ if path.parent().is_none() => entry.icon("drive"),
+                _ => entry.icon("folder"),
+            }
         });
-        self.open_menu(at, vec![folders.collect()], cx)
+        let foot = Entry::off("Each opens in Finder.").icon("finder");
+        self.open_headed(
+            at,
+            format!("{project} lives in"),
+            vec![folders.collect(), vec![foot]],
+            // The Design's proxy menu: 252 wide.
+            252.,
+            cx,
+        )
     }
 
     /// A folder of the path's right click: a note for your agent on it, its path, Finder.
@@ -685,7 +706,7 @@ impl Workspace {
                     out.push(
                         BarAction::new(
                             "cherry-pick-commit",
-                            bar_button("bar-cherry-pick-commit", "Cherry-pick…", "", false)
+                            bar_button("bar-cherry-pick-commit", "Cherry-pick", "", false)
                                 .tip("Cherry-pick this commit onto a branch…")
                                 .on_click(
                                     cx.listener(move |this, _: &ClickEvent, _, cx| pick(this, cx)),

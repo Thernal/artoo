@@ -10,6 +10,9 @@ pub(super) use artoo_ui_kit::monogram::{hue, hue_at, initials, monogram};
 use gpui::{App, Context, IntoElement, Pixels, Point, WeakEntity, Window};
 use std::rc::Rc;
 
+/// A project's menus' width (The Design's `.wsmenu`).
+pub(super) const WS_MENU: f32 = 264.;
+
 /// What a click on the window's tabs does, answered by the tab.
 struct Host(WeakEntity<Workspace>);
 
@@ -103,13 +106,12 @@ impl Workspace {
         Rc::new(Host(cx.weak_entity()))
     }
 
-    /// The project clicked (Design round 66 B2): the window's projects, each with its mark and the host it is kept on,
-    /// the one on screen ticked; Add a project… (the projects filtered as you type, a path, Browse: ⌘T); and the
-    /// ⌃ + scroll way at its foot while there is somewhere to switch to, said short to fit the menu's width.
+    /// The project clicked (Design round 66 B2): the window's projects, each with its mark and name alone (no host
+    /// under it, no ⌃ + scroll line at the foot: the owner, 2026-12-19), the one on screen ticked; Add a project… (the
+    /// projects filtered as you type, a path, Browse: ⌘T).
     pub(super) fn project_list(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
         use artoo_ui_kit::menu::Lead;
         let tabs = self.rail_tabs(cx);
-        let n = tabs.len();
         let rows = tabs.iter().enumerate().map(|(ix, tab)| {
             let hue = artoo_shell_api::marks::hue_of(tab.root.as_deref(), &tab.title);
             let mut entry = Entry::new(
@@ -124,11 +126,6 @@ impl Workspace {
             )
             .lead(Lead::Mark(initials(&tab.title).into(), hue))
             .project();
-            let under = (tab.host.clone())
-                .or_else(|| (tab.root.as_deref()).map(artoo_ui_kit::format::home_relative));
-            if let Some(under) = under {
-                entry = entry.under(under);
-            }
             if tab.active {
                 entry = entry.on().value("check", "", "The project on screen", None);
             }
@@ -139,16 +136,7 @@ impl Workspace {
             Act::new(|this, _, cx| this.search(super::palette_lists::PROJECTS, cx)),
         )
         .icon("plus");
-        let way = (n > 1).then(|| Entry::off("⌃ + scroll on the mark switches too"));
-        self.open_titled(
-            at,
-            vec![
-                (Some("Projects"), rows.collect()),
-                (None, vec![add]),
-                (None, way.into_iter().collect()),
-            ],
-            cx,
-        );
+        self.open_headed(at, "Projects", vec![rows.collect(), vec![add]], WS_MENU, cx);
     }
 
     /// The right-click menu of project `ix` of `n`.

@@ -28,8 +28,9 @@ pub struct Head {
     pub opens: bool,
 }
 
-/// Section `id`'s header (`fold-commits`), one band (round 72 B3): the fold chevron, its title and count, what it
-/// holds when folded at its right, then its controls; a click on it calls `fold`.
+/// Section `id`'s header (`fold-commits`): the fold chevron, its title and count, what it holds when folded at its
+/// right, then its controls; a click on it calls `fold`. Folded it is a band (The Design's `.cs-h.band`), open plain
+/// (`.cs-h`).
 pub fn head(id: &'static str, h: Head, fold: impl Fn(&mut App) + 'static) -> Stateful<Div> {
     let folded = h.folded;
     let (title, key) = split_key(&h.title);
@@ -43,7 +44,7 @@ pub fn head(id: &'static str, h: Head, fold: impl Fn(&mut App) + 'static) -> Sta
         .items_center()
         .gap(px(6.))
         .rounded(px(tokens::RADIUS_SM))
-        .bg(theme::overlay(3));
+        .when(folded, |s| s.bg(theme::overlay(3)));
     let inside = div()
         .id(id)
         .flex_none()
@@ -126,14 +127,17 @@ pub fn panel(width: f32, sections: Vec<AnyElement>, open_lists: usize) -> Div {
         .w(px(width))
         .flex_none()
         .h_full()
+        // The Design's `.cside`: its first header 10 under its top, 3 of them the header's own.
+        .pt(px(4.))
         .children(sections)
         // Everything folded: the sections sit at the top.
         .when(open_lists == 0, |s| s.child(div().flex_1()))
 }
 
-/// The rule between two sections.
-pub fn rule() -> Div {
-    div().flex_none().h(px(1.)).bg(theme::island_border())
+/// The room between two sections, no rule (The Design's `.cside`: 10 apart, less the 6 under a section's rows and
+/// the 3 a header has over its band).
+pub fn gap() -> Div {
+    div().flex_none().h(px(1.))
 }
 
 /// A section that shares the panel's height with the other open one: its share grows from nothing (its header

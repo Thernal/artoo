@@ -22,7 +22,7 @@ use artoo_requests_api::{
 };
 use artoo_shell_api::{Frame, ListZone, input_box};
 use artoo_ui_kit::motion::{self, Folds, Marks, folding};
-use artoo_ui_kit::panel::{self, Head, open_share, rule};
+use artoo_ui_kit::panel::{self, Head, gap, open_share};
 use artoo_ui_kit::room::Heights;
 use artoo_ui_kit::{px, theme, tokens};
 use gpui::{
@@ -173,7 +173,7 @@ impl Render for Panel {
                 web: web.clone(),
             };
             if !sections.is_empty() {
-                sections.push(rule().into_any_element());
+                sections.push(gap().into_any_element());
             }
             if !h.sections.commits {
                 open_lists += 1;
@@ -188,7 +188,7 @@ impl Render for Panel {
         // A comparison's own commits over its changes, as tall as their rows (#21).
         if shows.compare {
             if !sections.is_empty() {
-                sections.push(rule().into_any_element());
+                sections.push(gap().into_any_element());
             }
             let (tag, acts) = (tag(ListZone::Commits), acts.clone());
             sections.extend(
@@ -214,7 +214,7 @@ impl Render for Panel {
                 sections.push(div().flex_1().into_any_element());
                 open_lists += 1;
             }
-            sections.push(rule().into_any_element());
+            sections.push(gap().into_any_element());
             sections.push(changes);
         }
 

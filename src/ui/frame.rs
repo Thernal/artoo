@@ -173,6 +173,7 @@ impl Workspace {
                 path,
                 path_at,
                 settings: self.settings_open,
+                stripe: self.has_stripe(),
             },
             Rc::new(TitleGlue(cx.weak_entity())),
             cx,
@@ -218,11 +219,14 @@ impl Workspace {
             .root
             .as_deref()
             .map_or_else(|| "Artoo".to_owned(), crate::labels::project_name);
+        let lit = (self.ctx_menu.read(cx).opened_at())
+            .is_some_and(|at| Some(at) == artoo_shell::head_menu_at());
         let head = artoo_shell::project_head(
             repo,
             self.rail_tabs(cx),
             Rc::new(TitleGlue(cx.weak_entity())),
             folded,
+            lit,
         );
         div()
             .flex_none()

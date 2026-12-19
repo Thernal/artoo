@@ -97,6 +97,22 @@ impl Workspace {
             .update(cx, |m, cx| m.open(at, groups, WIDTH, cx));
     }
 
+    /// A project's menu (The Design's `.wsmenu`): `head` over its first group, made as it opens.
+    pub(super) fn open_headed(
+        &mut self,
+        at: Point<Pixels>,
+        head: impl Into<gpui::SharedString>,
+        groups: Vec<Vec<Entry>>,
+        width: f32,
+        cx: &mut Context<Self>,
+    ) {
+        self.menu_link = None;
+        self.mention_hover = None;
+        let head = head.into();
+        self.ctx_menu
+            .update(cx, |m, cx| m.open_headed(at, head, groups, width, cx));
+    }
+
     pub(super) fn close_menu(&mut self, cx: &mut Context<Self>) {
         self.ctx_menu.update(cx, |m, cx| m.close(cx));
     }

@@ -382,11 +382,17 @@ fn page_path(bar: BarPath, host: Rc<dyn BarHost>) -> AnyElement {
             .tip_two(format!("Back to {}", words::say(from)), "⌘[")
             .on_click(move |_: &ClickEvent, window, cx| going_back.back(window, cx))
         }))
-        // A pinned page of another project shown where you are: its project's mark starts the path.
-        .children(
-            bar.mark
-                .map(|(mark, tip)| div().id("bar-mark").flex_none().child(mark).tip(tip)),
-        )
+        // A pinned page of another project shown where you are: its project, mark and name, starts the path.
+        .children(bar.mark.map(|(mark, tip)| {
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(px(SEP_GAP))
+                .text_color(theme::muted())
+                .child(div().id("bar-mark").child(mark).tip(tip))
+                .child(sep())
+        }))
         .children(bar.project.map(|project| {
             div()
                 .flex_none()
@@ -556,19 +562,26 @@ fn page_bar(bar: PageBar, host: Rc<dyn BarHost>) -> AnyElement {
                 .items_center()
                 .gap(px(ACTIONS_GAP))
                 // Being set: a ring of the accent 2 px around them, its glow beyond (Design's `.acts.editing`).
+                // The glow a band outside it, not a shadow: gpui fills a shadow under the box, and the accent showed
+                // through between the buttons with corners of its own (the owner, 2026-12-19).
                 .when(bar.editing, |s| {
-                    s.m(px(-2.))
+                    s.relative()
+                        .m(px(-2.))
                         .p(px(1.))
                         .rounded(px(8.))
                         .border_1()
                         .border_color(theme::tint(theme::T::Accent, 75))
-                        .shadow(vec![gpui::BoxShadow {
-                            color: theme::tint(theme::T::Accent, 18).into(),
-                            offset: gpui::point(px(0.), px(0.)),
-                            blur_radius: px(0.),
-                            spread_radius: px(4.),
-                            inset: false,
-                        }])
+                        .child(
+                            div()
+                                .absolute()
+                                .top(px(-4.))
+                                .left(px(-4.))
+                                .right(px(-4.))
+                                .bottom(px(-4.))
+                                .rounded(px(12.))
+                                .border_4()
+                                .border_color(theme::tint(theme::T::Accent, 18)),
+                        )
                 })
                 .children(shown)
                 .children(more_button),

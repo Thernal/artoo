@@ -540,6 +540,31 @@ const ICONS: &[(&str, &str)] = &[
     ),
     ("forward", lucide!(r#"<path d="m9 18 6-6-6-6"/>"#)),
     ("chevron", lucide!(r#"<path d="m6 9 6 6 6-6"/>"#)),
+    // The Design's `undo` (its ui.js): Revert.
+    (
+        "undo",
+        lucide!(r#"<path d="M9 14 4 9l5-5"/>"# r#"<path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>"#),
+    ),
+    // The Design's `finder` and `drive` (its ui.js): where a folder opens, and the disk.
+    (
+        "finder",
+        lucide!(
+            r#"<rect width="18" height="18" x="3" y="3" rx="3"/>"#
+            r#"<path d="M12 3c-1.5 3-2 6-1.5 9.5H12"/>"#
+            r#"<path d="M8 8v1.5"/>"#
+            r#"<path d="M16 8v1.5"/>"#
+            r#"<path d="M7.5 15.5c2.5 2 6.5 2 9 0"/>"#
+        ),
+    ),
+    (
+        "drive",
+        lucide!(
+            r#"<line x1="22" x2="2" y1="12" y2="12"/>"#
+            r#"<path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>"#
+            r#"<line x1="6" x2="6.01" y1="16" y2="16"/>"#
+            r#"<line x1="10" x2="10.01" y1="16" y2="16"/>"#
+        ),
+    ),
     (
         "house",
         lucide!(
@@ -985,6 +1010,29 @@ pub fn icon(name: &'static str) -> Svg {
         .size(px(18.))
         .flex_none()
         .text_color(super::theme::muted())
+}
+
+thread_local! {
+    static LIT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `f` with the icons it colours through `lit_or` drawn in the text's colour: the folded menu's square of the
+/// page on screen (The Design's `.ri.on`, the owner, 2026-12-19). An svg takes no colour from its parent, so the
+/// row's owner colours it, told here.
+pub fn lit<R>(on: bool, f: impl FnOnce() -> R) -> R {
+    let was = LIT.with(|l| l.replace(on));
+    let out = f();
+    LIT.with(|l| l.set(was));
+    out
+}
+
+/// `color`, or the text's colour inside `lit(true, …)`.
+pub fn lit_or(color: gpui::Rgba) -> gpui::Rgba {
+    if LIT.with(std::cell::Cell::get) {
+        super::theme::text()
+    } else {
+        color
+    }
 }
 
 /// The icon of the file at `path` (from the repository's root), in colour, `size` square

@@ -350,7 +350,9 @@ fn row(item: &Route, page: &Route, services: &Services, cx: &App) -> Option<Item
 fn row_icon(name: &'static str) -> AnyElement {
     artoo_ui_kit::icons::icon(name)
         .size(px(16.))
-        .text_color(theme::area(theme::Area::Branches))
+        .text_color(artoo_ui_kit::icons::lit_or(theme::area(
+            theme::Area::Branches,
+        )))
         .into_any_element()
 }
 

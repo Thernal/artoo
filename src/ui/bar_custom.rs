@@ -1,7 +1,7 @@
 //! Customize the bar (Design round 67, D1 and D3): a merge request's bar for each of its states — Open, Draft,
 //! Merged, Closed — what it holds and in what order. A sheet from under the page's header holds the state's palette,
-//! only what can happen in that state (nothing greyed, no impossible state), and its default set; each is dragged into
-//! the bar, and out of it. While the sheet is open the bar is the state picked there, edited in place; Done gives the
+//! only what can happen in that state (nothing greyed, no impossible state); each is dragged into the bar, and out of
+//! it (no default set to drag back, no words on what it applies to: the owner, 2026-12-19). While the sheet is open the bar is the state picked there, edited in place; Done gives the
 //! request its own state's bar again. An action taken out of the bar is still in `⋯`. Kept in `bar.txt`.
 
 use super::Workspace;
@@ -114,7 +114,8 @@ impl Tool {
             Tool::Approve => "Approve",
             Tool::Merge => "Merge",
             Tool::Revert => "Revert",
-            Tool::CherryPick => "Cherry-pick…",
+            // A button says it plainly: its branches open under it (the owner, 2026-12-19).
+            Tool::CherryPick => "Cherry-pick",
             Tool::AskAgent => "Ask the agent",
             Tool::CopyLink => "Copy link",
             Tool::OpenHost => "Open on the host",
@@ -131,7 +132,7 @@ impl Tool {
             Tool::Submit => "send",
             Tool::Approve => "check",
             Tool::Merge => "merge",
-            Tool::Revert => "rotate-ccw",
+            Tool::Revert => "undo",
             Tool::CherryPick => "commit",
             Tool::AskAgent => "bot",
             Tool::CopyLink => "link",
@@ -161,14 +162,9 @@ impl Tool {
         }
     }
 
-    /// The page's own button for it is the filled one (Design's palette lights its box, its default set draws it so).
+    /// The page's own button for it is the filled one (Design's palette lights its box).
     fn primary(self) -> bool {
         self == Tool::Approve
-    }
-
-    /// The page's own button for it is its words alone; the others have their glyph before them.
-    fn worded(self) -> bool {
-        matches!(self, Tool::Submit | Tool::Approve)
     }
 
     /// Whether the bar may hold it more than once.
@@ -185,8 +181,9 @@ pub fn palette(state: BarState) -> Vec<Tool> {
             Submit, Approve, Merge, AskAgent, CopyLink, OpenHost, Refresh, MarkViewed, Separator,
             Space,
         ],
+        // The Design's merged palette (round 67, D3): nothing to mark viewed on what is merged.
         BarState::Merged => vec![
-            Revert, CherryPick, AskAgent, CopyLink, OpenHost, Refresh, MarkViewed, Separator, Space,
+            Revert, CherryPick, AskAgent, CopyLink, OpenHost, Refresh, Separator, Space,
         ],
         BarState::Closed => vec![
             Submit, AskAgent, CopyLink, OpenHost, Refresh, MarkViewed, Separator, Space,
@@ -323,27 +320,6 @@ pub struct DragTool {
 impl Render for DragTool {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         tile_glyph(self.tool, true)
-    }
-}
-
-/// The default set dragged back onto the bar.
-#[derive(Clone)]
-pub struct DragDefault(BarState);
-
-impl Render for DragDefault {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .px(px(8.))
-            .h(px(artoo_ui_kit::height::ROW))
-            .flex()
-            .items_center()
-            .rounded(px(6.))
-            .bg(theme::floating())
-            .border_1()
-            .border_color(theme::float_ring())
-            .text_size(px(12.))
-            .text_color(theme::text())
-            .child(format!("{}'s default set", self.0.label()))
     }
 }
 
@@ -592,11 +568,9 @@ impl Workspace {
                     .drag_over::<DragTool>(|s, _, _, _| {
                         s.border_l_2().border_color(theme::accent())
                     })
-                    .drag_over::<DragDefault>(|s, _, _, _| s.bg(theme::selected()))
                     .on_drop(cx.listener(move |this, d: &DragTool, _, cx| {
                         this.drop_tool(d.tool, d.from, Some(n), cx)
-                    }))
-                    .on_drop(cx.listener(|this, d: &DragDefault, _, cx| this.reset_bar(d.0, cx))),
+                    })),
             )
             .into_any_element();
         BarAction::new(action.id, element)
@@ -615,11 +589,9 @@ impl Workspace {
                 .h(px(28.))
                 .rounded(px(6.))
                 .drag_over::<DragTool>(|s, _, _, _| s.border_l_2().border_color(theme::accent()))
-                .drag_over::<DragDefault>(|s, _, _, _| s.bg(theme::selected()))
                 .on_drop(cx.listener(move |this, d: &DragTool, _, cx| {
                     this.drop_tool(d.tool, d.from, Some(count), cx)
-                }))
-                .on_drop(cx.listener(|this, d: &DragDefault, _, cx| this.reset_bar(d.0, cx))),
+                })),
         )
     }
 
@@ -670,15 +642,6 @@ impl Workspace {
     }
 
     /// State `state`'s bar back to its default set.
-    fn reset_bar(&mut self, state: BarState, cx: &mut Context<Self>) {
-        if let Some((_, picked)) = self.customizing.as_mut() {
-            *picked = state;
-        }
-        self.bars.put(state, default_bar(state));
-        self.bars.save();
-        cx.notify();
-    }
-
     /// Customize bar…: the sheet, on the request's own state.
     pub(super) fn open_bar_sheet(&mut self, cx: &mut Context<Self>) {
         self.customizing = (self.current_request(cx)).zip(self.request_bar_state(cx));
@@ -691,11 +654,10 @@ impl Workspace {
         cx.notify();
     }
 
-    /// The sheet under the page's header (D1): the state whose bar it is (D3), its palette, its default set, then
-    /// what it applies to, Show and Done. A tool of the bar dropped on it leaves the bar.
+    /// The sheet under the page's header (D1): the state whose bar it is (D3), its palette, then Show and Done. A tool
+    /// of the bar dropped on it leaves the bar.
     pub(super) fn render_bar_sheet(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (state, _) = self.edited()?;
-        let own = self.request_bar_state(cx);
         let states = BarState::ALL
             .into_iter()
             .fold(artoo_ui_kit::controls::group(), |group, s| {
@@ -747,34 +709,6 @@ impl Workspace {
                     this.drop_tool(tool, None, None, cx)
                 }))
         });
-        // The default set as the bar draws it (Design's `.cu-row`): the page's own buttons, its `⋯` at the end.
-        let default_set = default_bar(state).into_iter().map(|tool| {
-            artoo_ui_kit::components::button(
-                SharedString::from(format!("bar-default-{}", tool.id())),
-                match tool.primary() {
-                    true => artoo_ui_kit::components::Kind::Primary,
-                    false => artoo_ui_kit::components::Kind::Outlined,
-                },
-                artoo_ui_kit::components::Size::Bar,
-            )
-            .gap(px(6.))
-            .when(!tool.worded(), |b| {
-                b.child(
-                    icons::icon(tool.icon())
-                        .size(px(16.))
-                        .text_color(theme::body()),
-                )
-            })
-            .child(self.tool_label(tool))
-        });
-        let said = match own {
-            Some(own) if own != state => format!(
-                "Each state keeps its own bar; this request is {}, so its bar is {}'s",
-                own.label().to_lowercase(),
-                own.label()
-            ),
-            _ => "For every merge request".to_owned(),
-        };
         // Show is a select (Design's `.sel`): its three ways in a menu.
         let shows = artoo_ui_kit::controls::select_frame("bar-show")
             .child(self.bars.show.label())
@@ -838,12 +772,6 @@ impl Workspace {
                             .text_color(theme::text())
                             .child("Drag what you use into the bar, or out of it"),
                     )
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(theme::quiet())
-                            .child("The bar when it is"),
-                    )
                     .child(states),
             )
             .child(
@@ -856,68 +784,11 @@ impl Workspace {
             )
             .child(
                 div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(6.))
-                    .pt(px(12.))
-                    .border_t_1()
-                    .border_color(theme::island_border())
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .line_height(px(20.))
-                            .text_color(theme::quiet())
-                            .child("…or drag the default set back"),
-                    )
-                    .child(
-                        div()
-                            .id("bar-default-set")
-                            .p(px(6.))
-                            .flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .rounded(px(8.))
-                            .bg(theme::overlay(2))
-                            .border_1()
-                            .border_color(theme::island_border())
-                            .cursor_grab()
-                            .children(default_set)
-                            .child(div().flex_1())
-                            .child(
-                                div()
-                                    .size(px(28.))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .child(
-                                        icons::icon("ellipsis")
-                                            .size(px(16.))
-                                            .text_color(theme::muted()),
-                                    ),
-                            )
-                            .on_drag(DragDefault(state), |d, _, _, cx| cx.new(|_| d.clone())),
-                    ),
-            )
-            .child(
-                div()
                     .h(px(28.))
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .text_size(px(12.))
-                            .text_color(theme::quiet())
-                            .child(said),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(theme::quiet())
-                            .child("Show"),
-                    )
+                    .child(div().flex_1())
                     .child(shows)
                     .child(
                         artoo_ui_kit::controls::bar_button("bar-sheet-done", "Done", "", true)

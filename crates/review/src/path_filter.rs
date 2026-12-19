@@ -20,13 +20,16 @@ impl Review {
     pub fn filter_field(&self, active: bool, cx: &Context<Self>) -> Stateful<Div> {
         let el = div()
             .id("file-filter")
+            .relative()
             .flex_none()
             .flex()
             .items_center()
             .gap_2()
             .px_2()
             .mx(px(6.))
-            .mb(px(6.))
+            // The Design's `.cs-sec > .inp`: 4 under its header, 6 over the files and their 2.
+            .mt(px(2.))
+            .mb(px(8.))
             .h(px(artoo_ui_kit::height::ROW))
             .rounded(px(ROW_RADIUS))
             .border_2()
@@ -45,16 +48,13 @@ impl Review {
             .child(self.filter_area.field(
                 &self.pfilter,
                 active,
-                // Its key while ⌘ is held, as every control's (no key at rest).
-                if artoo_ui_kit::keys::showing() {
-                    "Filter by path  ⌥⌘P"
-                } else {
-                    "Filter by path"
-                },
+                "Filter by path",
                 false,
                 |rv: &mut Review| Some(&mut rv.filter_area),
                 cx,
-            ));
+            ))
+            // Its key while ⌘ is held, as every control's, inside the field at its end (The Design's 14).
+            .children(artoo_ui_kit::keys::field_cap("⌥⌘P"));
         let Some(frame) = self.frame.as_ref().and_then(std::rc::Weak::upgrade) else {
             return el;
         };

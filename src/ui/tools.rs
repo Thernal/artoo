@@ -137,10 +137,14 @@ impl Workspace {
     }
 
     /// The icon stripe on the right edge.
-    pub(super) fn render_stripe(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+    /// Whether the tool stripe is drawn: the Inbox has none, the page takes its width (#195).
+    pub(super) fn has_stripe(&self) -> bool {
         let zen = self.zen.is_some() && !self.motion.recent("zen");
-        // The Inbox has none: the page takes its width (#195).
-        if self.root.is_none() || zen || self.settings_open || self.at_inbox() {
+        self.root.is_some() && !zen && !self.settings_open && !self.at_inbox()
+    }
+
+    pub(super) fn render_stripe(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        if !self.has_stripe() {
             return None;
         }
         let open = self.tool();

@@ -499,25 +499,18 @@ fn split(
     new_pics: &Rc<DocPictures>,
     cx: &App,
 ) -> Vec<(AnyElement, bool)> {
+    // The Design's `.mdh`: the side's name and when, in the code's face, quiet, over a rule.
     let head = |text: String| {
-        let (version, rest) = text.split_once(" · ").unwrap_or((&text, ""));
         div()
             .flex_1()
             .min_w_0()
-            .pb(px(6.))
+            .pb(px(8.))
             .border_b_1()
             .border_color(theme::island_border())
+            .font_family(theme::code_font())
             .text_size(px(12.))
-            .text_color(theme::faint())
-            .flex()
-            .gap(px(4.))
-            .child(
-                div()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(theme::text())
-                    .child(version.to_owned()),
-            )
-            .children((!rest.is_empty()).then(|| format!("· {rest}")))
+            .text_color(theme::quiet())
+            .child(text)
     };
     let hatch = || {
         div()
@@ -668,19 +661,24 @@ impl BlockCtx {
             .id(("page-block", k * 2 + old as usize))
             .group(group_name)
             .relative()
-            .children(color.map(|c| {
-                div()
-                    .absolute()
-                    .left(px(-20.))
-                    .top(px(2.))
-                    .bottom(px(2.))
-                    .w(px(3.))
-                    .rounded(px(2.))
-                    .bg(c)
-            }))
             .child(
                 div()
                     .pr(px(64.))
+                    // The Design's `.mdadd`: the change's 2 px rule at its left and its colour fading out by 70 %
+                    // behind it, the words where the others' are (the owner, 2026-12-19).
+                    .when_some(color, |s, c| {
+                        s.ml(px(-14.))
+                            .pl(px(12.))
+                            .pt(px(2.))
+                            .pb(px(4.))
+                            .border_l_2()
+                            .border_color(c)
+                            .bg(gpui::linear_gradient(
+                                90.,
+                                gpui::linear_color_stop(Rgba { a: 0.08, ..c }, 0.),
+                                gpui::linear_color_stop(Rgba { a: 0., ..c }, 0.7),
+                            ))
+                    })
                     .when(struck, |s| s.opacity(0.6).line_through())
                     .child(body),
             )

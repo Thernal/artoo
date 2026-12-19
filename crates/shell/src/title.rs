@@ -32,6 +32,12 @@ thread_local! {
     static AT: std::cell::Cell<Option<Bounds<Pixels>>> = const { std::cell::Cell::new(None) };
 }
 
+/// Where the head's menus open: under its row's edge, at its left.
+pub(crate) fn head_menu_at() -> Option<gpui::Point<gpui::Pixels>> {
+    AT.with(std::cell::Cell::get)
+        .map(|b| gpui::point(b.left(), b.bottom() + px(4.)))
+}
+
 /// The project: its mark, its name and ▾ (Design round 66). A click lists the window's projects under it (B2),
 /// ⌘-clicked the folders it lives in (round 67, D2), its right click is the rail's menu; ⌃ + scroll over it steps
 /// from project to project, and while ⌃ is held its neighbours show as whole rows below it, with the way said (B1).
@@ -40,6 +46,7 @@ fn project_row(
     projects: Vec<TabInfo>,
     host: Rc<dyn TitleHost>,
     menu: Rc<dyn TitleHost>,
+    lit: bool,
 ) -> gpui::AnyElement {
     let at = projects.iter().position(|p| p.active);
     let here = at.map(|ix| &projects[ix]);
@@ -78,7 +85,9 @@ fn project_row(
         })
         .flex()
         .items_center()
-        // The Design's `.ws`: 30 high, the mark (18) 6 in, the name semibold, a 12 px chevron.
+        // The Design's `.ws`: 30 high, the mark (18) 6 in, the name semibold; the 12 px chevron at the row's far end
+        // (the owner, 2026-12-19).
+        .w_full()
         .gap(px(8.))
         .h(px(30.))
         .pl(px(6.))
@@ -86,11 +95,13 @@ fn project_row(
         .rounded(px(ROW_RADIUS))
         .font_weight(FontWeight::SEMIBOLD)
         .cursor_pointer()
+        .when(lit, |s| s.bg(theme::hover()))
         .hover(|s| s.bg(theme::hover()))
         .child(monogram(&mark, hue, 18.))
-        .child(repo)
+        .child(div().flex_1().min_w_0().child(repo))
         .child(
             icons::icon("chevron")
+                .flex_none()
                 .size(px(12.))
                 .text_color(theme::body()),
         )
@@ -123,12 +134,11 @@ fn project_row(
         // Open a repository (⌘T) is the list's Add a project…, the projects filtered as you type (the developer,
         // 2026-10-23: its old menu took no typing). ⌘-clicked, the folders it lives in (Design round 67, D2).
         .on_click(move |e, window, cx| {
+            // Either under the row's edge, as The Design opens both (its `.wsmenu`).
+            let under = head_menu_at().unwrap_or(e.position());
             if e.modifiers().platform {
-                return host.folders(e.position(), window, cx);
+                return host.folders(under, window, cx);
             }
-            let under = AT
-                .with(std::cell::Cell::get)
-                .map_or(e.position(), |b| gpui::point(b.left(), b.bottom() + px(4.)));
             host.project_list(under, window, cx)
         })
         .children(near)
@@ -143,9 +153,10 @@ pub fn project_head(
     projects: Vec<TabInfo>,
     host: Rc<dyn TitleHost>,
     folded: bool,
+    lit: bool,
 ) -> AnyElement {
     if !folded {
-        return project_row(repo, projects, host.clone(), host);
+        return project_row(repo, projects, host.clone(), host, lit);
     }
     let (at, n) = (projects.iter().position(|p| p.active), projects.len());
     let here = at.map(|ix| &projects[ix]);
@@ -316,7 +327,13 @@ fn title_bar(bar: TitleBar, host: Rc<dyn TitleHost>) -> impl IntoElement {
         .items_center()
         .gap_3()
         .pl(px(inset))
-        .pr(px(GAP))
+        // Over the stripe's column nothing: the header ends 4 inside the page's end (The Design's, the owner,
+        // 2026-12-19).
+        .pr(px(if bar.stripe && controls {
+            crate::tools::STRIPE + 4.
+        } else {
+            GAP
+        }))
         .child(
             div()
                 .flex_none()
@@ -358,7 +375,7 @@ fn title_bar(bar: TitleBar, host: Rc<dyn TitleHost>) -> impl IntoElement {
                 .children(bar.tabs.filter(|_| controls))
                 .children(
                     (bar.project.filter(|_| controls))
-                        .map(|repo| project_row(repo, bar.projects, projects, menu)),
+                        .map(|repo| project_row(repo, bar.projects, projects, menu, false)),
                 ),
         )
         .child(
@@ -431,7 +448,8 @@ fn title_bar(bar: TitleBar, host: Rc<dyn TitleHost>) -> impl IntoElement {
                                     .text_color(theme::faint()),
                             )
                             .child(hover::cut("search-hint", "Search or run an action").flex_1())
-                            .child(keys::caps("⌘K", keys::On::Plain))
+                            .relative()
+                            .children(keys::field_cap("⌘K"))
                             .on_click(move |_, window, cx| host.search(window, cx))
                     })),
             )

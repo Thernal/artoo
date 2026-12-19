@@ -40,6 +40,15 @@ pub fn dock_badge(count: usize) {
         .setBadgeLabel(label.as_deref());
 }
 
+/// Artoo's own `AppleFontSmoothing` 0: gpui reads it (the app's domain first) when it draws its first glyph.
+pub fn thin_text() {
+    let defaults = objc2_foundation::NSUserDefaults::standardUserDefaults();
+    defaults.setInteger_forKey(
+        0,
+        &objc2_foundation::NSString::from_str("AppleFontSmoothing"),
+    );
+}
+
 /// The alert sound the person chose in System Settings → Sound.
 pub fn alert_sound() {
     objc2_app_kit::NSBeep();

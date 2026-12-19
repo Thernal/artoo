@@ -253,6 +253,14 @@ pub fn dock_badge(count: usize) {
     os::dock_badge(count);
 }
 
+/// Text drawn as The Design draws it, before the first window: grayscale, its strokes not thickened. On macOS gpui
+/// thickens every glyph while the app's `AppleFontSmoothing` allows it (the system's default), a quarter more ink than
+/// The Design's `-webkit-font-smoothing: antialiased` (measured on the menu, the owner, 2026-12-19); Artoo's own
+/// preference says no. Nothing elsewhere.
+pub fn thin_text() {
+    os::thin_text();
+}
+
 /// The system's alert sound, once: a notice whose kind has Sound on (Settings → Notifications, Design round 90 A2).
 /// Silent where the system has none Artoo plays.
 pub fn alert_sound() {

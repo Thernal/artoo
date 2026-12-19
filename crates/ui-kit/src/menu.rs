@@ -246,7 +246,9 @@ impl<A> Entry<A> {
     /// Its row's height.
     fn height(&self) -> f32 {
         match (self.project, self.under.is_some()) {
-            (true, _) => 38.,
+            (true, true) => 38.,
+            // A project's row with its name alone: its 20 px mark 6 from each edge.
+            (true, false) => 32.,
             (false, true) => TALL,
             (false, false) => ROW,
         }
@@ -334,7 +336,9 @@ fn end<A>(entry: &Entry<A>) -> impl IntoElement {
 struct Panel<A> {
     at: Point<Pixels>,
     groups: Vec<Vec<Entry<A>>>,
-    titles: Vec<Option<&'static str>>,
+    titles: Vec<Option<SharedString>>,
+    /// The first heading as a project's menus have it (The Design's `.wm-h`): 26 high, small, the second ink, not bold.
+    ws_head: bool,
     /// `Some`: headings in sentence case, the first with an info glyph whose tooltip is this (Merge's list).
     plain: Option<String>,
     /// `WIDTH`, or wider for entries with a detail (#164).
@@ -346,6 +350,8 @@ const ROW: f32 = crate::height::ROW;
 const TALL: f32 = 40.;
 /// A group's heading row (`.om-h`).
 const HEAD: f32 = 24.;
+/// A project's menu's heading (The Design's `.wm-h`).
+const WS_HEAD: f32 = 26.;
 /// The panel's padding (`.omenu`).
 const PAD: f32 = 4.;
 /// The room a menu keeps from the window's edges (#48: menus stay inside the window).
@@ -383,6 +389,11 @@ impl<A: Clone + 'static> Menu<A> {
         self.open.is_some()
     }
 
+    /// Where it was opened, while it is: the button whose menu it is can stay lit.
+    pub fn opened_at(&self) -> Option<Point<Pixels>> {
+        self.open.as_ref().map(|panel| panel.at)
+    }
+
     /// Whether it draws: open, or on its way out.
     pub fn shows(&self) -> bool {
         self.open.is_some() || self.leaving.is_some() && self.marks.recent("menu")
@@ -397,19 +408,46 @@ impl<A: Clone + 'static> Menu<A> {
         width: f32,
         cx: &mut Context<Self>,
     ) {
-        let (titles, groups): (Vec<_>, Vec<_>) =
-            groups.into_iter().filter(|(_, g)| !g.is_empty()).unzip();
+        let (titles, groups): (Vec<_>, Vec<_>) = (groups.into_iter())
+            .filter(|(_, g)| !g.is_empty())
+            .map(|(t, g)| (t.map(SharedString::from), g))
+            .unzip();
         if !groups.is_empty() {
             self.open = Some(Panel {
                 at,
                 groups,
                 titles,
+                ws_head: false,
                 plain: None,
                 width,
             });
             self.sub.clear();
             self.leaving = None;
             cx.notify();
+        }
+    }
+
+    /// `open` headed as a project's menus are (The Design's `.wsmenu`): `head` over its first group, words made as it
+    /// opens (`payments-service lives in`).
+    pub fn open_headed(
+        &mut self,
+        at: Point<Pixels>,
+        head: impl Into<SharedString>,
+        groups: Vec<Vec<Entry<A>>>,
+        width: f32,
+        cx: &mut Context<Self>,
+    ) {
+        self.open(
+            at,
+            groups.into_iter().map(|g| (None, g)).collect(),
+            width,
+            cx,
+        );
+        if let Some(panel) = self.open.as_mut() {
+            if let Some(first) = panel.titles.first_mut() {
+                *first = Some(head.into());
+            }
+            panel.ws_head = true;
         }
     }
 
@@ -487,7 +525,8 @@ impl<A: Clone + 'static> Menu<A> {
             .min(f32::from(viewport.height) - height - EDGE)
             .max(EDGE);
         let groups = menu.groups.iter().enumerate().map(|(g, entries)| {
-            let title = menu.titles.get(g).copied().flatten();
+            let title = menu.titles.get(g).cloned().flatten();
+            let ws = g == 0 && menu.ws_head;
             div()
                 .flex()
                 .flex_col()
@@ -496,17 +535,25 @@ impl<A: Clone + 'static> Menu<A> {
                 })
                 .children(title.map(|t| {
                     div()
-                        .h(px(HEAD))
+                        .h(px(if ws { WS_HEAD } else { HEAD }))
                         .px(px(8.))
                         .flex()
                         .items_center()
                         .gap(px(6.))
-                        .text_size(px(crate::tokens::FONT_SIZE_CAPTION))
-                        .when(menu.plain.is_none(), |s| {
+                        .text_size(px(if ws {
+                            12.
+                        } else {
+                            crate::tokens::FONT_SIZE_CAPTION
+                        }))
+                        .when(menu.plain.is_none() && !ws, |s| {
                             s.font_weight(gpui::FontWeight::SEMIBOLD)
                         })
-                        .text_color(theme::quiet_on_card())
-                        .child(div().flex_1().child(t.to_owned()))
+                        .text_color(if ws {
+                            theme::muted()
+                        } else {
+                            theme::quiet_on_card()
+                        })
+                        .child(div().flex_1().child(t))
                         .children((g == 0).then_some(()).and(menu.plain.clone()).map(|info| {
                             div()
                                 .id("head-info")
@@ -721,7 +768,11 @@ impl<A: Clone + 'static> Menu<A> {
     fn height(menu: &Panel<A>) -> f32 {
         let rows: f32 = (menu.groups.iter().flatten()).map(Entry::height).sum();
         let heads = menu.titles.iter().flatten().count();
-        rows + heads as f32 * HEAD + menu.groups.len() as f32 * 9. + PAD * 2.
+        let ws = if menu.ws_head { WS_HEAD - HEAD } else { 0. };
+        // A rule between groups, not after the last: counted per group, every menu ended 7 too low (the owner,
+        // 2026-12-19); the ring's two pixels are in the panel's height.
+        let rules = menu.groups.len().saturating_sub(1);
+        rows + heads as f32 * HEAD + ws + rules as f32 * 9. + PAD * 2. + 2.
     }
 
     /// How far below the panel's top entry `i` of group `g` begins.
@@ -731,8 +782,12 @@ impl<A: Clone + 'static> Menu<A> {
             if gi > 0 {
                 y += 9.;
             }
-            if menu.titles.get(gi).copied().flatten().is_some() {
-                y += HEAD;
+            if menu.titles.get(gi).is_some_and(Option::is_some) {
+                y += if gi == 0 && menu.ws_head {
+                    WS_HEAD
+                } else {
+                    HEAD
+                };
             }
             for (ei, e) in entries.iter().enumerate() {
                 if (gi, ei) == (g, i) {
@@ -820,6 +875,7 @@ impl<A: Clone + 'static> Menu<A> {
                 ),
                 titles: vec![None; groups.len()],
                 groups,
+                ws_head: false,
                 plain: None,
                 width,
             };

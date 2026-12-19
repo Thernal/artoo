@@ -423,7 +423,7 @@ impl Workspace {
         self.toasts.update(cx, |t, cx| t.press_undo(cx))
     }
 
-    /// The stack, over everything else, under the page bar's right end.
+    /// The stack, over everything else, at the window's bottom right.
     pub(super) fn render_toasts(&self, cx: &App) -> Option<impl IntoElement + use<>> {
         (!self.toasts.read(cx).is_empty()).then(|| self.toasts.clone())
     }

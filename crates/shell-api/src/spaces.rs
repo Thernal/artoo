@@ -333,6 +333,8 @@ pub struct SpacesMenu<'a> {
     pub places: &'a Places,
     pub folds: &'a Folds,
     pub heights: &'a Heights,
+    /// Where the window's menu was opened, while one is: Open's ⋯ stays shown while the menu is its own.
+    pub menu_at: Option<gpui::Point<gpui::Pixels>>,
 }
 
 /// What a click on the menu does.
