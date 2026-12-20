@@ -444,9 +444,11 @@ fn switch_finds(
 fn cherry_pick(tab: WeakEntity<Workspace>) -> Finds {
     let picks = tab.clone();
     reading(tab, move |this, ask, cx| {
-        // A commit's page picks its commit, off its branch (Design round 89, B1); a merged request its change.
-        let commit = this.commit_undoable(cx).is_some();
-        let target = match this.commit_undoable(cx) {
+        // A commit's page picks its commit, a run's all of them, off its branch (Design rounds 89, B1, and 72, B1); a
+        // merged request its change.
+        let picked = this.pickable(cx);
+        let commit = picked.is_some();
+        let target = match picked {
             Some((_, branch)) => branch,
             None => (this.current_request(cx))
                 .and_then(|iid| this.find_request(iid, cx))
@@ -464,7 +466,7 @@ fn cherry_pick(tab: WeakEntity<Workspace>) -> Finds {
             .map(|(name, tip)| {
                 let onto = name.to_owned();
                 let pick = doing(&picks, move |this, cx| match commit {
-                    true => this.cherry_pick_commit(onto.clone(), cx),
+                    true => this.cherry_pick_commits(onto.clone(), cx),
                     false => this.cherry_pick_request(onto.clone(), cx),
                 });
                 Find::new("Branches", name.to_owned(), format::short(tip), pick)

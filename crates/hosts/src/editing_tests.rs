@@ -118,9 +118,14 @@ fn gitlab_reverts_and_picks_on_a_branch_it_makes_first() {
         &remote,
         |_| "{}",
         || {
-            let made = gitlab::undo_on_branch(&remote, gitlab::Undo::Revert, landed, "main");
+            let made = gitlab::undo_on_branch(&remote, gitlab::Undo::Revert, &[landed], "main");
             assert_eq!(made.unwrap(), "revert-abcdef12");
-            let made = gitlab::undo_on_branch(&remote, gitlab::Undo::CherryPick, landed, "release");
+            let made = gitlab::undo_on_branch(
+                &remote,
+                gitlab::Undo::CherryPick,
+                &["0123456789", landed],
+                "release",
+            );
             assert_eq!(made.unwrap(), "cherry-pick-abcdef12");
         },
     );
@@ -128,6 +133,8 @@ fn gitlab_reverts_and_picks_on_a_branch_it_makes_first() {
     let said: Vec<(&str, &str, &str)> = (log.iter())
         .map(|(m, u, b)| (m.as_str(), u.as_str(), b.as_str()))
         .collect();
+    // Several are picked one by one, in their order, onto the one branch made.
+    let older = format!("{api}/commits/0123456789/cherry_pick");
     let (branches, revert, pick) = (
         format!("{api}/branches"),
         format!("{api}/commits/{landed}/revert"),
@@ -143,6 +150,7 @@ fn gitlab_reverts_and_picks_on_a_branch_it_makes_first() {
                 branches.as_str(),
                 "branch=cherry-pick-abcdef12 ref=release"
             ),
+            ("POST", older.as_str(), "branch=cherry-pick-abcdef12"),
             ("POST", pick.as_str(), "branch=cherry-pick-abcdef12"),
         ]
     );

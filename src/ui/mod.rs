@@ -908,7 +908,13 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                                 head: artoo_core::select::Pos { line: 68, byte: 12 },
                             };
                             this.rv().set_sel(Some(sel), cx);
-                            this.line_context(false, 67, Point::new(px(900.), px(520.)), cx);
+                            this.line_context(
+                                false,
+                                67,
+                                Point::new(px(900.), px(520.)),
+                                true,
+                                cx,
+                            );
                             continue;
                         }
                         "menu" => {
@@ -2926,12 +2932,14 @@ impl Workspace {
 
     // ---- selecting and context menus ---------------------------------------------------
 
-    /// A right click on a diff line: copy it (or the selection), comment on it, open it.
+    /// A right click on a diff line: copy it (or the selection), comment on it, open it. `comments`: not from the
+    /// selection's toolbar, whose own button comments.
     fn line_context(
         &mut self,
         old: bool,
         line: u32,
         at: Point<gpui::Pixels>,
+        comments: bool,
         cx: &mut Context<Self>,
     ) {
         let Some(data) = &self.diff_data(cx) else {
@@ -2948,10 +2956,13 @@ impl Workspace {
                 Act::copy(data.side(old).line(line).0.to_owned()),
             ),
         };
-        let mut second = vec![Entry::new(
-            "Comment on this line",
-            Act::new(move |this, _, cx| this.start_comment(old, line, cx)),
-        )];
+        let mut second = Vec::new();
+        if comments {
+            second.push(Entry::new(
+                "Comment on this line",
+                Act::new(move |this, _, cx| this.start_comment(old, line, cx)),
+            ));
+        }
         if let (false, Some(path), Some(editor)) = (old, self.current_path(cx), self.editor(cx)) {
             second.push(Entry::new(
                 format!("Open in {} at line {line}", editor.label),
@@ -3434,7 +3445,7 @@ impl Workspace {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.commit_undoable(cx).is_some() {
+        if self.pickable(cx).is_some() {
             self.search(palette_lists::CHERRY_PICK, cx);
         }
     }
@@ -3785,7 +3796,9 @@ impl artoo_review_api::Host for TabHost {
                         shift,
                     } => this.select_press(old, line, byte, clicks, shift, cx),
                     LineEvent::Drag { old, line, byte } => this.select_drag(old, line, byte, cx),
-                    LineEvent::Context { old, line, at } => this.line_context(old, line, at, cx),
+                    LineEvent::Context { old, line, at } => {
+                        this.line_context(old, line, at, true, cx)
+                    }
                     LineEvent::Number { old, line, at } => {
                         this.hover_line_number(file, old, line, at, cx)
                     }

@@ -1,12 +1,13 @@
-//! The floating toolbar under lines selected in a diff (Design round 70, D2, in Linear's own pieces): Ask the
-//! agent, Suggest, Copy and ⋯, and Comment its filled button. It comes when the mouse goes up on a selection of lines, or of one line whole — a word picked shows none —, pinned under the last
-//! line as the composer is, and goes with the selection or when what it does opens.
+//! The floating toolbar under lines selected in a diff (Design round 70, D2, in Linear's own pieces): Suggest and ⋯, and
+//! Comment its filled button. Your agent is the composer's other tab and ⌘C copies, so neither is here (the owner,
+//! 2026-12-20). It comes when the mouse goes up on a selection of lines, or of one line whole — a word picked shows
+//! none —, pinned under the last line as the composer is, and goes with the selection or when what it does opens.
 
 use super::Workspace;
 use super::rows::{Pin, Row};
 use artoo_ui_kit::components::{self, Kind, Size};
 use artoo_ui_kit::{px, theme, tokens};
-use gpui::{AnyElement, App, ClickEvent, ClipboardItem, Context, WeakEntity, div, prelude::*};
+use gpui::{AnyElement, App, ClickEvent, Context, WeakEntity, div, prelude::*};
 
 /// The row the toolbar is pinned as: apart from every decorator's, which are hashes of a path.
 pub(super) const ROW: u64 = u64::MAX;
@@ -70,14 +71,11 @@ impl Workspace {
         })
     }
 
-    /// Comment, or Ask the agent: the composer on the lines, for everyone on the request or for your agent.
-    fn sel_comment(&mut self, agent: bool, cx: &mut Context<Self>) -> Option<SelBar> {
+    /// Comment: the composer on the lines, for whom its tabs say.
+    fn sel_comment(&mut self, cx: &mut Context<Self>) -> Option<SelBar> {
         let bar = self.sel_bar.take()?;
         self.zone = super::zones::Zone::Diff;
         self.start_comment_on(bar.old, Some(bar.first), bar.last, cx);
-        if agent && self.request_target(cx).is_some() {
-            self.set_audience(None, cx);
-        }
         Some(bar)
     }
 
@@ -87,7 +85,7 @@ impl Workspace {
             return;
         };
         let github = self.web.as_ref().is_some_and(|w| w.github);
-        let Some(bar) = self.sel_comment(false, cx) else {
+        let Some(bar) = self.sel_comment(cx) else {
             return;
         };
         let lines: Vec<&str> = (bar.first..=bar.last)
@@ -110,13 +108,6 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Copy: the text selected, as ⌘C copies it.
-    fn sel_copy(&mut self, cx: &mut Context<Self>) {
-        if let Some(text) = self.rv().selected_text(cx) {
-            cx.write_to_clipboard(ClipboardItem::new_string(text));
-        }
-    }
-
     /// The toolbar under the lines (`ROW`).
     pub(super) fn render_sel_bar(
         &self,
@@ -133,9 +124,6 @@ impl Workspace {
             move |event: &ClickEvent, _: &mut gpui::Window, cx: &mut App| {
                 this.update(cx, |w, cx| f(w, event, cx)).ok();
             }
-        };
-        let quiet = |id: &'static str, icon: &'static str, label: &'static str| {
-            components::button_with(id, Kind::Quiet, Size::Bar, Some(icon), label)
         };
         let rule = || {
             div()
@@ -159,21 +147,21 @@ impl Workspace {
             .border_1()
             .border_color(theme::float_ring())
             .shadow(theme::shadow(4))
-            .child(
-                quiet("sel-bar-agent", "bot", "Ask the agent").on_click(act(|w, _, cx| {
-                    w.sel_comment(true, cx);
-                })),
-            )
             .children(suggests.then(|| {
-                quiet("sel-bar-suggest", "pencil", "Suggest")
-                    .on_click(act(|w, _, cx| w.sel_suggest(cx)))
+                components::button_with(
+                    "sel-bar-suggest",
+                    Kind::Quiet,
+                    Size::Bar,
+                    Some("pencil"),
+                    "Suggest",
+                )
+                .on_click(act(|w, _, cx| w.sel_suggest(cx)))
             }))
-            .child(quiet("sel-bar-copy", "copy", "Copy").on_click(act(|w, _, cx| w.sel_copy(cx))))
             .child(
                 components::icon_button("sel-bar-more", "ellipsis", Size::Bar).on_click(act(
                     |w, event, cx| {
                         if let Some(bar) = w.sel_bar.clone() {
-                            w.line_context(bar.old, bar.last, event.position(), cx);
+                            w.line_context(bar.old, bar.last, event.position(), false, cx);
                         }
                     },
                 )),
@@ -188,7 +176,7 @@ impl Workspace {
                     "Comment",
                 )
                 .on_click(act(|w, _, cx| {
-                    w.sel_comment(false, cx);
+                    w.sel_comment(cx);
                 })),
             );
         div()

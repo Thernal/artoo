@@ -8,10 +8,10 @@ use crate::{icons, island, motion, px, theme, tokens};
 use gpui::{AnyElement, App, ClickEvent, Div, SharedString, Stateful, div, prelude::*};
 
 /// The height of a section's header, folded or open.
-pub const HEADER: f32 = 34.;
+pub const HEADER: f32 = 33.;
 
 /// The height of the band inside it.
-const BAND: f32 = 26.;
+const BAND: f32 = 28.;
 
 /// A section's header: its words, folded or open.
 pub struct Head {
@@ -26,6 +26,9 @@ pub struct Head {
     pub folded: bool,
     /// Whether it opens at all (one file's Changes does not).
     pub opens: bool,
+    /// A band or not whatever it is, else folded alone: open under one folded to its own (The Design's 103), plain
+    /// folded at the panel's foot (its 107).
+    pub band: Option<bool>,
 }
 
 /// Section `id`'s header (`fold-commits`): the fold chevron, its title and count, what it holds when folded at its
@@ -44,14 +47,14 @@ pub fn head(id: &'static str, h: Head, fold: impl Fn(&mut App) + 'static) -> Sta
         .items_center()
         .gap(px(6.))
         .rounded(px(tokens::RADIUS_SM))
-        .when(folded, |s| s.bg(theme::overlay(3)));
+        .when(h.band.unwrap_or(folded), |s| s.bg(theme::overlay(3)));
     let inside = div()
         .id(id)
         .flex_none()
         .h(px(HEADER))
+        .pt(px(3.))
         .px(px(8.))
         .flex()
-        .items_center()
         .when(h.opens, |s| {
             s.cursor_pointer().on_click(
                 // A double click folds or opens it once, as one click does.
@@ -135,9 +138,9 @@ pub fn panel(width: f32, sections: Vec<AnyElement>, open_lists: usize) -> Div {
 }
 
 /// The room between two sections, no rule (The Design's `.cside`: 10 apart, less the 6 under a section's rows and
-/// the 3 a header has over its band).
-pub fn gap() -> Div {
-    div().flex_none().h(px(1.))
+/// the 3 a header has over its band); the one over it `folded` has 2 under its band alone.
+pub fn gap(folded: bool) -> Div {
+    div().flex_none().h(px(if folded { 5. } else { 1. }))
 }
 
 /// A section that shares the panel's height with the other open one: its share grows from nothing (its header
@@ -148,6 +151,16 @@ pub fn open_share(section: Div, id: &'static str, open: bool) -> impl IntoElemen
             .flex_shrink(1.)
             .flex_basis(px(0.))
             .min_h(px(motion::mix(HEADER, 120., v)))
+    })
+}
+
+/// A section at the panel's foot under one that takes the room (The Design's commit page, `.cside`): as tall as its
+/// rows, half the panel at most, its list scrolling past that; it opens from its header and folds back to it.
+pub fn foot_share(section: Div, id: &'static str, open: bool) -> impl IntoElement {
+    motion::toward(section, id, open, false, motion::BASE, |s, v| {
+        s.flex_none()
+            .min_h(px(HEADER))
+            .max_h(gpui::relative(0.5 * v))
     })
 }
 

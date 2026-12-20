@@ -225,7 +225,8 @@ struct Row {
     end: Vec<AnyElement>,
     author: String,
     me: bool,
-    /// Yours and not sent yet: a dashed ring round your face, and the words.
+    /// Yours and not sent yet: its card edged as it is in the diff, and the words (the owner, 2026-12-20: not a ring
+    /// round the face).
     pending: bool,
     /// How many notes it has.
     notes: usize,
@@ -276,21 +277,15 @@ fn card(row: Row) -> gpui::Stateful<Div> {
         false => author.as_str(),
     };
     let face = discussion::avatar(named, me, 18.);
-    let face = match pending {
-        // The ring goes outside the face, over the room around it: the name stays where every card's is.
-        true => div()
-            .flex_none()
-            .size(px(24.))
-            .m(px(-2.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded_full()
-            .border(px(1.5))
-            .border_dashed()
-            .border_color(theme::link())
-            .child(face),
-        false => face,
+    let (rest, under) = match pending {
+        true => (
+            discussion::Source::Pending.edge(),
+            gpui::Rgba {
+                a: 0.55,
+                ..discussion::Source::Pending.rail()
+            },
+        ),
+        false => (theme::island_border(), theme::border()),
     };
     let ink = |on: gpui::Rgba| if quiet { theme::muted() } else { on };
     let text = crate::coded::coded(words.clone(), code, 2);
@@ -307,7 +302,7 @@ fn card(row: Row) -> gpui::Stateful<Div> {
         .gap(px(4.))
         .rounded(px(tokens::RADIUS_MD))
         .border_1()
-        .border_color(theme::island_border())
+        .border_color(rest)
         .bg(if at {
             theme::tint(theme::T::Accent, 14)
         } else {
@@ -315,7 +310,7 @@ fn card(row: Row) -> gpui::Stateful<Div> {
         })
         .cursor_pointer()
         .when(!at, |s| {
-            s.hover(|s| s.bg(theme::overlay(5)).border_color(theme::border()))
+            s.hover(move |s| s.bg(theme::overlay(5)).border_color(under))
         })
         .when(at, |s| {
             s.child(edge(theme::accent(), 2., tokens::RADIUS_MD))

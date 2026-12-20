@@ -83,66 +83,109 @@ impl Workspace {
             draft,
             move || match onto {
                 None => host.revert(iid, &landed, &target),
-                Some(onto) => host.cherry_pick(&landed, &onto).map(Undone::Branch),
+                Some(onto) => host
+                    .cherry_pick(std::slice::from_ref(&landed), &onto)
+                    .map(Undone::Branch),
             },
             cx,
         );
     }
 
-    /// The commit on a branch's page Revert and Cherry-pick… work on (Design round 89, B1), and the branch as the host
-    /// names it; offered where the host makes them (GitLab).
-    pub(super) fn commit_undoable(&self, cx: &gpui::App) -> Option<(git2::Oid, String)> {
-        let Some(super::nav::Page::BranchCommit(_, oid)) = self.shown_page() else {
-            return None;
-        };
+    /// The commits on a branch's page Cherry-pick… works on, the newest first — the commit's (Design round 89, B1) or a
+    /// run's (round 72, B1) —, and the branch as the host names it; offered where the host makes them (GitLab).
+    pub(super) fn pickable(&self, cx: &gpui::App) -> Option<(Vec<git2::Oid>, String)> {
+        use super::nav::Page;
         self.cherry_picks().then_some(())?;
-        Some((oid, self.runs_branch(cx)?))
+        let commits = match self.shown_page()? {
+            Page::BranchCommit(_, oid) => vec![oid],
+            Page::BranchCommits(..) => {
+                let branches = self.branches()?;
+                let artoo_branches_api::Selection::Commits { newest, oldest } =
+                    branches.selection(cx)
+                else {
+                    return None;
+                };
+                (newest..=oldest)
+                    .map(|ix| branches.commit(ix, cx).map(|c| c.id))
+                    .collect::<Option<_>>()?
+            }
+            _ => return None,
+        };
+        Some((commits, self.runs_branch(cx)?))
+    }
+
+    /// The commit on a branch's page Revert works on, and its branch: one commit, never a run.
+    pub(super) fn commit_undoable(&self, cx: &gpui::App) -> Option<(git2::Oid, String)> {
+        match self.pickable(cx)? {
+            (commits, branch) if commits.len() == 1 => Some((commits[0], branch)),
+            _ => None,
+        }
     }
 
     /// Revert on a commit's page: a branch off the page's branch holding the commit undone.
     pub(super) fn revert_commit(&mut self, cx: &mut Context<Self>) {
-        self.undo_commit(None, cx);
+        if self.commit_undoable(cx).is_some() {
+            self.undo_commits(None, cx);
+        }
     }
 
-    /// Cherry-pick…'s branch `onto` picked on a commit's page: the commit again on a branch off it.
-    pub(super) fn cherry_pick_commit(&mut self, onto: String, cx: &mut Context<Self>) {
-        self.undo_commit(Some(onto), cx);
+    /// Cherry-pick…'s branch `onto` picked on a commit's page, or a run's: the commits again on a branch off it.
+    pub(super) fn cherry_pick_commits(&mut self, onto: String, cx: &mut Context<Self>) {
+        self.undo_commits(Some(onto), cx);
     }
 
-    fn undo_commit(&mut self, onto: Option<String>, cx: &mut Context<Self>) {
-        let (Some(root), Some(host), Some((oid, branch))) = (
-            self.root.clone(),
-            self.host.clone(),
-            self.commit_undoable(cx),
-        ) else {
+    fn undo_commits(&mut self, onto: Option<String>, cx: &mut Context<Self>) {
+        let (Some(root), Some(host), Some((commits, branch))) =
+            (self.root.clone(), self.host.clone(), self.pickable(cx))
+        else {
             return;
         };
-        let landed = oid.to_string();
-        let short = landed[..7].to_owned();
-        let subject = (artoo_core::git::Repo::open(&root).ok())
-            .and_then(|r| r.commit(oid).ok())
-            .map(|c| c.summary)
-            .unwrap_or_else(|| short.clone());
+        let Some(newest) = commits.first().copied() else {
+            return;
+        };
+        let repo = artoo_core::git::Repo::open(&root).ok();
+        let short = |oid: &git2::Oid| oid.to_string()[..7].to_owned();
+        let subject = |oid: &git2::Oid| {
+            (repo.as_ref())
+                .and_then(|r| r.commit(*oid).ok())
+                .map_or_else(|| short(oid), |c| c.summary)
+        };
+        // What the toast names: the commit, or how many.
+        let what = match commits.len() {
+            1 => short(&newest),
+            n => format!("{n} commits"),
+        };
         let (draft, said) = match &onto {
             None => (
                 RequestDraft {
                     target: branch.clone(),
-                    title: format!("Revert \"{subject}\""),
-                    description: format!("Reverts {short}."),
+                    title: format!("Revert \"{}\"", subject(&newest)),
+                    description: format!("Reverts {what}."),
                     ..Default::default()
                 },
-                (format!("Reverting {short}…"), format!("Reverted {short}")),
+                (format!("Reverting {what}…"), format!("Reverted {what}")),
             ),
             Some(onto) => (
                 RequestDraft {
                     target: onto.clone(),
-                    title: subject,
-                    description: format!("{short} again, into {onto}."),
+                    title: match commits.len() {
+                        1 => subject(&newest),
+                        n => format!("{} and {} more", subject(&newest), n - 1),
+                    },
+                    description: match commits.len() {
+                        1 => format!("{what} again, into {onto}."),
+                        _ => {
+                            let list: Vec<String> = (commits.iter().rev())
+                                .map(|c| format!("- {} {}", short(c), subject(c)))
+                                .collect();
+                            format!("{what} again, into {onto}:\n\n{}", list.join("\n"))
+                        }
+                    },
                     ..Default::default()
                 },
                 (
-                    format!("Cherry-picking {short} onto {onto}…"),
-                    format!("Cherry-picked {short} onto {onto}"),
+                    format!("Cherry-picking {what} onto {onto}…"),
+                    format!("Cherry-picked {what} onto {onto}"),
                 ),
             ),
         };
@@ -150,16 +193,19 @@ impl Workspace {
         let (said, done) = said;
         self.undo_on_host(
             root,
-            (said, done, short.clone()),
+            (said, done, what),
             draft,
             move || {
                 // The host makes it from its own copy: a commit only on this Mac is pushed first.
-                if !pushed(&here, oid) {
+                if !pushed(&here, newest) {
+                    let short = &newest.to_string()[..7];
                     anyhow::bail!("{short} is only on this Mac: push it first");
                 }
+                // The oldest first, as they were made.
+                let shas: Vec<String> = commits.iter().rev().map(git2::Oid::to_string).collect();
                 match onto {
-                    None => host.revert_commit(&landed, &branch),
-                    Some(onto) => host.cherry_pick(&landed, &onto),
+                    None => host.revert_commit(&newest.to_string(), &branch),
+                    Some(onto) => host.cherry_pick(&shas, &onto),
                 }
                 .map(Undone::Branch)
             },

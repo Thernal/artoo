@@ -138,7 +138,7 @@ pub fn bar_piece(history: Entity<History>, services: Rc<Services>) -> Piece {
                             .items_center()
                             .gap_2()
                             .child(switch)
-                            .child(what(&diff, h, narrowed, &acts))
+                            .children(what(&diff, h, narrowed, &acts))
                             .into_any_element(),
                     );
                 }
@@ -151,7 +151,7 @@ pub fn bar_piece(history: Entity<History>, services: Rc<Services>) -> Piece {
             {
                 return None;
             }
-            Some(what(&diff, h, narrowed, &acts))
+            what(&diff, h, narrowed, &acts)
         }),
     }
 }
@@ -323,23 +323,20 @@ fn range_switch(on: RangeOn, acts: &Acts) -> AnyElement {
 }
 
 /// The left of the diff's toolbar: which range is shown, as the page offers it. A comparison `narrowed` to a run of
-/// its commits says so, its × the whole again (#21).
-pub fn what(diff: &Diff, history: &History, narrowed: bool, acts: &Acts) -> AnyElement {
-    match &diff.header {
+/// its commits says so, its × the whole again (#21). None where the page itself says it.
+pub fn what(diff: &Diff, history: &History, narrowed: bool, acts: &Acts) -> Option<AnyElement> {
+    Some(match &diff.header {
         // The commit's head says what it is (#209).
-        Header::Commit(_) => div().into_any_element(),
+        Header::Commit(_) => return None,
         // The branch checked out's whole work: one list, no halves (#209).
         // Its views, All changes and Not staged only, are the page's tabs (Design round 67, C2).
-        Header::WorkingTree { .. } => div().into_any_element(),
-        Header::Compare { .. } if narrowed => history
-            .compare
-            .as_ref()
-            .and_then(|c| only_pill(c, acts))
-            .map(IntoElement::into_any_element)
-            .unwrap_or_else(|| div().into_any_element()),
+        Header::WorkingTree { .. } => return None,
+        Header::Compare { .. } if narrowed => {
+            only_pill(history.compare.as_ref()?, acts)?.into_any_element()
+        }
         // A compare has no Since · Direct switch (Design, `branch.html?crange=b&cpick=1`): its sides are in View ▾ for
         // a request's, and a branch's own page shows it since it left the main line (#226).
-        Header::Compare { .. } => div().into_any_element(),
+        Header::Compare { .. } => return None,
         // One commit of two versions compared: their halves stay, Commits the way back to the rest of them (no ‹
         // anywhere: the owner, 2026-12-20).
         Header::Interdiff { from, to, .. } => group()
@@ -369,7 +366,7 @@ pub fn what(diff: &Diff, history: &History, narrowed: bool, acts: &Acts) -> AnyE
                 .on_click(asks(acts, Act::VersionTab(VersionTab::Commits))),
             )
             .into_any_element(),
-    }
+    })
 }
 
 /// What the diff is of, in a few words: zen's line says it. A comparison narrowed to one of its commits is that

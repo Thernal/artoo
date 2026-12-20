@@ -36,6 +36,17 @@ impl Source {
         }
     }
 
+    /// The edge round its card: an agent's or a pending one's in its colour, thin.
+    pub fn edge(self) -> Rgba {
+        match self {
+            Source::GitLab => theme::island_border(),
+            other => Rgba {
+                a: 0.3,
+                ..other.rail()
+            },
+        }
+    }
+
     fn tint(self) -> Rgba {
         match self {
             Source::GitLab => theme::warning_bg(),
@@ -58,13 +69,6 @@ impl Source {
 pub fn frame(source: Source, selected: bool) -> Div {
     // Design's `.thread`: a card with its edge all round (an agent's or a pending one's in its colour); the one the keys
     // act on wears the focus colour (#191, Design K2).
-    let edge = match source {
-        Source::GitLab => theme::island_border(),
-        other => gpui::Rgba {
-            a: 0.3,
-            ..other.rail()
-        },
-    };
     div()
         .relative()
         .w_full()
@@ -74,7 +78,11 @@ pub fn frame(source: Source, selected: bool) -> Div {
         .rounded(px(8.))
         .bg(theme::card())
         .border_1()
-        .border_color(if selected { theme::focus() } else { edge })
+        .border_color(if selected {
+            theme::focus()
+        } else {
+            source.edge()
+        })
         .px(px(14.))
         .pt(px(12.))
         .font_family(theme::ui_font())

@@ -12,7 +12,7 @@ use artoo_core::git::{ChangeKind, FileDiff};
 use artoo_core::storage;
 use artoo_ui_kit::format::{self, plural};
 use artoo_ui_kit::hover::{self, CutInTip, Hover, LONG, RowTip, Tip, TipOwned};
-use artoo_ui_kit::panel::{self, Head, open_share};
+use artoo_ui_kit::panel::{self, Head, foot_share, open_share};
 use artoo_ui_kit::{icons, motion, px, row, theme};
 use gpui::{
     AnyElement, App, ClickEvent, Context, FontWeight, MouseButton, MouseDownEvent, div, prelude::*,
@@ -37,16 +37,33 @@ pub struct ChangesLook {
 
 /// What the Changes section needs of the tab besides the review.
 pub struct SectionLook {
-    /// The keyboard's mark on its title (" · ⌃3").
-    pub tag: String,
+    /// What the panel asks of it.
+    pub ask: artoo_review_api::ChangesAsk,
     /// What goes on its list.
     pub list: ChangesLook,
-    /// Folded or open whatever it was left: a comparison's, folded while its commits are open.
-    pub held: Option<bool>,
-    /// A new request's: one flat list, as Design draws it (`Review::plain`).
-    pub plain: bool,
-    /// The diff is on screen, so the file it shows is lit.
-    pub lit: bool,
+}
+
+/// The height of a flat list's row, 2 over the next (The Design's `.frow`).
+const FLAT_ROW: f32 = 30.;
+
+/// A flat list's words: the file's name, then its folder quiet, cut first.
+fn named(name: String, dir: Option<String>, color: gpui::Rgba) -> gpui::Div {
+    div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .items_center()
+        .gap_2()
+        .child(div().min_w_0().text_color(color).name_in_tip().child(name))
+        .children(dir.map(|d| {
+            div()
+                .flex_1()
+                .min_w_0()
+                .path_in_tip()
+                .text_size(px(12.))
+                .text_color(theme::faint())
+                .child(d)
+        }))
 }
 
 /// The Changes section's key in `storage::PANEL`: open or folded.
@@ -100,9 +117,10 @@ impl Review {
         }
         // One file's opens too, its file an item (round 72 B3).
         let one = diff.files.len() == 1;
-        let folded = look.held.unwrap_or(!self.changes_open);
+        let folded = look.ask.held.unwrap_or(!self.changes_open);
         // A comparison's, folded under its commits: the file the diff stands on (its Design session, 2026-12-16).
         let at = look
+            .ask
             .held
             .is_some()
             .then(|| diff.files.get(self.file))
@@ -123,10 +141,10 @@ impl Review {
         };
         // Tree | List in the head while it is open, as the design has it (the owner, 2026-11-26); View ▾ has it too.
         // A new request's list has none: Design draws it flat.
-        self.plain.set(look.plain);
-        self.lit.set(look.lit);
+        self.plain.set(look.ask.plain);
+        self.lit.set(look.ask.lit);
         let list = self.options.list_files;
-        let files_as = (!folded && !look.plain).then(|| {
+        let files_as = (!folded && !look.ask.plain).then(|| {
             let switch = |id: &'static str, word: &'static str, on: bool, to: bool| {
                 let host = host.clone();
                 let glyph = if to { "list" } else { "tree" };
@@ -147,7 +165,7 @@ impl Review {
             title: format!(
                 "Changes{}{}",
                 if self.all_reviewed() { " ✓" } else { "" },
-                look.tag
+                look.ask.tag
             ),
             // What changed since the version you read counts the request's files: those as they were are listed too.
             count: Some(
@@ -157,6 +175,7 @@ impl Review {
             end: files_as.into_iter().collect(),
             folded,
             opens: true,
+            band: look.ask.band,
         };
         let rows = !folded || self.changes_motion.recent(OPEN_KEY);
         let (press, fold) = (host.clone(), host.clone());
@@ -170,9 +189,14 @@ impl Review {
             .child(panel::head("fold-changes", header, move |cx| {
                 fold.changes(ChangesEvent::Section, cx)
             }))
-            .when(rows, |s| s.child(self.render_changes(look.list, host, cx)));
+            .when(rows, |s| {
+                s.child(self.render_changes(look.list, look.ask.foot, host, cx))
+            });
         Some((
-            open_share(section, "changes-open", !folded).into_any_element(),
+            match look.ask.foot {
+                true => foot_share(section, "changes-foot", !folded).into_any_element(),
+                false => open_share(section, "changes-open", !folded).into_any_element(),
+            },
             !folded,
         ))
     }
@@ -185,13 +209,15 @@ impl Review {
         }
         let folded = !self.changes_open;
         let header = Head {
-            title: format!("Changes{}", look.tag),
+            title: format!("Changes{}", look.ask.tag),
             count: None,
             summary: None,
             end: Vec::new(),
             folded,
             opens: true,
+            band: look.ask.band,
         };
+        let foot = look.ask.foot;
         let section = div()
             .flex()
             .flex_col()
@@ -204,11 +230,14 @@ impl Review {
                     div()
                         .px(px(12.))
                         .py(px(10.))
-                        .child(motion::shimmer("changes-reading", 8)),
+                        .child(motion::shimmer("changes-reading", if foot { 2 } else { 8 })),
                 )
             });
         Some((
-            open_share(section, "changes-open", !folded).into_any_element(),
+            match foot {
+                true => foot_share(section, "changes-foot", !folded).into_any_element(),
+                false => open_share(section, "changes-open", !folded).into_any_element(),
+            },
             !folded,
         ))
     }
@@ -271,12 +300,13 @@ impl Review {
             panel::head(
                 "fold-not-staged",
                 Head {
-                    title: format!("Not staged{}", look.tag),
+                    title: format!("Not staged{}", look.ask.tag),
                     count: Some(not_staged.to_string()),
                     summary: None,
                     end: files_as.into_iter().collect(),
                     folded: folded_a,
                     opens: true,
+                    band: None,
                 },
                 move |cx| match grouped {
                     Some(_) => host.changes(ChangesEvent::Fold(Group::NotStaged.key().into()), cx),
@@ -295,6 +325,7 @@ impl Review {
                     end: Vec::new(),
                     folded: folded_b,
                     opens: true,
+                    band: None,
                 },
                 move |cx| host.changes(ChangesEvent::Fold(Group::Staged.key().into()), cx),
             )
@@ -366,7 +397,7 @@ impl Review {
                     .flex_col()
                     .flex_initial()
                     .min_h_0()
-                    .child(panel::gap())
+                    .child(panel::gap(false))
                     .child(section(head).children(list_b))
             }))
             .child(div().flex_1())
@@ -447,6 +478,7 @@ impl Review {
     pub fn render_changes(
         &self,
         look: ChangesLook,
+        at_foot: bool,
         host: Rc<dyn Host>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -458,7 +490,8 @@ impl Review {
         let foot = self.render_commit_box(look.writing, &host, cx);
         div()
             .relative()
-            .flex_1()
+            // At the panel's foot it is as tall as its files, else it takes the room there is.
+            .when(!at_foot, |s| s.flex_1())
             .min_h_0()
             .flex()
             .flex_col()
@@ -475,7 +508,8 @@ impl Review {
             )
             .child(if count == 0 {
                 div()
-                    .flex_1()
+                    .when(!at_foot, |s| s.flex_1())
+                    .py(px(10.))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -518,7 +552,10 @@ impl Review {
                     }),
                 )
                 .track_scroll(&self.file_scroll)
-                .flex_1()
+                .map(|list| match at_foot {
+                    true => list.with_sizing_behavior(gpui::ListSizingBehavior::Infer),
+                    false => list.flex_1(),
+                })
                 .pb(px(6.))
                 .into_any_element()
             })
@@ -747,7 +784,7 @@ impl Review {
             .into_any_element()
     }
 
-    /// A file of the flat list: its name over its folder, its +/− when `counts`.
+    /// A file of the flat list: its name, its folder quiet after it (The Design's `.frow`), its +/− when `counts`.
     fn render_file_row(
         &self,
         ix: usize,
@@ -770,7 +807,7 @@ impl Review {
         // A new request's rows are Design's, as its commits over them: the name and its counts, its folder under them.
         let plain = self.plain.get();
         let on = self.file == ix && self.lit.get();
-        let height = if plain { 54. } else { 40. };
+        let height = if plain { 54. } else { FLAT_ROW };
         let item = row(("file", ix), on)
             .when(on && self.keyed(None), artoo_ui_kit::components::focus_ring)
             .h(px(height))
@@ -780,41 +817,40 @@ impl Review {
                 s.children(self.row_box(ix, host, cx))
                     .child(icons::file_icon(path, 14.))
             })
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .when(plain, |s| s.gap(px(1.)))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .when(!plain || on, |s| s.font_weight(gpui::FontWeight::MEDIUM))
-                                    .text_color(match (plain, on) {
-                                        (true, true) => theme::text(),
-                                        (true, false) => theme::body(),
-                                        _ => name_color(file, done),
-                                    })
-                                    .name_in_tip()
-                                    .child(name),
-                            )
-                            .when(plain && counts, |s| s.child(stats(file))),
-                    )
-                    .children(dir.map(|d| {
-                        div()
-                            .path_in_tip()
-                            .text_size(px(if plain { 12. } else { 11. }))
-                            .text_color(theme::faint())
-                            .child(d)
-                    })),
-            )
+            .map(|s| match plain {
+                true => s.child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(px(1.))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .when(on, |s| s.font_weight(gpui::FontWeight::MEDIUM))
+                                        .text_color(if on { theme::text() } else { theme::body() })
+                                        .name_in_tip()
+                                        .child(name),
+                                )
+                                .when(counts, |s| s.child(stats(file))),
+                        )
+                        .children(dir.map(|d| {
+                            div()
+                                .path_in_tip()
+                                .text_size(px(12.))
+                                .text_color(theme::faint())
+                                .child(d)
+                        })),
+                ),
+                false => s.child(named(name, dir, name_color(file, done))),
+            })
             .children(self.ticked_chip(ix))
             .children(draft_mark(path, draft))
             .children(self.pick_mark(path))
@@ -834,9 +870,10 @@ impl Review {
             .on_click(move |_, _, cx| pick.changes(ChangesEvent::Pick(ix), cx));
         div()
             .w_full()
-            .h(px(height + 2.))
+            // The list puts a row 2 under the one before.
+            .h(px(if plain { height + 2. } else { height }))
             .px(px(8.))
-            .py(px(1.))
+            .when(plain, |s| s.py(px(1.)))
             .child(item)
             .into_any_element()
     }
@@ -864,34 +901,21 @@ impl Review {
         let tree = !self.flat() && self.pfilter.trim().is_empty();
         div()
             .w_full()
-            .h(px(if tree { 28. } else { 42. }))
+            .h(px(if tree { 28. } else { FLAT_ROW }))
             .px(px(8.))
-            .when(!tree, |s| s.py(px(1.)))
             .child(
                 row(("still", ix), false)
-                    .h(px(if tree { artoo_ui_kit::height::ROW } else { 40. }))
+                    .h(px(if tree {
+                        artoo_ui_kit::height::ROW
+                    } else {
+                        FLAT_ROW
+                    }))
                     .gap_2()
                     .when(tree, |s| s.pl(px(TREE_IN + depth as f32 * TREE_STEP)))
                     .child(artoo_ui_kit::components::checkbox(false))
                     .child(icons::file_icon(&file.path, 14.))
                     .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .opacity(0.5)
-                            .child(
-                                div()
-                                    .text_color(change_color(file.change))
-                                    .name_in_tip()
-                                    .child(name),
-                            )
-                            .children(dir.filter(|_| !tree).map(|d| {
-                                div()
-                                    .path_in_tip()
-                                    .text_size(px(11.))
-                                    .text_color(theme::faint())
-                                    .child(d)
-                            })),
+                        named(name, dir.filter(|_| !tree), change_color(file.change)).opacity(0.5),
                     )
                     .when(counts, |s| {
                         s.child(line_counts(file.added, file.removed).opacity(0.5))

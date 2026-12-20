@@ -97,26 +97,6 @@ impl Workspace {
         }
     }
 
-    /// Who the comment being written goes to: everyone on request `iid`, or your agent.
-    pub(super) fn set_audience(&mut self, iid: Option<u64>, cx: &mut Context<Self>) {
-        let Some(compose) = self.compose.as_mut() else {
-            return;
-        };
-        // A reply the Discussions window draws has no Agent to switch to: it would stop drawing it and
-        // the field could not be opened again (#239).
-        if !offers_audience(compose.target, &compose.path) {
-            return;
-        }
-        compose.target = match (iid, compose.overview()) {
-            (Some(iid), _) => Target::Request(iid),
-            (None, Some(iid)) => Target::Overview(iid, 0),
-            (None, None) => Target::Agent,
-        };
-        compose.error = None;
-        self.take_keyboard(Input::Compose, cx);
-        cx.notify();
-    }
-
     /// A comment on a block of the document file `ix` read as a page: on the source line `line`
     /// the block starts on, written under the block (#11).
     pub(super) fn start_page_comment(

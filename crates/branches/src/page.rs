@@ -242,7 +242,8 @@ impl RootPage {
             };
             list::draw(h, item, &look, &draw_acts)
         })
-        .size_full();
+        .size_full()
+        .pt(px(4.));
         let list = div()
             .relative()
             .flex_1()

@@ -47,10 +47,7 @@ impl Handle {
 impl artoo_review_api::Review for Handle {
     fn changes_section(
         &self,
-        tag: String,
-        held: Option<bool>,
-        plain: bool,
-        lit: bool,
+        ask: artoo_review_api::ChangesAsk,
         host: Rc<dyn Host>,
         cx: &mut App,
     ) -> Option<(gpui::AnyElement, bool)> {
@@ -64,13 +61,7 @@ impl artoo_review_api::Review for Handle {
             writing: typing == Some(crate::commit_box::INPUT),
             draft: host.draft(cx),
         };
-        let look = crate::changes_view::SectionLook {
-            tag,
-            list,
-            held,
-            plain,
-            lit,
-        };
+        let look = crate::changes_view::SectionLook { ask, list };
         rv.update(cx, |rv, cx| rv.changes_section(look, host, cx))
     }
 
@@ -153,9 +144,13 @@ impl artoo_review_api::Review for Handle {
     fn pin_marks(
         &self,
         pins: &artoo_review_api::FilePins,
-        data: Option<&FileData>,
+        file: &artoo_core::git::FileDiff,
     ) -> Vec<artoo_review_api::LineNote> {
-        crate::pins::Laid::marks(pins, data)
+        crate::pins::page_marks(
+            pins,
+            file.old_text.as_deref().unwrap_or_default(),
+            file.new_text.as_deref().unwrap_or_default(),
+        )
     }
 
     fn mark_preview(&self, marks: artoo_core::storage::MarkStyle) -> gpui::AnyElement {

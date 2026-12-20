@@ -7,7 +7,7 @@
 use crate::fixture::{fixture, record};
 use crate::git::{DiffLine, LineKind, WebRemote};
 use crate::json::{epoch, hex_color, parse_labels};
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Context as _, Result, anyhow, bail};
 use artoo_core::http;
 use artoo_hosts_api::MergeState;
 use artoo_hosts_api::{
@@ -1714,15 +1714,22 @@ pub enum Undo {
 }
 
 /// Revert or Cherry-pick… as GitLab's own dialogs make them with "Start a new merge request": branch `revert-<sha>` or
-/// `cherry-pick-<sha>` off `from` (`-2`, `-3` … when the name is taken), commit `landed` reverted or picked onto it by
-/// GitLab (a merge commit against its first parent); the branch is deleted again when that does not apply. Its name.
-pub fn undo_on_branch(remote: &WebRemote, undo: Undo, landed: &str, from: &str) -> Result<String> {
-    let short = &landed[..landed.len().min(8)];
+/// `cherry-pick-<sha>` off `from` (`-2`, `-3` … when the name is taken), `commits` reverted or picked onto it by GitLab
+/// one after another in their order (a merge commit against its first parent), the last one's SHA in the name; the
+/// branch is deleted again when one of them does not apply. Its name.
+pub fn undo_on_branch(
+    remote: &WebRemote,
+    undo: Undo,
+    commits: &[&str],
+    from: &str,
+) -> Result<String> {
+    let last = commits.last().context("No commit to make again")?;
+    let short = &last[..last.len().min(8)];
     let (stem, call_name) = match undo {
         Undo::Revert => (format!("revert-{short}"), "revert"),
         Undo::CherryPick => (format!("cherry-pick-{short}"), "cherry_pick"),
     };
-    if record(format!("{call_name} {landed} {from}"))? {
+    if record(format!("{call_name} {} {from}", commits.join(" ")))? {
         return Ok(stem);
     }
     let mut name = stem.clone();
@@ -1741,12 +1748,15 @@ pub fn undo_on_branch(remote: &WebRemote, undo: Undo, landed: &str, from: &str) 
             Err(e) => return Err(e),
         }
     }
-    let done = call(
-        remote,
-        &format!("repository/commits/{landed}/{call_name}"),
-        "POST",
-        &[("branch", name.clone())],
-    );
+    let done = commits.iter().try_for_each(|commit| {
+        call(
+            remote,
+            &format!("repository/commits/{commit}/{call_name}"),
+            "POST",
+            &[("branch", name.clone())],
+        )
+        .map(drop)
+    });
     if let Err(e) = done {
         let _ = call(
             remote,

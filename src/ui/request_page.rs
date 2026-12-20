@@ -25,7 +25,16 @@ impl Workspace {
         {
             return Some(self.main_tabs(b.main_changes(cx), cx));
         }
-        let at = self.page_section(cx)?;
+        let Some(at) = self.page_section(cx) else {
+            // A run of the main line's commits as one diff (Design round 72, B1): its Changes alone.
+            return matches!(self.shown_page(), Some(Page::BranchCommits(..))).then(|| {
+                let files = self.shown_diff(cx).map(|d| d.files.len());
+                artoo_ui_kit::components::tabs().child(
+                    artoo_ui_kit::components::tab("section-run", true)
+                        .child(artoo_ui_kit::components::tab_words("Changes", files)),
+                )
+            });
+        };
         let item = self.item_of(self.nav_page()?)?;
         let (loaded, files) = match Page::from_route(&item)? {
             Page::Request(iid) => (

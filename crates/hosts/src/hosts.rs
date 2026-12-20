@@ -378,7 +378,7 @@ impl Merging for GitLab {
     }
 
     fn revert(&self, _iid: u64, landed: &str, target: &str) -> Result<artoo_hosts_api::Undone> {
-        gitlab::undo_on_branch(&self.remote, gitlab::Undo::Revert, landed, target)
+        gitlab::undo_on_branch(&self.remote, gitlab::Undo::Revert, &[landed], target)
             .map(artoo_hosts_api::Undone::Branch)
     }
 
@@ -386,12 +386,13 @@ impl Merging for GitLab {
         true
     }
 
-    fn cherry_pick(&self, landed: &str, onto: &str) -> Result<String> {
-        gitlab::undo_on_branch(&self.remote, gitlab::Undo::CherryPick, landed, onto)
+    fn cherry_pick(&self, commits: &[String], onto: &str) -> Result<String> {
+        let commits: Vec<&str> = commits.iter().map(String::as_str).collect();
+        gitlab::undo_on_branch(&self.remote, gitlab::Undo::CherryPick, &commits, onto)
     }
 
     fn revert_commit(&self, commit: &str, onto: &str) -> Result<String> {
-        gitlab::undo_on_branch(&self.remote, gitlab::Undo::Revert, commit, onto)
+        gitlab::undo_on_branch(&self.remote, gitlab::Undo::Revert, &[commit], onto)
     }
 }
 

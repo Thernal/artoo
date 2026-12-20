@@ -20,11 +20,10 @@ impl Workspace {
             && self
                 .shown_diff(cx)
                 .as_ref()
-                // One file is a card as well, unless it is a document or a picture: those have the pane.
+                // One file is a card as well, a document too (The Design's 104), unless it has no lines (a picture):
+                // that has the pane.
                 .is_some_and(|d| match d.files.as_slice() {
-                    [file] => {
-                        !file.hunks.is_empty() && !artoo_core::markdown::is_document(file.path())
-                    }
+                    [file] => !file.hunks.is_empty(),
                     files => !files.is_empty(),
                 })
     }

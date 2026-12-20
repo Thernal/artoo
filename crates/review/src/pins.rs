@@ -62,46 +62,62 @@ impl Laid for FilePins {
             .collect()
     }
 
-    /// The gutter's marks of the file built as `data`: one per line with comments, in the colour of the most
-    /// important kind there (the request's, then one's pending, then the agent's).
+    /// The gutter's marks of the file built as `data`.
     fn marks(&self, data: Option<&FileData>) -> Vec<LineNote> {
-        let mut out: Vec<LineNote> = Vec::new();
-        let mut add = |old: bool, line: u32, tone: NoteTone| match out
-            .iter_mut()
-            .find(|n| n.old == old && n.line == line)
-        {
-            Some(n) => {
-                n.count += 1;
-                let rank = |t: NoteTone| match t {
-                    NoteTone::Request => 0,
-                    NoteTone::Draft => 1,
-                    NoteTone::Agent => 2,
-                    NoteTone::Bookmark => 3,
-                    NoteTone::Marked(_) => 4,
-                };
-                if rank(tone) < rank(n.tone) {
-                    n.tone = tone;
-                }
-            }
-            None => out.push(LineNote {
-                old,
-                line,
-                tone,
-                count: 1,
-            }),
-        };
-        if let Some(data) = data {
-            for c in &self.comments {
-                if let Some(n) = c.line_in(data) {
-                    add(c.old, n, NoteTone::Agent);
-                }
-            }
-        }
-        for &(old, line, tone) in &self.marks {
-            add(old, line, tone);
-        }
-        out
+        marks_at(self, |c| c.line_in(data?))
     }
+}
+
+/// The marks of a file read as a page, its anchored comments placed against the text of its two sides.
+pub fn page_marks(pins: &FilePins, old: &str, new: &str) -> Vec<LineNote> {
+    let (old, new): (Vec<&str>, Vec<&str>) = (old.lines().collect(), new.lines().collect());
+    marks_at(pins, |c| {
+        let side = if c.old { &old } else { &new };
+        let at = |n: u32| side.get(n as usize - 1).copied().unwrap_or_default();
+        match find_line(c.line, &c.code, side.len() as u32, at) {
+            Place::Line(n) => Some(n),
+            Place::Outdated => c.followed,
+        }
+    })
+}
+
+/// One mark per line with comments, in the colour of the most important kind there (the request's, then one's
+/// pending, then the agent's); `place` where an anchored one is now.
+fn marks_at(pins: &FilePins, place: impl Fn(&Anchored) -> Option<u32>) -> Vec<LineNote> {
+    let mut out: Vec<LineNote> = Vec::new();
+    let mut add = |old: bool, line: u32, tone: NoteTone| match out
+        .iter_mut()
+        .find(|n| n.old == old && n.line == line)
+    {
+        Some(n) => {
+            n.count += 1;
+            let rank = |t: NoteTone| match t {
+                NoteTone::Request => 0,
+                NoteTone::Draft => 1,
+                NoteTone::Agent => 2,
+                NoteTone::Bookmark => 3,
+                NoteTone::Marked(_) => 4,
+            };
+            if rank(tone) < rank(n.tone) {
+                n.tone = tone;
+            }
+        }
+        None => out.push(LineNote {
+            old,
+            line,
+            tone,
+            count: 1,
+        }),
+    };
+    for c in &pins.comments {
+        if let Some(n) = place(c) {
+            add(c.old, n, NoteTone::Agent);
+        }
+    }
+    for &(old, line, tone) in &pins.marks {
+        add(old, line, tone);
+    }
+    out
 }
 
 /// The review's side: the rows and marks of a file with what others pinned on it.
@@ -156,5 +172,28 @@ impl Review {
     /// The comment marks of file `path`'s gutter, `data` its built diff.
     pub fn line_notes_in(&self, path: &str, data: Option<&FileData>, pins: &Pins) -> Vec<LineNote> {
         pins.get(path).map(|p| p.marks(data)).unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_comment_on_a_page_is_placed_against_its_text() {
+        let pins = FilePins {
+            comments: vec![Anchored {
+                id: 1,
+                old: false,
+                line: 3,
+                code: "    ./gradlew build".into(),
+                followed: None,
+            }],
+            ..FilePins::default()
+        };
+        // Written on line 3, the line reading so is the fifth now.
+        let marks = page_marks(&pins, "", "# App\n\n## Build\n\n    ./gradlew build\n");
+        assert_eq!(marks.len(), 1);
+        assert_eq!((marks[0].line, marks[0].old, marks[0].count), (5, false, 1));
     }
 }

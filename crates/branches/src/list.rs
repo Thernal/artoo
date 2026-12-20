@@ -203,10 +203,13 @@ pub fn draw(h: &History, item: &Item, look: &ListLook, acts: &Acts) -> AnyElemen
             open,
         } => {
             let (key, acts) = (*key, acts.clone());
-            let chevron = icons::icon(if *open { "chevron" } else { "chevron-right" })
-                .size(px(12.))
-                .text_color(theme::faint());
-            group_band(chevron, (*name).to_owned(), count.map(|n| n.to_string()))
+            div()
+                .px(px(components::LIST_SIDE))
+                .child(components::fold_head(
+                    *name,
+                    count.map(|n| n.to_string()),
+                    Some(!*open),
+                ))
                 .id(SharedString::from(format!("branches-group{key}")))
                 .cursor_pointer()
                 .on_click(move |e: &ClickEvent, _, cx| {
@@ -231,42 +234,55 @@ pub fn draw(h: &History, item: &Item, look: &ListLook, acts: &Acts) -> AnyElemen
             .text_color(theme::muted())
             .child("No remote branches: they show up here once fetched from a remote.")
             .into_any_element(),
-        Item::OnlyOne(name) => div().w_full().px(px(8.)).py(px(6.)).child(
-            div()
+        // The Design's `.cz-only`.
+        Item::OnlyOne(name) => div()
             .w_full()
-            .px(px(12.))
-            .py(px(10.))
-            .flex()
-            .items_start()
-            .gap(px(10.))
-            .rounded(px(8.))
-            .border_1()
-            .border_color(theme::border())
-            .whitespace_normal()
-            .child(
-                icons::icon("branch")
-                    .flex_none()
-                    .mt(px(2.))
-                    .size(px(14.))
-                    .text_color(theme::added()),
-            )
+            .px(px(22.))
+            .pt(px(14.))
             .child(
                 div()
-                    .flex_1()
-                    .min_w_0()
+                    .w_full()
+                    .px(px(13.))
+                    .pt(px(13.))
+                    .pb(px(13.))
                     .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .text_size(px(12.))
+                    .items_start()
+                    .gap(px(12.))
+                    .rounded(px(tokens::RADIUS_LG))
+                    .border_1()
+                    .border_color(theme::island_border())
+                    .whitespace_normal()
+                    .child(
+                        icons::icon("branch")
+                            .flex_none()
+                            .mt(px(1.))
+                            .size(px(16.))
+                            .text_color(theme::added()),
+                    )
                     .child(
                         div()
-                            .font_weight(gpui::FontWeight::MEDIUM)
-                            .child(format!("Only {name}")),
-                    )
-                    .child(div().text_color(theme::muted()).child(
-                        "Branches you make in your terminal or editor show up here by themselves.",
-                    )),
-            ))
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(px(3.))
+                            .text_size(px(12.5))
+                            .child(
+                                div()
+                                    .line_height(px(20.))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(format!("Only {name}")),
+                            )
+                            .child(
+                                div()
+                                    .line_height(px(18.))
+                                    .text_color(theme::quiet_on_card())
+                                    .child(
+                                        "Branches you make in your terminal or editor show up here by themselves.",
+                                    ),
+                            ),
+                    ),
+            )
             .into_any_element(),
         Item::Tail => div().h(px(6.)).into_any_element(),
         Item::Remote {
@@ -371,6 +387,11 @@ fn branch_row(
     acts: &Acts,
 ) -> Div {
     let room = look.room;
+    // The one local branch there is.
+    let alone = (h.branches.iter())
+        .filter(|b| b.kind == RefKind::Local)
+        .nth(1)
+        .is_none();
     let head_name = h
         .branches
         .iter()
@@ -389,43 +410,20 @@ fn branch_row(
                     theme::warning()
                 };
                 let line1 = div()
+                    .h(px(22.))
                     .flex()
                     .items_center()
-                    .gap(px(6.))
-                    .child(if look.changes == 0 {
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child("No changes")
-                            .into_any_element()
-                    } else {
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(plural(look.changes, "change"))
-                            .into_any_element()
-                    })
+                    .gap(px(8.))
+                    .child(div().flex_none().font_weight(FontWeight::MEDIUM).child(
+                        match look.changes {
+                            0 => "No changes".to_owned(),
+                            n => plural(n, "change"),
+                        },
+                    ))
                     .child(div().flex_1())
-                    // The branch checked out as a chip in the accent (the owner, 2026-12-03: plain grey words
-                    // said too little).
+                    // The branch checked out, as a request's source is drawn (Design round 72 A1).
                     .children(head_name.filter(|_| room.second()).map(|n| {
-                        div()
-                            .flex_none()
-                            .h(px(20.))
-                            .px(px(7.))
-                            .flex()
-                            .items_center()
-                            .gap(px(4.))
-                            .rounded_full()
-                            .bg(artoo_ui_kit::monogram::tint(theme::accent()))
-                            .text_size(px(11.))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(theme::accent_text())
-                            .font_family(theme::code_font())
-                            .child(
-                                icons::icon("branch")
-                                    .size(px(12.))
-                                    .text_color(theme::accent_text()),
-                            )
-                            .child(n)
+                        hover::ref_chip("branch-row-wt-head", Some("branch"), n, true).flex_none()
                     }))
                     .into_any_element();
                 // Base names only, and how many more (the whole paths are the row's tooltip).
@@ -461,6 +459,7 @@ fn branch_row(
                     d.title.clone()
                 };
                 let line1 = div()
+                    .h(px(20.))
                     .flex()
                     .items_center()
                     .gap(px(8.))
@@ -468,7 +467,7 @@ fn branch_row(
                         div()
                             .flex_1()
                             .min_w_0()
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .font_weight(FontWeight::MEDIUM)
                             .cut_in_tip()
                             .child(title),
                     )
@@ -483,8 +482,8 @@ fn branch_row(
                     .children(room.second().then(|| {
                         div()
                             .flex_none()
-                            .text_size(px(11.))
-                            .text_color(theme::faint())
+                            .text_size(px(tokens::FONT_SIZE_SMALL))
+                            .text_color(theme::muted())
                             .child(format::short_ago(d.saved))
                     }))
                     .into_any_element();
@@ -523,38 +522,38 @@ fn branch_row(
                 };
                 let fact = h.roots.facts.get(&b.refname);
                 let line1 = div()
+                    .h(px(20.))
                     .flex()
                     .items_center()
                     .gap(px(8.))
+                    // A key in it is plain here: the name beside the list has it as a link (Design round 89, A1).
                     .child(
-                        div()
-                            .flex()
-                            .min_w_0()
-                            .child(crate::key::name(
-                                SharedString::from(format!("branch-name-{ix}")),
-                                name.to_owned(),
-                            ))
-                            .flex_shrink(1.)
-                            .font_family(theme::code_font())
-                            .when(b.kind == RefKind::Local, |s| {
-                                s.font_weight(FontWeight::SEMIBOLD)
-                            })
-                            .when(b.kind == RefKind::Remote, |s| s.text_color(theme::muted())),
+                        hover::name(
+                            SharedString::from(format!("branch-name-{ix}")),
+                            name.to_owned(),
+                        )
+                        .min_w_0()
+                        .flex_shrink(1.)
+                        .font_family(theme::code_font())
+                        .when(b.kind == RefKind::Local, |s| {
+                            s.font_weight(FontWeight::MEDIUM)
+                        })
+                        .when(b.kind == RefKind::Remote, |s| s.text_color(theme::muted())),
                     )
                     // HEAD beside the name.
                     .children((b.is_head && room.third()).then(|| {
                         div()
                             .flex_none()
                             .h(px(18.))
-                            .px(px(5.))
+                            .px(px(6.))
                             .flex()
                             .items_center()
                             .rounded(px(tokens::RADIUS_XS))
                             .border_1()
                             .border_color(theme::border())
-                            .text_size(px(10.))
-                            .font_family(theme::code_font())
-                            .text_color(theme::muted())
+                            .text_size(px(tokens::FONT_SIZE_CAPTION))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(theme::body())
                             .child("HEAD")
                     }))
                     .child(div().flex_1())
@@ -580,35 +579,29 @@ fn branch_row(
                     }))
                     .children(fact.filter(|_| room.second()).map(|f| {
                         format::time_cell(f.time)
-                            .text_size(px(11.))
-                            .text_color(theme::faint())
+                            .text_size(px(tokens::FONT_SIZE_SMALL))
+                            .text_color(theme::muted())
                     }))
                     .into_any_element();
+                // The second line: checked out, how far it is, or in step with what it is counted against; at its end
+                // its request's number.
                 let mut parts: Vec<AnyElement> = Vec::new();
-                if b.is_head {
-                    parts.push(div().child("Checked out").into_any_element());
-                }
-                // At the line's end: in step with its upstream as a glyph, then its request's number.
                 let mut end: Vec<AnyElement> = Vec::new();
-                match fact.and_then(|f| f.against.as_ref()) {
-                    Some((up, 0, 0)) => end.push(
-                        div()
-                            .id(SharedString::from(format!("branch-synced-{ix}")))
-                            .flex_none()
-                            .child(
-                                icons::icon("cloud-check")
-                                    .size(px(13.))
-                                    .text_color(theme::faint()),
-                            )
-                            .tip(format!("Up to date with {up}"))
-                            .into_any_element(),
-                    ),
-                    Some((_, ahead, behind)) => parts.push(
+                let against = fact.and_then(crate::roots::Fact::counted);
+                match against {
+                    // The branch alone here and its upstream's (Design round 89, A2), or another one no commit apart.
+                    Some((up, 0, 0)) if !b.is_head || alone => {
+                        parts.push(in_sync(ix, &b.name, up).into_any_element())
+                    }
+                    _ if b.is_head => parts.push(div().child("Checked out").into_any_element()),
+                    _ => {}
+                }
+                if let Some((_, ahead, behind)) = against.filter(|a| (a.1, a.2) != (0, 0)) {
+                    parts.push(
                         div()
                             .child(format!("↑{ahead} ↓{behind}"))
                             .into_any_element(),
-                    ),
-                    None => {}
+                    );
                 }
                 if let Some((iid, _)) = beside.request.filter(|_| room.second()) {
                     let (acts, menu) = (acts.clone(), acts.clone());
@@ -633,13 +626,13 @@ fn branch_row(
                             .flex()
                             .items_center()
                             .gap(px(4.))
-                            .text_color(theme::accent_text())
+                            .text_color(theme::area(theme::Area::Requests))
                             .cursor_pointer()
                             .hover(|s| s.underline())
                             .child(
                                 icons::icon("pull-request")
                                     .size(px(12.))
-                                    .text_color(theme::accent_text()),
+                                    .text_color(theme::area(theme::Area::Requests)),
                             )
                             .child(words::number(iid))
                             .on_click(move |e: &ClickEvent, _, cx| {
@@ -661,7 +654,7 @@ fn branch_row(
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(6.))
+                        .gap(px(10.))
                         .children(parts)
                         .child(div().flex_1())
                         .children(end)
@@ -691,9 +684,15 @@ fn branch_row(
         tip.join("\n")
     });
     let (menu, pick) = (acts.clone(), acts.clone());
+    // The last of its group stands closer to what follows.
+    let last = match row {
+        BranchRow::WorkingTree => true,
+        BranchRow::Draft(ix) => ix + 1 == h.roots.drafts.len(),
+        BranchRow::Branch(_) => alone,
+    };
     div()
         .px(px(components::LIST_SIDE))
-        .pb(px(components::LIST_ITEM_GAP))
+        .pb(px(if last { 4. } else { components::LIST_ITEM_GAP }))
         .child(
             div()
                 .id(id)
@@ -701,14 +700,24 @@ fn branch_row(
                 .map(|s| components::list_item(s, picked))
                 .flex()
                 .items_start()
-                .gap(px(10.))
+                .gap(px(8.))
                 .cursor_pointer()
                 // The keys on it: Design's focus ring inside its edge, until the pointer moves.
                 .when(
                     picked && artoo_ui_kit::focus::ringed(artoo_ui_kit::focus::LIST),
                     artoo_ui_kit::components::focus_ring,
                 )
-                .child(icons::icon(icon).mt(px(2.)).size(px(15.)).text_color(glyph))
+                .child(
+                    icons::icon(icon)
+                        .flex_none()
+                        .mt(px(if row == BranchRow::WorkingTree {
+                            4.
+                        } else {
+                            3.
+                        }))
+                        .size(px(14.))
+                        .text_color(glyph),
+                )
                 .child(
                     div()
                         .flex_1()
@@ -717,11 +726,14 @@ fn branch_row(
                         .flex_col()
                         .gap(px(3.))
                         .child(line1)
-                        .children(
-                            line2.map(|l| {
-                                div().text_size(px(12.)).text_color(theme::muted()).child(l)
-                            }),
-                        ),
+                        .children(line2.map(|l| {
+                            div()
+                                .h(px(18.))
+                                .line_height(px(18.))
+                                .text_size(px(tokens::FONT_SIZE_SMALL))
+                                .text_color(theme::muted())
+                                .child(l)
+                        })),
                 )
                 .when_some(card, |s, card| s.card(card))
                 .when_some(tree_tip, |s, tip| s.row_tip(picked, tip))
@@ -747,6 +759,27 @@ fn branch_row(
                     pick(Act::PickRow { row, clicks }, cx)
                 }),
         )
+}
+
+/// Branch `name` in step with `up`, what it is counted against: `In sync with origin` for its own upstream.
+fn in_sync(ix: usize, name: &str, up: &str) -> gpui::Stateful<Div> {
+    let with = (up
+        .strip_suffix(name)
+        .and_then(|remote| remote.strip_suffix('/')))
+    .unwrap_or(up);
+    div()
+        .id(SharedString::from(format!("branch-synced-{ix}")))
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(px(5.))
+        .child(
+            icons::icon("circle-check")
+                .size(px(12.))
+                .text_color(theme::added()),
+        )
+        .child(format!("In sync with {with}"))
+        .tip(format!("Up to date with {up}"))
 }
 
 /// The working tree picked, its `changes`: what is not committed, read only, and the way to its diff.
@@ -901,18 +934,26 @@ fn branch_preview(
         .gap(px(8.))
         .text_size(px(12.))
         .text_color(theme::muted())
-        .child(icons::icon("branch").size(px(14.)).text_color(ink))
-        .child(match b.kind {
-            RefKind::Local if b.is_head => "Local branch · checked out".to_owned(),
-            RefKind::Local => "Local branch".to_owned(),
-            RefKind::Remote => "Remote branch".to_owned(),
-            RefKind::Request => "A merge request's head".to_owned(),
-        })
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .child(icons::icon("branch").size(px(13.)).text_color(ink))
+                .child(match b.kind {
+                    RefKind::Local => "Local branch",
+                    RefKind::Remote => "Remote branch",
+                    RefKind::Request => "A merge request's head",
+                })
+                .when(b.kind == RefKind::Local && b.is_head, |s| {
+                    s.child("·").child("checked out")
+                }),
+        )
         // Its name copied, its menu (Design round 72 A1).
         .child(div().flex_1())
         .child({
             let name = b.name.clone();
-            components::icon_button("branch-copy", "copy", components::Size::Inner)
+            components::icon_button("branch-copy", "copy", components::Size::Bar)
                 .tip("Copy branch name")
                 .on_click(move |_: &ClickEvent, _, cx| {
                     cx.write_to_clipboard(gpui::ClipboardItem::new_string(name.clone()))
@@ -920,7 +961,7 @@ fn branch_preview(
         })
         .child({
             let acts = acts.clone();
-            components::icon_button("branch-more", "ellipsis", components::Size::Inner)
+            components::icon_button("branch-more", "ellipsis", components::Size::Bar)
                 .tip("More")
                 .on_click(move |e: &ClickEvent, _, cx| {
                     acts(
@@ -936,30 +977,30 @@ fn branch_preview(
     let title = div()
         .flex()
         .items_center()
-        .gap(px(12.))
+        .gap(px(10.))
         .child(
             div()
                 .flex_none()
-                .size(px(32.))
+                .size(px(30.))
                 .flex()
                 .items_center()
                 .justify_center()
                 .rounded(px(tokens::RADIUS_MD))
                 .bg(if local {
-                    theme::tint(theme::T::Success, 14)
+                    theme::tint(theme::T::Success, 12)
                 } else {
                     theme::hover()
                 })
-                .child(icons::icon("branch").size(px(16.)).text_color(ink)),
+                .child(icons::icon("branch").size(px(17.)).text_color(ink)),
         )
         .child(
             div()
                 .min_w_0()
-                .text_size(px(tokens::FONT_SIZE_TITLE))
+                .text_size(px(20.))
                 .line_height(px(26.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .font_family(theme::code_font())
-                .child(crate::key::name("branch-preview-name", b.name.clone())),
+                .child(crate::key::title("branch-preview-name", b.name.clone())),
         );
     // Its facts as labelled rows, a hairline under each.
     let fact_row = |label: &'static str, value: AnyElement| {
@@ -968,15 +1009,14 @@ fn branch_preview(
             .py(px(8.))
             .flex()
             .items_center()
-            .gap(px(12.))
             .border_b_1()
             .border_color(theme::island_border())
             .child(
                 div()
                     .w(px(120.))
                     .flex_none()
-                    .text_size(px(12.))
-                    .text_color(theme::muted())
+                    .text_size(px(tokens::FONT_SIZE_BODY))
+                    .text_color(theme::faint())
                     .child(label),
             )
             .child(
@@ -992,40 +1032,24 @@ fn branch_preview(
             )
     };
     let mut rows: Vec<Div> = Vec::new();
-    if let Some((against, ahead, behind)) = fact.and_then(|f| f.against.as_ref()) {
-        // Its upstream when it is the main line itself, else the main line it is counted against.
-        let label = if against.contains('/') {
-            "Tracks"
-        } else {
-            "Against"
-        };
-        let said = if (*ahead, *behind) == (0, 0) {
-            "up to date".to_owned()
-        } else {
-            format!("{} ahead, {behind} behind", plural(*ahead, "commit"))
+    if let Some((upstream, ahead, behind)) = fact.and_then(|f| f.tracks.as_ref()) {
+        let said = match (*ahead, *behind) {
+            (0, 0) => "up to date".to_owned(),
+            (ahead, 0) => format!("{ahead} ahead"),
+            (0, behind) => format!("{behind} behind"),
+            (ahead, behind) => format!("{ahead} ahead, {behind} behind"),
         };
         rows.push(fact_row(
-            label,
+            "Tracks",
             div()
                 .flex()
                 .items_center()
                 .gap(px(8.))
+                .min_w_0()
+                .child(hover::ref_chip("branch-tracks", None, upstream.clone(), false).min_w_0())
                 .child(
                     div()
                         .flex_none()
-                        .h(px(20.))
-                        .px(px(6.))
-                        .flex()
-                        .items_center()
-                        .rounded(px(tokens::RADIUS_XS))
-                        .border_1()
-                        .border_color(theme::border())
-                        .font_family(theme::code_font())
-                        .text_size(px(12.))
-                        .child(against.clone()),
-                )
-                .child(
-                    div()
                         .text_size(px(12.))
                         .text_color(theme::faint())
                         .child(said),
@@ -1061,8 +1085,16 @@ fn branch_preview(
                 .into_any_element(),
         ));
     }
-    // The default branch's commits (Design round 72 A1: "128 · the default branch").
-    if let Some(n) = fact.and_then(|f| f.commits) {
+    // A branch's commits: how far it is from the main line (Design round 89, A1); the main line's, how many there are
+    // (round 72, A1: "128 · the default branch").
+    if let Some((main, ahead, behind)) = fact.and_then(|f| f.against.as_ref()) {
+        let said = match (*ahead, *behind) {
+            (0, 0) => format!("None ahead of {main}"),
+            (ahead, 0) => format!("{ahead} ahead of {main}"),
+            (ahead, behind) => format!("{ahead} ahead of {main}, {behind} behind"),
+        };
+        rows.push(fact_row("Commits", said.into_any_element()));
+    } else if let Some(n) = fact.and_then(|f| f.commits) {
         rows.push(fact_row(
             "Commits",
             div()
@@ -1097,7 +1129,7 @@ fn branch_preview(
             components::button_with(
                 "branch-new",
                 components::Kind::Outlined,
-                components::Size::Row,
+                components::Size::Bar,
                 Some("plus"),
                 "New branch from here",
             )
@@ -1203,11 +1235,19 @@ fn branch_preview(
             div()
                 .flex()
                 .flex_col()
+                .pt(px(7.))
                 .border_t_1()
                 .border_color(theme::island_border())
                 .children(rows),
         )
-        .child(div().flex().items_center().gap(px(10.)).children(actions))
+        .child(
+            div()
+                .mt(px(4.))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .children(actions),
+        )
         .children(name_field)
         .into_any_element()
 }
@@ -1329,8 +1369,7 @@ fn draft_preview(h: &History, ix: usize, acts: &Acts) -> AnyElement {
         .into_any_element()
 }
 
-/// A group's fold head (Design's approved list, round 72 A1): `lead` (its chevron), then its name in body type and
-/// medium weight and its count faint, no fill.
+/// A remote's fold head, the kit's `fold_head` with a chevron of its own that turns (`lead`).
 fn group_band(lead: impl IntoElement, name: String, count: Option<String>) -> Div {
     div().px(px(components::LIST_SIDE)).child(
         div()
@@ -1338,7 +1377,7 @@ fn group_band(lead: impl IntoElement, name: String, count: Option<String>) -> Di
             .px(px(6.))
             .flex()
             .items_center()
-            .gap(px(6.))
+            .gap(px(8.))
             .child(lead)
             .child(
                 hover::cut(SharedString::from(format!("group-{name}")), name)

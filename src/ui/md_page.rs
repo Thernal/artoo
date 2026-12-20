@@ -5,11 +5,20 @@
 use super::{Selection, Workspace, px};
 use crate::markdown;
 use crate::mddiff::Row;
+use artoo_core::anchor::{Place, find_line};
 use artoo_review_api::NoteTone;
 use artoo_review_api::{PageEvent, PageLook};
 use gpui::{AnyElement, App, Context, WeakEntity, div, prelude::*};
 use std::collections::HashMap;
 use std::rc::Rc;
+
+/// The source lines of the block of `rows` line `line` is in, on its side.
+fn span(rows: &[Row], old: bool, line: u32) -> Option<(u32, u32)> {
+    rows.iter()
+        .filter_map(|r| if old { r.old.as_ref() } else { r.new.as_ref() })
+        .map(|(_, l)| *l)
+        .find(|(a, b)| (*a..=*b).contains(&line))
+}
 
 impl Workspace {
     /// How a page's clicks come to the tab.
@@ -36,19 +45,20 @@ impl Workspace {
     /// Split's heads.
     fn page_look(&self, ix: usize, this: WeakEntity<Self>, cx: &App) -> PageLook {
         let diff = self.shown_diff(cx);
+        let mut lit = None;
         let (notes, under) = match diff.as_ref().and_then(|d| d.files.get(ix)) {
             Some(file) => {
                 let rows = self.rv().page_rows(ix, cx);
                 let path = file.path().to_owned();
-                let data = (ix == self.diff_file(cx))
-                    .then(|| self.diff_data(cx))
-                    .flatten();
                 let pins = self.pins_of(&path, cx);
-                let notes = (self.rv().pin_marks(&pins, data.as_deref()))
+                let notes = (self.rv().pin_marks(&pins, file))
                     .into_iter()
                     .filter(|n| n.tone != NoteTone::Bookmark)
                     .collect();
-                (notes, self.page_under(ix, &path, &rows, &this, cx))
+                lit = (self.page_compose().filter(|(f, _, _)| *f == ix))
+                    .and_then(|(_, old, line)| Some((old, span(&rows, old, line)?.0)))
+                    .zip(self.compose.as_ref().map(|c| c.tone()));
+                (notes, self.page_under(ix, file, &rows, &this, cx))
             }
             None => (Vec::new(), HashMap::new()),
         };
@@ -56,6 +66,8 @@ impl Workspace {
             notes,
             under,
             heads: self.page_heads(cx),
+            absent: self.page_absent(cx),
+            lit,
             selecting: self.selecting(this.clone()),
             coming: self.motion.recent(&format!("page-{ix}")),
             on: Self::page_on(this),
@@ -180,17 +192,13 @@ impl Workspace {
     fn page_under(
         &self,
         ix: usize,
-        path: &str,
+        file: &crate::git::FileDiff,
         rows: &[Row],
         this: &WeakEntity<Self>,
         cx: &gpui::App,
     ) -> HashMap<(bool, u32), Vec<AnyElement>> {
-        let span = |old: bool, line: u32| {
-            rows.iter()
-                .filter_map(|r| if old { r.old.as_ref() } else { r.new.as_ref() })
-                .map(|(_, l)| *l)
-                .find(|(a, b)| (*a..=*b).contains(&line))
-        };
+        let path = file.path();
+        let span = |old: bool, line: u32| span(rows, old, line);
         let mut under: HashMap<(bool, u32), Vec<AnyElement>> = HashMap::new();
         if let Some((_, old, line)) = self.page_compose().filter(|(f, _, _)| *f == ix)
             && let Some((first, _)) = span(old, line)
@@ -207,6 +215,8 @@ impl Workspace {
                 continue;
             };
             let here = |o: bool, n: u32| o == *old && (first..=last).contains(&n);
+            let text = if *old { &file.old_text } else { &file.new_text };
+            let lines: Vec<&str> = text.as_deref().unwrap_or_default().lines().collect();
             let mut notes: Vec<AnyElement> = Vec::new();
             if self.showing_request(cx) {
                 notes.extend(
@@ -221,7 +231,17 @@ impl Workspace {
             notes.extend(
                 self.comments(cx)
                     .iter()
-                    .filter(|c| c.path == path && here(c.old, c.line) && c.drawn_in(&section))
+                    .filter(|c| c.path == path && c.drawn_in(&section))
+                    // Where its line is now, as its block's count has it (`Review::pin_marks`).
+                    .filter(|c| {
+                        let at = match find_line(c.line, &c.code, lines.len() as u32, |n| {
+                            lines.get(n as usize - 1).copied().unwrap_or_default()
+                        }) {
+                            Place::Line(n) => Some(n),
+                            Place::Outdated => self.agents.followed(c.id, cx),
+                        };
+                        at.is_some_and(|n| here(c.old, n))
+                    })
                     .map(|c| self.render_thread(c.id, 0., this.clone(), cx)),
             );
             under.entry((*old, first)).or_default().extend(
@@ -231,6 +251,34 @@ impl Workspace {
             );
         }
         under
+    }
+
+    /// What Split says on a side the document is not in.
+    fn page_absent(&self, cx: &App) -> (String, String) {
+        let (old, new) = match self.selection(cx) {
+            Selection::Versions { from, to } => {
+                match (self.version_at(from, cx), self.version_at(to, cx)) {
+                    (Some(a), Some(b)) => {
+                        return (
+                            format!("Not in v{}", a.number),
+                            format!("Not in v{}", b.number),
+                        );
+                    }
+                    _ => ("Not there before", "Not there now"),
+                }
+            }
+            Selection::WorkingTree => ("Not in HEAD", "Not in the working tree"),
+            Selection::Commit(_) | Selection::Commits { .. } => {
+                ("Not in this commit's parent", "Not in this commit")
+            }
+            Selection::None => match self.shown_diff(cx).as_ref().map(|d| &d.header) {
+                Some(super::Header::Compare { base, head, .. }) => {
+                    return (format!("Not in {}", base.0), format!("Not in {}", head.0));
+                }
+                _ => ("Not there before", "Not there now"),
+            },
+        };
+        (old.into(), new.into())
     }
 
     /// The column heads of Split: the versions compared.
@@ -262,7 +310,13 @@ impl Workspace {
                     _ => ("Before".into(), "After".into()),
                 }
             }
-            Selection::None => ("Before".into(), "After".into()),
+            // Two refs compared, or one of their commits alone.
+            Selection::None => match self.shown_diff(cx).as_ref().map(|d| &d.header) {
+                Some(super::Header::Compare { base, head, .. }) => {
+                    (format!("{} · before", base.0), format!("{} · now", head.0))
+                }
+                _ => ("Before".into(), "After".into()),
+            },
         }
     }
 }

@@ -261,16 +261,33 @@ pub fn commit_row(
     // Its anatomy (#79): the title and sha always; who and when while the panel has 260 px;
     // its labels under 360 px leave first. Its card holds them all.
     let (menu, pick) = (acts.clone(), acts.clone());
-    let item = row(("commit", ix), selected)
+    let item = row(("commit", ix), selected || picked)
         // The keys on it: Design's focus ring inside its edge, until the pointer moves.
         .when(
             selected && artoo_ui_kit::focus::ringed(artoo_ui_kit::focus::COMMITS),
             artoo_ui_kit::components::focus_ring,
         )
         .when(picked, |s| {
-            s.bg(theme::tint(theme::T::Success, 12))
-                .border_l_2()
-                .border_color(theme::added())
+            let Selection::Commits { newest, oldest } = h.selection else {
+                return s;
+            };
+            // One block: its corners at its two ends, a line down its side.
+            let (top, bottom) = (ix == newest, ix == oldest);
+            let corner = |on: bool| px(if on { artoo_ui_kit::ROW_RADIUS } else { 0. });
+            s.relative()
+                .rounded_none()
+                .rounded_t(corner(top))
+                .rounded_b(corner(bottom))
+                .bg(theme::tint(theme::T::Success, 8))
+                .child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .rounded_tl(corner(top))
+                        .rounded_bl(corner(bottom))
+                        .border_l_2()
+                        .border_color(theme::added()),
+                )
         })
         // Its card on a long hover; F1 opens its whole message (#184).
         .row_whole(selected, commit.message.trim().to_owned())
@@ -291,7 +308,8 @@ pub fn commit_row(
                     div()
                         .flex_1()
                         .min_w_0()
-                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .when(selected || picked, |s| s.font_weight(FontWeight::MEDIUM))
+                        .when(!selected && !picked, |s| s.text_color(theme::body()))
                         .cut_in_tip()
                         .child(summary_text(
                             commit.summary.clone().into(),
@@ -372,8 +390,8 @@ pub fn commit_row(
     div()
         .w_full()
         .h(px(crate::panel::COMMIT_ROW + 2.))
-        .px(px(6.))
-        .py(px(1.))
+        .px(px(8.))
+        .pb(px(2.))
         .child(item)
 }
 
@@ -450,6 +468,7 @@ pub fn compare_row(
                         .flex_1()
                         .min_w_0()
                         .when(on, |s| s.font_weight(FontWeight::MEDIUM))
+                        .when(!on, |s| s.text_color(theme::body()))
                         .cut_in_tip()
                         .child(info.summary.clone()),
                 )
@@ -496,7 +515,7 @@ pub fn compare_row(
         .w_full()
         .h(px(COMPARE_ROW))
         .px(px(8.))
-        .py(px(1.))
+        .pb(px(2.))
         .child(item)
         .into_any_element()
 }

@@ -151,29 +151,22 @@ impl Workspace {
     /// Branches' tabs in the bar (Design round 89, A2): `Local 7 · Remote 9`, the counts theirs.
     pub(super) fn branch_tabs(&self, cx: &mut Context<Self>) -> Option<gpui::Div> {
         use artoo_branches_api::BranchTab;
+        use artoo_ui_kit::components;
         let (on, local, remote) = self.branches()?.tab(cx);
-        let tab = |tab: BranchTab, id: &'static str, label: String| {
-            artoo_ui_kit::controls::chip(id, label, on == tab).on_click(cx.listener(
-                move |this, _: &gpui::ClickEvent, _, cx| {
+        let tab = |tab: BranchTab, id: &'static str, name: &'static str, count: usize| {
+            components::tab(id, on == tab)
+                .child(components::tab_words(name, Some(count)))
+                .on_click(cx.listener(move |this, _: &gpui::ClickEvent, _, cx| {
                     if let Some(branches) = this.branches() {
                         branches.set_tab(tab, cx);
                     }
                     cx.notify();
-                },
-            ))
+                }))
         };
         Some(
-            artoo_ui_kit::controls::group()
-                .child(tab(
-                    BranchTab::Local,
-                    "branches-local",
-                    format!("Local {local}"),
-                ))
-                .child(tab(
-                    BranchTab::Remote,
-                    "branches-remote",
-                    format!("Remote {remote}"),
-                )),
+            components::tabs()
+                .child(tab(BranchTab::Local, "branches-local", "Local", local))
+                .child(tab(BranchTab::Remote, "branches-remote", "Remote", remote)),
         )
     }
 

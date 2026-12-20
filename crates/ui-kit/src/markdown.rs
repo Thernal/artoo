@@ -628,24 +628,22 @@ fn picture_row(images: &[(String, String)], ctx: &mut Ctx) -> Option<AnyElement>
 fn block(block: &Block, ctx: &mut Ctx) -> AnyElement {
     match block {
         Block::Paragraph(i) => pictures(i, ctx).unwrap_or_else(|| inline(i, ctx)),
-        // A document's as a request's description has them, a size up as the page's text is (the owner, 2026-12-05:
-        // markdown read in Branches as requests show it), no README's rules under them.
+        // A document's as The Design's rendered page has them (`.md2`): its title 20, a section's 15, no README's rules
+        // under them.
         Block::Heading(level, i) => {
-            let up = if ctx.doc.is_some() { 1. } else { 0. };
+            let (weight, size, line) = match (ctx.doc.is_some(), level) {
+                (true, 1) => (FontWeight::SEMIBOLD, 20., 24.),
+                (true, 2) => (FontWeight::SEMIBOLD, 15., 20.),
+                (true, _) => (FontWeight::SEMIBOLD, 13., 20.),
+                (false, 1) => (FontWeight::BOLD, 16., 22.),
+                (false, 2) => (FontWeight::BOLD, 14., 20.),
+                (false, _) => (FontWeight::BOLD, 13., 18.),
+            };
             div()
-                .font_weight(FontWeight::BOLD)
-                .text_size(px(up
-                    + match level {
-                        1 => 16.,
-                        2 => 14.,
-                        _ => 13.,
-                    }))
-                .line_height(px(up
-                    + match level {
-                        1 => 22.,
-                        2 => 20.,
-                        _ => 18.,
-                    }))
+                .font_weight(weight)
+                .text_size(px(size))
+                .line_height(px(line))
+                .when(ctx.doc.is_some(), |s| s.text_color(theme::text()))
                 .child(inline(i, ctx))
                 .into_any_element()
         }
@@ -769,6 +767,8 @@ fn block(block: &Block, ctx: &mut Ctx) -> AnyElement {
 /// the lines it replaces, when the comment knows them, over the lines it would put in (Design round 70, D1).
 fn code_block(lang: &str, text: &str, marks: &[(usize, Mark)], ctx: &mut Ctx) -> AnyElement {
     let suggestion = lang.starts_with("suggestion");
+    // A document's, as The Design's rendered page has it (`.md2 pre`).
+    let doc = ctx.doc.is_some() && !suggestion;
     let spans = if suggestion {
         vec![Vec::new(); text.lines().count()]
     } else {
@@ -825,7 +825,7 @@ fn code_block(lang: &str, text: &str, marks: &[(usize, Mark)], ctx: &mut Ctx) ->
             // In a changed document, a line added or removed (#11).
             let mark = marks.iter().find(|(at, _)| *at == n).map(|(_, m)| *m);
             div()
-                .px(px(if suggestion { 10. } else { 8. }))
+                .px(px(if suggestion || doc { 10. } else { 8. }))
                 .when(suggestion, |s| {
                     s.flex()
                         .bg(theme::added_line())
@@ -852,10 +852,15 @@ fn code_block(lang: &str, text: &str, marks: &[(usize, Mark)], ctx: &mut Ctx) ->
     div()
         .flex()
         .flex_col()
-        .rounded(px(if suggestion { 8. } else { 4. }))
+        .rounded(px(match (suggestion, doc) {
+            (true, _) => 8.,
+            (_, true) => 6.,
+            _ => 4.,
+        }))
         .border_1()
         .border_color(theme::island_border())
-        .when(!suggestion, |s| s.bg(theme::editor()))
+        .when(!suggestion && !doc, |s| s.bg(theme::editor()))
+        .when(doc, |s| s.bg(theme::overlay(3)))
         .overflow_hidden()
         .children(suggestion.then(|| {
             div()
@@ -879,11 +884,23 @@ fn code_block(lang: &str, text: &str, marks: &[(usize, Mark)], ctx: &mut Ctx) ->
         }))
         .child(
             div()
-                .py(px(if suggestion { 0. } else { 4. }))
+                .py(px(match (suggestion, doc) {
+                    (true, _) => 0.,
+                    (_, true) => 5.,
+                    _ => 4.,
+                }))
                 .font_family(theme::code_font())
-                .text_size(px(if suggestion { 12. } else { 11.5 }))
-                .line_height(px(if suggestion { 22. } else { 16. }))
-                .text_color(theme::code_text())
+                .text_size(px(if suggestion || doc { 12. } else { 11.5 }))
+                .line_height(px(match (suggestion, doc) {
+                    (true, _) => 22.,
+                    (_, true) => 20.,
+                    _ => 16.,
+                }))
+                .text_color(if doc {
+                    theme::text()
+                } else {
+                    theme::code_text()
+                })
                 .children(replaced_rows)
                 .children(lines),
         )
@@ -934,7 +951,8 @@ const CODE_PAD_CHAR: char = '\u{202f}';
 fn inline_drawn(i: &Inline, mentions: bool, ctx: &mut Ctx) -> AnyElement {
     let bare = without_schemes(i, ctx);
     let i = bare.as_ref().unwrap_or(i);
-    let padded = with_code_rooms(i);
+    // A document's code is its face alone, no chip (The Design's `.md2 code`).
+    let padded = (ctx.doc.is_none()).then(|| with_code_rooms(i)).flatten();
     let i = padded.as_ref().unwrap_or(i);
     match with_marks(i, ctx) {
         Some((roomy, marks)) => inline_marked(&roomy, mentions, marks, ctx),
@@ -1219,7 +1237,7 @@ fn inline_marked(
     let layout = styled.layout().clone();
     // Each piece of code on its chip, behind the words.
     let chips: Vec<Range<usize>> = (i.spans.iter())
-        .filter(|s| s.style.code && s.range.start < s.range.end)
+        .filter(|s| ctx.doc.is_none() && s.style.code && s.range.start < s.range.end)
         .map(|s| s.range.clone())
         .collect();
     let chipped = {

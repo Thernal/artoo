@@ -21,7 +21,7 @@ for someone using the app, not for someone reading the code; the commits follow 
   right-click menu; an issue's card says when its tracker was not reached, and as of when it was read.
 - **☺ in the composer** opens the emoji picker at the caret.
 - **Changes as The Design draws them.** Every file is a card, a single one too. A selection over several lines is drawn
-  as whole lines, with one toolbar over it: Ask the agent, Suggest, Copy, ⋯ and Comment. A suggested change
+  as whole lines, with one toolbar over it: Suggest, ⋯ and Comment (⇥ in the comment sends it to your agent). A suggested change
   reads as a small diff with Apply on it.
 - **Since you viewed shows the rest faintly.** Files that did not change since stand dimmed among the ones that did; a
   click opens one in All changes.
@@ -39,7 +39,7 @@ for someone using the app, not for someone reading the code; the commits follow 
   many more there are, opens them there and folds them again.
 - **The Discussions window as The Design draws it.** Open, Outdated and Resolved are its tabs; a card says where it is,
   who began it, how many comments it has and its first words, with code in the code's face, and what became of its line
-  ("Changed", "Line gone"). Yours not sent yet stand first, under Pending, in a dashed ring. Under the pointer a card has
+  ("Changed", "Line gone"). Yours not sent yet stand first, under Pending, edged in the colour they have in the diff. Under the pointer a card has
   Reply and Resolve, yours Delete too. A click goes to its line, and the card stays lit while the diff is there; a
   general or a resolved one opens whole in the window. Submit review is in the page's head alone.
 - **Report a problem as The Design draws it.** Your reports are its first page, New report in its head; a report has
@@ -54,6 +54,17 @@ for someone using the app, not for someone reading the code; the commits follow 
   docs/", "Reviewed 3 of your last 5"), and none is added for you any more. Into opens a list of branches with a filter,
   each saying whether it takes yours cleanly or with how many conflicts. What a template says is faint until you write
   over it. A second click on a chip closes its list.
+- **Branches as The Design draws them.** The list is cards under folding heads, and a branch at its remote says "In sync
+  with origin". The preview says what the branch tracks and how far it is from main, and an issue's key in a branch's
+  name is a link there.
+- **A commit's page as The Design draws it.** Its commits are the side panel, its changed files at the panel's foot, as
+  tall as they are many. Several commits picked with ⇧ stand as one green block, and "Cherry-pick 2…" makes them all
+  again on another branch in one merge request.
+- **A rendered document reads as The Design's page.** The old and the new stand in two columns with a rule between them,
+  what was added in one go is one block, a side the document is not in says so, and the block you comment on is lit.
+  n and p go through its changes in the one scroll too. A note for an agent on one of its blocks is counted there, and
+  found again where its line is now.
+- **A flat list of files is one line a file**, its folder quiet after the name.
 - **Tooltips are quieter**, with their key drawn as a key.
 - **Type as thin as The Design's.** On a Mac the app no longer lets the system thicken its type, so every word is
   drawn at The Design's weight.

@@ -354,9 +354,10 @@ pub trait Merging: Send + Sync {
         false
     }
 
-    /// Cherry-pick… onto branch `onto`: a branch off it holding commit `landed` again, made by the host; its name.
-    fn cherry_pick(&self, landed: &str, onto: &str) -> Result<String> {
-        let _ = (landed, onto);
+    /// Cherry-pick… onto branch `onto`: a branch off it holding `commits` again, the oldest first, made by the host; its
+    /// name.
+    fn cherry_pick(&self, commits: &[String], onto: &str) -> Result<String> {
+        let _ = (commits, onto);
         anyhow::bail!("This host cannot cherry-pick from here")
     }
 

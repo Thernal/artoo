@@ -18,11 +18,19 @@ pub struct Fact {
     pub time: i64,
     pub summary: String,
     pub author: String,
-    /// What it is counted against (the main line, or its upstream for the main line itself) and
-    /// how far apart: (name, ahead, behind).
+    /// The main line and how far from it: (name, ahead, behind); none for the main line itself.
     pub against: Option<(String, usize, usize)>,
+    /// Its upstream, the same way; none when it was never pushed.
+    pub tracks: Option<(String, usize, usize)>,
     /// How many commits it holds, for the default branch (Design round 72 A1: "128 · the default branch").
     pub commits: Option<usize>,
+}
+
+impl Fact {
+    /// What its row counts it against: the main line, or its upstream for the main line itself.
+    pub fn counted(&self) -> Option<&(String, usize, usize)> {
+        self.against.as_ref().or(self.tracks.as_ref())
+    }
 }
 
 /// A file of the working tree, for its row and preview.
@@ -143,7 +151,7 @@ impl History {
                             let commit = repo.commit(b.tip).ok()?;
                             let against = match (b.kind, &main, main_tip) {
                                 (RefKind::Remote, ..) => None,
-                                (RefKind::Local, Some(m), _) if *m == b.name => repo.tracking(m),
+                                (RefKind::Local, Some(m), _) if *m == b.name => None,
                                 (RefKind::Local, Some(m), Some(t)) => repo
                                     .ahead_behind(b.tip, t)
                                     .map(|(ahead, behind)| (m.clone(), ahead, behind)),
@@ -156,6 +164,9 @@ impl History {
                                 summary: commit.summary,
                                 author: commit.author,
                                 against,
+                                tracks: (b.kind == RefKind::Local)
+                                    .then(|| repo.tracking(&b.name))
+                                    .flatten(),
                                 commits: default
                                     .then(|| repo.commit_count(b.tip, 100_000))
                                     .flatten(),

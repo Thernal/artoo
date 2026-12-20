@@ -176,7 +176,7 @@ impl Render for Panel {
                 web: web.clone(),
             };
             if !sections.is_empty() {
-                sections.push(gap().into_any_element());
+                sections.push(gap(false).into_any_element());
             }
             if !h.sections.commits {
                 open_lists += 1;
@@ -191,7 +191,7 @@ impl Render for Panel {
         // A comparison's own commits over its changes, as tall as their rows (#21).
         if shows.compare {
             if !sections.is_empty() {
-                sections.push(gap().into_any_element());
+                sections.push(gap(false).into_any_element());
             }
             let (tag, acts) = (tag(ListZone::Commits), acts.clone());
             sections.extend(self.history.update(cx, |h, cx| {
@@ -201,12 +201,34 @@ impl Render for Panel {
 
         // A comparison's two sections take turns, as its tabs say (Design round 89): Changes folded while its commits
         // are open. A new request's pair keeps both open (Design round 71): its tabs are Request · Changes.
+        // Under the main line's commits they are the panel's foot, the commits over them taking the room (round 72, B1);
+        // under its folded head, all that is left.
+        let (foot, under_band) = {
+            let h = self.history.read(cx);
+            let folded = h.sections.commits;
+            (
+                shows.commits && !folded && h.checked_out().is_none(),
+                shows.commits && folded,
+            )
+        };
         let held = (shows.compare && !creating).then(|| !self.history.read(cx).sections.commits);
         let changes = services
             .get::<Rc<dyn artoo_review_api::Review>>()
             .zip(services.get::<Rc<dyn artoo_review_api::Host>>())
             .and_then(|(review, host)| {
-                review.changes_section(tag(ListZone::Files), held, creating, !form, host, cx)
+                let ask = artoo_review_api::ChangesAsk {
+                    tag: tag(ListZone::Files),
+                    held,
+                    plain: creating,
+                    lit: !form,
+                    band: match (under_band, foot || held == Some(true)) {
+                        (true, _) => Some(true),
+                        (_, true) => Some(false),
+                        _ => None,
+                    },
+                    foot,
+                };
+                review.changes_section(ask, host, cx)
             });
         if let Some((changes, open)) = changes.filter(|_| !shows.no_changes) {
             if open {
@@ -216,8 +238,13 @@ impl Render for Panel {
                 sections.push(div().flex_1().into_any_element());
                 open_lists += 1;
             }
-            sections.push(gap().into_any_element());
+            sections.push(gap(under_band).into_any_element());
             sections.push(changes);
+            if foot || held == Some(true) {
+                // The foot stands 10 off the panel's end, less what is under its rows or its band.
+                let under = if open { 2. } else { 8. };
+                sections.push(div().flex_none().h(px(under)).into_any_element());
+            }
         }
 
         panel::panel(self.width, sections, open_lists)
@@ -382,6 +409,7 @@ impl History {
             end: Vec::new(),
             folded,
             opens: true,
+            band: None,
         };
         div()
             .flex_none()
@@ -421,13 +449,8 @@ impl History {
             Selection::Commit(ix) => self.commits.get(ix),
             _ => self.commits.first(),
         };
-        let summary = first.map(|c| {
-            if self.commits.len() > 1 {
-                format!("{} +{}", c.summary, self.commits.len() - 1)
-            } else {
-                c.summary.clone()
-            }
-        });
+        // Folded, its head says the commit on the page and nothing else (Design round 72, B3).
+        let summary = first.map(|c| c.summary.clone());
         // The branch checked out: its page is the Working tree already, its commits as tall as their rows (#209).
         let checked_out = self.checked_out().is_some();
         let mut end: Vec<AnyElement> = Vec::new();
@@ -462,9 +485,10 @@ impl History {
             title: format!("Commits{}", look.tag),
             count: Some(format!("{}{more}", self.commits.len())),
             summary,
-            end,
+            end: if folded { Vec::new() } else { end },
             folded,
             opens: true,
+            band: None,
         };
         let press = acts.clone();
         let section = div()
@@ -553,6 +577,7 @@ impl History {
             },
             folded,
             opens: true,
+            band: None,
         };
         let rows = self.render_compare_commits(form, web, acts.clone(), cx);
         let press = acts.clone();

@@ -590,13 +590,18 @@ impl Workspace {
                 out.push(
                     BarAction::new(
                         "swap",
-                        bar_icon("bar-swap", "arrow-left-right", "Swap the sides".to_owned())
-                            .on_click({
-                                let (base, head) = (base.clone(), head.clone());
-                                cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                    this.run_compare(head.clone(), base.clone(), since, None, cx)
-                                })
-                            }),
+                        {
+                            use super::hover::Hover;
+                            use artoo_ui_kit::components::{Size, icon_button};
+                            icon_button("bar-swap", "arrow-left-right", Size::Bar)
+                                .tip("Swap the sides")
+                        }
+                        .on_click({
+                            let (base, head) = (base.clone(), head.clone());
+                            cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.run_compare(head.clone(), base.clone(), since, None, cx)
+                            })
+                        }),
                     )
                     .folds(MenuItem::new(
                         "Swap the sides",
@@ -691,44 +696,43 @@ impl Workspace {
                     None => {}
                 }
             }
-            (REQUESTS, Some(Page::RequestCommit(_, commit)))
-            | (BRANCHES, Some(Page::BranchCommit(_, commit))) => {
-                // A commit on a branch: made again on another by GitLab (Design round 89, B1).
-                if self.commit_undoable(cx).is_some() {
+            (BRANCHES, Some(page @ (Page::BranchCommit(..) | Page::BranchCommits(..)))) => {
+                // A commit on a branch, or a run of them: made again on another by GitLab (Design rounds 89, B1, and
+                // 72, B1).
+                if let Some((commits, _)) = self.pickable(cx) {
                     use super::hover::Hover;
                     let pick = |this: &mut Self, cx: &mut Context<Self>| {
                         this.search(super::palette_lists::CHERRY_PICK, cx)
                     };
+                    let (label, tip) = match commits.len() {
+                        1 => (
+                            "Cherry-pick…".to_owned(),
+                            "Cherry-pick this commit onto a branch",
+                        ),
+                        n => (
+                            format!("Cherry-pick {n}…"),
+                            "Cherry-pick these commits onto a branch",
+                        ),
+                    };
                     out.push(
                         BarAction::new(
                             "cherry-pick-commit",
-                            bar_button("bar-cherry-pick-commit", "Cherry-pick", "", false)
-                                .tip("Cherry-pick this commit onto a branch…")
+                            bar_button("bar-cherry-pick-commit", &label, "", false)
+                                .tip(tip)
                                 .on_click(
                                     cx.listener(move |this, _: &ClickEvent, _, cx| pick(this, cx)),
                                 ),
                         )
-                        .folds(MenuItem::new("Cherry-pick…", on_tab(&tab, pick))),
+                        .folds(MenuItem::new(label, on_tab(&tab, pick))),
                     );
                 }
-                // Its page on the host, an icon (Design round 89, B1).
-                if let Some(web) = &self.web {
-                    let (url, name) = (web.commit(&commit.to_string()), web.name().to_owned());
-                    let folded = url.clone();
-                    out.push(
-                        BarAction::new(
-                            "open-commit",
-                            bar_icon("bar-open-commit", "external", format!("Open in {name}"))
-                                .on_click(move |_: &ClickEvent, _, cx| cx.open_url(&url)),
-                        )
-                        .folds(MenuItem::new(
-                            format!("Open in {name} ↗"),
-                            move |_, cx| cx.open_url(&folded),
-                        )),
-                    );
+                if let Page::BranchCommit(_, commit) = page {
+                    let overview = self.branches().is_some_and(|b| b.commit_overview(cx));
+                    out.extend(self.commit_icon(*commit, overview));
                 }
-                // The previous and the next commit are [ and ], keys alone: Design's bar has Cherry-pick…, the host
-                // and ⋯ (round 89, B1).
+            }
+            (REQUESTS, Some(Page::RequestCommit(_, commit))) => {
+                out.extend(self.commit_icon(*commit, true));
             }
             // Its own page has them from the first frame, while its diff is still read (round 41).
             (REQUESTS, Some(Page::Request(_) | Page::RequestVersions(..)))
@@ -1030,13 +1034,45 @@ impl Workspace {
 }
 
 impl Workspace {
-    /// A commit page's `⋯` (Design round 89, B1): Copy the sha; Revert where GitLab makes it.
+    /// A commit page's icon before `⋯`: its page on the host on its Overview (Design round 89, B1), its SHA copied on its
+    /// Changes (round 72, B2); `⋯` has both. The previous and the next commit are [ and ], keys alone.
+    fn commit_icon(&self, commit: git2::Oid, overview: bool) -> Option<BarAction> {
+        use super::hover::Hover;
+        use artoo_ui_kit::components::{Size, icon_button};
+        let sha = commit.to_string();
+        if !overview {
+            return Some(BarAction::new(
+                "copy-commit",
+                icon_button("bar-copy-commit", "copy", Size::Bar)
+                    .tip("Copy the SHA")
+                    .on_click(move |_: &ClickEvent, _, cx| {
+                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(sha.clone()))
+                    }),
+            ));
+        }
+        let web = self.web.as_ref()?;
+        let url = web.commit(&sha);
+        Some(BarAction::new(
+            "open-commit",
+            icon_button("bar-open-commit", "external", Size::Bar)
+                .tip(format!("Open in {}", web.name()))
+                .on_click(move |_: &ClickEvent, _, cx| cx.open_url(&url)),
+        ))
+    }
+
+    /// A commit page's `⋯` (Design round 89, B1): Copy the SHA, Open in GitLab; Revert where GitLab makes it.
     fn commit_more(&self, commit: git2::Oid, cx: &mut Context<Self>) -> Vec<MenuItem> {
         let tab = cx.weak_entity();
         let sha = commit.to_string();
-        let mut rows = vec![MenuItem::new("Copy the sha", move |_, cx| {
+        let web = (self.web.as_ref()).map(|web| (web.name(), web.commit(&sha)));
+        let mut rows = vec![MenuItem::new("Copy the SHA", move |_, cx| {
             cx.write_to_clipboard(gpui::ClipboardItem::new_string(sha.clone()))
         })];
+        rows.extend(web.map(|(name, url)| {
+            MenuItem::new(format!("Open in {name} ↗"), move |_, cx| {
+                cx.open_url(&url)
+            })
+        }));
         if self.commit_undoable(cx).is_some() {
             rows.push(MenuItem::new(
                 "Revert",

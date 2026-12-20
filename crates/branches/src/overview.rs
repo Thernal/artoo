@@ -84,28 +84,30 @@ impl Render for CommitOverview {
             .min_h_0()
             .flex()
             .flex_col()
-            .gap_4()
-            .p(px(24.))
-            .max_w(px(808.))
+            // The Design's `.cz-ov`: 760 wide, 46 in from the side panel.
+            .pl(px(46.))
+            .pr(px(24.))
+            .pt(px(30.))
+            .pb(px(24.))
+            .max_w(px(830.))
             .child(
-                div().flex().items_start().gap_4().child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .text_size(px(20.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(text(
-                            format!("commit-summary-{}", commit.id),
-                            &commit.summary,
-                        )),
-                ),
+                div()
+                    .text_size(px(22.))
+                    .line_height(px(28.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(text(
+                        format!("commit-summary-{}", commit.id),
+                        &commit.summary,
+                    )),
             )
             .child(
                 div()
+                    .mt(px(10.))
+                    .h(px(20.))
                     .flex()
                     .items_center()
                     .gap_2()
-                    .text_size(px(12.))
+                    .text_size(px(13.))
                     .child(discussion::avatar(&commit.author, false, 18.))
                     .child(
                         div()
@@ -118,6 +120,7 @@ impl Render for CommitOverview {
                         div()
                             .id("commit-time")
                             .flex_none()
+                            .text_size(px(12.5))
                             .text_color(theme::muted())
                             .child(format::short_ago(commit.time))
                             .tip(hover::full_date(commit.time)),
@@ -125,14 +128,27 @@ impl Render for CommitOverview {
             )
             .children(body.map(|b| {
                 div()
-                    .text_size(px(13.))
-                    .child(text(format!("commit-body-{}", commit.id), &b))
+                    .mt(px(14.))
+                    .text_size(px(14.))
+                    .line_height(px(22.))
+                    .text_color(theme::body())
+                    .flex()
+                    .flex_col()
+                    .gap(px(10.))
+                    // As written, its paragraphs 10 apart.
+                    .children(
+                        (b.split("\n\n").map(str::trim).filter(|p| !p.is_empty()))
+                            .enumerate()
+                            .map(|(n, p)| text(format!("commit-body-{}-{n}", commit.id), p)),
+                    )
             }))
             .children(files.map(|(n, added, removed)| {
                 let acts = acts.clone();
                 // Its files as one framed row, the whole row going to Changes (Design round 89, B1).
                 div()
                     .id("commit-to-changes")
+                    .mt(px(14.))
+                    .flex_none()
                     .h(px(40.))
                     .px(px(12.))
                     .flex()
@@ -141,31 +157,30 @@ impl Render for CommitOverview {
                     .rounded(px(8.))
                     .border_1()
                     .border_color(theme::island_border())
-                    .text_size(px(12.))
+                    .text_size(px(13.))
+                    .text_color(theme::body())
                     .cursor_pointer()
                     .hover(|s| s.bg(theme::hover()))
                     .child(icons::icon("file").size(px(14.)).text_color(theme::muted()))
                     .child(div().child(plural(n, "file")))
                     .child(
                         div()
-                            .font_family(theme::code_font())
-                            .text_size(px(11.))
+                            .text_size(px(12.))
                             .text_color(theme::added())
                             .child(format!("+{added}")),
                     )
                     .child(
                         div()
-                            .font_family(theme::code_font())
-                            .text_size(px(11.))
+                            .text_size(px(12.))
                             .text_color(theme::removed())
                             .child(format!("−{removed}")),
                     )
                     .child(div().flex_1())
-                    .child(div().text_color(theme::muted()).child("Changes"))
+                    .child("Changes")
                     .child(
                         icons::icon("chevron-right")
-                            .size(px(12.))
-                            .text_color(theme::faint()),
+                            .size(px(14.))
+                            .text_color(theme::muted()),
                     )
                     .on_click(move |_: &ClickEvent, _, cx| {
                         if let Some(acts) = &acts {

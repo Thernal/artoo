@@ -106,8 +106,8 @@ pub trait Review {
     fn diff_list(&self, cx: &App) -> gpui::ListState;
     fn char_width(&self, cx: &App) -> f32;
     fn root(&self, cx: &App) -> Option<PathBuf>;
-    /// The marks a file's pins put in its gutter, `data` its built diff.
-    fn pin_marks(&self, pins: &FilePins, data: Option<&FileData>) -> Vec<LineNote>;
+    /// The marks `file`'s pins put on its lines read as a page: placed against its text, as a page has no rows built.
+    fn pin_marks(&self, pins: &FilePins, file: &artoo_core::git::FileDiff) -> Vec<LineNote>;
     /// Two sample lines, for Settings: what a changed word looks like in `marks`.
     fn mark_preview(&self, marks: artoo_core::storage::MarkStyle) -> AnyElement;
 
@@ -156,17 +156,11 @@ pub trait Review {
     /// The diff's column with what `look` brings, its rows' pins and its clicks `host`'s.
     fn column(&self, look: ColumnLook, host: Rc<dyn Host>, cx: &mut App) -> AnyElement;
 
-    /// The side panel's Changes section while the diff has files, with whether it is open: `tag` the keyboard's mark
-    /// on its title, what else goes on it and its clicks `host`'s. `held`: folded (`Some(true)`) or open whatever it
-    /// was left, as a comparison's is, folded while its commits are open (Design round 89, its tabs). `plain`: a new
-    /// request's, one flat list with no boxes, as Design draws it. `lit`: the diff is on screen, so its file's row is lit;
-    /// not while the request's form stands in its place. Asked from a view's own drawing.
+    /// The side panel's Changes section while the diff has files, with whether it is open; what else goes on it and
+    /// its clicks `host`'s. Asked from a view's own drawing.
     fn changes_section(
         &self,
-        tag: String,
-        held: Option<bool>,
-        plain: bool,
-        lit: bool,
+        ask: ChangesAsk,
         host: Rc<dyn Host>,
         cx: &mut App,
     ) -> Option<(AnyElement, bool)>;
@@ -642,6 +636,24 @@ pub trait Review {
 #[derive(Clone)]
 pub struct ItemView(pub gpui::AnyView);
 
+/// How the side panel's Changes section is drawn (`Review::changes_section`).
+#[derive(Default)]
+pub struct ChangesAsk {
+    /// The keyboard's mark on its title.
+    pub tag: String,
+    /// Folded (`Some(true)`) or open whatever it was left, as a comparison's is, folded while its commits are open
+    /// (Design round 89, its tabs).
+    pub held: Option<bool>,
+    /// A new request's: one flat list with no boxes, as Design draws it.
+    pub plain: bool,
+    /// The diff is on screen, so its file's row is lit; not while the request's form stands in its place.
+    pub lit: bool,
+    /// Its head a band, or plain, whatever it is: a band under commits folded to theirs, plain at the foot.
+    pub band: Option<bool>,
+    /// At the panel's foot under its commits, as tall as its files, half the panel at most (Design round 72, B1).
+    pub foot: bool,
+}
+
 /// What the shell and the other features put on the diff's column (`Review::column`), drawn by them.
 pub struct ColumnLook {
     /// The pane's border: whether the keyboard works in it.
@@ -926,6 +938,10 @@ pub struct PageLook {
     pub under: HashMap<(bool, u32), Vec<AnyElement>>,
     /// Split's column heads: the versions compared.
     pub heads: (String, String),
+    /// What Split says on the side a document is not in at all, the old and the new.
+    pub absent: (String, String),
+    /// The block being written on, by side and first line, in its composer's colour (The Design's 104).
+    pub lit: Option<((bool, u32), gpui::Rgba)>,
     /// A block's text can be selected and copied, as a comment's.
     pub selecting: Selecting,
     /// Just turned from Source: it fades in (#56, 15).
