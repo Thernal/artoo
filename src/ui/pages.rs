@@ -5,7 +5,7 @@
 
 use super::Workspace;
 use artoo_shell_api::Slot;
-use artoo_ui_kit::{island_frame, pane_rule};
+use artoo_ui_kit::{island_frame, island_ring, pane_rule};
 use gpui::{AnyElement, Context, div, prelude::*};
 
 impl Workspace {
@@ -90,6 +90,7 @@ impl Workspace {
             (bar, menus)
         };
         island_frame()
+            .border_0()
             .relative()
             .flex_1()
             .min_w_0()
@@ -116,7 +117,7 @@ impl Workspace {
                 self.zen_strip(
                     "bar-zen",
                     self.zen.is_none(),
-                    44. + 1.,
+                    44.,
                     div().flex().flex_col().child(bar).child(pane_rule(false)),
                     cx,
                 )
@@ -148,6 +149,7 @@ impl Workspace {
             // Customize bar's sheet, under the bar (Design round 67, D1).
             .children(self.render_bar_sheet(cx))
             .children(foot)
+            .child(island_ring())
             .into_any_element()
     }
 

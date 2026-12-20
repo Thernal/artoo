@@ -72,7 +72,7 @@ pub fn frame(source: Source, selected: bool) -> Div {
         .flex()
         .flex_col()
         .rounded(px(8.))
-        .bg(theme::panel())
+        .bg(theme::card())
         .border_1()
         .border_color(if selected { theme::focus() } else { edge })
         .px(px(14.))
@@ -201,18 +201,55 @@ pub fn avatar(name: &str, me: bool, size: f32) -> Div {
         .child(letter)
 }
 
+/// A discussion's small badge (Design's `.bdg.xs`): 18 high, caption at medium weight, its corner the smallest.
+pub fn badge() -> Div {
+    div()
+        .flex_none()
+        .h(px(18.))
+        .flex()
+        .items_center()
+        .gap(px(4.))
+        .rounded(px(crate::tokens::RADIUS_XS))
+        .text_size(px(crate::tokens::FONT_SIZE_CAPTION))
+        .font_weight(FontWeight::MEDIUM)
+        .whitespace_nowrap()
+}
+
+/// What its writer is to the request, after their name: Author, in a hairline.
+pub fn role(word: &'static str) -> Div {
+    badge()
+        .px(px(6.))
+        .border_1()
+        .border_color(theme::border())
+        .text_color(theme::body())
+        .child(word)
+}
+
+/// A discussion's next move is yours, at its head's end (Design round 70 A).
+pub fn waiting_on_you() -> Div {
+    let ink = theme::attention_text();
+    badge()
+        .px(px(6.))
+        .border_1()
+        .border_color(theme::tint(theme::T::AreaCode, 30))
+        .bg(theme::tint(theme::T::AreaCode, 8))
+        .text_color(ink)
+        .child(crate::icons::icon("clock").size(px(11.)).text_color(ink))
+        .child("Waiting on you")
+}
+
 /// A person's card on a long hover over their avatar and name (#51), and when they wrote.
 pub type Who = (Card, i64);
 /// What builds a card when it shows.
 pub type Card = std::rc::Rc<dyn Fn(&mut gpui::Window, &mut gpui::App) -> gpui::AnyView>;
 
 /// One note as Design's `.note`: a 20 px face | the name, its role and when | what was said under the name; notes
-/// stand apart by their room, no line between faces. `who`: the author's card and the note's time (#53).
+/// stand apart by their room, no line between faces. `what`: what they are to the request. `who`: the author's card and the note's time (#53).
 #[allow(clippy::too_many_arguments)]
 pub fn note(
     author: &str,
     me: bool,
-    role: Option<&'static str>,
+    what: Option<&'static str>,
     time: String,
     body: AnyElement,
     action: Option<AnyElement>,
@@ -263,26 +300,15 @@ pub fn note(
                 .min_w_0()
                 .flex()
                 .flex_col()
-                .gap(px(4.))
                 .child(
                     div()
+                        .h(px(20.))
                         .flex()
                         .items_center()
-                        .gap(px(6.))
+                        .gap(px(8.))
                         .min_w_0()
                         .child(name)
-                        .children(role.map(|r| {
-                            div()
-                                .flex_none()
-                                .px(px(6.))
-                                .rounded(px(4.))
-                                .border_1()
-                                .border_color(theme::selected())
-                                .text_size(px(11.))
-                                .line_height(px(16.))
-                                .text_color(theme::muted())
-                                .child(r)
-                        }))
+                        .children(what.map(role))
                         .children(stamp)
                         // As tall as the name's line: the reaction bar coming on a hover
                         // overhangs it rather than pushing the note down.
@@ -296,7 +322,7 @@ pub fn note(
                                 .child(a)
                         })),
                 )
-                .child(div().min_w_0().child(body)),
+                .child(div().min_w_0().text_color(theme::body()).child(body)),
         )
 }
 
@@ -318,7 +344,7 @@ pub fn change_note(
         .relative()
         .flex()
         .gap(px(10.))
-        .pb(px(12.))
+        .pb(px(4.))
         .child(
             div()
                 .size(px(20.))
@@ -410,32 +436,40 @@ pub fn faceless_note(name: &str, time: String, body: AnyElement) -> Div {
         .child(div().min_w_0().child(body))
 }
 
-/// An agent's note: no avatar, the agent's bar at its left is its mark (the owner, 2026-11-26: a face for an agent says
-/// nothing); its name and time over its words.
+/// An agent's note in a thread: its mark, its name and time over its words (The Design's `.note`, its `.pm.agent`).
 pub fn agent_note(name: &str, time: String, body: AnyElement) -> Div {
-    // Its face and name over its words, as a person's note; no line at its left (Design round 70 C2).
+    thread_note(agent_mark(), name, time, body)
+}
+
+/// Your own note in an agent's thread, laid out as its notes are: your face and You over its words (Design round 70,
+/// C2: your pick under its question).
+pub fn your_note(body: AnyElement) -> Div {
+    thread_note(avatar("You", true, 20.), "You", String::new(), body)
+}
+
+fn thread_note(face: Div, name: &str, time: String, body: AnyElement) -> Div {
     div()
         .flex()
         .items_start()
-        .gap(px(8.))
-        .mb(px(12.))
-        .child(agent_face(22.))
+        .gap(px(10.))
+        .pt(px(12.))
+        .pb(px(4.))
+        .child(face)
         .child(
             div()
                 .flex_1()
                 .min_w_0()
                 .flex()
                 .flex_col()
-                .gap(px(2.))
                 .child(
                     div()
-                        .h(px(22.))
+                        .h(px(20.))
                         .flex()
                         .items_center()
-                        .gap(px(6.))
+                        .gap(px(8.))
                         .child(
                             div()
-                                .font_weight(FontWeight::SEMIBOLD)
+                                .font_weight(FontWeight::MEDIUM)
                                 .text_color(theme::text())
                                 .child(name.to_owned()),
                         )
@@ -443,39 +477,27 @@ pub fn agent_note(name: &str, time: String, body: AnyElement) -> Div {
                             div()
                                 .text_size(px(12.))
                                 .text_color(theme::muted())
-                                .child(format!("\u{b7} {time}"))
+                                .child(time)
                         })),
                 )
-                .child(div().min_w_0().child(body)),
+                .child(div().min_w_0().text_color(theme::body()).child(body)),
         )
 }
 
-/// Your own note in an agent's thread, laid out as its notes are: your face and You over its words (Design round 70,
-/// C2: your pick under its question).
-pub fn your_note(body: AnyElement) -> Div {
+/// The agent's mark beside its note: its glyph on a square of its tint.
+fn agent_mark() -> Div {
     div()
+        .flex_none()
+        .size(px(20.))
+        .rounded(px(5.))
         .flex()
-        .items_start()
-        .gap(px(8.))
-        .mb(px(12.))
-        .child(avatar("You", true, 22.))
+        .items_center()
+        .justify_center()
+        .bg(crate::monogram::tint(theme::agent()))
         .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .gap(px(2.))
-                .child(
-                    div()
-                        .h(px(22.))
-                        .flex()
-                        .items_center()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(theme::text())
-                        .child("You"),
-                )
-                .child(div().min_w_0().child(body)),
+            crate::icons::icon("bot")
+                .size(px(12.))
+                .text_color(theme::agent()),
         )
 }
 

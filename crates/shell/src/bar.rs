@@ -28,7 +28,7 @@ fn folded(actions: &[BarAction], lead: usize, room: &BarRoom) -> (bool, Vec<bool
     let (widths, shorts) = (room.actions.borrow(), room.shorts.borrow());
     let unknown = f32::from(px(100.));
     // The island's padding (8 + 8) and its gaps around the view, the spacer and the actions.
-    let room_left = width - f32::from(px(16. + 12. * 2.)) - room.view.get();
+    let room_left = width - f32::from(px(28. + 10. * 2.)) - room.view.get();
     // A short form not measured yet is taken as wide as the whole.
     let wide = |a: &BarAction, short: bool| {
         let whole = widths.get(a.id).copied().unwrap_or(unknown);
@@ -379,7 +379,7 @@ fn page_path(bar: BarPath, host: Rc<dyn BarHost>) -> AnyElement {
             )
             .ml(px(-6.))
             .mr(px(8.))
-            .tip_two(format!("Back to {}", words::say(from)), "⌘[")
+            .tip_named("Back to", words::say(&from).into_owned(), "⌘[")
             .on_click(move |_: &ClickEvent, window, cx| going_back.back(window, cx))
         }))
         // A pinned page of another project shown where you are: its project, mark and name, starts the path.
@@ -532,10 +532,12 @@ fn page_bar(bar: PageBar, host: Rc<dyn BarHost>) -> AnyElement {
         .overflow_hidden()
         .flex_none()
         .flex_row()
-        .h(px(44.))
+        // 44 with the rule under it, as Design's.
+        .h(px(43.))
         .items_center()
-        .gap(px(12.))
-        .px(px(8.))
+        .gap(px(10.))
+        .pl(px(if bar.list { 16. } else { 14. }))
+        .pr(px(12.))
         .whitespace_nowrap()
         .when(!leading.is_empty(), |s| {
             s.child(

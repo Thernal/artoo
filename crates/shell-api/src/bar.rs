@@ -116,8 +116,8 @@ pub struct BarBack {
 /// Where you are: the path of the page on screen, in the window's header (Design round 66, A1: the window's header
 /// says where you are, the page's holds its tabs and actions).
 pub struct BarPath {
-    /// The space a page was reached from: "‹ Inbox".
-    pub from: Option<&'static str>,
+    /// What a page was reached from, in another space: "Back to !398", "Back to Inbox".
+    pub from: Option<String>,
     /// The page's own way back, at the path's start (`BarParts::back`).
     pub back: Option<BarBack>,
     /// Its project's mark before the path, with its tooltip: a pinned page of another project shown where you are
@@ -153,6 +153,8 @@ pub struct PageBar {
     pub room: Rc<BarRoom>,
     /// The hairline along the bar's foot while a read takes long (round 41), drawn over it.
     pub hairline: Option<AnyElement>,
+    /// It heads a list's pane beside its preview (Design's `.lbar`): its tabs 16 in, 14 on a page.
+    pub list: bool,
     /// Its actions are being set (Customize bar…, Design round 67 D1): framed in the accent, `⋯` with them.
     pub editing: bool,
 }

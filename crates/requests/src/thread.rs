@@ -19,6 +19,11 @@ pub use artoo_requests_api::{DraftEvent, DraftLook, OnDraft, OnThread, ThreadEve
 
 /// Where an open discussion's notes start: at the card's padding, no fold chevron before them (Design's `.thread`).
 pub(crate) const GUTTER: f32 = 0.;
+/// A card's parts from its edge.
+const PAD: f32 = 14.;
+/// The room over a note that follows another, and under each (Design's `.note`).
+const BETWEEN: f32 = 12.;
+const UNDER: f32 = 4.;
 /// Where the notes' text starts: the 20 px face and the gap after it.
 const TEXT_COLUMN: f32 = GUTTER + 30.;
 
@@ -268,8 +273,9 @@ pub fn render_thread(
                 .id(("note-hover", note_id as usize))
                 .relative()
                 .pl(px(GUTTER))
+                .when(n > 0, |s| s.pt(px(BETWEEN)))
                 .when(note_waits && !sending, |s| s.opacity(FADED))
-                .child(note_el)
+                .child(note_el.pb(px(UNDER)))
                 .on_mouse_down(
                     gpui::MouseButton::Right,
                     move |e: &gpui::MouseDownEvent, _, cx| {
@@ -299,13 +305,17 @@ pub fn render_thread(
     // The reply row, on the notes' text column: one input — closed, one line with Resolve beside it; open, grown
     // inside its own outline.
     let reply_row = match look.replying {
-        Some(editor) => editor.map(|editor| div().pl(px(TEXT_COLUMN)).child(editor)),
+        Some(editor) => editor.map(|editor| {
+            div()
+                .px(px(PAD))
+                .child(div().pl(px(TEXT_COLUMN)).child(editor))
+        }),
         None => can_act.then(|| {
             let (reply, resolve) = (on.clone(), on.clone());
             // Design's `.reply`: under a rule across the card, your face, a quiet Reply…, Resolve as a plain button.
             div()
-                .mx(px(-14.))
-                .px(px(14.))
+                .pl(px(PAD))
+                .pr(px(8.))
                 .py(px(6.))
                 .flex()
                 .items_center()
@@ -343,16 +353,14 @@ pub fn render_thread(
                     } else {
                         ("check", "Resolve")
                     };
-                    icon_button(
+                    artoo_ui_kit::components::button_with(
                         ("thread-resolve", ix),
-                        icon,
+                        artoo_ui_kit::components::Kind::Quiet,
+                        artoo_ui_kit::components::Size::Bar,
+                        Some(icon),
                         label,
-                        focused.then_some("x"),
-                        None,
-                        Kind::Quiet,
-                        false,
                     )
-                    .h(px(28.))
+                    .children(focused.then(|| keys::caps("x", keys::On::Plain)))
                     .on_click(move |_, _, cx| resolve(ThreadEvent::Resolve, cx))
                 }))
         }),
@@ -362,15 +370,19 @@ pub fn render_thread(
         .w_full()
         .pl(px(indent))
         .pr(px(12.))
-        .py(px(6.))
+        .pt(px(10.))
+        .pb(px(12.))
         .child(
+            // Each part keeps its own 14 from the edge: what folds is cut at its own box, and the reply's rule runs
+            // across the card.
             discussion::frame(Source::GitLab, focused)
+                .px(px(0.))
                 .id(("thread", ix))
                 .when(sending, |s| s.opacity(FADED))
                 .on_mouse_down(gpui::MouseButton::Left, move |_, _, cx| {
                     pick(ThreadEvent::Pick, cx)
                 })
-                .children(bar)
+                .children(bar.map(|bar| div().px(px(PAD)).child(bar)))
                 // Its notes open and fold in size and alpha (#56, 10; #110).
                 // Built only while it shows: a folded one draws no notes.
                 .children(
@@ -384,7 +396,15 @@ pub fn render_thread(
                                     .flex()
                                     .flex_col()
                                     .child(
-                                        div().flex().flex_col().children(notes).children(history),
+                                        div()
+                                            .px(px(PAD))
+                                            .flex()
+                                            .flex_col()
+                                            .children(notes)
+                                            .children(
+                                                (history.into_iter())
+                                                    .map(|note| div().pt(px(BETWEEN)).child(note)),
+                                            ),
                                     )
                                     .children(reply_row)
                                     .into_any_element(),
@@ -565,7 +585,8 @@ pub fn render_draft(
         .w_full()
         .pl(px(look.indent))
         .pr(px(12.))
-        .py(px(6.))
+        .pt(px(10.))
+        .pb(px(12.))
         .child(
             discussion::frame(Source::Pending, look.focused)
                 .when(waits.is_some(), |s| s.opacity(FADED))
@@ -623,7 +644,7 @@ fn suggestion_foot(
             button_with(
                 gpui::ElementId::Name(format!("suggestion-apply-{key}").into()),
                 Kind::Outlined,
-                Size::Row,
+                Size::Bar,
                 None,
                 "Apply",
             )
@@ -637,7 +658,7 @@ fn suggestion_foot(
             button_with(
                 gpui::ElementId::Name(format!("suggestion-batch-{key}").into()),
                 Kind::Quiet,
-                Size::Row,
+                Size::Bar,
                 inside.then_some("check"),
                 if inside {
                     "In the batch"
@@ -673,7 +694,7 @@ fn suggestion_foot(
             n => button_with(
                 gpui::ElementId::Name(format!("suggestion-commit-{key}").into()),
                 Kind::Outlined,
-                Size::Row,
+                Size::Bar,
                 None,
                 &format!("Commit the batch \u{b7} {n}"),
             )

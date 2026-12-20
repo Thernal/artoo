@@ -1,6 +1,6 @@
 //! Controls a feature's view shares with the frame: a bar's button, a tool window's foot and its list's pieces (a
 //! group's heading, a comment as an entry), rows breathing while a list loads, what follows the pointer while
-//! something is dragged, the words for showing a file where it lies; a root list's row pieces (its unread dot, how
+//! something is dragged, the words for showing a file where it lies; a root list's row pieces (how
 //! far its review is), its preview's pills and buttons, a page's message when it has nothing to show, an on/off
 //! switch, a row of a list to choose from.
 
@@ -729,17 +729,6 @@ pub fn group() -> gpui::Div {
     components::segments()
 }
 
-/// The blue dot of a row not seen yet: a request you have never opened, or one of yours a thread
-/// waits on; a blank of its width otherwise.
-pub fn unread_dot(on: bool) -> Div {
-    div()
-        .flex_none()
-        .mt(px(6.))
-        .size(px(7.))
-        .rounded_full()
-        .when(on, |s| s.bg(theme::accent()))
-}
-
 /// One message centred in the content: an icon, what is the case, and the way on; `text` only where it changes what
 /// you do next (a filter's reach, what failed), none when empty (#185).
 pub fn empty_state(
@@ -756,25 +745,25 @@ pub fn empty_state(
         .justify_center()
         .gap(px(8.))
         .px(px(24.))
+        // A little over the middle (Design's `.lempty`).
+        .pb(px(80.))
         .child(empty_tile(icon))
         .child(
             div()
-                .text_size(px(15.))
+                .text_size(px(14.))
+                .line_height(px(20.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme::text())
                 .child(title),
         )
-        // Room for three lines, so the box stays put as its words change (the developer,
-        // 2026-10-23).
         .when(!text.is_empty(), |s| {
             s.child(
                 div()
                     .max_w(px(400.))
-                    .min_h(px(19. * 3.))
                     .text_size(px(13.))
-                    .line_height(px(19.))
+                    .line_height(px(20.))
                     .text_center()
-                    .text_color(theme::muted())
+                    .text_color(theme::quiet())
                     .child(text),
             )
         })

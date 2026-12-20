@@ -22,30 +22,19 @@ pub(super) struct Whole {
 pub struct PersonCard {
     pub name: String,
     pub login: String,
-    /// What they are in the open request: a glyph, its number, and the sentence for its tooltip (`Reviewer of !398`).
-    pub role: Option<Role>,
-    /// What they did in it, newest first: a row each, its time at the end.
-    pub acts: Vec<Act>,
+    /// What they are in the open request: `Reviewer of !398`.
+    pub role: Option<String>,
+    /// The last thing they did in it.
+    pub act: Option<Act>,
     pub url: Option<String>,
     pub ws: WeakEntity<Workspace>,
-}
-
-/// A person's part in a request.
-#[derive(Clone)]
-pub struct Role {
-    pub icon: &'static str,
-    pub number: String,
-    pub tip: String,
 }
 
 /// One thing a person did in a request: `Commented on !398, 4 h ago`.
 #[derive(Clone)]
 pub struct Act {
     pub icon: &'static str,
-    pub number: String,
-    /// Its short time (`4h`); none when it is not known.
-    pub time: Option<String>,
-    pub tip: String,
+    pub said: String,
 }
 
 impl PersonCard {
@@ -54,7 +43,7 @@ impl PersonCard {
             name: other.name.clone(),
             login: other.login.clone(),
             role: other.role.clone(),
-            acts: other.acts.clone(),
+            act: other.act.clone(),
             url: other.url.clone(),
             ws: other.ws.clone(),
         }
@@ -75,49 +64,31 @@ impl PersonCard {
         let login = self.login.clone();
         let ws = self.ws.clone();
         let url = self.url.clone();
+        // The last thing they did here under them: The Design's card has one quiet line.
         card_frame()
-            .w(px(280.))
             .child(
-                div()
-                    .flex()
-                    .items_center()
+                card_head()
                     .gap(px(10.))
-                    .child(super::discussion::avatar(&self.name, false, 32.))
+                    .child(super::discussion::avatar(&self.name, false, 20.))
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
                             .flex()
                             .flex_col()
+                            .gap(px(1.))
                             .child(
                                 div()
+                                    .text_size(px(13.))
                                     .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(theme::text())
                                     .child(self.name.clone()),
                             )
                             .child(
                                 div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(8.))
-                                    .text_color(theme::muted())
-                                    .children(
-                                        (!self.login.is_empty())
-                                            .then(|| format!("@{}", self.login)),
-                                    )
-                                    .children(self.role.clone().map(|role| {
-                                        div()
-                                            .id("card-role")
-                                            .flex()
-                                            .items_center()
-                                            .gap(px(4.))
-                                            .child(
-                                                super::icons::icon(role.icon)
-                                                    .size(px(12.))
-                                                    .text_color(theme::muted()),
-                                            )
-                                            .child(role.number)
-                                            .tip(role.tip)
-                                    })),
+                                    .truncate()
+                                    .text_color(theme::quiet_on_card())
+                                    .child(self.said()),
                             ),
                     )
                     .children((!login.is_empty()).then(|| {
@@ -131,33 +102,27 @@ impl PersonCard {
                             .on_click(move |_: &ClickEvent, _, cx| cx.open_url(&url))
                     })),
             )
-            .children((!self.acts.is_empty()).then(|| {
+            .children(self.act.as_ref().map(|act| {
                 div()
                     .flex()
-                    .flex_col()
-                    .gap(px(4.))
-                    .children(self.acts.iter().enumerate().map(|(i, act)| {
-                        div()
-                            .id(("card-act", i))
-                            .flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .child(
-                                super::icons::icon(act.icon)
-                                    .size(px(12.))
-                                    .text_color(theme::muted()),
-                            )
-                            .child(act.number.clone())
-                            .child(div().flex_1())
-                            .children(act.time.clone().map(|time| {
-                                div()
-                                    .text_size(px(11.))
-                                    .text_color(theme::faint())
-                                    .child(time)
-                            }))
-                            .tip(act.tip.clone())
-                    }))
+                    .items_center()
+                    .gap(px(5.))
+                    .text_color(theme::quiet_on_card())
+                    .child(
+                        super::icons::icon(act.icon)
+                            .size(px(12.))
+                            .text_color(theme::quiet_on_card()),
+                    )
+                    .child(div().min_w_0().truncate().child(act.said.clone()))
             }))
+    }
+
+    /// `@ember · Reviewer of !398`.
+    fn said(&self) -> String {
+        let login = (!self.login.is_empty()).then(|| format!("@{}", self.login));
+        (login.into_iter().chain(self.role.clone()))
+            .collect::<Vec<_>>()
+            .join(" · ")
     }
 }
 
@@ -232,75 +197,49 @@ impl Workspace {
             .unwrap_or_default();
         let role = m.as_ref().and_then(|m| {
             let mine = |l: &str| !login.is_empty() && l == login;
+            let reviews = (m.reviewers.iter())
+                .any(|r| mine(r) || r == name || m.reviewer_name(r) == Some(name));
             if mine(&m.author_login) || m.author == name {
-                Some(Role {
-                    icon: "pencil",
-                    tip: format!("Author of {number}"),
-                    number: number.clone(),
-                })
-            } else if m
-                .reviewers
-                .iter()
-                .any(|r| mine(r) || r == name || m.reviewer_name(r) == Some(name))
-                || approved
-            {
-                Some(Role {
-                    icon: "eye",
-                    tip: format!("Reviewer of {number}"),
-                    number: number.clone(),
-                })
+                Some(format!("Author of {number}"))
+            } else if reviews || approved {
+                Some(format!("Reviewer of {number}"))
             } else {
                 None
             }
         });
         // What they did here: the author's last push, anyone's last note, an approval.
         let theirs = |l: &str, n: &str| (!login.is_empty() && l == login) || n == name;
-        let mut acts: Vec<(i64, Act)> = Vec::new();
-        if let Some(v) = m
+        let pushed = m
             .as_ref()
             .filter(|m| theirs(&m.author_login, &m.author))
             .and_then(|_| self.branches().and_then(|b| b.latest_version(cx)))
             .filter(|v| v.time > 0)
-        {
-            acts.push((
-                v.time,
-                Act {
-                    icon: "git-commit",
-                    number: number.clone(),
-                    time: Some(format::short_ago(v.time)),
-                    tip: format!("Pushed v{} to {number}, {}", v.number, format::ago(v.time)),
-                },
-            ));
-        }
-        if m.is_some()
-            && let Some(t) = self
-                .request_threads(cx)
-                .iter()
-                .flat_map(|t| &t.notes)
-                .filter(|n| theirs(&n.login, &n.author))
-                .map(|n| n.created)
-                .max()
-        {
-            acts.push((
-                t,
-                Act {
-                    icon: "message",
-                    number: number.clone(),
-                    time: Some(format::short_ago(t)),
-                    tip: format!("Commented on {number}, {}", format::ago(t)),
-                },
-            ));
-        }
-        acts.sort_by_key(|(t, _)| std::cmp::Reverse(*t));
-        let mut acts: Vec<Act> = acts.into_iter().map(|(_, a)| a).collect();
-        if approved && m.is_some() {
-            acts.push(Act {
-                icon: "circle-check",
-                number: number.clone(),
-                time: None,
-                tip: format!("Approved {number}"),
+            .map(|v| {
+                let said = format!("Pushed v{} to {number}, {}", v.number, format::ago(v.time));
+                (v.time, "git-commit", said)
             });
-        }
+        let noted = (m.is_some())
+            .then(|| {
+                let threads = self.request_threads(cx);
+                (threads.iter().flat_map(|t| &t.notes))
+                    .filter(|n| theirs(&n.login, &n.author))
+                    .map(|n| n.created)
+                    .max()
+            })
+            .flatten()
+            .map(|t| {
+                let said = format!("Commented on {number}, {}", format::ago(t));
+                (t, "message", said)
+            });
+        let act = (pushed.into_iter().chain(noted))
+            .max_by_key(|(t, ..)| *t)
+            .map(|(_, icon, said)| Act { icon, said })
+            .or_else(|| {
+                (approved && m.is_some()).then(|| Act {
+                    icon: "circle-check",
+                    said: format!("Approved {number}"),
+                })
+            });
         let url = self.web.as_ref().filter(|_| !login.is_empty()).map(|w| {
             let host_end = w
                 .base
@@ -313,7 +252,7 @@ impl Workspace {
             name: name.to_owned(),
             login,
             role,
-            acts,
+            act,
             url,
             ws,
         }
@@ -406,6 +345,19 @@ impl Workspace {
             self.mention_hover = None;
             cx.notify();
         }
+    }
+
+    /// The link whose card or menu is open, for the text it is in to mark it (`marked::open`).
+    pub(super) fn link_shown(
+        &self,
+        cx: &App,
+    ) -> Option<(gpui::SharedString, gpui::Point<gpui::Pixels>)> {
+        if self.ctx_menu.read(cx).is_open() {
+            return (self.menu_link.as_ref()).map(|(address, at)| (address.clone().into(), *at));
+        }
+        (self.mention_hover.as_ref())
+            .filter(|h| h.card.is_some())
+            .map(|h| (h.login.clone().into(), h.spot.center()))
     }
 
     /// The card of the mention the pointer rests on, under it.

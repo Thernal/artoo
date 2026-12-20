@@ -190,6 +190,13 @@ impl Workspace {
         };
         let (source, target) = (m.source.clone(), m.target.clone());
         self.load_request_versions(iid, cx);
+        // A merged one's page says whether its branch is gone, as its preview does.
+        if let Some(requests) = self
+            .requests_api()
+            .filter(|_| m.state == mr::MrState::Merged)
+        {
+            requests.read_preview(&m, cx);
+        }
         if let Some(m) = self.find_request(iid, cx) {
             let (label, detail) = (m.title.clone(), super::words::number(iid));
             self.remember_place(super::recents::Key::Request(iid), label, detail);
@@ -1158,10 +1165,7 @@ impl Workspace {
     /// All · To review · Mine with their counts, in Merge requests' bar, once the token's user is
     /// known (#70, #71).
     /// The tabs for the page bar; the menus go under them, over the list (`list_menus`, Design round 69 A4).
-    pub(super) fn request_filters(
-        &self,
-        cx: &mut Context<Self>,
-    ) -> Option<(impl IntoElement + use<>, impl IntoElement + use<>)> {
+    pub(super) fn request_filters(&self, cx: &mut Context<Self>) -> Option<(gpui::Div, gpui::Div)> {
         let requests = self.requests_api()?;
         let view = requests.view(cx);
         let every = requests.every_state(cx);
@@ -1177,16 +1181,15 @@ impl Workspace {
         let named = self.request_login(cx).is_some();
         let filter = |scope: Scope, id: &'static str, name: &'static str| {
             let known = answered && (named || scope == Scope::All);
-            let label = match known && !reading {
-                true => format!("{name} {}", count(scope)),
-                false => name.to_owned(),
-            };
-            artoo_ui_kit::controls::chip(id, label, requests.scope(cx) == scope)
+            artoo_ui_kit::components::tab(id, requests.scope(cx) == scope)
+                .child(name)
+                .children((known && !reading).then(|| {
+                    div()
+                        .text_color(theme::muted())
+                        .child(count(scope).to_string())
+                }))
                 .when(reading, |s| {
-                    s.flex()
-                        .items_center()
-                        .gap(artoo_ui_kit::px(5.))
-                        .child(artoo_ui_kit::fresh::tint(artoo_ui_kit::px(10.).into(), 10.))
+                    s.child(artoo_ui_kit::fresh::tint(artoo_ui_kit::px(10.).into(), 10.))
                 })
                 .tooltip_show_delay(artoo_ui_kit::hover::LONG)
                 .tooltip(|_, cx| {
@@ -1206,7 +1209,10 @@ impl Workspace {
             true => "All",
             false => view.word(),
         };
-        let states = artoo_ui_kit::components::select("request-state", format!("State: {word}"))
+        let states = self
+            .list_select("request-state", format!("State: {word}"))
+            // Off its default it is lit (Design's `.sel.mq-on`).
+            .when(every || past, |s| s.bg(theme::overlay(7)))
             .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
                 use super::menu::{Act, Entry};
                 let Some(requests) = this.requests_api() else {
@@ -1220,17 +1226,19 @@ impl Workspace {
                 .into_iter()
                 .map(|s| {
                     // Each state by its glyph in its colour (Design round 87, A1).
-                    let (icon, colour) = match s {
-                        mr::MrState::Opened => ("circle-dot", theme::added()),
-                        mr::MrState::Merged => ("merge", theme::accent()),
-                        mr::MrState::Closed => ("circle-x", theme::removed()),
+                    let lead = match s {
+                        mr::MrState::Opened => Lead::Dot(theme::added()),
+                        mr::MrState::Merged => {
+                            Lead::Icon("merge", theme::area(theme::Area::Requests))
+                        }
+                        mr::MrState::Closed => Lead::Icon("x", theme::quiet_on_card()),
                     };
                     let entry = Entry::new(
                         s.word(),
                         Act::new(move |this, _, cx| this.set_request_view(s, cx)),
                     )
-                    .lead(Lead::Icon(icon, colour))
-                    .checked(!every && s == view);
+                    .lead(lead)
+                    .picked(!every && s == view);
                     // How many, as far as it is known without asking.
                     match requests.state_count(s, cx) {
                         Some(n) => entry.quiet(n.to_string()),
@@ -1257,12 +1265,12 @@ impl Workspace {
                     }),
                 )
                 .lead(Lead::Icon("layers", theme::muted()))
-                .checked(every);
+                .picked(every);
                 let all = match total {
                     Some(n) => all.quiet(n.to_string()),
                     None => all,
                 };
-                this.open_menu(e.position(), vec![listed, vec![all]], cx);
+                this.open_select("request-state", e.position(), vec![listed, vec![all]], cx);
             }));
         // How the open rows are grouped and ordered (#189); the merged and the closed are newest first.
         use artoo_requests_api::{GroupBy, SortBy};
@@ -1285,52 +1293,52 @@ impl Workspace {
             .iter()
             .find(|(o, _)| *o == sort)
             .map_or("", |(_, n)| *n);
-        let grouping =
-            artoo_ui_kit::components::select("request-group", format!("Group: {group_name}"))
-                .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
-                    use super::menu::{Act, Entry};
-                    let group = GROUPS
-                        .into_iter()
-                        .map(|(g, name)| {
-                            Entry::new(
-                                name,
-                                Act::new(move |this, _, cx| {
-                                    if let Some(requests) = this.requests_api() {
-                                        requests.set_display(Some(g), None, cx);
-                                    }
-                                    cx.notify();
-                                }),
-                            )
-                            .checked(g == by)
-                        })
-                        .collect();
-                    this.open_menu(e.position(), vec![group], cx);
-                }));
-        let sorting =
-            artoo_ui_kit::components::select("request-sort", format!("Sort: {sort_name}"))
-                .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
-                    use super::menu::{Act, Entry};
-                    let order = SORTS
-                        .into_iter()
-                        .map(|(o, name)| {
-                            Entry::new(
-                                name,
-                                Act::new(move |this, _, cx| {
-                                    if let Some(requests) = this.requests_api() {
-                                        requests.set_display(None, Some(o), cx);
-                                    }
-                                    cx.notify();
-                                }),
-                            )
-                            .checked(o == sort)
-                        })
-                        .collect();
-                    this.open_menu(e.position(), vec![order], cx);
-                }));
-        // The list's second bar (Design round 69 A4, `.lbar2`): 40 tall, 12 in from the pane's edges.
+        let grouping = self
+            .list_select("request-group", format!("Group: {group_name}"))
+            .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
+                use super::menu::{Act, Entry};
+                let group = GROUPS
+                    .into_iter()
+                    .map(|(g, name)| {
+                        Entry::new(
+                            name,
+                            Act::new(move |this, _, cx| {
+                                if let Some(requests) = this.requests_api() {
+                                    requests.set_display(Some(g), None, cx);
+                                }
+                                cx.notify();
+                            }),
+                        )
+                        .picked(g == by)
+                    })
+                    .collect();
+                this.open_select("request-group", e.position(), vec![group], cx);
+            }));
+        let sorting = self
+            .list_select("request-sort", format!("Sort: {sort_name}"))
+            .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
+                use super::menu::{Act, Entry};
+                let order = SORTS
+                    .into_iter()
+                    .map(|(o, name)| {
+                        Entry::new(
+                            name,
+                            Act::new(move |this, _, cx| {
+                                if let Some(requests) = this.requests_api() {
+                                    requests.set_display(None, Some(o), cx);
+                                }
+                                cx.notify();
+                            }),
+                        )
+                        .picked(o == sort)
+                    })
+                    .collect();
+                this.open_select("request-sort", e.position(), vec![order], cx);
+            }));
+        // The list's second bar (Design round 69 A4, `.lbar2`): 40 tall with its rule, 12 in from the pane's edges.
         let menus = div()
             .flex_none()
-            .h(artoo_ui_kit::px(40.))
+            .h(artoo_ui_kit::px(39.))
             .px(artoo_ui_kit::px(12.))
             .flex()
             .items_center()
@@ -1340,12 +1348,31 @@ impl Workspace {
             .children((!past).then_some(sorting))
             .children(past_menus.into_iter().flatten());
         Some((
-            artoo_ui_kit::controls::group()
+            artoo_ui_kit::components::tabs()
                 .child(filter(Scope::All, "scope-all", "All"))
                 .child(filter(Scope::ReviewMe, "scope-review", "To review"))
                 .child(filter(Scope::Mine, "scope-mine", "Mine")),
             menus,
         ))
+    }
+
+    /// One of the list's selects; where it is drawn is kept, its menu opening under it.
+    fn list_select(&self, id: &'static str, value: String) -> gpui::Stateful<gpui::Div> {
+        artoo_ui_kit::components::select(id, value)
+            .relative()
+            .child(self.placed.mark(id))
+    }
+
+    /// The menu of select `id`, its values `picked`: under it, 200 wide (Design's `.mq-menu`).
+    fn open_select(
+        &mut self,
+        id: &'static str,
+        at: gpui::Point<gpui::Pixels>,
+        groups: Vec<Vec<super::menu::Entry>>,
+        cx: &mut Context<Self>,
+    ) {
+        let at = self.placed.under(id).unwrap_or(at);
+        self.open_wide(at, groups, 200., cx);
     }
 
     /// The merged or closed list's Group (Day, Author, None) and Sort (Merged or Closed, Updated) menus.
@@ -1369,50 +1396,46 @@ impl Workspace {
             (self.requests_api()).map_or_else(Default::default, |r| r.past_display(cx));
         let name_of = |g| GROUPS.iter().find(|(x, _)| *x == g).map_or("", |(_, n)| *n);
         let sort_of = |o| sorts.iter().find(|(x, _)| *x == o).map_or("", |(_, n)| *n);
-        let grouping = artoo_ui_kit::components::select(
-            "request-past-group",
-            format!("Group: {}", name_of(by)),
-        )
-        .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
-            use super::menu::{Act, Entry};
-            let group = (GROUPS.into_iter())
-                .map(|(g, name)| {
-                    Entry::new(
-                        name,
-                        Act::new(move |this, _, cx| {
-                            if let Some(requests) = this.requests_api() {
-                                requests.set_past_display(Some(g), None, cx);
-                            }
-                            cx.notify();
-                        }),
-                    )
-                    .checked(g == by)
-                })
-                .collect();
-            this.open_menu(e.position(), vec![group], cx);
-        }));
-        let sorting = artoo_ui_kit::components::select(
-            "request-past-sort",
-            format!("Sort: {}", sort_of(sort)),
-        )
-        .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
-            use super::menu::{Act, Entry};
-            let order = (sorts.into_iter())
-                .map(|(o, name)| {
-                    Entry::new(
-                        name,
-                        Act::new(move |this, _, cx| {
-                            if let Some(requests) = this.requests_api() {
-                                requests.set_past_display(None, Some(o), cx);
-                            }
-                            cx.notify();
-                        }),
-                    )
-                    .checked(o == sort)
-                })
-                .collect();
-            this.open_menu(e.position(), vec![order], cx);
-        }));
+        let grouping = self
+            .list_select("request-past-group", format!("Group: {}", name_of(by)))
+            .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
+                use super::menu::{Act, Entry};
+                let group = (GROUPS.into_iter())
+                    .map(|(g, name)| {
+                        Entry::new(
+                            name,
+                            Act::new(move |this, _, cx| {
+                                if let Some(requests) = this.requests_api() {
+                                    requests.set_past_display(Some(g), None, cx);
+                                }
+                                cx.notify();
+                            }),
+                        )
+                        .picked(g == by)
+                    })
+                    .collect();
+                this.open_select("request-past-group", e.position(), vec![group], cx);
+            }));
+        let sorting = self
+            .list_select("request-past-sort", format!("Sort: {}", sort_of(sort)))
+            .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
+                use super::menu::{Act, Entry};
+                let order = (sorts.into_iter())
+                    .map(|(o, name)| {
+                        Entry::new(
+                            name,
+                            Act::new(move |this, _, cx| {
+                                if let Some(requests) = this.requests_api() {
+                                    requests.set_past_display(None, Some(o), cx);
+                                }
+                                cx.notify();
+                            }),
+                        )
+                        .picked(o == sort)
+                    })
+                    .collect();
+                this.open_select("request-past-sort", e.position(), vec![order], cx);
+            }));
         [grouping, sorting]
     }
 
@@ -1687,7 +1710,7 @@ pub(super) fn acts_of(this: WeakEntity<Workspace>) -> Acts {
     Rc::new(move |act, cx| {
         this.update(cx, |this, cx| match act {
             Act::ToggleApproval => this.toggle_approval(cx),
-            Act::MergeReasons(at) => this.open_merge_reasons(at, cx),
+            Act::GoFix(fix) => this.go_fix(fix, cx),
             Act::OpenMerge => this.open_merge(cx),
             Act::Rebase(skip_ci) => this.rebase_request(skip_ci, cx),
             Act::RebaseWays(at) => this.open_rebase_ways(at, cx),

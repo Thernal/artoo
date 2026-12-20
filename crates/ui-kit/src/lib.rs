@@ -94,17 +94,26 @@ pub fn gap() -> f32 {
     if flat() { 0. } else { GAP }
 }
 
-/// A pane inside a panel (Design's one panel, round 67): clear on the panel's colour, its border clear until the
-/// pane has the keyboard. Between two panes is a rule (`pane_rule`, a handle), not a gap. Clear because the panel's
-/// round corners are no clip: a pane's own colour would square them.
+/// A pane inside a panel (Design's one panel, round 67): clear on the panel's colour, with no edge: which pane has the
+/// keyboard its row's ring says (Design round 94). Between two panes is a rule (`pane_rule`, a handle), not a gap.
+/// Clear because the panel's round corners are no clip: a pane's own colour would square them.
 pub fn island() -> gpui::Div {
     use gpui::{Styled, div};
+    div().flex().flex_col().overflow_hidden()
+}
+
+/// A panel's hairline drawn over what it holds (Design's `.main`: an inset ring), the last child of a `relative`
+/// frame with no border of its own: what is inside begins at the frame's edge.
+pub fn island_ring() -> gpui::Div {
+    use gpui::{Styled, div};
     div()
-        .flex()
-        .flex_col()
-        .overflow_hidden()
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .rounded(px(if flat() { 0. } else { ISLAND_RADIUS }))
         .border_1()
-        .border_color(theme::clear())
+        .border_color(theme::island_border())
 }
 
 /// A panel on the window's background (Design's `.main`): the page with its header and panes, the tool window,

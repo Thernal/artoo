@@ -411,7 +411,7 @@ pub fn list_past(
 macro_rules! pull_fields {
     () => {
         "number title url updatedAt createdAt body isDraft state mergedAt
-      headRefName headRefOid baseRefName mergeCommit { oid }
+      headRefName headRefOid baseRefName isCrossRepository mergeCommit { oid }
       author { login ... on User { name } }
       comments { totalCount }
       reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login name } } } }"
@@ -470,6 +470,7 @@ fn rest_shape(n: &Value) -> Value {
         "state": n["state"].as_str().unwrap_or_default().to_lowercase(),
         "merged_at": n["mergedAt"],
         "merge_commit_sha": n["mergeCommit"]["oid"],
+        "cross": n["isCrossRepository"],
     })
 }
 
@@ -829,6 +830,11 @@ fn parse_pull(p: &Value) -> Option<Mr> {
         merged_by: p["merged_by"]["login"].as_str().map(str::to_owned),
         merged_at: epoch(&p["merged_at"]),
         conflicts: false,
+        // The search says it itself; the lists by whose repository the head is, none for a fork deleted since.
+        fork: p["cross"].as_bool().unwrap_or_else(|| {
+            p["base"]["repo"]["full_name"].is_string()
+                && p["head"]["repo"]["full_name"] != p["base"]["repo"]["full_name"]
+        }),
     })
 }
 

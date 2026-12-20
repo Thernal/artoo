@@ -20,7 +20,13 @@ impl Workspace {
             && self
                 .shown_diff(cx)
                 .as_ref()
-                .is_some_and(|d| d.files.len() > 1)
+                // One file is a card as well, unless it is a document or a picture: those have the pane.
+                .is_some_and(|d| match d.files.as_slice() {
+                    [file] => {
+                        !file.hunks.is_empty() && !artoo_core::markdown::is_document(file.path())
+                    }
+                    files => !files.is_empty(),
+                })
     }
 
     /// Puts the files of the diff in one list and shows file `ix` at the top (`Review::open_stack`), then

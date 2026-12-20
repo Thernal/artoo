@@ -6,7 +6,7 @@ use crate::list::{BAND, ListLook};
 use crate::requests::{Act, Acts, Requests, Scope};
 use artoo_hosts_api::{Mr, MrState};
 use artoo_ui_kit::fresh::{self, HairlineClock, SkeletonPhase, Slot, SlotAction, SlotFade};
-use artoo_ui_kit::{ROW_RADIUS, motion, px, theme, words};
+use artoo_ui_kit::{ROW_RADIUS, components, motion, px, theme, words};
 use gpui::{AnyElement, App, ClickEvent, Div, IntoElement, canvas, div, prelude::*};
 use std::cell::{Cell, RefCell};
 use std::time::Instant;
@@ -213,7 +213,7 @@ pub(crate) fn failed(rq: &Requests, acts: &Acts) -> Div {
 
 /// The list pane when an answer holds nothing of this tab's.
 pub(crate) fn nothing(scope: Scope, acts: &Acts) -> Div {
-    use artoo_ui_kit::components::{Kind, Size, button_with};
+    use components::{Kind, Size, button_with};
     let (title, why) = match scope {
         Scope::ReviewMe => (
             "Nothing needs your review",
@@ -230,12 +230,11 @@ pub(crate) fn nothing(scope: Scope, acts: &Acts) -> Div {
     let ways = div()
         .flex()
         .gap(px(8.))
-        .pt(px(4.))
         .child(
             button_with(
                 "empty-every-state",
                 Kind::Outlined,
-                Size::Row,
+                Size::Bar,
                 None,
                 "Every state",
             )
@@ -245,7 +244,7 @@ pub(crate) fn nothing(scope: Scope, acts: &Acts) -> Div {
             button_with(
                 "empty-new-request",
                 Kind::Primary,
-                Size::Row,
+                Size::Bar,
                 Some("plus"),
                 "New merge request",
             )
@@ -269,7 +268,7 @@ fn tint(width: f32, height: f32, line: f32) -> Div {
         .child(fresh::tint(px(width).into(), height))
 }
 
-/// A group's band as tints.
+/// A group's caption as tints: its chevron, name and count where `components::fold_head` has them.
 fn skeleton_band(name: f32) -> Div {
     div()
         .h(px(BAND))
@@ -277,56 +276,53 @@ fn skeleton_band(name: f32) -> Div {
         .flex()
         .items_center()
         .gap(px(8.))
-        .px(px(16.))
-        .pt(px(12.))
-        .pb(px(4.))
+        .px(px(components::LIST_SIDE + 6.))
+        .child(fresh::tint(px(12.).into(), 8.))
         .child(fresh::tint(px(name).into(), 8.))
         .child(fresh::tint(px(8.).into(), 8.))
 }
 
-/// A row as tints, in the real row's boxes: the dot's room, the number and title, the time; the author, the
-/// discussions and the pipeline.
+/// A row as tints, in the real item's card: the number and title, the time; the author, the discussions and the
+/// pipeline.
 fn skeleton_row(title: f32, author: f32, threads: bool) -> Div {
     let line = 20.;
-    div().px(px(6.)).py(px(1.)).child(
-        div()
-            .px(px(10.))
-            .py(px(8.))
-            .flex()
-            .items_start()
-            .gap(px(10.))
-            .rounded(px(ROW_RADIUS))
-            .child(div().flex_none().size(px(7.)))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap(px(3.))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .child(tint(28., 8., line))
-                            .child(tint(title, 8., line))
-                            .child(div().flex_1())
-                            .child(tint(20., 8., line)),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .h(px(16.))
-                            .child(tint(author, 8., 16.))
-                            .child(div().flex_1())
-                            .when(threads, |s| s.child(tint(8., 8., 16.)))
-                            .child(fresh::tint(px(14.).into(), 14.).rounded_full()),
-                    ),
-            ),
-    )
+    div()
+        .px(px(components::LIST_SIDE))
+        .pb(px(components::LIST_ITEM_GAP))
+        .child(
+            div()
+                .pl(px(14.))
+                .pr(px(12.))
+                .py(px(9.))
+                .flex()
+                .flex_col()
+                .gap(px(3.))
+                .rounded(px(artoo_ui_kit::tokens::RADIUS_MD))
+                .border_1()
+                .border_color(theme::island_border())
+                .bg(theme::card())
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(tint(28., 8., line))
+                        .child(tint(title, 8., line))
+                        .child(div().flex_1())
+                        .child(tint(14., 8., line)),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .h(px(18.))
+                        .child(tint(author, 8., 18.))
+                        .child(div().flex_1())
+                        .when(threads, |s| s.child(tint(20., 8., 18.)))
+                        .child(fresh::tint(px(14.).into(), 14.).rounded_full()),
+                ),
+        )
 }
 
 /// A skeleton row's title and author widths, and whether it has discussions.
@@ -360,45 +356,55 @@ pub(crate) fn skeleton_list(look: &ListLook) -> Div {
     pane
 }
 
-/// The preview pane's skeleton: head, title, description, branches, the Open button and its chips.
+/// The preview pane's skeleton, in the real preview's order: its bar, the title, the branches, the description, the
+/// facts under their rule.
 pub(crate) fn skeleton_preview() -> Div {
     let pill = |w: f32, h: f32| fresh::tint(px(w).into(), h).rounded(px(ROW_RADIUS));
+    let bar = div()
+        .h(px(44.))
+        .flex_none()
+        .mx(px(-24.))
+        .px(px(24.))
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .border_b_1()
+        .border_color(theme::island_border())
+        .child(tint(28., 8., 20.))
+        .child(fresh::tint(px(18.).into(), 18.).rounded_full())
+        .child(tint(88., 8., 20.))
+        .child(tint(14., 8., 20.))
+        .child(div().flex_1())
+        .child(pill(50., 28.));
+    let branches = div()
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .child(pill(180., 22.))
+        .child(pill(44., 22.));
+    let facts = [(50., 56.), (58., 40.), (80., 56.), (70., 34.)];
     div()
         .flex()
         .flex_col()
         .gap(px(14.))
-        .px(px(28.))
-        .py(px(22.))
-        .max_w(px(820.))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(10.))
-                .child(tint(24., 8., 22.))
-                .child(pill(50., 22.))
-                .child(tint(18., 8., 22.))
-                .child(fresh::tint(px(16.).into(), 16.).rounded_full())
-                .child(tint(72., 8., 22.)),
-        )
+        .px(px(24.))
+        .pb(px(20.))
+        .child(bar)
         .child(tint(264., 12., 26.))
+        .child(branches)
+        .child(tint(220., 8., 20.))
         .child(
             div()
                 .flex()
                 .flex_col()
-                .child(tint(390., 8., 20.))
-                .child(tint(300., 8., 20.)),
-        )
-        .child(tint(190., 8., 16.))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .child(pill(66., 28.))
-                .child(pill(42., 28.))
-                .child(pill(42., 28.))
-                .child(pill(54., 28.)),
+                .pt(px(6.))
+                .border_t_1()
+                .border_color(theme::island_border())
+                .children(facts.map(|(name, value)| {
+                    components::fact("", components::FACT_KEY, tint(value, 8., 20.))
+                        .relative()
+                        .child(div().absolute().left_0().child(tint(name, 8., 32.)))
+                })),
         )
 }
 

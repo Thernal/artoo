@@ -561,11 +561,16 @@ impl Compose {
             clip,
         } = look;
         let compose = self;
+        // The Design's `.ntext`: a comment on the request as a whole has room for a few lines, another grows.
+        let pads = match compose.overview().is_some() {
+            true => (12., 10., 64.),
+            false => (12., 12., 44.),
+        };
         let text = if compose.preview {
             div()
-                .min_h(px(66.))
-                .px(px(10.))
-                .py(px(7.))
+                .min_h(px(pads.2))
+                .px(px(pads.0))
+                .py(px(pads.1))
                 .child(if compose.edit.text().trim().is_empty() {
                     div().text_color(theme::muted()).child("Nothing to preview")
                 } else {
@@ -580,7 +585,7 @@ impl Compose {
                 })
                 .into_any_element()
         } else {
-            self.render_text(placeholder, true, focused, lines, act.clone())
+            self.render_text(placeholder, pads, focused, lines, act.clone())
         };
         let tool = |h: Helper, act: ComposeActs| {
             let (icon, tip) = markdown::helper_look(h);
@@ -610,7 +615,7 @@ impl Compose {
                 gpui::deferred(
                     gpui::anchored()
                         .anchor(gpui::Anchor::BottomLeft)
-                        .offset(gpui::point(px(0.), px(-6.)))
+                        .offset(gpui::point(px(-20.), px(-6.)))
                         .snap_to_window_with_margin(px(8.))
                         .child(popup),
                 )
@@ -641,7 +646,7 @@ impl Compose {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(2.))
+            .gap(px(1.))
             .children(lead.map(|lead| {
                 div()
                     .flex()
@@ -674,15 +679,39 @@ impl Compose {
                         open_format(ComposeAct::Format { at, tools }, cx);
                     })
             }))
-            // The emoji picker (⌃⌘E) opens over the tools' start: the row holds Design's tools alone — Bold, Code,
-            // Link, List, Mention, the clip —; the emoji and Preview (⌘⇧P) are keys and the folded menu's.
-            .children(open.then(|| div().relative().flex_none().children(popup.take())))
+            // The row holds Design's tools alone — Bold, Code, Link, List, Mention, the clip —; the emoji (⌃⌘E) and
+            // Preview (⌘⇧P) are keys and the folded menu's. While the emoji picker is open its button is there, lit,
+            // after List, the picker over it.
             .when(!folded, |mut s| {
                 for &h in &tools {
                     s = s.child(tool(h, act.clone()));
+                    if h == Helper::Bullet && open {
+                        s = s.child(
+                            div()
+                                .relative()
+                                .flex_none()
+                                .size(px(24.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded(px(6.))
+                                .bg(theme::overlay(8))
+                                .child(
+                                    icons::icon("smile-plus")
+                                        .size(px(16.))
+                                        .text_color(theme::text()),
+                                )
+                                .children(popup.take()),
+                        );
+                    }
                 }
                 s
             })
+            .children(
+                popup
+                    .take()
+                    .map(|popup| div().relative().flex_none().child(popup)),
+            )
             .children(clip_tool);
         let edge = div()
             .flex()
@@ -707,20 +736,8 @@ impl Compose {
             .min_w_0()
             .flex()
             .flex_col()
-            .rounded(px(8.))
-            .border_1()
-            .border_color(tone)
-            .bg(theme::base())
-            // A soft ring of its tone round it while it has the keys, as Design's open composer (`.ocomp`).
-            .when(focused, |s| {
-                s.shadow(vec![gpui::BoxShadow {
-                    color: gpui::Rgba { a: 0.14, ..tone }.into(),
-                    offset: gpui::point(px(0.), px(0.)),
-                    blur_radius: px(0.),
-                    spread_radius: px(3.),
-                    inset: false,
-                }])
-            })
+            .map(|s| lit_frame(s, tone, self.source() == Source::Agent, focused))
+            .bg(theme::floating())
             .overflow_hidden()
             .font_family(theme::ui_font())
             .text_size(px(13.))
@@ -733,8 +750,8 @@ impl Compose {
                     .flex()
                     .items_center()
                     .min_w_0()
-                    .px(px(6.))
-                    .pt(px(6.))
+                    .px(px(10.))
+                    .pt(px(8.))
                     .child(head)
             }))
             .child(text)
@@ -752,6 +769,143 @@ impl Compose {
             // A file dropped on it attaches (#214).
             .when(clip, |s| {
                 let act = act.clone();
+                s.on_drop(move |paths: &gpui::ExternalPaths, _, cx| {
+                    act(ComposeAct::Dropped(paths.paths().to_vec()), cx)
+                })
+                .drag_over::<gpui::ExternalPaths>(|s, _, _, _| s.border_color(theme::focus()))
+            })
+    }
+
+    /// A description edited in place (The Design's `.ow-src`): its tools along the top with Write | Preview at their
+    /// end, its Markdown in the code face, what saves it under a rule.
+    pub fn render_source(&self, look: Look, act: ComposeActs, cx: &App) -> Div {
+        use crate::components::{Size, icon_button, segment_look, segments};
+        let Look {
+            tone,
+            placeholder,
+            tools,
+            tail,
+            focused,
+            lines,
+            completion,
+            measure,
+            link_base,
+            clip,
+            ..
+        } = look;
+        let pads = (14., 12., 144.);
+        let text = match self.preview {
+            true => div()
+                .min_h(px(pads.2))
+                .px(px(pads.0))
+                .py(px(pads.1))
+                .text_size(px(14.))
+                .line_height(px(22.))
+                .text_color(theme::body())
+                .child(match self.edit.text().trim().is_empty() {
+                    true => div().text_color(theme::muted()).child("Nothing to preview"),
+                    false => div().child(markdown::body(
+                        self.edit.text(),
+                        true,
+                        "md-compose",
+                        link_base.as_deref(),
+                        None,
+                        cx,
+                    )),
+                })
+                .into_any_element(),
+            false => div()
+                .font_family(theme::code_font())
+                .text_size(px(12.5))
+                .text_color(theme::body())
+                .child(self.render_text(placeholder, pads, focused, lines, act.clone()))
+                .into_any_element(),
+        };
+        let side = |id: &'static str, words: &'static str, on: bool| {
+            let act = act.clone();
+            segment_look(on)
+                .id(id)
+                .h(px(20.))
+                .child(words)
+                .tooltip_show_delay(hover::LONG)
+                .tooltip(|_, cx| cx.new(|_| hover::Tip("Write or preview  ⌘⇧P")).into())
+                .when(!on, |s| {
+                    s.on_click(move |_, _, cx| act(ComposeAct::Preview, cx))
+                })
+        };
+        let bar = div()
+            .flex()
+            .items_center()
+            .gap(px(1.))
+            .h(px(37.))
+            .px(px(8.))
+            .border_b_1()
+            .border_color(theme::island_border())
+            .children(tools.iter().map(|&h| {
+                let (icon, tip) = markdown::helper_look(h);
+                let act = act.clone();
+                icon_button(("md-tool", h as usize), icon, Size::Row)
+                    .tooltip_show_delay(hover::LONG)
+                    .tooltip(move |_, cx| cx.new(|_| hover::Tip(tip)).into())
+                    .on_click(move |_, _, cx| act(ComposeAct::Helper(h), cx))
+            }))
+            .children(clip.then(|| {
+                let act = act.clone();
+                icon_button("compose-clip", "image", Size::Row)
+                    .tooltip_show_delay(hover::LONG)
+                    .tooltip(|_, cx| {
+                        cx.new(|_| hover::Tip("Attach a file or an image  ⇧⌘A; paste or drop one"))
+                            .into()
+                    })
+                    .on_click(move |_, _, cx| act(ComposeAct::Clip, cx))
+            }))
+            .child(div().flex_1())
+            .child(
+                segments()
+                    .child(side("compose-write", "Write", !self.preview))
+                    .child(side("compose-preview", "Preview", self.preview)),
+            );
+        let foot = div()
+            .flex()
+            .items_center()
+            .justify_end()
+            .gap(px(6.))
+            .pt(px(8.))
+            .pb(px(10.))
+            .pl(px(14.))
+            .pr(px(10.))
+            .border_t_1()
+            .border_color(theme::island_border())
+            .children(tail);
+        div()
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .map(|s| lit_frame(s, tone, false, focused))
+            // Its ring is a shadow, which shows through a box with no ground of its own.
+            .bg(theme::panel())
+            .overflow_hidden()
+            .font_family(theme::ui_font())
+            .text_size(px(13.))
+            .line_height(px(20.))
+            .text_color(theme::text())
+            .child(measure)
+            .child(bar)
+            .child(text)
+            .children(self.tiles(act.clone()))
+            .children(completion)
+            .children(self.error.clone().map(|e| {
+                div()
+                    .px(px(14.))
+                    .pb(px(4.))
+                    .text_size(px(12.))
+                    .text_color(theme::danger_text())
+                    .child(e)
+            }))
+            .child(foot)
+            .when(clip, |s| {
                 s.on_drop(move |paths: &gpui::ExternalPaths, _, cx| {
                     act(ComposeAct::Dropped(paths.paths().to_vec()), cx)
                 })
@@ -891,18 +1045,12 @@ impl Compose {
     fn render_text(
         &self,
         placeholder: SharedString,
-        compact: bool,
+        (pad_x, pad_y, min_h): (f32, f32, f32),
         focused: bool,
         lines: Option<input::Lines>,
         act: ComposeActs,
     ) -> AnyElement {
         let compose = self;
-        // A reply grows out of its one-line field, so its text starts where the field's did.
-        let (pad_x, pad_y, min_h) = if compact {
-            (10., 6., 64.)
-        } else {
-            (12., 10., 88.)
-        };
         use gpui::{Bounds, HighlightStyle, MouseButton, StyledText, canvas, fill, point, size};
         let text = compose.edit.text();
         // A trailing space gives the caret a place on a last, empty line.
@@ -952,9 +1100,11 @@ impl Compose {
                         }
                         let at = input::caret_point(&for_caret, caret, downstream)
                             .unwrap_or(bounds.origin + point(px(pad_x), px(pad_y)));
+                        // The Design's caret: the text's colour, 16 of the line's 20.
+                        let at = at + point(px(0.), px(2.));
                         window.paint_quad(fill(
-                            Bounds::new(at, size(px(2.), px(20.))),
-                            theme::accent(),
+                            Bounds::new(at, size(px(1.5), px(16.))),
+                            theme::text(),
                         ));
                     },
                 )
@@ -996,6 +1146,25 @@ impl Compose {
     }
 }
 
+/// An open writer's frame (The Design's `.ocomp`, `.ncomp`): its edge in its tone, and round it, while it has the
+/// keys, a soft ring of the same.
+fn lit_frame(frame: Div, tone: Rgba, agent: bool, focused: bool) -> Div {
+    let (edge, ring) = if agent { (0.45, 0.10) } else { (0.60, 0.14) };
+    frame
+        .rounded(px(crate::tokens::RADIUS_LG))
+        .border_1()
+        .border_color(Rgba { a: edge, ..tone })
+        .when(focused, |s| {
+            s.shadow(vec![gpui::BoxShadow {
+                color: Rgba { a: ring, ..tone }.into(),
+                offset: gpui::point(px(0.), px(0.)),
+                blur_radius: px(0.),
+                spread_radius: px(3.),
+                inset: false,
+            }])
+        })
+}
+
 /// Who reads a new comment, as its `To:` chip says it (#200).
 pub struct Audience {
     /// In words: `Everyone on !398`, a chat's name, `Your agent`.
@@ -1022,10 +1191,8 @@ pub struct FootLook {
 #[derive(Clone, Copy)]
 pub enum FootEvent {
     Cancel,
-    /// The `To:` chip's ▾ at a point: who can read it (#200).
-    Agent,
-    /// The request's segment of the audience: everyone on it reads the comment.
-    Everyone,
+    /// The readers' pill at a point: who can read it (#200).
+    Readers(Point<Pixels>),
     /// Added to the review, pending until it is submitted: a comment on a line, a reply (#200).
     AddToReview,
     /// The agent's ▾ at a point: the chat, Copy (#50 F).
@@ -1075,194 +1242,114 @@ impl Compose {
         }
     }
 
-    /// The audience over a new comment's text (#200, Design D1): two segments — everyone on the request, your
-    /// agent's chat — the one that reads it lit with its words (a chat's letter on its hue), the other its icon
-    /// alone with its tooltip; a click on that one switches (on a request's page), as ⇥ does. Another chat is
-    /// chosen from the send button's ▾ (#236).
-    pub fn audience_chip(&self, audience: &Audience, on: OnFoot) -> AnyElement {
-        let tone = self.source().color();
-        let agent = self.source() == Source::Agent;
-        let both = audience.both;
-        let switch = if audience.switch {
-            "  ·  ⇥ switches"
-        } else {
-            ""
-        };
-        let words = audience.words.clone();
-        let lit_words = move || {
-            hover::cut("compose-audience-words", words.clone())
-                .min_w_0()
-                .font_weight(gpui::FontWeight::SEMIBOLD)
-                .text_color(theme::text())
-        };
-        let everyone = |lit: bool| {
-            let said: SharedString = if lit {
-                format!("Who reads it: {}{switch}", audience.words).into()
-            } else {
-                format!("Everyone on the request · a comment on the host{switch}").into()
-            };
-            let on = on.clone();
-            div()
-                .id("compose-audience-everyone")
-                .h(px(crate::height::TOOL))
-                .min_w_0()
-                .px(px(6.))
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .rounded(px(5.))
-                .text_size(px(12.))
-                .whitespace_nowrap()
-                .when(lit, |s| s.bg(theme::selected()))
-                .when(both && !lit, |s| {
-                    s.cursor_pointer().hover(|s| s.bg(theme::hover()))
-                })
-                .child(
-                    icons::icon("users")
-                        .size(px(13.))
-                        .flex_none()
-                        .text_color(if lit { tone } else { theme::muted() }),
-                )
-                .when(lit, |s| s.child(lit_words()))
-                .tooltip_show_delay(hover::LONG)
-                .tooltip(move |_, cx| cx.new(|_| hover::TipOwned(said.clone())).into())
-                .when(both && !lit, |s| {
-                    s.on_click(move |_, _, cx| on(FootEvent::Everyone, cx))
-                })
-        };
-        let bot = |lit: bool| {
-            let said: SharedString = if lit {
-                format!("Who reads it: {}{switch}", audience.words).into()
-            } else {
-                format!("A note for your agent, it stays on this Mac{switch}").into()
-            };
-            let on = on.clone();
-            let hue = audience.mark.map_or(tone, |(_, hue)| hue);
-            div()
-                .id("compose-audience-agent")
-                .h(px(crate::height::TOOL))
-                .min_w_0()
-                .px(px(6.))
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .rounded(px(5.))
-                .text_size(px(12.))
-                .whitespace_nowrap()
-                .when(lit, |s| s.bg(theme::selected()))
-                .when(both && !lit, |s| {
-                    s.cursor_pointer().hover(|s| s.bg(theme::hover()))
-                })
-                .child(match audience.mark {
-                    Some((letter, hue)) if lit => {
-                        crate::monogram::letter(letter, hue, 16.).into_any_element()
-                    }
-                    _ => icons::icon("bot")
-                        .size(px(13.))
-                        .flex_none()
-                        .text_color(if lit { hue } else { theme::muted() })
-                        .into_any_element(),
-                })
-                .when(lit, |s| s.child(lit_words()))
-                .tooltip_show_delay(hover::LONG)
-                .tooltip(move |_, cx| cx.new(|_| hover::TipOwned(said.clone())).into())
-                .when(both && !lit, |s| {
-                    s.on_click(move |_, _, cx| on(FootEvent::Agent, cx))
-                })
-        };
-        // One reader, as Design's composer has it (`.aud`): a pill — its glyph, who, ▾ while ⇥ switches it.
-        if !both {
-            let said: SharedString = format!("Who reads it: {}{switch}", audience.words).into();
-            return div()
-                .id("compose-audience")
-                .h(px(22.))
-                .max_w_full()
-                .min_w_0()
-                .px(px(8.))
-                .flex()
-                .items_center()
-                .gap(px(5.))
-                .rounded_full()
-                .text_size(px(crate::tokens::FONT_SIZE_SMALL))
-                .whitespace_nowrap()
-                .map(|s| match agent {
-                    true => s
-                        .bg(gpui::Rgba { a: 0.10, ..tone })
-                        .text_color(audience.mark.map_or(tone, |(_, hue)| hue)),
-                    false => s.bg(theme::overlay(5)).text_color(theme::body()),
-                })
-                .child(match audience.mark {
-                    Some((letter, hue)) if agent => {
-                        crate::monogram::letter(letter, hue, 14.).into_any_element()
-                    }
-                    _ => icons::icon(if agent { "bot" } else { "users" })
-                        .size(px(12.))
-                        .flex_none()
-                        .text_color(if agent { tone } else { theme::muted() })
-                        .into_any_element(),
-                })
-                .child(hover::cut("compose-audience-words", audience.words.clone()).min_w_0())
-                .when(audience.switch, |s| {
-                    s.child(
-                        icons::icon("chevron-down")
-                            .size(px(10.))
-                            .flex_none()
-                            .text_color(theme::muted()),
-                    )
-                })
-                .tooltip_show_delay(hover::LONG)
-                .tooltip(move |_, cx| cx.new(|_| hover::TipOwned(said.clone())).into())
-                .into_any_element();
+    /// The colour it is drawn in, its ring and what it sends with: the accent on the request, the agent's purple.
+    pub fn tone(&self) -> Rgba {
+        match self.source() {
+            Source::Agent => theme::agent(),
+            _ => theme::accent(),
         }
+    }
+
+    /// Who reads it, over a new comment's text (#200), as The Design's composer has it (`.aud`): a pill — its glyph
+    /// (a chat's letter on its hue), who, and ▾ while there is another to choose; a click lists them, ⇥ switches.
+    pub fn audience_chip(&self, audience: &Audience, on: OnFoot) -> AnyElement {
+        let agent = self.source() == Source::Agent;
+        let tone = audience.mark.map_or(theme::agent(), |(_, hue)| hue);
+        let choice = audience.both || audience.switch || agent;
+        let said: SharedString = format!(
+            "Who reads it: {}{}",
+            audience.words,
+            if audience.switch {
+                "  ·  ⇥ switches"
+            } else {
+                ""
+            }
+        )
+        .into();
         div()
             .id("compose-audience")
-            .h(px(crate::height::ROW))
+            .h(px(22.))
             .max_w_full()
             .min_w_0()
-            .p(px(1.))
+            .px(px(8.))
             .flex()
             .items_center()
-            .gap(px(2.))
-            .rounded(px(6.))
-            .border_1()
-            .border_color(theme::selected())
-            // Where the request lists who can read it, both segments; elsewhere only the one that does.
-            .when(both || !agent, |s| s.child(everyone(!agent)))
-            .when(both || agent, |s| s.child(bot(agent)))
+            .gap(px(5.))
+            .rounded_full()
+            .text_size(px(crate::tokens::FONT_SIZE_SMALL))
+            .whitespace_nowrap()
+            .map(|s| match agent {
+                true => s.bg(gpui::Rgba { a: 0.10, ..tone }).text_color(tone),
+                false => s.bg(theme::overlay(5)).text_color(theme::muted()),
+            })
+            .child(match audience.mark {
+                Some((letter, hue)) if agent => {
+                    crate::monogram::letter(letter, hue, 14.).into_any_element()
+                }
+                _ => icons::icon(if agent { "bot" } else { "users" })
+                    .size(px(12.))
+                    .flex_none()
+                    .text_color(if agent { tone } else { theme::muted() })
+                    .into_any_element(),
+            })
+            .child(hover::cut("compose-audience-words", audience.words.clone()).min_w_0())
+            .when(choice, |s| {
+                s.child(
+                    icons::icon("chevron")
+                        .size(px(10.))
+                        .flex_none()
+                        .text_color(if agent { tone } else { theme::muted() }),
+                )
+                .cursor_pointer()
+                .hover(move |s| match agent {
+                    true => s.bg(gpui::Rgba { a: 0.16, ..tone }),
+                    false => s.bg(theme::overlay(8)),
+                })
+                .on_click(move |event, _, cx| on(FootEvent::Readers(event.position()), cx))
+            })
+            .tooltip_show_delay(hover::LONG)
+            .tooltip(move |_, cx| cx.new(|_| hover::TipOwned(said.clone())).into())
             .into_any_element()
     }
 
-    /// A new comment's foot by its room (Design shell round 6, #129): Cancel, the other ways to send and the
-    /// primary; who reads it is the `To:` chip over the text (#200, `audience_chip`). For the agent the primary keeps
-    /// the comment as a draft, listed under Drafts (its own send is on the comment, #220, #243), its ▾ holding Choose the chat…, Copy as markdown.
+    /// A new comment's foot: what sends it, at a row's height (The Design's `.ctools`). A comment on the request as a
+    /// whole: Comment alone, Esc folds it. A note on a paragraph: Cancel and Add to drafts, its pill's ▾ picking the
+    /// chat. On a line: ✕, and the primary with its ▾ (Add to review; Choose the chat…, Copy as markdown).
     pub fn foot(&self, look: FootLook, on: OnFoot) -> Vec<AnyElement> {
         let waits = self.waiting();
         let on = waiting_foot(waits, on);
-        let source = self.source();
-        let tone = source.color();
         let agent = matches!(self.target, Target::Agent | Target::Overview(..));
-        let small = look.room == Room::S;
-        let request = match self.target {
-            Target::Request(iid) => Some(iid),
-            _ => None,
+        let fill = if agent {
+            theme::agent_fill()
+        } else {
+            theme::accent()
         };
+        let whole = self.overview().is_some();
+        let paragraph = matches!(self.target, Target::Overview(_, k) if k > 0);
+        let mut tail = Vec::new();
         let cancel = on.clone();
-        // Cancel is a boxed ✕ at every room, named in its tooltip (#236).
-        let mut tail = vec![
-            discussion::icon_button(
-                "compose-cancel",
-                "x",
-                "Cancel",
-                Some("esc"),
-                None,
-                Kind::Plain,
-                true,
-            )
-            .h(px(28.))
-            .px(px(7.))
-            .on_click(move |_, _, cx| cancel(FootEvent::Cancel, cx))
-            .into_any_element(),
-        ];
+        match (whole, paragraph) {
+            (true, _) => {}
+            (_, true) => tail.push(
+                crate::components::button(
+                    "compose-cancel",
+                    crate::components::Kind::Quiet,
+                    crate::components::Size::Row,
+                )
+                .child("Cancel")
+                .tooltip_show_delay(hover::LONG)
+                .tooltip(|_, cx| cx.new(|_| hover::Tip("Esc")).into())
+                .on_click(move |_, _, cx| cancel(FootEvent::Cancel, cx))
+                .into_any_element(),
+            ),
+            _ => tail.push(
+                crate::components::icon_button("compose-cancel", "x", crate::components::Size::Row)
+                    .tooltip_show_delay(hover::LONG)
+                    .tooltip(|_, cx| cx.new(|_| hover::Tip("Cancel  esc")).into())
+                    .on_click(move |_, _, cx| cancel(FootEvent::Cancel, cx))
+                    .into_any_element(),
+            ),
+        }
         let add = on.clone();
         // A comment on a line for the agent is kept as a draft; its own send is on the comment (#220).
         let primary = if agent { "Add to drafts" } else { "Comment" };
@@ -1274,20 +1361,15 @@ impl Compose {
         } else {
             "Comment  ⌘↵".into()
         };
-        let add_button = discussion::button(
-            "compose-add",
-            primary,
-            (!small && !agent).then_some("⌘↵"),
-            Kind::Primary(tone),
-        )
-        .h(px(28.))
-        .px(px(10.))
-        // An upload going: dimmed, and it says why (#214).
-        .when(waits, |s| s.opacity(0.5).cursor_default())
-        .tooltip_show_delay(hover::LONG)
-        .tooltip(move |_, cx| cx.new(|_| hover::TipOwned(said.clone())).into())
-        .on_click(move |_, _, cx| add(FootEvent::Add, cx));
-        let more = agent || (request.is_some() && look.review);
+        let add_button =
+            crate::components::button_fill("compose-add", fill, crate::components::Size::Row)
+                .child(primary)
+                // An upload going: dimmed, and it says why (#214).
+                .when(waits, |s| s.opacity(0.5).cursor_default())
+                .tooltip_show_delay(hover::LONG)
+                .tooltip(move |_, cx| cx.new(|_| hover::TipOwned(said.clone())).into())
+                .on_click(move |_, _, cx| add(FootEvent::Add, cx));
+        let more = !whole && !paragraph && (agent || look.review);
         tail.push(if !more {
             add_button.into_any_element()
         } else {
@@ -1297,21 +1379,26 @@ impl Compose {
                 .gap(px(1.))
                 .child(add_button.rounded_r(px(0.)))
                 .child(
-                    discussion::chevron_button(
+                    crate::components::fill_end(
                         "compose-add-more",
-                        Kind::Primary(tone),
-                        if agent {
-                            ("Choose the chat… · Copy as markdown", None)
-                        } else {
-                            (
-                                "Add to review  ⇧⌘↵",
-                                Some("It goes with your review when you submit it"),
-                            )
-                        },
+                        fill,
+                        crate::components::Size::Row,
                     )
-                    .h(px(28.))
-                    .px(px(6.))
-                    .rounded_l(px(0.))
+                    .tooltip_show_delay(hover::LONG)
+                    .tooltip(move |_, cx| {
+                        if agent {
+                            cx.new(|_| hover::Tip("Choose the chat… · Copy as markdown"))
+                                .into()
+                        } else {
+                            cx.new(|_| {
+                                hover::TipTwo(
+                                    "Add to review  ⇧⌘↵".into(),
+                                    "It goes with your review when you submit it".into(),
+                                )
+                            })
+                            .into()
+                        }
+                    })
                     .on_click(move |event, _, cx| {
                         on(
                             if agent {
@@ -1341,7 +1428,7 @@ impl Compose {
         let on = waiting_foot(waits, on);
         // ⇥ turned it into a note for the agent: purple, and it stays on this Mac (#50 G).
         let agent = self.source() == Source::Agent;
-        let tone = self.source().color();
+        let tone = self.tone();
         let (cancel, review) = (on.clone(), on.clone());
         // Narrow, Cancel is its ×.
         let narrow = room != Room::L;
@@ -1361,7 +1448,7 @@ impl Compose {
                     .tooltip_show_delay(hover::LONG)
                     .tooltip(|_, cx| cx.new(|_| hover::Tip("Esc")).into())
             }
-            .h(px(28.))
+            .h(px(24.))
             .px(px(if narrow { 6. } else { 10. }))
             .on_click(move |_, _, cx| cancel(FootEvent::Cancel, cx))
             .into_any_element(),
@@ -1378,7 +1465,7 @@ impl Compose {
                     Kind::Quiet,
                     narrow,
                 )
-                .h(px(28.))
+                .h(px(24.))
                 .px(px(if narrow { 6. } else { 10. }))
                 .on_click(move |_, _, cx| review(FootEvent::AddToReview, cx))
                 .into_any_element(),
@@ -1401,7 +1488,7 @@ impl Compose {
             cap.then_some("⌘↵"),
             Kind::Primary(tone),
         )
-        .h(px(28.))
+        .h(px(24.))
         .px(px(10.))
         .when(waits, |s| s.opacity(0.5).cursor_default())
         .when(!cap || waits, |s| {
@@ -1433,7 +1520,7 @@ impl Compose {
                         Kind::Primary(tone),
                         true,
                     )
-                    .h(px(28.))
+                    .h(px(24.))
                     .px(px(6.))
                     .rounded_l(px(0.))
                     .on_click(move |event, _, cx| more(FootEvent::Folded(event.position()), cx)),
@@ -1452,27 +1539,23 @@ impl Compose {
         (tail, placeholder)
     }
 
-    /// An edit's foot: Cancel and Save, its keys unless the diff is `narrow`.
-    pub fn edit_foot(&self, narrow: bool, on: OnFoot) -> Vec<AnyElement> {
+    /// An edit's foot: Cancel and Save, `size` high; their keys are in their tooltips.
+    pub fn edit_foot(&self, size: crate::components::Size, on: OnFoot) -> Vec<AnyElement> {
+        use crate::components::{Kind as C, button};
         let cancel = on.clone();
         vec![
-            discussion::button("edit-cancel", "Cancel", None, Kind::Quiet)
-                .h(px(28.))
-                .px(px(10.))
+            button("edit-cancel", C::Quiet, size)
+                .child("Cancel")
                 .tooltip_show_delay(hover::LONG)
                 .tooltip(|_, cx| cx.new(|_| hover::Tip("Esc")).into())
                 .on_click(move |_, _, cx| cancel(FootEvent::Cancel, cx))
                 .into_any_element(),
-            discussion::button(
-                "edit-save",
-                "Save",
-                (!narrow).then_some("⌘↵"),
-                Kind::Primary(self.source().color()),
-            )
-            .h(px(28.))
-            .px(px(10.))
-            .on_click(move |_, _, cx| on(FootEvent::Add, cx))
-            .into_any_element(),
+            button("edit-save", C::Primary, size)
+                .child("Save")
+                .tooltip_show_delay(hover::LONG)
+                .tooltip(|_, cx| cx.new(|_| hover::Tip("Save  ⌘↵")).into())
+                .on_click(move |_, _, cx| on(FootEvent::Add, cx))
+                .into_any_element(),
         ]
     }
 

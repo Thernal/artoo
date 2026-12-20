@@ -605,8 +605,9 @@ fn can_edit(remote: &WebRemote, value: &Value) -> bool {
     if author.is_some() && author == username(remote).ok().as_deref() {
         return true;
     }
+    // The fixture's says so on the request itself.
     if fixture().is_some() {
-        return false;
+        return value["user"]["can_edit"].as_bool().unwrap_or(false);
     }
     const DEVELOPER: u64 = 30;
     project_raw(remote).is_ok_and(|p| {
@@ -2166,6 +2167,9 @@ pub fn parse_mrs(value: &Value) -> Vec<Mr> {
                     .get("has_conflicts")
                     .and_then(Value::as_bool)
                     .unwrap_or(false),
+                fork: (m.get("source_project_id").and_then(Value::as_u64))
+                    .zip(m.get("target_project_id").and_then(Value::as_u64))
+                    .is_some_and(|(from, into)| from != into),
             })
         })
         .collect()

@@ -52,7 +52,6 @@ impl Workspace {
             .flex()
             .child(
                 column
-                    .border_color(self.zone_border(super::zones::Zone::List))
                     .children(head)
                     .child(div().flex_1().min_h_0().flex().flex_col().child(list)),
             )
@@ -122,14 +121,8 @@ impl Workspace {
         else {
             return;
         };
-        // Pushed since your review: what changed since the push you viewed.
-        let head = git2::Oid::from_str(&m.head).ok();
-        let viewed = match self.rv().request_seen(m.iid, head, cx) {
-            Seen::Earlier => head.zip(self.rv().reviewed_head(m.iid, head, cx)),
-            _ => None,
-        };
         if let Some(requests) = self.requests_api() {
-            requests.read_preview(&m, viewed, cx);
+            requests.read_preview(&m, cx);
         }
     }
 

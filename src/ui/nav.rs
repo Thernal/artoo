@@ -320,6 +320,12 @@ impl Default for Nav {
 }
 
 impl Nav {
+    /// The page of `space` the one on screen was reached from; none when that was the space's root.
+    pub fn left_in(&self, space: Space) -> Option<&Route> {
+        let before = self.time.get(self.at.checked_sub(1)?)?;
+        before.page.as_ref().filter(|_| before.space == space)
+    }
+
     pub fn can_back(&self) -> bool {
         self.at > 0
     }

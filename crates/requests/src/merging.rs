@@ -3,10 +3,10 @@
 //! itself; the tab gives it the keyboard and answers what it asks (`Act`), and hears the host merged
 //! (`Event::Merged`).
 
-use crate::merge::{self, Merge, MergeChoice, Method, Squash};
+use crate::merge::{self, Block, Fix, Merge, MergeChoice, Method, Squash, Stand};
 use crate::requests::{Act, Acts, Event, Requests};
 use crate::waiting::FADED;
-use artoo_hosts_api::Host;
+use artoo_hosts_api::{Host, Mr};
 use artoo_ui_kit::discussion::{Kind, button};
 use artoo_ui_kit::format::plural;
 use artoo_ui_kit::hover::Hover;
@@ -14,7 +14,7 @@ use artoo_ui_kit::input::Area;
 use artoo_ui_kit::input::{self, Edit};
 use artoo_ui_kit::{ROW_RADIUS, icons, keys, px, theme, tokens};
 use gpui::{
-    ClickEvent, Context, FontWeight, KeyDownEvent, MouseButton, SharedString, div, prelude::*,
+    ClickEvent, Context, FontWeight, KeyDownEvent, MouseButton, Rgba, SharedString, div, prelude::*,
 };
 use std::sync::Arc;
 
@@ -34,9 +34,30 @@ pub struct MergeCard {
 
 pub use artoo_requests_api::CardLook;
 
-/// Where Merge's menu stands: under the bar, its right edge at Merge ▾'s.
-const MENU_TOP: f32 = 84.;
-const MENU_RIGHT: f32 = 96.;
+/// Where Merge's menu stands before the bar's Merge was drawn: under the bar, its right edge at Merge ▾'s.
+const MENU_TOP: f32 = 82.;
+const MENU_RIGHT: f32 = 88.;
+/// Its width while something holds the merge, and with the message, when nothing does.
+const HELD_WIDTH: f32 = 340.;
+const READY_WIDTH: f32 = 372.;
+
+/// How a line of what holds a merge stands.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Tone {
+    /// It failed: someone has to change something.
+    Broken,
+    /// Someone is still to act.
+    Waits,
+    Met,
+}
+
+/// One line of Merge's menu while something holds it: how it stands, the sentence, and the words that go where it is
+/// fixed.
+struct Held {
+    tone: Tone,
+    said: String,
+    way: Option<(&'static str, Fix)>,
+}
 
 /// A request's number as its host writes it: `!12` on GitLab, `#12` on GitHub.
 pub fn reference(iid: u64, github: bool) -> String {
@@ -175,41 +196,44 @@ impl Requests {
             .and_then(|(_, v)| v.iter().find(|v| v.tip.to_string() == m.head))
             .map(|v| format!("v{}", v.number));
         let commits = look.commits;
-        // Its menu's head (Design round 86 C1): nothing in the way, a tick; or that it waits for the pipeline.
-        let waits = merge.when_pipeline_succeeds;
+        // What still holds it (Design round 69 B1), else that nothing does (round 86 C1).
+        let stand = self.merge_stand();
+        let held = match &stand {
+            Some(stand) => self.held_rows(stand, m),
+            None => Vec::new(),
+        };
+        let holds = held.iter().filter(|h| h.tone != Tone::Met).count();
         let head = div()
+            .h(px(30.))
             .flex()
             .items_center()
             .gap(px(8.))
-            .px(px(12.))
-            .pt(px(10.))
+            .px(px(8.))
             .pb(px(2.))
-            .text_size(px(12.))
-            .text_color(theme::muted())
-            .child(if waits {
-                icons::icon("clock")
-                    .size(px(14.))
-                    .text_color(theme::added())
-                    .into_any_element()
-            } else {
-                div()
-                    .flex_none()
-                    .size(px(16.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded_full()
-                    .bg(theme::added())
-                    .child(icons::icon("check").size(px(11.)).text_color(theme::base()))
-                    .into_any_element()
+            .text_size(px(12.));
+        let head = if holds > 0 {
+            head.text_color(theme::quiet()).child(match holds {
+                1 => "1 thing holds it".to_owned(),
+                n => format!("{n} things hold it"),
             })
-            .child(if waits {
-                "It merges when the pipeline succeeds"
-            } else {
-                "Nothing holds it"
-            });
-        // The route, then its two facts as glyphs with their sentences in tooltips (Design M2).
-        let fact = |id: &'static str, icon: &'static str, text: String, tip: String| {
+        } else {
+            head.font_weight(FontWeight::MEDIUM)
+                .text_color(theme::text())
+                .child(
+                    div()
+                        .flex_none()
+                        .size(px(16.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_full()
+                        .bg(theme::added())
+                        .child(icons::icon("check").size(px(11.)).text_color(theme::base())),
+                )
+                .child("Nothing holds it")
+        };
+        // The route, each branch in its chip, then its facts as glyphs with their sentences in tooltips.
+        let fact = |id: &'static str, icon: &'static str, ink: Rgba, text: String, tip: String| {
             div()
                 .id(id)
                 .flex_none()
@@ -217,74 +241,70 @@ impl Requests {
                 .items_center()
                 .gap(px(4.))
                 .text_size(px(12.))
-                .text_color(theme::muted())
-                .child(icons::icon(icon).size(px(14.)).text_color(theme::muted()))
+                .text_color(ink)
+                .child(icons::icon(icon).size(px(12.)).text_color(ink))
                 .child(text)
                 .tip(tip)
         };
-        // Each branch in its chip, as the page's are (Design round 86 C1).
-        let chip = |name: &str, branch: bool| {
-            div()
-                .flex_none()
-                .min_w_0()
-                .h(px(22.))
-                .px(px(6.))
-                .flex()
-                .items_center()
-                .gap(px(4.))
-                .rounded(px(tokens::RADIUS_XS))
-                .bg(theme::overlay(6))
-                .when(branch, |s| {
-                    s.child(
-                        icons::icon("branch")
-                            .size(px(12.))
-                            .text_color(theme::faint()),
-                    )
-                })
-                .child(
-                    artoo_ui_kit::hover::cut(
-                        SharedString::from(format!("merge-chip-{name}")),
-                        name.to_owned(),
-                    )
-                    .min_w_0()
-                    .font_family(theme::code_font())
-                    .text_size(px(12.)),
-                )
+        let quiet = theme::quiet_on_card();
+        let chip = |id: &'static str, icon, name: &str, from| {
+            artoo_ui_kit::hover::ref_chip((id, iid as usize), icon, name.to_owned(), from)
         };
+        let approved = (self.approvals.as_ref()).map_or(0, |a| match a.required {
+            0 => a.by.len(),
+            required => (required - a.left.min(required)) as usize,
+        });
         let route = div()
+            .h(px(34.))
+            .px(px(10.))
+            .pb(px(4.))
             .flex()
             .items_center()
-            .gap(px(6.))
-            .child(chip(&m.source, true))
+            .gap(px(12.))
             .child(
-                icons::icon("arrow-right")
-                    .flex_none()
-                    .size(px(13.))
-                    .text_color(theme::faint()),
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(chip("merge-source", Some("branch"), &m.source, true))
+                    .child(
+                        icons::icon("arrow-right")
+                            .flex_none()
+                            .size(px(12.))
+                            .text_color(quiet),
+                    )
+                    .child(chip("merge-target", None, &m.target, false).flex_none()),
             )
-            .child(chip(&m.target, false))
-            .child(div().flex_1())
             .child(fact(
                 "merge-commits",
-                "commit",
+                "git-commit",
+                quiet,
                 commits.to_string(),
                 plural(commits, "commit"),
             ))
             .children(version.clone().map(|v| {
-                div().ml(px(8.)).child(fact(
-                    "merge-version",
-                    "layers",
-                    v.clone(),
-                    format!("{v}, the latest you have"),
-                ))
+                let tip = format!("{v}, the latest you have");
+                fact("merge-version", "layers", quiet, v, tip)
+            }))
+            .children((approved > 0).then(|| {
+                fact(
+                    "merge-approved",
+                    "check",
+                    theme::added(),
+                    approved.to_string(),
+                    plural(approved, "approval"),
+                )
             }));
         let label = |text: &'static str| {
             div()
                 .text_size(px(12.))
-                .text_color(theme::muted())
+                .line_height(px(20.))
+                .text_color(theme::quiet_on_card())
                 .child(text)
         };
-        let field_row = || div().flex().flex_col().gap(px(6.));
+        let field_row = || div().px(px(10.)).pt(px(6.)).flex().flex_col().gap(px(4.));
         let mut options = Vec::new();
         if host.github {
             let default = host.methods.first().copied();
@@ -364,22 +384,16 @@ impl Requests {
             };
             if let Some((on, fixed, sub)) = squash {
                 checks.push(
-                    check(
-                        "merge-squash",
-                        on,
-                        fixed,
-                        format!("Squash the {n} into one"),
-                        sub,
-                    )
-                    .when(!fixed, |s| {
-                        s.on_click(cx.listener(|rq, _: &ClickEvent, _, cx| {
-                            if let Some(card) = rq.merging.as_mut() {
-                                card.merge.squash = !card.merge.squash;
-                                cx.notify();
-                            }
-                        }))
-                    })
-                    .into_any_element(),
+                    check("merge-squash", on, fixed, format!("Squash {n}"), sub)
+                        .when(!fixed, |s| {
+                            s.on_click(cx.listener(|rq, _: &ClickEvent, _, cx| {
+                                if let Some(card) = rq.merging.as_mut() {
+                                    card.merge.squash = !card.merge.squash;
+                                    cx.notify();
+                                }
+                            }))
+                        })
+                        .into_any_element(),
                 );
             }
         }
@@ -413,16 +427,7 @@ impl Requests {
                 .into_any_element(),
             );
         }
-        if !checks.is_empty() {
-            options.push(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(8.))
-                    .children(checks)
-                    .into_any_element(),
-            );
-        }
+        options.extend(checks);
         let active = look.active;
         let message = if host.github && merge.method == Method::Rebase {
             field_row().child(label("Commit message")).child(
@@ -434,48 +439,61 @@ impl Requests {
                     .child("A rebase keeps each commit and its message: none to write."),
             )
         } else {
-            let field = card.area.field(
+            let look = input::Look {
+                wrap: true,
+                lead: true,
+                ..Default::default()
+            };
+            let field = card.area.field_look_of(
                 &card.merge.message,
                 active,
                 "Empty: the project's own message",
-                true,
-                |rq| rq.merging.as_mut().map(|c| &mut c.area),
-                cx,
+                look,
+                |rq: &mut Requests| rq.merging.as_mut().map(|c| &mut c.area),
+                cx.entity().downgrade(),
             );
             field_row().child(label("Commit message")).child(
                 div()
-                    .flex_1()
                     .min_w_0()
-                    .px_2()
-                    .py(px(5.))
-                    .min_h(px(84.))
+                    .px(px(10.))
+                    .py(px(8.))
+                    .min_h(px(78.))
                     .flex()
                     .items_start()
-                    .rounded(px(ROW_RADIUS))
-                    .border_2()
-                    .border_color(if active {
-                        theme::focus()
-                    } else {
-                        theme::island_border()
-                    })
-                    .bg(theme::base())
+                    .rounded(px(tokens::RADIUS_SM))
+                    .border_1()
+                    .border_color(theme::border())
+                    .bg(theme::overlay(3))
+                    .text_size(px(12.5))
+                    .line_height(px(20.))
+                    .text_color(theme::body())
                     .cursor_text()
                     .child(field),
             )
         };
+        let rule = || {
+            div()
+                .flex_none()
+                .h(px(1.))
+                .my(px(6.))
+                .bg(theme::island_border())
+        };
+        let rows = held
+            .into_iter()
+            .enumerate()
+            .map(|(ix, h)| held_row(ix, h, &acts));
         let body = div()
             .flex()
             .flex_col()
-            .gap(px(12.))
-            .px(px(12.))
-            .pt(px(6.))
-            .pb(px(12.))
-            .child(route)
-            .child(div().h(px(1.)).mx(px(-12.)).bg(theme::island_border()))
-            .children(options)
-            .child(message)
+            .map(|s| match holds {
+                // Its message waits with it: written when nothing holds it.
+                0 => (s.child(route).child(rule()).children(options)).child(message),
+                _ => s.children(rows).child(rule()).children(options),
+            })
             .children(card.error.clone().map(|e| {
                 div()
+                    .mt(px(6.))
+                    .mx(px(8.))
                     .flex()
                     .items_center()
                     .gap_3()
@@ -505,41 +523,40 @@ impl Requests {
         let after = version.unwrap_or_else(|| "this version".to_owned());
         let go = match (card.busy, merge.when_pipeline_succeeds) {
             (true, _) => "Merging…",
-            (false, true) => "Merge when it succeeds",
+            (false, true) => "Merge when ready",
             (false, false) => "Merge",
         };
         // The sentence beside the buttons is Merge's tooltip: what it does, and when it refuses.
         let into = format!(
-            "Merges {after} into {}\nEveryone sees it, and it cannot be undone.\nA push after {after} makes it refuse.",
+            "Merges {after} into {}\nEveryone sees it, and it cannot be undone.\nA push after {after} makes it refuse.  ⌘↵",
             m.target
         );
-        // Merge is its menu's last row, what it does in its tooltip (Design round 86 C1).
+        // Merge is its menu's last row, what it does and its key in its tooltip (Design round 86 C1).
         let foot = div()
-            .p(px(4.))
-            .border_t_1()
-            .border_color(theme::island_border())
+            .id("merge-go")
+            .flex_none()
+            .h(px(28.))
+            .mt(px(2.))
+            .px(px(8.))
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .rounded(px(ROW_RADIUS))
+            .cursor_pointer()
+            .hover(|s| s.bg(theme::hover()))
+            .when(card.busy, |s| s.opacity(FADED))
             .child(
-                div()
-                    .id("merge-go")
-                    .h(px(32.))
-                    .px(px(8.))
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .rounded(px(ROW_RADIUS))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(theme::hover()))
-                    .when(card.busy, |s| s.opacity(FADED))
-                    .child(
-                        icons::icon("merge")
-                            .size(px(14.))
-                            .text_color(theme::added()),
-                    )
-                    .child(div().flex_1().text_color(theme::text()).child(go))
-                    .children((!card.busy).then(|| keys::caps("⌘↵", keys::On::Plain)))
-                    .tip(into)
-                    .on_click(move |_: &ClickEvent, _, cx| acts(Act::RunMerge, cx)),
-            );
+                icons::icon("merge")
+                    .size(px(14.))
+                    .text_color(theme::added()),
+            )
+            .child(div().flex_1().text_color(theme::text()).child(go))
+            .tip(into)
+            .on_click(move |_: &ClickEvent, _, cx| acts(Act::RunMerge, cx));
+        // Where the host can set it to merge by itself; else there is nothing to press until it is ready.
+        let foot = (holds == 0 || host.auto_allowed).then_some(foot);
+        let (right, top) = look.at.unwrap_or((MENU_RIGHT, MENU_TOP));
+        let width = if holds > 0 { HELD_WIDTH } else { READY_WIDTH };
         Some(
             // A menu under the bar's Merge ▾ (Design round 86 C1); a press beside it closes it.
             div()
@@ -555,9 +572,10 @@ impl Requests {
                         .id("merge-card")
                         .occlude()
                         .absolute()
-                        .top(px(MENU_TOP))
-                        .right(px(MENU_RIGHT))
-                        .w(px(372.))
+                        .top(px(top))
+                        .right(px(right))
+                        .w(px(width))
+                        .p(px(5.))
                         .max_h(gpui::relative(0.86))
                         .flex()
                         .flex_col()
@@ -571,10 +589,159 @@ impl Requests {
                                 .overflow_y_scroll()
                                 .child(body),
                         )
-                        .child(foot),
+                        .when(foot.is_some(), |s| s.child(rule()))
+                        .children(foot),
                 ),
         )
     }
+}
+
+impl Requests {
+    /// What Merge's menu lists while `stand` holds request `m`, as sentences (Design round 69 B1): what failed first,
+    /// then who is waited for, then what is met already; nothing when it can merge now.
+    fn held_rows(&self, stand: &Stand, m: &Mr) -> Vec<Held> {
+        let mut rows: Vec<Held> = match stand {
+            Stand::InTheWay(blocks) => blocks.iter().map(|b| self.held(b)).collect(),
+            Stand::Running => {
+                let url = (self.pipeline.as_ref()).map(|p| p.url.clone());
+                vec![Held {
+                    tone: Tone::Waits,
+                    said: "The pipeline is running".to_owned(),
+                    way: (url.filter(|u| !u.is_empty())).map(|u| ("Show it", Fix::Page(u))),
+                }]
+            }
+            _ => return Vec::new(),
+        };
+        let host = self.merge.as_ref();
+        if !m.conflicts && host.is_some_and(|h| !h.conflicts && h.status != "conflict") {
+            rows.push(Held {
+                tone: Tone::Met,
+                said: format!("No conflicts with {}", m.target),
+                way: None,
+            });
+        }
+        rows.sort_by_key(|h| match h.tone {
+            Tone::Broken => 0,
+            Tone::Waits => 1,
+            Tone::Met => 2,
+        });
+        rows
+    }
+
+    /// One reason as its line.
+    fn held(&self, block: &Block) -> Held {
+        let target = (self.current.and_then(|iid| self.find(iid)))
+            .map_or_else(|| "its target".to_owned(), |m| m.target.clone());
+        let open = |words: &'static str| match &block.fix {
+            Fix::Nowhere => None,
+            fix => Some((words, fix.clone())),
+        };
+        match block.what {
+            "Pipeline" => {
+                let failed = (self.pipeline.as_ref()).and_then(|p| p.failed.first());
+                match failed {
+                    Some((job, _)) => Held {
+                        tone: Tone::Broken,
+                        said: format!("The pipeline failed at {job}"),
+                        way: open("The job"),
+                    },
+                    None => Held {
+                        tone: Tone::Broken,
+                        said: format!("The pipeline: {}", block.detail),
+                        way: open("Show it"),
+                    },
+                }
+            }
+            "Approvals" => {
+                let (have, required) = (self.approvals.as_ref())
+                    .map_or((0, 0), |a| (a.required.saturating_sub(a.left), a.required));
+                let waiting: Vec<_> = (self.details.as_ref())
+                    .map(|d| self.reviewers_of(d))
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|r| r.said == "reviewing")
+                    .collect();
+                let names: Vec<&str> = waiting.iter().map(|r| r.name.as_str()).collect();
+                let who = match names.as_slice() {
+                    [] => String::new(),
+                    [one] => format!(": {one} has not reviewed"),
+                    [first, second] => format!(": {first} and {second} have not reviewed"),
+                    [first, rest @ ..] => {
+                        format!(": {first} and {} more have not reviewed", rest.len())
+                    }
+                };
+                let me = self.login.as_deref();
+                let logins: Vec<String> = (waiting.iter())
+                    .filter_map(|r| r.login.clone().or_else(|| self.login_of(&r.name)))
+                    .filter(|l| Some(l.as_str()) != me)
+                    .collect();
+                Held {
+                    tone: Tone::Waits,
+                    said: format!("{have} of {required} approvals{who}"),
+                    way: (!logins.is_empty()).then_some(("Remind", Fix::Remind(logins))),
+                }
+            }
+            "Discussions" => {
+                let n = self.open_threads();
+                Held {
+                    tone: Tone::Waits,
+                    said: match n {
+                        1 => "1 discussion is open".to_owned(),
+                        n => format!("{n} discussions are open"),
+                    },
+                    way: open(if n == 1 { "Show it" } else { "Show them" }),
+                }
+            }
+            "Conflicts" => Held {
+                tone: Tone::Broken,
+                said: format!("It conflicts with {target}"),
+                way: open("Resolve"),
+            },
+            "Draft" => Held {
+                tone: Tone::Waits,
+                said: "It is still a draft".to_owned(),
+                way: open("Open it"),
+            },
+            what => Held {
+                tone: Tone::Waits,
+                said: format!("{what}: {}", block.detail),
+                way: open("Open it"),
+            },
+        }
+    }
+}
+
+/// A line of what holds a merge: its glyph in its tone, the sentence whole on as many lines as it takes, and at its end
+/// the words that go where it is fixed.
+fn held_row(ix: usize, held: Held, acts: &Acts) -> impl IntoElement + use<> {
+    let (icon, ink) = match held.tone {
+        Tone::Broken => ("circle-x", theme::removed()),
+        Tone::Waits => ("clock", theme::attention_text()),
+        Tone::Met => ("circle-check", theme::added()),
+    };
+    div()
+        .min_h(px(30.))
+        .flex_none()
+        .px(px(8.))
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .text_color(theme::body())
+        .line_height(px(20.))
+        .child(icons::icon(icon).flex_none().size(px(15.)).text_color(ink))
+        .child(div().flex_1().min_w_0().child(held.said))
+        .children(held.way.map(|(words, fix)| {
+            let acts = acts.clone();
+            div()
+                .id(("merge-fix", ix))
+                .flex_none()
+                .text_size(px(12.))
+                .text_color(theme::muted())
+                .cursor_pointer()
+                .hover(|s| s.text_color(theme::text()))
+                .child(words)
+                .on_click(move |_: &ClickEvent, _, cx| acts(Act::GoFix(fix.clone()), cx))
+        }))
 }
 
 /// A checkbox with its label and, faint, what it is (`the project's default`); `fixed` the host's
@@ -586,43 +753,24 @@ fn check(
     text: String,
     sub: String,
 ) -> gpui::Stateful<gpui::Div> {
-    let ink = if fixed {
-        theme::faint()
-    } else {
-        theme::accent()
-    };
     div()
         .id(id)
+        .flex_none()
+        .h(px(28.))
+        .px(px(8.))
         .flex()
         .items_center()
-        .gap_2()
+        .gap(px(8.))
+        .rounded(px(ROW_RADIUS))
+        .text_color(theme::body())
         .when(!fixed, |s| s.cursor_pointer())
-        .child(
-            div()
-                .flex_none()
-                .size(px(14.))
-                .rounded(px(3.))
-                .border_2()
-                .border_color(if on { ink } else { theme::faint() })
-                .when(on, |s| s.bg(ink))
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_size(px(10.))
-                .text_color(theme::base())
-                .child(if on { "✓" } else { "" }),
-        )
+        .child(artoo_ui_kit::components::checkbox(on).when(fixed, |s| s.opacity(FADED)))
         .child(div().child(keys::text(&text).into_owned()))
-        // What it is — the project's default, the host's rule — is a gear after it, said in the tooltip.
+        // What it is — the project's default, the host's rule — is in its tooltip.
         .when(!sub.is_empty(), |s| {
             let mut tip = sub.clone();
             tip[..1].make_ascii_uppercase();
-            s.child(
-                icons::icon("settings")
-                    .size(px(13.))
-                    .text_color(theme::faint()),
-            )
-            .tip(tip)
+            s.tip(tip)
         })
 }
 

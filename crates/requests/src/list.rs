@@ -9,12 +9,12 @@ use crate::freshness::{self, Stage};
 use crate::group::{Band, Group, GroupBy, PastGroupBy, PastSortBy, SortBy};
 use crate::requests::{Act, Acts, Requests, Scope};
 use crate::turn::{self, Turn};
-use artoo_core::git::{DiffSettings, Repo};
+use artoo_core::git::Repo;
 use artoo_core::{markdown, rank, storage};
 use artoo_hosts_api::{Approvals, Host, Mr, MrState, Pipeline, Thread};
 use artoo_review_api::Seen;
 use artoo_ui_kit::components;
-use artoo_ui_kit::controls::{empty_state, outline_button, primary_button, unread_dot};
+use artoo_ui_kit::controls::{empty_state, outline_button, primary_button};
 use artoo_ui_kit::format::{self, plural};
 use artoo_ui_kit::hover::{self, Hover, RowTip};
 use artoo_ui_kit::marked::{self, Marked};
@@ -35,7 +35,7 @@ use std::time::{Duration, Instant};
 const LIST_FILE: &str = "requests-list.txt";
 
 /// The height of a group's band in the requests list.
-pub const BAND: f32 = 36.;
+pub const BAND: f32 = 34.;
 
 pub use artoo_hosts_api::Size;
 
@@ -65,13 +65,11 @@ impl Facts {
     }
 }
 
-/// The picked request's preview, beyond its row: what changed since your review, with
-/// its `updated` then.
+/// What the picked request's preview says beyond its row and its facts, with its `updated` then.
 pub struct Preview {
     updated: i64,
-    /// Pushed since your review: the version you viewed, and how many files changed since then
-    /// (X22).
-    pub since: Option<(usize, usize)>,
+    /// Merged, and its branch is gone from the remote as the clone last fetched it; a fork's is never said.
+    pub gone: bool,
 }
 
 /// The list's rows: their facts and previews, its scroll, the groups folded, how they are displayed and when each
@@ -264,17 +262,12 @@ impl Rows {
         self.read.contains_key(&iid)
     }
 
-    /// Something new on request `m` since you last read it: it was updated after (#189).
-    pub fn news(&self, m: &Mr) -> bool {
-        self.read.get(&m.iid).is_some_and(|&at| m.updated > at)
-    }
-
     /// Request `iid`'s facts, once read.
     pub fn facts(&self, iid: u64) -> Option<&Facts> {
         self.facts.get(&iid)
     }
 
-    /// Request `iid`'s merge state and what changed since your review, when they were read.
+    /// What request `iid`'s preview says beyond its facts, when it was read.
     pub fn preview(&self, iid: u64) -> Option<&Preview> {
         self.previews.get(&iid)
     }
@@ -556,55 +549,36 @@ impl Requests {
         }
     }
 
-    /// Request `m`, picked in the list: where merging it stands, once per update of it; with `viewed` (its head now,
-    /// and the one you reviewed it at), how many files changed since.
+    /// Request `m`, picked in the list: its facts first of all, and for a merged one whether its branch is gone, once
+    /// per update of it.
     pub fn read_preview(
         &mut self,
         m: &Mr,
-        viewed: Option<(git2::Oid, git2::Oid)>,
         host: Arc<dyn Host>,
         root: PathBuf,
-        settings: DiffSettings,
         cx: &mut Context<Self>,
     ) {
         let (iid, updated) = (m.iid, m.updated);
-        self.read_facts_first(iid, host.clone(), cx);
-        if self
-            .rows
-            .previews
-            .get(&iid)
-            .is_some_and(|p| p.updated == updated)
-        {
+        self.read_facts_first(iid, host, cx);
+        let read = (self.rows.previews.get(&iid)).is_some_and(|p| p.updated == updated);
+        if read || m.state != MrState::Merged || m.fork {
             return;
         }
+        let (source, target) = (
+            format!("origin/{}", m.source),
+            format!("origin/{}", m.target),
+        );
         self.rows.preview_task = Some(cx.spawn(async move |this, cx| {
-            let since = cx
+            let gone = cx
                 .background_executor()
                 .spawn(async move {
-                    viewed.and_then(|(head, viewed)| {
-                        let pushes: Vec<_> = host
-                            .versions(iid)
-                            .ok()?
-                            .iter()
-                            .filter_map(|p| {
-                                Some((
-                                    git2::Oid::from_str(&p.head).ok()?,
-                                    git2::Oid::from_str(&p.base).ok(),
-                                    p.created,
-                                ))
-                            })
-                            .collect();
-                        let repo = Repo::open(&root).ok()?;
-                        let versions = repo.versions_from_pushes(&pushes);
-                        let from = versions.iter().find(|v| v.tip == viewed)?;
-                        let to = versions.iter().find(|v| v.tip == head)?;
-                        let diff = repo.version_diff(from, to, settings).ok()?;
-                        Some((from.number, diff.files.len()))
+                    Repo::open(&root).is_ok_and(|repo| {
+                        repo.resolve(&target).is_ok() && repo.resolve(&source).is_err()
                     })
                 })
                 .await;
             this.update(cx, |rq, cx| {
-                rq.rows.previews.insert(iid, Preview { updated, since });
+                rq.rows.previews.insert(iid, Preview { updated, gone });
                 cx.notify();
             })
             .ok();
@@ -812,11 +786,6 @@ pub enum Body {
     },
 }
 
-/// Whether you have been inside request `iid`: opened here, or files of it marked (#81).
-pub fn opened_before(rq: &Requests, iid: u64, seen: Seen) -> bool {
-    rq.rows.opened(iid) || !matches!(seen, Seen::Never)
-}
-
 /// Merge requests' root: the list grouped, the picked one previewed; or why there is none.
 pub fn list(rq: &Requests, look: &ListLook, acts: &Acts) -> Body {
     let shown = look.shown;
@@ -872,10 +841,12 @@ pub fn list(rq: &Requests, look: &ListLook, acts: &Acts) -> Body {
         });
     // Each group a band, its rows under it unless it is folded (#81).
     let mut rows: Vec<AnyElement> = Vec::new();
+    let mut reach = false;
     // The open list kept while its host does not answer: an amber band over it says so, with Try again (Design
     // round 87, A3); the head's slot keeps the list's age.
     if past.is_none() && rq.error.is_some() && !rq.refused && !rq.loading && rq.listed_at.is_some()
     {
+        reach = true;
         rows.push(out_of_reach(rq.error.as_deref().unwrap_or_default(), acts));
     }
     let first = rows.len();
@@ -886,7 +857,7 @@ pub fn list(rq: &Requests, look: &ListLook, acts: &Acts) -> Body {
             if picked.is_some_and(|p| p.iid == m.iid) {
                 picked_row = Some(rows.len());
             }
-            rows.push(row(m, rq, look, acts).into_any_element());
+            rows.push(row(m, rq, look, acts, false).into_any_element());
             continue;
         }
         if n == 0 || groups[n - 1] != *g {
@@ -896,13 +867,14 @@ pub fn list(rq: &Requests, look: &ListLook, acts: &Acts) -> Body {
             rows.push(band(g.clone(), count, false, top, folds(g), look, acts).into_any_element());
         }
         let is_picked = picked.is_some_and(|p| p.iid == m.iid);
+        let last = groups.get(n + 1) != Some(g);
         // Each row folds with its group, in size and alpha (#110): the group opens and shuts as
         // one, and every row stays a child of its own for the held band.
         let Some(row) = (look.fold)(
             format!("request-row-{}", m.iid),
             &format!("group-{}", g.key()),
             !folds(g) || is_picked,
-            row(m, rq, look, acts).into_any_element(),
+            row(m, rq, look, acts, last).into_any_element(),
         ) else {
             continue;
         };
@@ -997,6 +969,8 @@ pub fn list(rq: &Requests, look: &ListLook, acts: &Acts) -> Body {
                 .min_h_0()
                 .overflow_y_scroll()
                 .track_scroll(scroll)
+                // 4 over the first (Design's `.lbody`); the band of an unreachable host stands at the top itself.
+                .when(!reach, |s| s.pt(px(4.)))
                 .pb(px(6.))
                 .children(rows),
         )
@@ -1054,36 +1028,42 @@ fn day_of(at: i64, now: &chrono::DateTime<chrono::Local>) -> Group {
     }
 }
 
-/// `Into main by (E) Ember Lind 2h ago · ⊸ 3f2a1c9` for a merged request (Design round 87, B1): into what, by whom with
-/// their face, when, and its commit, as far as the host says. Your own request merged by its author says `by you`, as
+/// `Into main by (E) Ember Lind 2h ago · ⊸ 3f2a1c9 · the branch deleted` for a merged request (Design round 87, B1):
+/// into what, by whom with their face, when, its commit, as far as the host says, and its branch once `gone`. Your own request merged by its author says `by you`, as
 /// its row says You: the host names the merger, it gives no login to compare.
-pub(crate) fn merged_line(m: &Mr, mine: bool) -> gpui::Stateful<Div> {
+pub(crate) fn merged_line(m: &Mr, mine: bool, gone: bool) -> gpui::Stateful<Div> {
     let commit = m
         .merged_with
         .as_ref()
         .map(|c| c[..c.len().min(7)].to_owned());
-    let dot = || div().flex_none().text_color(theme::faint()).child("·");
+    let dot = || div().flex_none().child("·");
     div()
         .id(("merged-line", m.iid))
         .flex()
         .items_center()
         .gap(px(6.))
         .min_w_0()
-        .text_size(px(12.))
-        .text_color(theme::muted())
+        .text_size(px(13.))
+        .text_color(theme::secondary())
         .child(
             icons::icon("merge")
-                .size(px(14.))
+                .size(px(13.))
                 .flex_none()
                 .text_color(theme::accent_text()),
         )
-        .child(div().flex_none().child("Into"))
         .child(
             div()
                 .flex_none()
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(theme::text())
-                .child(m.target.clone()),
+                .flex()
+                .gap(px(3.5))
+                .child("Into")
+                .child(
+                    div()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(theme::body())
+                        .child(m.target.clone()),
+                )
+                .children(m.merged_by.is_some().then_some("by")),
         )
         .children(m.merged_by.as_ref().map(|by| {
             div()
@@ -1091,8 +1071,7 @@ pub(crate) fn merged_line(m: &Mr, mine: bool) -> gpui::Stateful<Div> {
                 .flex()
                 .items_center()
                 .gap(px(6.))
-                .child(div().flex_none().child("by"))
-                .child(artoo_ui_kit::discussion::avatar(by, false, 16.))
+                .child(artoo_ui_kit::discussion::avatar(by, false, 18.))
                 .child(
                     hover::cut(
                         ("merged-by", m.iid),
@@ -1103,18 +1082,11 @@ pub(crate) fn merged_line(m: &Mr, mine: bool) -> gpui::Stateful<Div> {
                         },
                     )
                     .min_w_0()
-                    .text_color(theme::text()),
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(theme::body()),
                 )
         }))
-        .children((m.merged_at != 0).then(|| {
-            // `2h ago`; a date or `now` as it is.
-            let at = format::short_ago(m.merged_at);
-            let counted =
-                at.starts_with(|c: char| c.is_ascii_digit()) && at.ends_with(['m', 'h', 'd']);
-            div()
-                .flex_none()
-                .child(if counted { format!("{at} ago") } else { at })
-        }))
+        .children((m.merged_at != 0).then(|| div().flex_none().child(merged_ago(m))))
         .children(commit.map(|c| {
             div()
                 .flex_none()
@@ -1125,9 +1097,24 @@ pub(crate) fn merged_line(m: &Mr, mine: bool) -> gpui::Stateful<Div> {
                 .child(
                     icons::icon("commit")
                         .size(px(13.))
-                        .text_color(theme::faint()),
+                        .text_color(theme::secondary()),
                 )
-                .child(div().font_family(theme::code_font()).child(c))
+                .child(
+                    div()
+                        .font_family(theme::code_font())
+                        .text_size(px(12.))
+                        .text_color(theme::body())
+                        .child(c),
+                )
+        }))
+        .children(gone.then(|| {
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .child(dot())
+                .child("the branch deleted")
         }))
 }
 
@@ -1230,7 +1217,6 @@ fn band(
         .items_center()
         .gap(px(8.))
         .px(px(components::LIST_SIDE))
-        .pt(px(2.))
         .bg(theme::panel())
         .when(top, |s| s.rounded_t(px(corner)))
         .child(head.flex_1().min_w_0())
@@ -1246,19 +1232,25 @@ fn band(
         })
 }
 
-/// A small outlined tag after a title: `New`, `Draft`.
-fn tag(text: &'static str, color: gpui::Rgba) -> Div {
+/// Digits of one width, so the titles after the numbers start in one column.
+fn even_digits() -> gpui::FontFeatures {
+    gpui::FontFeatures(std::sync::Arc::new(vec![("tnum".to_owned(), 1)]))
+}
+
+/// A small outlined tag after a title: `Draft` (Design's `.bdg.out.xs`).
+pub(crate) fn tag(text: &'static str) -> Div {
     div()
         .flex_none()
         .px(px(6.))
         .h(px(18.))
         .flex()
         .items_center()
-        .rounded_full()
+        .rounded(px(artoo_ui_kit::tokens::RADIUS_XS))
         .border_1()
-        .border_color(color)
+        .border_color(theme::border())
         .text_size(px(11.))
-        .text_color(color)
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(theme::body())
         .child(text)
 }
 
@@ -1338,11 +1330,17 @@ pub(crate) fn discussions(threads: &[Thread]) -> (usize, usize) {
     (open, resolvable.count() - open)
 }
 
-/// A request's row (#189, Design L1): line one, its number, its title — muted for a draft, tagged
-/// `Draft` — and when, short, in the column every row shares; line two, its author, and at its end glyphs with
-/// their numbers: a conflict, the open discussions, the pipeline's state, a tooltip each. Whose turn it is, the
-/// size, the approvals and the target are in the row's tooltip. The dot: never opened, or news since you read it.
-fn row(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> impl IntoElement + use<> {
+/// A request's row (#189, Design L1; its look The Design's requests list, round 66): line one, its number, its title,
+/// `Draft` after a draft's, and when, short, in the column every row shares; line two, its author, and at its end
+/// glyphs with their numbers: a conflict, the open discussions, the pipeline's state, a tooltip each. Whose turn it is,
+/// the size, the approvals and the target are in the row's tooltip. `last` of its group stands 4 over the next head.
+fn row(
+    m: &Mr,
+    rq: &Requests,
+    look: &ListLook,
+    acts: &Acts,
+    last: bool,
+) -> impl IntoElement + use<> {
     let iid = m.iid;
     let picked = look.picked == Some(iid);
     let open = m.state == MrState::Opened;
@@ -1350,8 +1348,6 @@ fn row(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> impl IntoElement 
     let facts = rq.rows.facts(iid);
     let me = rq.login.as_deref().unwrap_or_default();
     let mine = !me.is_empty() && m.author_login == me;
-    let new_to_you = open && !opened_before(rq, iid, look.seen(iid));
-    let unread = open && (new_to_you || rq.rows.news(m));
     let turn = if open { rq.turn_of(m) } else { None };
     // The time shows while the list has room for it (#79); the tip holds the rest.
     let room = look.widths.room("requests");
@@ -1414,7 +1410,7 @@ fn row(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> impl IntoElement 
     let web = rq.web.clone();
     div()
         .px(px(components::LIST_SIDE))
-        .pb(px(components::LIST_ITEM_GAP))
+        .pb(px(if last { 4. } else { components::LIST_ITEM_GAP }))
         .child(
             div()
                 .id(("mr-row", iid))
@@ -1433,15 +1429,12 @@ fn row(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> impl IntoElement 
                 // An item of the list (Design's approved list, round 66).
                 .map(|s| components::list_item(s, picked))
                 .flex()
-                .items_start()
-                .gap(px(10.))
                 .cursor_pointer()
                 // The keys on it: Design's focus ring inside its edge, until the pointer moves.
                 .when(
                     picked && artoo_ui_kit::focus::ringed(artoo_ui_kit::focus::LIST),
                     artoo_ui_kit::components::focus_ring,
                 )
-                .child(unread_dot(unread))
                 .child(
                     div()
                         .flex_1()
@@ -1454,10 +1447,13 @@ fn row(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> impl IntoElement 
                                 .flex()
                                 .items_center()
                                 .gap(px(8.))
+                                .h(px(20.))
                                 .child(
                                     div()
                                         .flex_none()
                                         .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(theme::body())
+                                        .font_features(even_digits())
                                         .child(marked(words::number(iid), look.filter)),
                                 )
                                 .child(
@@ -1467,23 +1463,23 @@ fn row(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> impl IntoElement 
                                         marked(shown_title(m), look.filter),
                                         &title_cut,
                                     )
-                                    // Quieter by colour, not by opacity (the design's contrast check).
-                                    .when(m.draft || !open, |s| s.text_color(theme::muted())),
+                                    .font_weight(FontWeight::MEDIUM),
                                 )
-                                .when(m.draft, |s| s.child(tag("Draft", theme::muted())))
+                                .when(m.draft, |s| s.child(tag("Draft")))
                                 .child(div().flex_1())
                                 .children(room.second().then(|| {
                                     format::time_cell(when_time)
-                                        .text_size(px(11.))
-                                        .text_color(theme::faint())
+                                        .font_features(even_digits())
+                                        .text_size(px(12.))
+                                        .text_color(theme::muted())
                                 })),
                         )
                         .child(
                             div()
                                 .flex()
                                 .items_center()
-                                .gap(px(8.))
-                                .h(px(16.))
+                                .gap(px(10.))
+                                .h(px(18.))
                                 .text_size(px(12.))
                                 .text_color(theme::muted())
                                 .child(
@@ -1527,7 +1523,7 @@ fn row(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> impl IntoElement 
                                     s.child(glyph(
                                         "mr-merged",
                                         "merge",
-                                        theme::accent(),
+                                        theme::area(theme::Area::Requests),
                                         "Merged".to_owned(),
                                     ))
                                 })
@@ -1535,7 +1531,7 @@ fn row(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> impl IntoElement 
                                     s.child(glyph(
                                         "mr-closed",
                                         "x",
-                                        theme::removed(),
+                                        theme::faint(),
                                         "Closed".to_owned(),
                                     ))
                                 })
@@ -1603,16 +1599,16 @@ fn counted(
         .flex_none()
         .flex()
         .items_center()
-        .gap(px(3.))
-        .child(icons::icon(icon).size(px(14.)).text_color(color))
+        .gap(px(4.))
+        .child(icons::icon(icon).size(px(13.)).text_color(color))
         .child(count)
         .tip(tip)
 }
 
-/// The request picked (#189, Design L3, M1): its head — number, pipeline, approvals, the author's face and name on
-/// one line —; its title; the description; its branches on a line of their own; Open and the counts that keep
-/// their place, a tooltip each. One of yours with discussions waiting for you says them in place of the description
-/// and the counts, and opens at the first.
+/// The request picked, previewed in The Design's order (round 69 A1): a bar with its number, who and when, `⋯` and
+/// Open; its title; its branches; the description; and the facts as labelled rows. A merged one says into what, by
+/// whom and as which commit in place of the branches (round 87, A2). One of yours with discussions waiting for you
+/// opens at the first from its Discussions row.
 fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
     let iid = m.iid;
     let me = rq.login.as_deref().unwrap_or_default();
@@ -1622,21 +1618,23 @@ fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
     let threads: &[Thread] = facts.map_or(&[], |f| f.threads.as_slice());
     let approvals = facts.and_then(|f| f.approvals.as_ref());
     let pipeline = facts.and_then(|f| f.pipeline.as_ref());
-    let preview = rq.rows.preview(iid);
+    let gone = rq.rows.preview(iid).is_some_and(|p| p.gone);
     let author = if mine { "You" } else { m.author.as_str() };
     let (menu, web) = (acts.clone(), rq.web.clone());
     let head = div()
         .flex()
         .items_center()
-        .gap(px(10.))
-        .text_size(px(12.))
+        .gap(px(8.))
+        .text_size(px(13.))
         .text_color(theme::muted())
         .child(
             div()
                 .id(("preview-number", iid))
                 .flex_none()
-                .font_family(theme::code_font())
-                .text_color(theme::accent_text())
+                .mr(px(2.))
+                .text_size(px(12.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(theme::text())
                 .child(words::number(iid))
                 .tip(format!("{} → {}", m.source, m.target))
                 .link_mark(format!("preview-number-{iid}"), marked::request(iid))
@@ -1661,25 +1659,23 @@ fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
                     },
                 ),
         );
-    // Design round 69 A1: the number and who, Open alone at the top with ⋯ for the copies; the title; the branches;
-    // the description; the facts as labelled rows. A merged one's pill after its number (round 87, A2).
+    // Its state after the number when it is not just open: Merged's pill (round 87, A2), Draft, Closed.
+    let state = match m.state {
+        MrState::Merged => Some(merged_pill(("preview-merged", iid)).into_any_element()),
+        MrState::Closed => Some(tag("Closed").into_any_element()),
+        MrState::Opened => m.draft.then(|| tag("Draft").into_any_element()),
+    };
     let head = head
-        .children((m.state == MrState::Merged).then(|| merged_pill(("preview-merged", iid))))
-        .child(discussion::avatar(author, mine, 16.))
-        .child(hover::cut(("preview-author", iid), author.to_owned()).min_w_0())
+        .children(state)
+        .child(discussion::avatar(author, mine, 18.))
         .child(
-            div()
-                .flex_none()
-                .text_color(theme::faint())
-                .child(format!("\u{b7} {}", format::ago(m.updated))),
+            hover::cut(("preview-author", iid), author.to_owned())
+                .min_w_0()
+                .text_color(theme::body()),
         )
-        .child(div().flex_1())
-        // A closed one: what became of it, and when (#114); a merged one says it under its title.
-        .children((m.state == MrState::Closed).then(|| {
-            div()
-                .flex_none()
-                .child(format!("{} {}", m.state.word(), format::ago(m.updated)))
-        }));
+        .child(div().flex_none().child("\u{b7}"))
+        .child(div().flex_none().child(format::short_ago(m.updated)))
+        .child(div().flex_1());
     let more = {
         let menu = acts.clone();
         artoo_ui_kit::components::icon_button(
@@ -1699,11 +1695,10 @@ fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
         })
     };
     let title = div()
-        .text_size(px(19.))
+        .text_size(px(20.))
         .line_height(px(26.))
         .font_weight(FontWeight::SEMIBOLD)
-        .when(m.draft, |s| s.text_color(theme::muted()))
-        .child(m.title.clone());
+        .child(shown_title(m));
     // The branches, a line of their own: a long one is the subject (the checklist's seventh).
     let branches = div()
         .id(("preview-branches-line", iid))
@@ -1771,22 +1766,6 @@ fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
         facts_rows.push(fact("Approvals", text(said)));
     }
     let size = facts.and_then(|f| f.size);
-    let changes = match (look.seen(iid), preview.and_then(|p| p.since)) {
-        (Seen::Earlier, Some((viewed, n))) if n > 0 => Some(format!(
-            "{} changed since you viewed v{viewed}",
-            plural(n, "file")
-        )),
-        _ => size.map(|(files, added, removed, commits)| {
-            format!(
-                "{} \u{b7} +{added} \u{2212}{removed} \u{b7} {}",
-                plural(files, "file"),
-                plural(commits, "commit")
-            )
-        }),
-    };
-    if let Some(changes) = changes {
-        facts_rows.push(fact("Changes", text(changes)));
-    }
     let reviewed = match (look.seen(iid), look.parts.get(&iid).copied(), size) {
         (_, Some((done, total)), _) => Some((done as usize, total as usize)),
         (Seen::Done, _, Some((files, ..))) => Some((files, files)),
@@ -1807,34 +1786,32 @@ fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
             (n, w) if w == n => format!("{n} open, waiting for you"),
             (n, w) => format!("{n} open, {w} waiting for you"),
         };
-        facts_rows.push(fact("Discussions", text(said)));
+        let first = waiting.first().and_then(|t| t.notes.last()).map(|n| n.id);
+        let said = match first {
+            Some(note) => {
+                let acts = acts.clone();
+                div()
+                    .id("request-open-first")
+                    .cursor_pointer()
+                    .hover(|s| s.text_color(theme::text()))
+                    .child(said)
+                    .tip("Opens the request at the first that waits for you")
+                    .on_click(move |_: &ClickEvent, _, cx| {
+                        let note = Some(note);
+                        acts(Act::OpenRequest { iid, note }, cx)
+                    })
+                    .into_any_element()
+            }
+            None => text(said),
+        };
+        facts_rows.push(fact("Discussions", said));
     }
     let description = markdown::plain(&m.description);
     let description = description.trim();
-    let open_button = match waiting.first().and_then(|t| t.notes.last()) {
-        Some(first) => {
-            let (acts, note) = (acts.clone(), first.id);
-            primary_button("request-open-first", "Open the first", "\u{21b5}")
-                .tip_two(
-                    "Open the first \u{21b5}",
-                    "Opens the request on Changes, at that thread",
-                )
-                .on_click(move |_: &ClickEvent, _, cx| {
-                    acts(
-                        Act::OpenRequest {
-                            iid,
-                            note: Some(note),
-                        },
-                        cx,
-                    )
-                })
-        }
-        None => {
-            let acts = acts.clone();
-            primary_button("request-open", "Open", "\u{21b5}").on_click(
-                move |_: &ClickEvent, _, cx| acts(Act::OpenRequest { iid, note: None }, cx),
-            )
-        }
+    let open_button = {
+        let acts = acts.clone();
+        primary_button("request-open", "Open", "\u{21b5}")
+            .on_click(move |_: &ClickEvent, _, cx| acts(Act::OpenRequest { iid, note: None }, cx))
     };
     div()
         .flex()
@@ -1858,9 +1835,11 @@ fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
                 .border_color(theme::island_border()),
         )
         .child(title)
-        .children((m.state == MrState::Merged).then(|| merged_line(m, mine)))
-        .child(branches)
-        .children((waiting.is_empty() && !description.is_empty()).then(|| {
+        .child(match m.state {
+            MrState::Merged => merged_facts(m, mine, gone).into_any_element(),
+            _ => branches.into_any_element(),
+        })
+        .children((!description.is_empty()).then(|| {
             hover::cut_to(
                 SharedString::from(format!("mr-description-{iid}")),
                 description.to_owned(),
@@ -1868,15 +1847,15 @@ fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
             )
             .text_size(px(13.))
             .line_height(px(20.))
-            .text_color(theme::muted())
+            .text_color(theme::body())
         }))
-        .children((!waiting.is_empty()).then(|| waiting_block(iid, &waiting)))
         .children((!facts_rows.is_empty()).then(|| {
             div()
                 .flex()
                 .flex_col()
-                .gap(px(2.))
-                .pt(px(4.))
+                .pt(px(6.))
+                .border_t_1()
+                .border_color(theme::island_border())
                 .children(facts_rows)
         }))
         .into_any_element()
@@ -1891,72 +1870,69 @@ pub(crate) fn capital(words: &str) -> String {
         .unwrap_or_default()
 }
 
-/// `Waiting for you N` and under it each such thread: who wrote last, where, and the first line they wrote.
-fn waiting_block(iid: u64, waiting: &[&Thread]) -> Div {
-    let caption = div()
-        .flex()
-        .items_center()
-        .gap(px(8.))
-        .pb(px(6.))
-        .text_size(px(12.))
-        .text_color(theme::faint())
-        .child("Waiting for you")
-        .child(waiting.len().to_string());
-    let threads = waiting.iter().enumerate().filter_map(|(ix, t)| {
-        let note = t.notes.last()?;
-        let place = match t.path.as_deref().zip(t.new_line.or(t.old_line)) {
-            Some((p, n)) => format!("{}:{n}", p.rsplit('/').next().unwrap_or(p)),
-            None => "General".to_owned(),
+/// A merged request's facts in its preview (Design round 87, A1): `Into main by Ember Lind, 2h ago`, its commit, and
+/// `Branch deleted` once it is.
+fn merged_facts(m: &Mr, mine: bool, gone: bool) -> Div {
+    let fact = |icon: &'static str, color: gpui::Rgba| {
+        div()
+            .flex_none()
+            .max_w_full()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .child(
+                icons::icon(icon)
+                    .flex_none()
+                    .size(px(15.))
+                    .text_color(color),
+            )
+    };
+    let mut said = format!("Into {}", m.target);
+    let target = "Into ".len()..said.len();
+    if let Some(by) = &m.merged_by {
+        said += &match mine && *by == m.author {
+            true => " by you".to_owned(),
+            false => format!(" by {by}"),
         };
-        let said = markdown::plain(&note.body);
-        let said = said.trim().lines().next().unwrap_or_default().to_owned();
-        Some(
-            div()
-                .flex()
-                .items_start()
-                .gap(px(8.))
-                .py(px(8.))
-                .border_t_1()
-                .border_color(theme::island_border())
-                .text_size(px(12.))
-                .child(discussion::avatar(&note.author, false, 16.))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.))
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(8.))
-                                .min_w_0()
-                                .child(
-                                    div()
-                                        .flex_none()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .child(note.author.clone()),
-                                )
-                                .child(
-                                    hover::cut(("waiting-place", ix), place)
-                                        .min_w_0()
-                                        .font_family(theme::code_font())
-                                        .text_color(theme::faint()),
-                                ),
-                        )
-                        .child(
-                            hover::cut(
-                                SharedString::from(format!("waiting-said-{iid}-{ix}")),
-                                said,
-                            )
-                            .text_color(theme::muted()),
-                        ),
-                ),
+    }
+    if m.merged_at != 0 {
+        said += &format!(", {}", merged_ago(m));
+    }
+    let bold = gpui::HighlightStyle {
+        font_weight: Some(FontWeight::BOLD),
+        ..Default::default()
+    };
+    let commit = m.merged_with.as_ref();
+    div()
+        .flex()
+        .flex_wrap()
+        .gap_x(px(16.))
+        .gap_y(px(16.))
+        .text_size(px(13.))
+        .line_height(px(20.))
+        .text_color(theme::muted())
+        .child(
+            fact("merge", theme::area(theme::Area::Requests))
+                .text_color(theme::body())
+                .child(gpui::StyledText::new(said).with_highlights([(target, bold)])),
         )
-    });
-    div().flex().flex_col().child(caption).children(threads)
+        .children(commit.map(|c| {
+            fact("commit", theme::muted()).child(
+                div()
+                    .font_family(theme::code_font())
+                    .text_size(px(12.))
+                    .text_color(theme::secondary())
+                    .child(c[..c.len().min(7)].to_owned()),
+            )
+        }))
+        .children(gone.then(|| fact("trash", theme::removed()).child("Branch deleted")))
+}
+
+/// When `m` was merged, `2h ago`; a date or `now` as it is.
+fn merged_ago(m: &Mr) -> String {
+    let at = format::short_ago(m.merged_at);
+    let counted = at.starts_with(|c: char| c.is_ascii_digit()) && at.ends_with(['m', 'h', 'd']);
+    if counted { format!("{at} ago") } else { at }
 }
 
 /// Whether a request of `group`, whose turn is `turn`, is one to review next: not yours, not approved, and — every
@@ -1982,24 +1958,25 @@ fn out_of_reach(error: &str, acts: &Acts) -> AnyElement {
     let (lead, host, rest) = reach_words(error);
     let acts = acts.clone();
     div()
-        .mx(px(8.))
-        .mt(px(6.))
-        .mb(px(2.))
+        // Design's `.mq-off`: 12 in, on the bar's rule; 8 under it, then the list's own 4.
+        .mx(px(12.))
+        .mb(px(12.))
         .h(px(40.))
-        .px(px(12.))
+        .pl(px(10.))
+        .pr(px(6.))
         .flex()
         .items_center()
-        .gap(px(10.))
+        .gap(px(8.))
         .rounded(px(8.))
         .border_1()
-        .border_color(theme::tint(theme::T::Warning, 30))
-        .bg(theme::tint(theme::T::Warning, 10))
-        .text_size(px(12.))
-        .text_color(theme::warning())
+        .border_color(theme::tint(theme::T::Warning, 22))
+        .bg(theme::tint(theme::T::Warning, 8))
+        .text_size(px(12.5))
+        .text_color(theme::attention_text())
         .child(
             icons::icon("cloud-off")
                 .size(px(14.))
-                .text_color(theme::warning()),
+                .text_color(theme::attention_text()),
         )
         .child(
             div()
@@ -2008,11 +1985,7 @@ fn out_of_reach(error: &str, acts: &Acts) -> AnyElement {
                 .flex()
                 .child(lead.to_owned())
                 .when(!host.is_empty(), |s| {
-                    s.child(
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(host.to_owned()),
-                    )
+                    s.child(div().font_weight(FontWeight::MEDIUM).child(host.to_owned()))
                 })
                 .child(rest),
         )

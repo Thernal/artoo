@@ -5,7 +5,9 @@
 use super::Workspace;
 use crate::editor;
 use artoo_ui_kit::menu::Menu;
-use gpui::{AppContext, ClipboardItem, Context, Pixels, Point, Window};
+use gpui::{AppContext, ClipboardItem, Context, IntoElement, Pixels, Point, Styled, Window};
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -71,6 +73,47 @@ pub(super) fn menu(cx: &mut Context<Workspace>) -> gpui::Entity<Menu<Act>> {
     })
 }
 
+/// Where buttons with a menu were drawn last, by their id: the menu opens under its button, as The Design places it.
+#[derive(Clone, Default)]
+pub(super) struct Placed(Rc<RefCell<HashMap<&'static str, gpui::Bounds<Pixels>>>>);
+
+impl Placed {
+    /// Laid over button `id`, a `relative` one, it keeps where the button is.
+    pub(super) fn mark(&self, id: &'static str) -> impl IntoElement + use<> {
+        let kept = self.0.clone();
+        gpui::canvas(
+            move |bounds, _, _| {
+                kept.borrow_mut().insert(id, bounds);
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+    }
+
+    /// Where button `id`'s menu opens: its left edge, 4 under it.
+    pub(super) fn under(&self, id: &'static str) -> Option<Point<Pixels>> {
+        let bounds = *self.0.borrow().get(id)?;
+        Some(gpui::point(
+            bounds.left(),
+            bounds.bottom() + artoo_ui_kit::px(4.),
+        ))
+    }
+
+    /// Where a menu hanging from button `id`'s end stands, in from the right of a window `width` wide and from its
+    /// top: 6 under the button.
+    pub(super) fn corner(&self, id: &'static str, width: f32) -> Option<(f32, f32)> {
+        let bounds = *self.0.borrow().get(id)?;
+        let scale = f32::from(artoo_ui_kit::px(1.));
+        Some((
+            width - f32::from(bounds.right()) / scale,
+            f32::from(bounds.bottom()) / scale + 6.,
+        ))
+    }
+}
+
 impl Workspace {
     pub(super) fn open_menu(
         &mut self,
@@ -80,6 +123,21 @@ impl Workspace {
     ) {
         let titled = groups.into_iter().map(|g| (None, g)).collect();
         self.open_titled(at, titled, cx);
+    }
+
+    /// `open_menu`, `width` wide.
+    pub(super) fn open_wide(
+        &mut self,
+        at: Point<Pixels>,
+        groups: Vec<Vec<Entry>>,
+        width: f32,
+        cx: &mut Context<Self>,
+    ) {
+        self.menu_link = None;
+        self.mention_hover = None;
+        let groups = groups.into_iter().map(|g| (None, g)).collect();
+        self.ctx_menu
+            .update(cx, |m, cx| m.open(at, groups, width, cx));
     }
 
     /// A menu whose groups have headings (the View menu: Changes, Show, Files, Panels).

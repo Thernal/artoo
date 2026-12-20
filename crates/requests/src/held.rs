@@ -138,6 +138,7 @@ pub(crate) mod tests {
             merged_by: None,
             merged_at: 0,
             conflicts: false,
+            fork: false,
         }
     }
 

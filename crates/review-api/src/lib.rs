@@ -24,11 +24,11 @@ pub enum ToolbarFold {
 }
 
 /// What a request's Changes says when it shows what changed since the version you read (#187): that version's
-/// number — each file it lists carries `↻ v2` —, and how many of the request's files are as they were then.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// number — each file's card says `v2 → v3` —, and the request's files that are as they were then, dimmed in its list.
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub struct SinceRead {
     pub version: usize,
-    pub unchanged: Option<usize>,
+    pub still: std::rc::Rc<Vec<artoo_core::git::FileStat>>,
 }
 
 pub mod decorations;
@@ -737,8 +737,13 @@ pub enum FileEvent {
 pub enum ChangesEvent {
     /// File `ix`'s box: marked reviewed, or unmarked when it is.
     ToggleReviewed(usize),
-    /// Folder `folder`'s box: every file under it marked (`done`) or unmarked.
-    FolderReviewed { folder: String, done: bool },
+    /// A right click on folder `folder` at `at`: its files viewed, or no longer.
+    FolderMenu {
+        folder: String,
+        at: gpui::Point<gpui::Pixels>,
+    },
+    /// The file at this path, as it was at the version you read: All changes, on it.
+    Still(String),
     /// Mark all / Unmark all: every file the list shows.
     ReviewAll,
     /// File `ix` picked.

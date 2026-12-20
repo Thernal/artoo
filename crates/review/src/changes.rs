@@ -1,7 +1,7 @@
 //! The Changes list's rows: the diff's files as a tree or a flat list, or those whose path holds the words typed;
 //! the working tree's two groups (#22) each under its header, folding on its own.
 
-use artoo_core::git::FileDiff;
+use artoo_core::git::{FileDiff, FileStat};
 use std::collections::{BTreeMap, HashSet};
 
 /// One row of the files island.
@@ -22,15 +22,32 @@ pub enum FileItem {
         ix: usize,
         depth: usize,
     },
+    /// A file not in the diff: one as it was at the version you read (`SinceRead::still`), by its place there.
+    Still {
+        ix: usize,
+        depth: usize,
+    },
 }
 
 #[derive(Default)]
 struct Node {
     dirs: BTreeMap<String, Node>,
     files: Vec<usize>,
+    still: Vec<usize>,
 }
 
-impl Node {}
+impl Node {
+    /// The node of `path`'s folder, made on the way.
+    fn folder_of(&mut self, path: &str) -> &mut Node {
+        let mut node = self;
+        let mut parts: Vec<&str> = path.split('/').collect();
+        parts.pop();
+        for dir in parts {
+            node = node.dirs.entry(dir.to_owned()).or_default();
+        }
+        node
+    }
+}
 
 /// The tree's rows: folders before files, a chain of folders with nothing else folded into one
 /// (`src/ui`), a collapsed folder hiding what is under it.
@@ -49,7 +66,7 @@ fn flatten(
         };
         let mut shown = name.clone();
         let mut cur = child;
-        while cur.files.is_empty() && cur.dirs.len() == 1 {
+        while cur.files.is_empty() && cur.still.is_empty() && cur.dirs.len() == 1 {
             let (n, c) = cur.dirs.iter().next().expect("one folder");
             path = format!("{path}/{n}");
             shown = format!("{shown}/{n}");
@@ -67,6 +84,24 @@ fn flatten(
         }
     }
     out.extend(node.files.iter().map(|&ix| FileItem::File { ix, depth }));
+    out.extend((node.still.iter()).map(|&ix| FileItem::Still { ix, depth }));
+}
+
+/// `rows` with each run of files by its name where files not in the diff stand among them, as one list reads.
+fn by_name(rows: &mut [FileItem], files: &[FileDiff], still: &[FileStat]) {
+    let path = |item: &FileItem| match item {
+        FileItem::File { ix, .. } => Some(files[*ix].path().to_owned()),
+        FileItem::Still { ix, .. } => Some(still[*ix].path.clone()),
+        FileItem::Dir { .. } | FileItem::Group { .. } => None,
+    };
+    // A folder's files alone: the ones after them are of the folder over it.
+    let depth = |item: &FileItem| match item {
+        FileItem::File { depth, .. } | FileItem::Still { depth, .. } => Some(*depth),
+        FileItem::Dir { .. } | FileItem::Group { .. } => None,
+    };
+    for run in rows.chunk_by_mut(|a, b| depth(a).is_some() && depth(a) == depth(b)) {
+        run.sort_by_cached_key(path);
+    }
 }
 
 /// The files of `items`, in their order.
@@ -75,7 +110,7 @@ pub fn files_of(items: &[FileItem]) -> Vec<usize> {
         .iter()
         .filter_map(|item| match *item {
             FileItem::File { ix, .. } => Some(ix),
-            FileItem::Dir { .. } | FileItem::Group { .. } => None,
+            FileItem::Dir { .. } | FileItem::Group { .. } | FileItem::Still { .. } => None,
         })
         .collect()
 }
@@ -151,14 +186,22 @@ pub fn file_items(
 ) -> Vec<FileItem> {
     let words: Vec<String> = filter.split_whitespace().map(str::to_lowercase).collect();
     let Some(unstaged) = unstaged else {
-        return file_rows(files, 0..files.len(), list, &words, collapsed, "");
+        return file_rows(files, 0..files.len(), &[], list, &words, collapsed, "");
     };
     let mut out = Vec::new();
     for (group, ixs) in [
         (Group::NotStaged, 0..unstaged.min(files.len())),
         (Group::Staged, unstaged.min(files.len())..files.len()),
     ] {
-        let rows = file_rows(files, ixs.clone(), list, &words, collapsed, group.key());
+        let rows = file_rows(
+            files,
+            ixs.clone(),
+            &[],
+            list,
+            &words,
+            collapsed,
+            group.key(),
+        );
         let count = ixs.filter(|&ix| matches(&files[ix], &words)).count();
         if count == 0 {
             continue;
@@ -176,9 +219,28 @@ pub fn file_items(
     out
 }
 
+/// `file_items` of what changed since the version you read: `still`, the request's files as they were then, stand
+/// among them.
+pub fn since_items(
+    files: &[FileDiff],
+    still: &[FileStat],
+    list: bool,
+    filter: &str,
+    collapsed: &HashSet<String>,
+) -> Vec<FileItem> {
+    let words: Vec<String> = filter.split_whitespace().map(str::to_lowercase).collect();
+    let mut rows = file_rows(files, 0..files.len(), still, list, &words, collapsed, "");
+    by_name(&mut rows, files, still);
+    rows
+}
+
 /// Whether `file`'s path holds every word typed.
 fn matches(file: &FileDiff, words: &[String]) -> bool {
-    let path = file.path().to_lowercase();
+    holds(file.path(), words)
+}
+
+fn holds(path: &str, words: &[String]) -> bool {
+    let path = path.to_lowercase();
     words.iter().all(|w| path.contains(w))
 }
 
@@ -186,6 +248,7 @@ fn matches(file: &FileDiff, words: &[String]) -> bool {
 fn file_rows(
     files: &[FileDiff],
     ixs: std::ops::Range<usize>,
+    still: &[FileStat],
     list: bool,
     words: &[String],
     collapsed: &HashSet<String>,
@@ -195,20 +258,24 @@ fn file_rows(
         return ixs
             .filter(|&ix| matches(&files[ix], words))
             .map(|ix| FileItem::File { ix, depth: 0 })
+            .chain(
+                (0..still.len())
+                    .filter(|&ix| holds(&still[ix].path, words))
+                    .map(|ix| FileItem::Still { ix, depth: 0 }),
+            )
             .collect();
     }
     if list {
-        return ixs.map(|ix| FileItem::File { ix, depth: 0 }).collect();
+        return (ixs.map(|ix| FileItem::File { ix, depth: 0 }))
+            .chain((0..still.len()).map(|ix| FileItem::Still { ix, depth: 0 }))
+            .collect();
     }
     let mut root = Node::default();
     for (ix, file) in files.iter().enumerate().take(ixs.end).skip(ixs.start) {
-        let mut node = &mut root;
-        let mut parts: Vec<&str> = file.path().split('/').collect();
-        parts.pop();
-        for dir in parts {
-            node = node.dirs.entry(dir.to_owned()).or_default();
-        }
-        node.files.push(ix);
+        root.folder_of(file.path()).files.push(ix);
+    }
+    for (ix, file) in still.iter().enumerate() {
+        root.folder_of(&file.path).still.push(ix);
     }
     let mut out = Vec::new();
     flatten(&root, 0, prefix, collapsed, &mut out);
@@ -238,6 +305,38 @@ mod tests {
     }
 
     #[test]
+    fn the_files_as_they_were_stand_among_the_changed_ones_by_name() {
+        let files = [file("app/login/ViewModel.kt")];
+        let still = ["app/login/Strings.kt", "README.md"].map(|path| FileStat {
+            path: path.into(),
+            change: ChangeKind::Added,
+            added: 6,
+            removed: 0,
+        });
+        let rows = |list: bool, filter: &str| {
+            (since_items(&files, &still, list, filter, &HashSet::new()).iter())
+                .map(|item| match item {
+                    FileItem::Dir { name, .. } => name.clone(),
+                    FileItem::File { ix, depth } => format!("{depth} changed {ix}"),
+                    FileItem::Still { ix, depth } => format!("{depth} still {ix}"),
+                    FileItem::Group { .. } => String::new(),
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            rows(false, ""),
+            ["app/login", "1 still 0", "1 changed 0", "0 still 1"]
+        );
+        assert_eq!(rows(true, ""), ["0 still 1", "0 still 0", "0 changed 0"]);
+        assert_eq!(rows(false, "strings"), ["0 still 0"]);
+        // ← and → walk the files of the diff alone.
+        assert_eq!(
+            files_of(&since_items(&files, &still, false, "", &HashSet::new())),
+            [0]
+        );
+    }
+
+    #[test]
     fn a_collapsed_folder_hides_its_files_from_the_rows_only() {
         let files: Vec<FileDiff> = ["A/a.kt", "B/b.kt", "c.kt", "C/d.kt", "e.kt", "src/ui/f.rs"]
             .into_iter()
@@ -258,7 +357,7 @@ mod tests {
         assert!(!inside("Bx/b.kt", "B") && !inside("B", "B") && !inside("c.kt", "B"));
     }
 
-    /// The rows as words: `#Group n`, `dir/`, a file's index.
+    /// The rows as words: `#Group n`, `dir/`, a file's index, `=` before one not in the diff.
     fn shown(items: &[FileItem]) -> Vec<String> {
         items
             .iter()
@@ -266,6 +365,7 @@ mod tests {
                 FileItem::Group { group, count, .. } => format!("#{} {count}", group.name()),
                 FileItem::Dir { path, .. } => format!("{path}/"),
                 FileItem::File { ix, .. } => ix.to_string(),
+                FileItem::Still { ix, .. } => format!("={ix}"),
             })
             .collect()
     }

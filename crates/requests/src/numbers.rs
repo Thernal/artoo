@@ -63,7 +63,7 @@ fn claim_of(web: &WebRemote, link: &links::Link, address: &str) -> Option<Claim>
         icon: "pull-request",
         url: Some(address.to_owned()),
         site: Some(web.name().to_owned()),
-        copy_name: true,
+        copy_name: false,
     })
 }
 

@@ -141,6 +141,15 @@ pub struct Hunk {
     pub lines: Vec<DiffLine>,
 }
 
+/// A file of a range with none of its lines: what a list says of one it does not show.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct FileStat {
+    pub path: String,
+    pub change: ChangeKind,
+    pub added: usize,
+    pub removed: usize,
+}
+
 #[derive(Clone, Debug)]
 pub struct FileDiff {
     pub old_path: Option<String>,
@@ -301,6 +310,17 @@ pub(super) fn tree_to_tree(
     )
 }
 
+pub(super) fn kind_of(status: Delta) -> ChangeKind {
+    match status {
+        Delta::Added | Delta::Untracked => ChangeKind::Added,
+        Delta::Deleted => ChangeKind::Deleted,
+        Delta::Renamed => ChangeKind::Renamed,
+        Delta::Copied => ChangeKind::Copied,
+        Delta::Typechange => ChangeKind::TypeChanged,
+        _ => ChangeKind::Modified,
+    }
+}
+
 /// `sides.disk`: the new side may be a file on disk that has no blob yet.
 pub(super) fn collect(
     repo: &Repository,
@@ -315,14 +335,7 @@ pub(super) fn collect(
             continue;
         };
         let delta = patch.delta();
-        let change = match delta.status() {
-            Delta::Added | Delta::Untracked => ChangeKind::Added,
-            Delta::Deleted => ChangeKind::Deleted,
-            Delta::Renamed => ChangeKind::Renamed,
-            Delta::Copied => ChangeKind::Copied,
-            Delta::Typechange => ChangeKind::TypeChanged,
-            _ => ChangeKind::Modified,
-        };
+        let change = kind_of(delta.status());
         let path = |file: DiffFile<'_>| file.path().map(|p| p.to_string_lossy().into_owned());
         let old_path = (change != ChangeKind::Added)
             .then(|| path(delta.old_file()))

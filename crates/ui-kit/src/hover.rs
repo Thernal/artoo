@@ -4,8 +4,8 @@
 
 use super::{format, keys, motion, px, theme};
 use gpui::{
-    AnyView, App, Bounds, Context, ElementId, Global, IntoElement, Pixels, Render, Rgba,
-    SharedString, StatefulInteractiveElement, Window, WindowId, canvas, div, prelude::*,
+    AnyView, App, Bounds, Context, ElementId, Global, IntoElement, Pixels, Render, SharedString,
+    StatefulInteractiveElement, Window, WindowId, canvas, div, prelude::*,
 };
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -29,6 +29,20 @@ pub trait Hover: StatefulInteractiveElement + Sized {
         let (title, line) = (title.into(), line.into());
         self.tooltip_show_delay(LONG)
             .tooltip(move |_, cx| cx.new(|_| TipTwo(title.clone(), line.clone())).into())
+    }
+
+    /// Words, what they are about by its name, and the key that does it: `Back to !398  ⌘[`.
+    fn tip_named(
+        self,
+        words: impl Into<SharedString>,
+        name: impl Into<SharedString>,
+        keys: &'static str,
+    ) -> Self {
+        let (words, name) = (words.into(), name.into());
+        self.tooltip_show_delay(LONG).tooltip(move |_, cx| {
+            cx.new(|_| TipNamed(words.clone(), name.clone(), keys))
+                .into()
+        })
     }
 
     /// A card that stays while the pointer is on it.
@@ -567,6 +581,13 @@ pub fn full_date(time: i64) -> String {
     full_date_at(time + format::local_offset(time))
 }
 
+/// "Thu 16 Oct, 11:24": `full_date` without this year's number.
+pub fn day_date(time: i64) -> String {
+    let full = full_date(time);
+    let year = &format::date(format::now())[..4];
+    full.replacen(&format!(" {year},"), ",", 1)
+}
+
 /// The date of `time` as it is, written out.
 fn full_date_at(time: i64) -> String {
     const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -588,21 +609,58 @@ fn full_date_at(time: i64) -> String {
     )
 }
 
-/// The frame every card is drawn in.
+/// The frame every card is drawn in (The Design's `.hc-card`).
 pub fn card_frame() -> gpui::Div {
     div()
         .mt(px(6.))
-        .w(px(360.))
+        .w(px(340.))
         .p(px(12.))
-        .rounded(px(10.))
+        .rounded(px(crate::tokens::RADIUS_LG))
         .border_1()
-        .border_color(theme::island_border())
-        .bg(theme::panel())
+        .border_color(theme::border())
+        .bg(theme::floating())
         .shadow_lg()
         .flex()
         .flex_col()
         .gap(px(8.))
-        .text_size(px(12.))
+        .text_size(px(12.5))
+        .line_height(px(20.))
+        .text_color(theme::body())
+}
+
+/// A card's head: what it is of, then its actions at the end (`card_action`).
+pub fn card_head() -> gpui::Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(7.))
+        .min_h(px(22.))
+        .min_w_0()
+}
+
+/// The glyph a card's head begins with, on its square.
+pub fn card_glyph(icon: &'static str) -> gpui::Div {
+    div()
+        .flex_none()
+        .size(px(20.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(crate::tokens::RADIUS_XS))
+        .bg(theme::overlay(6))
+        .child(
+            crate::icons::icon(icon)
+                .size(px(12.))
+                .text_color(theme::quiet_on_card()),
+        )
+}
+
+/// A card's title, cut at two lines.
+pub fn card_title(id: impl Into<ElementId>, title: impl Into<SharedString>) -> impl IntoElement {
+    cut_to(id, title, 2)
+        .text_size(px(13.5))
+        .line_height(px(19.))
+        .font_weight(gpui::FontWeight::MEDIUM)
         .text_color(theme::text())
 }
 
@@ -637,161 +695,139 @@ pub struct IssueCard {
     pub url: Option<String>,
 }
 
-/// An issue's card (K1): its key, the source's mark and `actions` in the head, the title, its facts and the start of
-/// its description; no foot (H1). When the tracker was not reached it says so above the title and shows what was
-/// read last (K5).
+/// An issue's card (K1) as The Design has it: the source's mark, its key and its kind, `actions` at the head's end; the
+/// title; its state, whose it is and its other facts in one row; its epic's tag. No foot (H1). When the tracker was not
+/// reached the facts are faint and a line under them says since when (K5).
 pub fn issue_card(card: &IssueCard, actions: Option<gpui::Div>) -> gpui::Div {
-    let field = |label: &str, value: &str| {
-        div()
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .child(
-                div()
-                    .w(px(64.))
-                    .flex_none()
-                    .text_color(theme::muted())
-                    .child(label.to_owned()),
-            )
-            .child(div().flex_1().min_w_0().child(value.to_owned()))
-    };
     // The source's first letter on its hue, 14 px, as a key's mark in a line of text (Design's `pmark('J', 'Jira')`,
     // rounds 85, 89; the owner, 2026-12-14).
     let letter: String = (card.source.chars().next())
         .map(|c| c.to_uppercase().collect())
         .unwrap_or_default();
     let mark = crate::monogram::monogram(&letter, crate::monogram::hue(&card.source), 14.)
-        .text_size(px(9.))
-        .into_any_element();
-    card_frame()
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .child(match card.kind_tint {
-                    Some(tint) => div()
-                        .flex_none()
-                        .size(px(14.))
-                        .rounded(px(3.))
-                        .bg(tint)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(
-                            crate::icons::icon(card.icon)
-                                .size(px(10.))
-                                .text_color(theme::on_accent()),
-                        )
-                        .into_any_element(),
-                    None => crate::icons::icon(card.icon)
-                        .size(px(14.))
-                        .text_color(theme::muted())
-                        .into_any_element(),
-                })
+        .text_size(px(9.));
+    let kind = (card.fields.iter()).find(|(label, _)| label == "Type");
+    let fact = || div().flex_none().flex().items_center().gap(px(5.));
+    let state = card.state.as_ref().map(|(state, done)| {
+        let tint = card.state_tint.unwrap_or(match done {
+            true => theme::added(),
+            false => theme::warning(),
+        });
+        let glyph = match done {
+            true => "circle-check",
+            false if tint == theme::muted() => "circle",
+            false => "circle-started",
+        };
+        fact()
+            .child(crate::icons::icon(glyph).size(px(14.)).text_color(tint))
+            .child(state.clone())
+    });
+    let facts = (card.fields.iter())
+        .filter(|(label, _)| label != "Type")
+        .map(|(label, value)| match label.as_str() {
+            "Assignee" => fact()
+                .min_w_0()
+                .child(crate::discussion::avatar(value, value == "You", 18.))
+                .child(value.clone()),
+            "Sub-tasks" => fact()
+                .child(
+                    crate::icons::icon("check-square")
+                        .size(px(12.))
+                        .text_color(theme::quiet_on_card()),
+                )
+                .child(value.clone()),
+            _ => fact()
                 .child(
                     div()
-                        .flex_1()
-                        .font_family(theme::code_font())
-                        .text_color(theme::muted())
-                        .child(card.key.clone()),
+                        .text_color(theme::quiet_on_card())
+                        .child(label.clone()),
                 )
+                .child(value.clone()),
+        });
+    let epic = card.epic.as_ref().map(|(epic, tint)| {
+        div().flex().child(
+            div()
+                .max_w(px(300.))
+                .h(px(20.))
+                .px(px(7.))
+                .flex()
+                .items_center()
+                .gap(px(5.))
+                .rounded_full()
+                .border_1()
+                .border_color(theme::border())
+                .text_size(px(12.))
+                .child(div().flex_none().size(px(7.)).rounded_full().bg(*tint))
+                .child(cut_to("issue-epic", epic.clone(), 1).min_w_0()),
+        )
+    });
+    let stale = card.stale.is_some();
+    card_frame()
+        .child(
+            card_head()
                 .child(
                     div()
                         .id("issue-source")
                         .flex_none()
+                        .size(px(20.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
                         .child(mark)
                         .tip_two(card.source.clone(), card.host.clone()),
                 )
+                .child(
+                    div()
+                        .flex_none()
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(theme::text())
+                        .child(card.key.clone()),
+                )
+                .children(kind.map(|(_, kind)| {
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_color(theme::quiet_on_card())
+                        .child(kind.clone())
+                }))
+                .child(div().flex_1())
                 .children(actions),
         )
+        .child(
+            div()
+                .when(stale, |s| s.opacity(0.7))
+                .child(card_title("issue-title", card.title.clone())),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(8.))
+                .when(stale, |s| s.opacity(0.7))
+                .children(state)
+                .children(facts),
+        )
+        .children(epic.map(|e| e.when(stale, |s| s.opacity(0.7))))
         .children(card.stale.as_ref().map(|at| {
             div()
                 .flex()
                 .items_center()
                 .gap(px(6.))
                 .px(px(8.))
-                .py(px(5.))
-                .rounded(px(6.))
-                .bg(theme::warning_bg())
-                .text_color(theme::warning())
-                .text_size(px(11.))
+                .py(px(6.))
+                .rounded(px(crate::tokens::RADIUS_SM))
+                .bg(theme::tint(theme::T::Warning, 8))
+                .text_color(theme::needs_you())
+                .text_size(px(12.))
                 .child(
                     crate::icons::icon("triangle-alert")
                         .size(px(12.))
-                        .flex_none(),
+                        .flex_none()
+                        .text_color(theme::needs_you()),
                 )
                 .child(format!("Can't reach {} · as read at {at}", card.host))
         }))
-        .child(
-            cut_to("issue-title", card.title.clone(), 2)
-                .font_weight(gpui::FontWeight::SEMIBOLD)
-                .text_size(px(13.)),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(6.))
-                .children(card.state.as_ref().map(|(state, done)| {
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(10.))
-                        .child(
-                            div()
-                                .w(px(64.))
-                                .flex_none()
-                                .text_color(theme::muted())
-                                .child("State"),
-                        )
-                        .child({
-                            let tint = card.state_tint.unwrap_or(if *done {
-                                theme::added()
-                            } else {
-                                theme::accent()
-                            });
-                            div()
-                                .flex_none()
-                                .h(px(22.))
-                                .px(px(8.))
-                                .flex()
-                                .items_center()
-                                .rounded(px(6.))
-                                .bg(Rgba { a: 0.16, ..tint })
-                                .text_color(tint)
-                                .child(state.clone())
-                        })
-                }))
-                .children(card.fields.iter().map(|(l, v)| field(l, v)))
-                .children(card.epic.as_ref().map(|(epic, tint)| {
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(10.))
-                        .child(
-                            div()
-                                .w(px(64.))
-                                .flex_none()
-                                .text_color(theme::muted())
-                                .child("Epic"),
-                        )
-                        .child(
-                            cut_to("issue-epic", epic.clone(), 1)
-                                .min_w_0()
-                                .h(px(18.))
-                                .px(px(6.))
-                                .rounded(px(6.))
-                                .bg(Rgba { a: 0.16, ..*tint })
-                                .text_color(*tint),
-                        )
-                })),
-        )
-        .children(
-            (!card.excerpt.is_empty()).then(|| {
-                cut_to("issue-excerpt", card.excerpt.clone(), 3).text_color(theme::muted())
-            }),
-        )
 }
 
 /// One of a card's actions, an icon at the head's end with its words as the tooltip: Copy, Open, Mention.
@@ -800,7 +836,9 @@ pub fn card_action(
     icon: &'static str,
     tip: impl Into<SharedString>,
 ) -> gpui::Stateful<gpui::Div> {
-    crate::components::icon_button(id, icon, crate::components::Size::Row).tip(tip)
+    crate::components::icon_button(id, icon, crate::components::Size::Row)
+        .size(px(22.))
+        .tip(tip)
 }
 
 /// A tooltip: a small panel with a line of text.
@@ -815,8 +853,72 @@ impl Render for TipOwned {
             .mt(px(6.))
             // Long text wraps rather than leaving the window.
             .max_w(px(440.))
-            .child(SharedString::from(keys::text(&self.0).into_owned()));
+            .child(words_and_key(&self.0));
         // It fades in after the long rest (#56, 7).
+        motion::appear(tip, "tip-in", motion::FAST, |tip, v| tip.opacity(v))
+    }
+}
+
+/// A tooltip's text: one line with a key after two spaces (`Mention someone  @`) has it as a cap (The Design's
+/// `.tipbox kbd`), any other is as written.
+fn words_and_key(text: &str) -> gpui::AnyElement {
+    let keyed = text
+        .split_once("  ")
+        .map(|(words, key)| (words, key.trim()))
+        .filter(|(_, key)| !key.is_empty() && !key.contains(char::is_whitespace));
+    match keyed {
+        Some((words, key)) if !text.contains('\n') => {
+            tip_line(keys::text(words).into_owned().into(), None, key).into_any_element()
+        }
+        _ => SharedString::from(keys::text(text).into_owned()).into_any_element(),
+    }
+}
+
+/// Words, a name in them and a key's cap, in one line.
+fn tip_line(words: SharedString, name: Option<SharedString>, key: &str) -> gpui::Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .child(
+            div()
+                .flex()
+                .gap(px(4.))
+                .child(words)
+                .children(name.map(|name| {
+                    div()
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .text_color(theme::text())
+                        .child(name)
+                })),
+        )
+        .child(
+            div()
+                .flex_none()
+                .h(px(16.))
+                .min_w(px(16.))
+                .px(px(4.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(4.))
+                .bg(theme::overlay(6))
+                .text_size(px(11.))
+                .font_weight(gpui::FontWeight::MEDIUM)
+                .text_color(theme::secondary())
+                .child(SharedString::from(keys::text(key).into_owned())),
+        )
+}
+
+/// A tooltip that names what it is about, with its key (`Hover::tip_named`).
+pub struct TipNamed(pub SharedString, pub SharedString, pub &'static str);
+
+impl Render for TipNamed {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let tip = crate::components::tooltip_box()
+            .mt(px(6.))
+            .max_w(px(440.))
+            .child(tip_line(self.0.clone(), Some(self.1.clone()), self.2));
         motion::appear(tip, "tip-in", motion::FAST, |tip, v| tip.opacity(v))
     }
 }
@@ -837,7 +939,6 @@ impl Render for TipTwo {
             .child(
                 div()
                     .text_size(px(11.))
-                    .text_color(theme::secondary())
                     .child(SharedString::from(keys::text(&self.1).into_owned())),
             );
         motion::appear(tip, "tip-in", motion::FAST, |tip, v| tip.opacity(v))
@@ -848,7 +949,7 @@ impl Render for Tip {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let tip = crate::components::tooltip_box()
             .mt(px(6.))
-            .child(keys::text(self.0).into_owned());
+            .child(words_and_key(self.0));
         motion::appear(tip, "tip-in", motion::FAST, |tip, v| tip.opacity(v))
     }
 }

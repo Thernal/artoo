@@ -43,7 +43,14 @@ pub struct RowStyle<'a> {
     pub annot: Option<&'a [AnnCell]>,
     /// How many columns a tab is: the project's own (#205).
     pub tab: usize,
+    /// The last row of its file's card: its tints round at the card's corners.
+    pub last: bool,
+    /// What is said on this line is open under it: its mark shows under the pointer alone.
+    pub open: bool,
 }
+
+/// The card's corner inside its frame.
+const CORNER: f32 = crate::stack::CARD_RADIUS - 1.;
 
 impl RowStyle<'_> {
     /// The width taken by line numbers (and signs) in one row.
@@ -115,18 +122,24 @@ pub fn row(
     match row {
         Row::Gap { segment, count } => div()
             .id(("gap", segment))
-            .h(px(style.row))
-            .my(px(2.))
+            .h(px(30.))
             .flex()
             .items_center()
             .gap_2()
-            .px_3()
-            .rounded(px(ROW_RADIUS))
-            .bg(theme::hover())
+            .px(px(16.))
+            .when(style.last, |s| s.rounded_b(px(CORNER)))
+            .bg(theme::overlay(2))
+            .font_family(theme::ui_font())
+            .text_size(px(12.))
             .text_color(theme::muted())
             .cursor_pointer()
-            .hover(|s| s.bg(theme::selected()).text_color(theme::text()))
-            .child("↕")
+            .hover(|s| s.bg(theme::overlay(5)).text_color(theme::text()))
+            .child(
+                icons::icon("unfold")
+                    .flex_none()
+                    .size(px(14.))
+                    .text_color(theme::muted()),
+            )
             .child(format!(
                 "{count} unchanged line{}",
                 if count == 1 { "" } else { "s" }
@@ -139,7 +152,7 @@ pub fn row(
             .flex()
             .group("diff-row")
             .child(half(&data.old, left, true, style, events.clone()))
-            .child(div().w(px(1.)).flex_none().bg(theme::border()))
+            .child(div().w(px(1.)).flex_none().bg(theme::island_border()))
             .child(half(&data.new, right, false, style, events))
             .into_any_element(),
         // Drawn by the workspace, which owns the comments.
@@ -156,6 +169,7 @@ pub fn row(
             new_line,
         } => {
             let (line_bg, gutter_bg) = tints(cell.kind);
+            let picked = picked_whole(&style, old, cell.line);
             let sign = match cell.kind {
                 LineKind::Added => "+",
                 LineKind::Removed => "−",
@@ -165,13 +179,16 @@ pub fn row(
                 .w_full()
                 .min_h(px(style.row))
                 .flex()
-                .when_some(line_bg, |s, bg| s.bg(bg))
+                .when_some(line_bg.filter(|_| !picked), |s, bg| s.bg(bg))
+                .when(picked, picked_look)
+                .when(style.last, |s| s.rounded_b(px(CORNER)))
                 .group("diff-row")
                 .children(annot_col(style, new_line, events.clone()))
                 .child(gutter(
                     old_line,
                     gutter_bg,
                     style,
+                    true,
                     None,
                     Some((true, events.clone())),
                 ))
@@ -179,6 +196,7 @@ pub fn row(
                     new_line,
                     gutter_bg,
                     style,
+                    false,
                     Some((old, cell.line, events.clone())),
                     Some((false, events.clone())),
                 ))
@@ -195,6 +213,29 @@ pub fn row(
     }
 }
 
+/// Whether a selection that runs over lines holds line `line`: it is drawn whole, as what acts on the lines takes it.
+fn picked_whole(style: &RowStyle<'_>, old: bool, line: u32) -> bool {
+    style.sel.filter(|s| s.old == old).is_some_and(|s| {
+        let (start, end) = s.ends();
+        start.line < end.line
+            && (start.line..=end.line).contains(&line)
+            && !(line == end.line && end.byte == 0)
+    })
+}
+
+/// A line picked whole: the selection's tint over its width, its edge lit.
+fn picked_look(s: gpui::Div) -> gpui::Div {
+    s.relative().bg(theme::selection()).child(
+        div()
+            .absolute()
+            .left_0()
+            .top_0()
+            .bottom_0()
+            .w(px(2.))
+            .bg(theme::accent()),
+    )
+}
+
 /// One side of a split row; an empty side is shaded.
 fn half(
     side: &Side,
@@ -203,12 +244,17 @@ fn half(
     style: RowStyle<'_>,
     events: OnEvents,
 ) -> impl IntoElement + use<> {
-    let half = div().flex_1().min_w_0().flex();
+    let half = (div().flex_1().min_w_0().flex()).when(style.last, |s| match old {
+        true => s.rounded_bl(px(CORNER)),
+        false => s.rounded_br(px(CORNER)),
+    });
     let Some(cell) = cell else {
         return half.bg(theme::panel());
     };
     let (line_bg, gutter_bg) = tints(cell.kind);
-    half.when_some(line_bg, |s, bg| s.bg(bg))
+    let picked = picked_whole(&style, old, cell.line);
+    half.when_some(line_bg.filter(|_| !picked), |s, bg| s.bg(bg))
+        .when(picked, picked_look)
         .children(if old {
             None
         } else {
@@ -218,6 +264,7 @@ fn half(
             Some(cell.line),
             gutter_bg,
             style,
+            old,
             Some((old, cell.line, events.clone())),
             Some((old, events.clone())),
         ))
@@ -257,11 +304,12 @@ fn annot_col(style: RowStyle<'_>, line: Option<u32>, events: OnEvents) -> Option
 }
 
 /// A line-number column; `comment` adds a + that appears on hover and starts a comment on that line,
-/// `blame` (the side) a long hover on the column saying who wrote the line.
+/// `blame` (the side) a long hover on the column saying who wrote the line; `edge`, it stands at the card's left.
 fn gutter(
     line: Option<u32>,
     bg: Option<Rgba>,
     style: RowStyle<'_>,
+    edge: bool,
     comment: Option<(bool, u32, OnEvents)>,
     blame: Option<(bool, OnEvents)>,
 ) -> impl IntoElement + use<> {
@@ -274,9 +322,13 @@ fn gutter(
         .relative()
         .flex()
         .justify_end()
-        .pr_2()
+        .pr(px(12.))
+        .when(style.last && edge, |s| s.rounded_bl(px(CORNER)))
+        .text_color(match bg {
+            Some(_) => theme::muted(),
+            None => theme::quiet(),
+        })
         .when_some(bg, |s, bg| s.bg(bg))
-        .text_color(theme::muted())
         // The workspace draws the tip: GPUI's tooltip shows on a row's first gutter only.
         .when_some(blame, |s, (l, (old, events))| {
             s.on_hover(move |on, window, cx| {
@@ -301,10 +353,10 @@ fn gutter(
                 div()
                     .id(("comment-mark", u64::from(line) * 2 + u64::from(old)))
                     .absolute()
-                    .left(px(2.))
+                    .left(px(1.))
                     .top(px(((style.row - 18.) / 2.).max(0.)))
                     .h(px(18.))
-                    .px(px(3.))
+                    .px(px(1.))
                     .flex()
                     .items_center()
                     .gap(px(2.))
@@ -313,6 +365,10 @@ fn gutter(
                     .text_color(tone)
                     .cursor_pointer()
                     .hover(|s| s.bg(theme::hover()))
+                    // Open under its line it says itself; the mark folds it, under the pointer.
+                    .when(style.open && note.tone != NoteTone::Bookmark, |s| {
+                        s.invisible().group_hover("diff-row", |s| s.visible())
+                    })
                     .child(
                         icons::icon(if note.tone == NoteTone::Bookmark {
                             "bookmark"
@@ -370,7 +426,9 @@ fn code(
     let picked = style
         .sel
         .filter(|s| s.old == old)
-        .and_then(|s| s.in_line(cell.line, text.len()));
+        .and_then(|s| s.in_line(cell.line, text.len()))
+        // Within lines drawn whole, only a line picked in part says which part.
+        .filter(|r| !(picked_whole(&style, old, cell.line) && r.len() >= text.len()));
     let runs = rows::runs(text, spans, marks, &found, picked);
     let original = text.to_owned();
     let (text, map) = rows::expand_tabs(text, style.tab);

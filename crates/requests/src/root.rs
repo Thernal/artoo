@@ -228,19 +228,53 @@ impl RootPage {
                 }
             });
         }
+        // The content comes in under the tints as they go, pane by pane: the list's bars over both stay as they are.
+        let (row_tints, preview_tints) = skeleton.unzip();
+        let under = |content: AnyElement, tints: Option<AnyElement>| {
+            let layer = || div().flex_1().min_h_0().flex().flex_col();
+            layer()
+                .relative()
+                .child(
+                    layer()
+                        .when(phase.content < 1., |s| s.opacity(phase.content))
+                        .child(content),
+                )
+                .children(tints.map(|tints| {
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full()
+                        .overflow_hidden()
+                        .opacity(phase.skeleton)
+                        .child(tints)
+                }))
+                .into_any_element()
+        };
+        let body = match body {
+            // An empty answer waits for the tints to have been held, then takes the page from them.
+            list::Body::Empty(_) if row_tints.is_some() && phase.content <= 0. => {
+                list::Body::Loading
+            }
+            body => body,
+        };
         let body = match body {
             // Nothing to show yet: the two panes, bare until the skeleton comes.
-            list::Body::Loading => {
-                self.frame
-                    .list_page(div().into_any_element(), div().into_any_element(), cx)
-            }
+            list::Body::Loading => self.frame.list_page(
+                under(div().into_any_element(), row_tints),
+                under(div().into_any_element(), preview_tints),
+                cx,
+            ),
             // An empty list takes the page, with no preview beside it (Design round 69 A2); one a filter empties keeps
             // its place, so typing does not move the page.
             list::Body::Empty(empty) if filter.trim().is_empty() => island()
                 .flex_1()
                 .min_w_0()
                 .flex()
-                .child(empty)
+                .flex_col()
+                // Its bars are the list's own, as over its rows.
+                .children(self.frame.list_head(cx))
+                .child(under(empty.into_any_element(), None))
                 .into_any_element(),
             list::Body::Empty(empty) => {
                 self.frame
@@ -271,37 +305,20 @@ impl RootPage {
                     .overflow_y_scroll()
                     .children(preview)
                     .into_any_element();
-                self.frame.list_page(rows.into_any_element(), preview, cx)
+                self.frame.list_page(
+                    under(rows.into_any_element(), row_tints),
+                    under(preview, preview_tints),
+                    cx,
+                )
             }
         };
-        // The content comes in under the tints as they go; neither moves the other.
-        let content_hidden = phase.content < 1.;
-        let tints = skeleton.map(|(rows, preview)| {
-            div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full()
-                .flex()
-                .opacity(phase.skeleton)
-                .child(self.frame.list_page(rows, preview, cx))
-        });
         div()
             .relative()
             .flex_1()
             .min_h_0()
             .flex()
             .flex_col()
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .flex()
-                    .flex_col()
-                    .when(content_hidden, |s| s.opacity(phase.content))
-                    .child(body),
-            )
-            .children(tints)
+            .child(body)
             .when(moves, |s| s.child(freshness::frames()))
             .into_any_element()
     }

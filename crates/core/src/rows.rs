@@ -247,7 +247,7 @@ impl FileData {
         if mode == DiffMode::Words {
             word_marks(&mut old, &mut new, &segments);
         }
-        let gutter_digits = old.count().max(new.count()).to_string().len().max(3);
+        let gutter_digits = old.count().max(new.count()).to_string().len().max(2);
         let widest = old.widest().max(new.widest());
         Self {
             old,

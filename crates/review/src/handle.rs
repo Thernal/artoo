@@ -716,10 +716,12 @@ impl artoo_review_api::Review for Handle {
         self.read(cx, |rv, _| {
             rv.items()
                 .iter()
-                .map(|item| match item {
-                    FileItem::File { ix, .. } => ItemKey::File(*ix),
-                    FileItem::Dir { path, .. } => ItemKey::Dir(path.clone()),
-                    FileItem::Group { group, .. } => ItemKey::Dir(group.key().into()),
+                .filter_map(|item| match item {
+                    FileItem::File { ix, .. } => Some(ItemKey::File(*ix)),
+                    FileItem::Dir { path, .. } => Some(ItemKey::Dir(path.clone())),
+                    FileItem::Group { group, .. } => Some(ItemKey::Dir(group.key().into())),
+                    // Not in the diff: the pointer alone reaches it.
+                    FileItem::Still { .. } => None,
                 })
                 .collect()
         })

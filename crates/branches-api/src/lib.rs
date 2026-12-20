@@ -563,9 +563,9 @@ pub trait Branches {
     /// first commit after that version, else its first. None for `All` (its page) and where there is nothing to show.
     fn range_pick(&self, range: Range, cx: &App) -> Option<Selection>;
 
-    /// How many files of the request open its whole diff leaves as they were since the version you read, when the
-    /// diff shown is what changed since it (`unchanged` of `files` listed): the foot of its Changes.
-    fn unchanged(&self, files: usize, cx: &App) -> Option<usize>;
+    /// The files of the request open that are as they were at the version you read, when the diff shown is what
+    /// changed since it: dimmed among its Changes.
+    fn still(&self, cx: &App) -> Option<Vec<artoo_core::git::FileStat>>;
 
     /// The request open opened anew: the version of it you read is taken now and kept while it stays open, so
     /// reading what changed since does not take its `Since` away (#187).

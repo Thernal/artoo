@@ -59,10 +59,6 @@ impl Workspace {
             |group, section| {
                 let tinted = section != Section::Overview
                     && (reading || (diff_out && count(section).is_none()));
-                let label = match count(section).filter(|_| !tinted) {
-                    Some(n) => format!("{} {n}", section.label()),
-                    None => section.label().to_owned(),
-                };
                 // Their keys (#191); ⌃⇥ walks them all.
                 let (tip, key) = match section {
                     Section::Overview => ("Overview ⌥1 · ⌘I", "⌥1"),
@@ -74,12 +70,14 @@ impl Workspace {
                         SharedString::from(format!("section-{}", section.label())),
                         section == at,
                     )
-                    .child(label)
+                    .child(section.label())
+                    .children(count(section).filter(|_| !tinted).map(|n| {
+                        gpui::div()
+                            .text_color(artoo_ui_kit::theme::muted())
+                            .child(n.to_string())
+                    }))
                     .when(tinted, |s| {
-                        s.flex()
-                            .items_center()
-                            .gap(artoo_ui_kit::px(5.))
-                            .child(artoo_ui_kit::fresh::tint(artoo_ui_kit::px(10.).into(), 10.))
+                        s.child(artoo_ui_kit::fresh::tint(artoo_ui_kit::px(10.).into(), 10.))
                     })
                     // ⌘ held: its key over it, ⌘ or not (#193).
                     .relative()

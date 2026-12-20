@@ -84,6 +84,8 @@ pub struct Mr {
     pub merged_at: i64,
     /// The host says the branch conflicts with its target (GitLab's `has_conflicts`; GitHub's list does not say).
     pub conflicts: bool,
+    /// Its branch is another project's, a fork's: this one's never had it.
+    pub fork: bool,
 }
 
 impl Mr {

@@ -722,12 +722,12 @@ impl artoo_requests_api::Requests for Handle {
         Some(gpui::IntoElement::into_any_element(chip))
     }
 
-    fn merge_control(&self, compact: bool, github: bool, cx: &mut App) -> Option<gpui::AnyElement> {
+    fn merge_control(&self, github: bool, cx: &mut App) -> Option<gpui::AnyElement> {
         let acts = self.acts();
         self.0
             .upgrade()?
             .read(cx)
-            .render_merge_control(compact, github, acts)
+            .render_merge_control(github, acts)
     }
 
     fn description_button(
@@ -800,10 +800,12 @@ impl artoo_requests_api::Requests for Handle {
             return None;
         }
         // Current, it says nothing here: the title bar says when it was fetched (Design's list head has none), as
-        // the Inbox's.
+        // the Inbox's; its host away, the title bar says how old it is.
         if matches!(
             rq.slot(),
-            artoo_ui_kit::fresh::Slot::Updated(_) | artoo_ui_kit::fresh::Slot::Kept(_)
+            artoo_ui_kit::fresh::Slot::Updated(_)
+                | artoo_ui_kit::fresh::Slot::Kept(_)
+                | artoo_ui_kit::fresh::Slot::AsOf(_)
         ) {
             return None;
         }
@@ -1093,16 +1095,10 @@ impl artoo_requests_api::Requests for Handle {
         self.with_host(cx, |rq, host, cx| rq.toggle_reaction(note, name, host, cx));
     }
 
-    fn read_preview(&self, request: &Mr, viewed: Option<(git2::Oid, git2::Oid)>, cx: &mut App) {
-        let settings = self
-            .1
-            .upgrade()
-            .and_then(|s| s.get::<Rc<dyn artoo_review_api::Review>>())
-            .map(|review| review.settings(cx))
-            .unwrap_or_default();
+    fn read_preview(&self, request: &Mr, cx: &mut App) {
         self.with_host(cx, |rq, host, cx| {
             if let Some(root) = rq.root.clone() {
-                rq.read_preview(request, viewed, host, root, settings, cx);
+                rq.read_preview(request, host, root, cx);
             }
         });
     }
@@ -1202,6 +1198,16 @@ impl artoo_requests_api::Requests for Handle {
 
     fn description_place(&self, number: u64, k: u32, cx: &App) -> Option<String> {
         self.0.upgrade()?.read(cx).description_place(number, k)
+    }
+
+    fn your_draft(&self, cx: &App) -> bool {
+        (self.0.upgrade()).is_some_and(|r| r.read(cx).your_draft())
+    }
+
+    fn overview_end(&self, cx: &App) {
+        if let Some(requests) = self.0.upgrade() {
+            requests.read(cx).page.scroll.scroll_to_bottom();
+        }
     }
 
     fn edit(&self, number: u64, edits: Edits, done: Answered, cx: &mut App) -> bool {

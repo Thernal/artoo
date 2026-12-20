@@ -4,6 +4,7 @@
 
 use crate::history::{History, Selection};
 use artoo_branches_api::{Range, RangeOn};
+use artoo_core::git::FileStat;
 use artoo_core::route::{Place, Route};
 use artoo_requests_api::{RequestCommitRoute, RequestRoute, RequestVersionsRoute};
 use artoo_review_api::diff::Header;
@@ -109,7 +110,7 @@ impl History {
         }
     }
 
-    /// The paths of the open request's whole diff, read once for its sides: what `unchanged` counts against.
+    /// The files of the open request's whole diff, read once for its sides: what `still` is taken from.
     pub fn read_whole(&mut self) {
         let (Some(root), Some((base, head, _))) = (self.root.as_ref(), self.open_request.as_ref())
         else {
@@ -119,13 +120,13 @@ impl History {
         if self.whole.as_ref().is_some_and(|(k, _)| *k == key) {
             return;
         }
-        let paths = artoo_core::git::Repo::open(root).and_then(|r| r.paths_since(base.1, head.1));
-        self.whole = paths.ok().map(|p| (key, p.len()));
+        let files = artoo_core::git::Repo::open(root).and_then(|r| r.files_since(base.1, head.1));
+        self.whole = files.ok().map(|files| (key, files));
     }
 
-    /// How many files of the open request's whole diff are as they were at the version you read, when the diff shown
-    /// (`files` listed) is what changed since it.
-    pub fn unchanged(&self, files: usize, review: &dyn Review, cx: &App) -> Option<usize> {
+    /// The files of the open request's whole diff that are as they were at the version you read, when the diff shown
+    /// is what changed since it.
+    pub fn still(&self, review: &dyn Review, cx: &App) -> Option<Vec<FileStat>> {
         let (base, head, _) = self.open_request.as_ref()?;
         let Selection::Versions { from, to } = self.selection else {
             return None;
@@ -134,6 +135,12 @@ impl History {
             return None;
         }
         let (key, whole) = self.whole.as_ref()?;
-        (*key == (base.1, head.1)).then(|| whole.saturating_sub(files))
+        let shown = review.shown(cx)?;
+        (*key == (base.1, head.1)).then(|| {
+            (whole.iter())
+                .filter(|w| !shown.files.iter().any(|f| f.path() == w.path))
+                .cloned()
+                .collect()
+        })
     }
 }

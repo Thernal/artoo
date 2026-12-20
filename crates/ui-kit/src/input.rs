@@ -125,6 +125,8 @@ pub struct Look {
     /// Its picked text in the accent's 30 tint, not the 16 of text picked elsewhere: a name retyped in its row (The
     /// Design's `.ren .sel-t`).
     pub strong: bool,
+    /// Its first line stands out: a commit's subject over its body.
+    pub lead: bool,
 }
 
 /// A move by the lines of a wrapped field as drawn.
@@ -289,7 +291,16 @@ pub fn text_body(
     let whole = selection
         .as_ref()
         .is_some_and(|sel| sel.start == 0 && sel.end == text.len() && !text.is_empty());
-    let styled = StyledText::new(format!("{shown} ")).with_highlights(selection.map(|sel| {
+    let lead = look.lead.then(|| {
+        let first = shown.find('\n').unwrap_or(shown.len());
+        let style = HighlightStyle {
+            color: Some(theme::text().into()),
+            font_weight: Some(gpui::FontWeight::MEDIUM),
+            ..Default::default()
+        };
+        (0..first, style)
+    });
+    let picked = selection.map(|sel| {
         (
             to_shown(sel.start)..to_shown(sel.end),
             HighlightStyle {
@@ -300,7 +311,9 @@ pub fn text_body(
                 ..Default::default()
             },
         )
-    }));
+    });
+    let styled = StyledText::new(format!("{shown} "))
+        .with_highlights(gpui::combine_highlights(lead, picked).collect::<Vec<_>>());
     let caret = to_shown(caret);
     let layout = styled.layout().clone();
     if let Some(lines) = &look.lines {
@@ -341,8 +354,8 @@ pub fn text_body(
                 }
             }
             window.paint_quad(fill(
-                Bounds::new(point(at.x, at.y), size(gpui::px(2.), height)),
-                theme::accent(),
+                Bounds::new(point(at.x, at.y), size(gpui::px(1.5), height)),
+                theme::text(),
             ));
         },
     )
@@ -433,12 +446,7 @@ pub fn field(
 
 /// A caret standing alone: in an empty field.
 pub fn caret() -> Div {
-    div()
-        .flex_none()
-        .w(px(2.))
-        .h(px(15.))
-        .rounded_full()
-        .bg(theme::accent())
+    div().flex_none().w(px(1.5)).h(px(15.)).bg(theme::text())
 }
 
 /// Applies `key` to a multi-line `edit`: the caret and selection move (⌥ by words, ⌘ to the line's

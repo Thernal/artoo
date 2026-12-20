@@ -90,7 +90,9 @@ impl Workspace {
         // its tabs' (Design round 89, A2).
         let count = count.filter(|_| !lacking);
         // Narrow, ‹ is one level up; ⌘[ and the title bar still go back (#80).
-        let from = self.nav.from.filter(|_| page.is_some() && !self.compact());
+        let from = (self.nav.from)
+            .filter(|_| self.nav_page().is_some() && !self.compact())
+            .map(|from| self.back_words(from, cx));
         let links: Vec<Option<Route>> = path.iter().map(|c| c.to.clone()).collect();
         let folders: Vec<Option<String>> = path.iter().map(code_folder).collect();
         let crumbs = path
@@ -157,9 +159,7 @@ impl Workspace {
                 bar::BarPath {
                     // A pinned page shown for another tab: no way back, its project's mark and name first (The
                     // Design's 15 and 20, `.cr.cproj`: a 16 px mark, 6 from the name).
-                    from: from
-                        .filter(|_| self.host_tab.is_none())
-                        .map(|s| super::spaces::label(s, cx)),
+                    from: from.filter(|_| self.host_tab.is_none()),
                     back: parts.back.take().filter(|_| self.host_tab.is_none()),
                     mark: (self.root.as_ref())
                         .filter(|_| self.host_tab.is_some())
@@ -229,6 +229,7 @@ impl Workspace {
                     }
                     Some(_) => None,
                 },
+                list: self.head_in_list(),
                 editing: matches!(page, Some(Page::Request(_))) && self.edited().is_some(),
             },
             host,
@@ -388,6 +389,18 @@ impl Workspace {
             count: None,
             title: None,
         })
+    }
+
+    /// Where ‹ goes back to, said: the page left behind by its name (`!398`), or the space at its root.
+    fn back_words(&self, from: Space, cx: &mut Context<Self>) -> String {
+        (self.nav.left_in(from).cloned())
+            .and_then(|route| {
+                let pages = self.pages_drawing(from, Some(&route))?;
+                (pages.path)(&route, &self.drawing(cx), cx)
+            })
+            .map(|path| path.name)
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| super::spaces::label(from, cx).to_owned())
     }
 
     /// The page's view switch: the Inbox's filters, the requests list's, a request's section
@@ -806,16 +819,21 @@ impl Workspace {
                     }));
                     let stand = requests.merge_stand(cx);
                     out.extend(
-                        (requests.merge_control(self.compact(), self.on_github(), cx)).map(
-                            |control| {
-                                // Merge folds first (#188).
-                                let action = BarAction::new("merge", control).fold_order(1);
-                                match merge_row(stand, &tab) {
-                                    Some(row) => action.folds(row),
-                                    None => action,
-                                }
-                            },
-                        ),
+                        (requests.merge_control(self.on_github(), cx)).map(|control| {
+                            // Where it stands is where its menu hangs from.
+                            let control = div()
+                                .relative()
+                                .flex_none()
+                                .flex()
+                                .child(control)
+                                .child(self.placed.mark("merge"));
+                            // Merge folds first (#188).
+                            let action = BarAction::new("merge", control).fold_order(1);
+                            match merge_row(stand, &tab) {
+                                Some(row) => action.folds(row),
+                                None => action,
+                            }
+                        }),
                     );
                 } else if state == crate::mr::MrState::Closed {
                     let color = theme::removed();

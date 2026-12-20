@@ -8,7 +8,7 @@ use crate::find::summary_text;
 use crate::history::{Act, Acts, History, Selection};
 use artoo_core::git::WebRemote;
 use artoo_ui_kit::controls::skeleton;
-use artoo_ui_kit::controls::{section_chip, tag};
+use artoo_ui_kit::controls::{badge_look, section_chip, tag};
 use artoo_ui_kit::format::{self, plural};
 use artoo_ui_kit::hover::{self, CutInTip, Hover, RowTip};
 use artoo_ui_kit::room::{Room, Widths};
@@ -104,8 +104,8 @@ pub fn version_rows(h: &History, new_from: Option<usize>, read: Option<usize>, a
                 .child(
                     div()
                         .flex_none()
-                        .w(px(30.))
-                        .font_weight(FontWeight::SEMIBOLD)
+                        .w(px(22.))
+                        .font_weight(FontWeight::MEDIUM)
                         // The body's ink, as Design's `.crow .vid`: the row's lit fill says which is chosen.
                         .text_color(theme::text())
                         .child(format!("v{}", v.number)),
@@ -124,10 +124,10 @@ pub fn version_rows(h: &History, new_from: Option<usize>, read: Option<usize>, a
                 .children(role.map(|r| tag(r, theme::accent())))
                 .when(ix == latest && role.is_none(), |s| {
                     // A quiet badge (Design's `bdg('latest', 'info xs')`).
-                    s.child(tag("latest", theme::muted()))
+                    s.child(badge_look("latest", None).text_color(theme::body()))
                 })
                 .when(Some(ix) == read && role.is_none(), |s| {
-                    s.child(tag("you viewed", theme::muted()))
+                    s.child(you_viewed())
                 })
                 .when(new_from.is_some_and(|from| ix >= from), |s| {
                     s.child(tag("new", theme::accent()))
@@ -136,8 +136,23 @@ pub fn version_rows(h: &History, new_from: Option<usize>, read: Option<usize>, a
                     let more = event.modifiers().secondary();
                     acts(Act::Version { ix, more }, cx)
                 });
-            div().w_full().px(px(6.)).child(item)
+            div().w_full().px(px(8.)).child(item)
         }))
+}
+
+/// `you viewed` on the version you read: an accent pill (Design round 87, D1).
+fn you_viewed() -> Div {
+    div()
+        .flex_none()
+        .h(px(22.))
+        .px(px(7.))
+        .flex()
+        .items_center()
+        .rounded(px(9.))
+        .bg(theme::tint(theme::T::Accent, 18))
+        .text_size(px(11.))
+        .text_color(theme::accent_text().blend(theme::overlay(50)))
+        .child("you viewed")
 }
 
 impl History {

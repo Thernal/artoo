@@ -25,20 +25,22 @@ impl Review {
             .flex()
             .items_center()
             .gap_2()
-            .px_2()
-            .mx(px(6.))
+            .px(px(10.))
+            .ml(px(8.))
+            .mr(px(7.))
             // The Design's `.cs-sec > .inp`: 4 under its header, 6 over the files and their 2.
-            .mt(px(2.))
+            .mt(px(3.))
             .mb(px(8.))
             .h(px(artoo_ui_kit::height::ROW))
             .rounded(px(ROW_RADIUS))
-            .border_2()
+            .border_1()
             .border_color(if active {
                 theme::focus()
             } else {
-                theme::island_border()
+                theme::border()
             })
-            .bg(theme::base())
+            .bg(theme::overlay(2))
+            .text_size(px(12.))
             .cursor_text()
             .child(
                 icons::icon("search")

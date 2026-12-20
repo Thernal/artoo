@@ -6,8 +6,11 @@ use crate::history::History;
 use artoo_core::git::{CommitInfo, Deco, DecoKind, Repo, Version};
 use artoo_ui_kit::controls::tag;
 use artoo_ui_kit::format;
-use artoo_ui_kit::hover::{CutInTip, Hover, card_action, card_frame, cut, full_date};
-use artoo_ui_kit::{discussion, icons, motion, px, theme, words};
+use artoo_ui_kit::hover::{
+    CutInTip, Hover, card_action, card_frame, card_glyph, card_head, card_title, cut, day_date,
+    full_date, ref_chip,
+};
+use artoo_ui_kit::{discussion, motion, px, theme, words};
 use gpui::{
     AnyView, App, ClickEvent, Context, FontWeight, IntoElement, Render, Rgba, Window, div,
     prelude::*,
@@ -149,29 +152,20 @@ impl CommitCard {
         let open = self
             .host
             .map_or("Open on the web".to_owned(), |h| format!("Open in {h}"));
-        // Design's lines (round 85, C1): the SHA the head with copy and open; the message; who and when; its refs and
+        // The Design's lines (`c1-card`): the SHA the head with copy and open; the message; who and when; its refs and
         // what it changed; the version it was pushed as.
-        let muted = || div().text_color(theme::muted());
+        let quiet = || div().text_color(theme::quiet_on_card());
         card_frame()
-            .w(px(340.))
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(
-                        icons::icon("commit")
-                            .flex_none()
-                            .size(px(13.))
-                            .text_color(theme::faint()),
-                    )
+                card_head()
+                    .child(card_glyph("commit"))
                     .child(
                         cut("card-sha", format::short(c.id))
                             .flex_1()
                             .min_w_0()
                             .font_family(theme::code_font())
-                            .text_size(px(12.))
-                            .font_weight(FontWeight::MEDIUM),
+                            .text_color(theme::text())
+                            .font_weight(FontWeight::SEMIBOLD),
                     )
                     .child(
                         card_action("card-copy-sha", "copy", "Copy the SHA").on_click(
@@ -185,10 +179,10 @@ impl CommitCard {
                             .on_click(move |_: &ClickEvent, _, cx| cx.open_url(&url))
                     })),
             )
-            .child(div().text_size(px(13.)).child(c.summary.clone()))
+            .child(card_title("card-message", c.summary.clone()))
             .children(
                 (!body.is_empty())
-                    .then(|| muted().children(body.into_iter().map(|l| div().child(l)))),
+                    .then(|| quiet().children(body.into_iter().map(|l| div().child(l)))),
             )
             // Who, and exactly when.
             .child(
@@ -196,16 +190,14 @@ impl CommitCard {
                     .id("card-author")
                     .flex()
                     .items_center()
-                    .gap(px(6.))
-                    .text_size(px(12.))
-                    .child(discussion::avatar(&c.author, false, 16.))
+                    .gap(px(8.))
+                    .child(discussion::avatar(&c.author, false, 18.))
                     .child(
                         cut(
                             "card-author-name",
-                            format!("{} · {}", c.author, full_date(c.time)),
+                            format!("{} · {}", c.author, day_date(c.time)),
                         )
-                        .min_w_0()
-                        .text_color(theme::muted()),
+                        .min_w_0(),
                     )
                     .tip(c.email.clone()),
             )
@@ -216,34 +208,29 @@ impl CommitCard {
                         .flex()
                         .flex_wrap()
                         .items_center()
-                        .gap(px(6.))
-                        .text_size(px(12.))
-                        .children(self.refs.iter().map(|d| {
+                        .gap(px(8.))
+                        .children(self.refs.iter().enumerate().map(|(n, d)| {
                             let (text, color) = label(d);
-                            tag(text, color)
+                            match d.kind {
+                                DecoKind::Head | DecoKind::Local => {
+                                    ref_chip(("card-ref", n), Some("branch"), d.name.clone(), true)
+                                        .max_w(px(200.))
+                                        .into_any_element()
+                                }
+                                _ => tag(text, color).into_any_element(),
+                            }
                         }))
                         .children(self.stat.map(|(files, added, removed)| {
-                            div()
-                                .flex()
-                                .gap(px(4.))
-                                .child(div().text_color(theme::added()).child(format!("+{added}")))
-                                .child(
-                                    div()
-                                        .text_color(theme::removed())
-                                        .child(format!("−{removed}")),
-                                )
-                                .child(muted().child(match files {
-                                    1 => "in 1 file".to_owned(),
-                                    n => format!("in {n} files"),
-                                }))
+                            quiet().child(match files {
+                                1 => format!("+{added} −{removed} in 1 file"),
+                                n => format!("+{added} −{removed} in {n} files"),
+                            })
                         })),
                 )
             })
             // The version it was pushed as, and when.
             .children(self.version.map(|(number, time)| {
-                muted()
-                    .text_size(px(12.))
-                    .child(format!("v{number}, pushed {}", format::ago(time)))
+                quiet().child(format!("v{number}, pushed {}", format::ago(time)))
             }))
     }
 }

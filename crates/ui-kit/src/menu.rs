@@ -15,6 +15,9 @@ pub struct Entry<A> {
     pub key: &'static str,
     /// `Some` for a choice: whether it is on.
     pub checked: Option<bool>,
+    /// `Some` for a value picked from a list (The Design's filters: State, Group, Sort): the one set is ticked at the
+    /// row's end on the selected fill, its glyph kept at the start.
+    pub picked: Option<bool>,
     /// Its label drawn in this face (a face's menu, #24).
     pub face: Option<SharedString>,
     /// Said faint after the label: why a request cannot merge (#164).
@@ -71,6 +74,8 @@ pub enum Lead {
     Mark(SharedString, Rgba),
     /// An icon in a colour: the request's, everyone on it.
     Icon(&'static str, Rgba),
+    /// A state's dot in its colour (Open, in the requests' State).
+    Dot(Rgba),
 }
 
 impl<A> Entry<A> {
@@ -88,6 +93,7 @@ impl<A> Entry<A> {
             label,
             key: "",
             checked: None,
+            picked: None,
             face: None,
             detail: None,
             act,
@@ -201,6 +207,12 @@ impl<A> Entry<A> {
         self
     }
 
+    /// A value of a list, whether it is the one set.
+    pub fn picked(mut self, on: bool) -> Self {
+        self.picked = Some(on);
+        self
+    }
+
     pub fn face(mut self, face: SharedString) -> Self {
         self.face = Some(face);
         self
@@ -271,12 +283,21 @@ fn end<A>(entry: &Entry<A>) -> impl IntoElement {
         .flex()
         .items_center()
         .gap(px(8.))
-        .children(
-            entry
-                .quiet
-                .clone()
-                .map(|q| div().text_size(px(11.)).text_color(theme::faint()).child(q)),
-        )
+        .children(entry.quiet.clone().map(|q| {
+            match entry.picked {
+                // A value's count (`.mq-n`).
+                Some(_) => div()
+                    .text_size(px(12.))
+                    .text_color(theme::quiet_on_card())
+                    .child(q),
+                None => div().text_size(px(11.)).text_color(theme::faint()).child(q),
+            }
+        }))
+        .children((entry.picked == Some(true)).then(|| {
+            crate::icons::icon("check")
+                .size(px(14.))
+                .text_color(theme::muted())
+        }))
         .children(entry.value.clone().map(|v| {
             let hue = v.tone.unwrap_or_else(theme::muted);
             div()
@@ -580,7 +601,10 @@ impl<A: Clone + 'static> Menu<A> {
                     row(("ctx-entry", (g * 100 + i) as u64), off)
                         .h(px(entry.height()))
                         .gap(px(if entry.project { 10. } else { 8. }))
-                        .when(entry.on, |s| s.bg(theme::overlay(6)))
+                        .text_color(theme::body())
+                        .when(entry.on || entry.picked == Some(true), |s| {
+                            s.bg(theme::overlay(6)).text_color(theme::text())
+                        })
                         .when(danger && !off, |s| s.text_color(theme::removed()))
                         .when(off, |s| {
                             s.bg(gpui::transparent_black())
@@ -590,7 +614,9 @@ impl<A: Clone + 'static> Menu<A> {
                         // The mark's column, unless the row begins with a glyph of its own or has two lines.
                         .when(
                             entry.checked.is_some()
-                                || (entry.lead.is_none() && entry.under.is_none()),
+                                || (entry.lead.is_none()
+                                    && entry.under.is_none()
+                                    && entry.picked.is_none()),
                             |s| {
                                 s.child(
                                     div()
@@ -626,6 +652,9 @@ impl<A: Clone + 'static> Menu<A> {
                                     Lead::Mark(mark, hue) => {
                                         crate::monogram::monogram(&mark, hue, 20.)
                                             .into_any_element()
+                                    }
+                                    Lead::Dot(hue) => {
+                                        div().size(px(7.)).rounded_full().bg(hue).into_any_element()
                                     }
                                     // A trash is the danger's in every menu.
                                     Lead::Icon(name, hue) => crate::icons::icon(name)

@@ -6,7 +6,7 @@
 //! request (`replies.rs`). Comments for an agent are kept on this Mac (`crate::review`), never in the reviewed
 //! repository. Designed in `../Design/mockups/line-comments/a-agent-comments.html`.
 
-use super::discussion::{self, Kind};
+use super::discussion;
 use super::input;
 use super::markdown;
 use super::px;
@@ -21,24 +21,6 @@ pub(super) use artoo_ui_kit::composer::{
 };
 use artoo_ui_kit::emoji_picker::PickerKey;
 use gpui::{App, Context, KeyDownEvent, WeakEntity, div, prelude::*};
-
-/// The quiet Edit on one's own note: a pencil, alone in a narrow diff (#69).
-pub(super) fn edit_button(
-    id: impl Into<gpui::ElementId>,
-    key: Option<&'static str>,
-    bare: bool,
-    change: Change,
-    this: WeakEntity<Workspace>,
-) -> gpui::AnyElement {
-    discussion::icon_button(id, "pencil", "Edit", key, None, Kind::Quiet, bare)
-        .h(px(22.))
-        .px(px(6.))
-        .on_click(move |_, _, cx| {
-            cx.stop_propagation();
-            this.update(cx, |this, cx| this.start_edit(change, cx)).ok();
-        })
-        .into_any_element()
-}
 
 impl Workspace {
     /// The lines selected in the file read in Code, first and last (1-based); a selection that
@@ -228,12 +210,6 @@ impl Workspace {
     /// decides, wherever it is — the diff, a file in Code, a folder's page —, or the narrow diff's.
     pub(super) fn compose_room(&self, cx: &App) -> Room {
         room_for(self.widths.width("composer"), self.tight(cx))
-    }
-
-    /// Under L: the secondary buttons keep only their icon, named in the tooltip, the keycaps go,
-    /// the primary keeps its label (Design, 2026-10-21, C · icons below a width).
-    pub(super) fn compose_narrow(&self, cx: &App) -> bool {
-        self.compose_room(cx) != Room::L
     }
 
     /// A note for the agent on folder `path` of Code (#97): kept on the path with a slash and no
@@ -476,14 +452,14 @@ impl Workspace {
             .filter(|c| c.target == Target::Edit(change))?;
         let on = this.clone();
         let tail = compose.edit_foot(
-            self.compose_narrow(cx),
+            artoo_ui_kit::components::Size::Row,
             std::rc::Rc::new(move |event, cx| {
                 on.update(cx, |this, cx| this.foot_event(event, cx)).ok();
             }),
         );
         Some(self.open_input(
             compose,
-            compose.source().color(),
+            compose.tone(),
             "The comment…".into(),
             None,
             None,
@@ -973,11 +949,6 @@ impl Workspace {
         let mark = chat.as_ref().map(|c| self.agents.mark(&c.session, cx));
         let both = self.request_of(compose, cx).is_some()
             && offers_audience(compose.target, &compose.path);
-        // A note on a paragraph of the description names its place under who reads it (#241).
-        let place = match compose.target {
-            Target::Overview(iid, k) if k > 0 => Some(self.paragraph_chip(iid, k)),
-            _ => None,
-        };
         let audience = Audience {
             words,
             mark,
@@ -1002,17 +973,6 @@ impl Workspace {
                 .into_any_element(),
             None => head,
         };
-        let head = match place {
-            Some(place) => div()
-                .flex()
-                .flex_col()
-                .items_start()
-                .gap(px(6.))
-                .child(head)
-                .child(place)
-                .into_any_element(),
-            None => head,
-        };
         let look = FootLook {
             audience,
             room: self.compose_room(cx),
@@ -1033,14 +993,24 @@ impl Workspace {
             _ => "Comment".into(),
         };
         // The outline takes the audience's colour: the chat's hue, or the request's (#200).
-        let tone = mark.map_or(compose.source().color(), |(_, hue)| hue);
+        let tone = mark.map_or(compose.tone(), |(_, hue)| hue);
         self.input_of(
             compose,
             tone,
             placeholder,
             Some(head),
             None,
-            &[Helper::Bold, Helper::Code, Helper::Link, Helper::Bullet],
+            match compose.target {
+                // A note on a paragraph is a line or two: no tools (The Design's `a1-comp`).
+                Target::Overview(_, k) if k > 0 => &[],
+                _ => &[
+                    Helper::Bold,
+                    Helper::Code,
+                    Helper::Link,
+                    Helper::Bullet,
+                    Helper::Mention,
+                ],
+            },
             tail,
             act,
             cx,
@@ -1052,12 +1022,7 @@ impl Workspace {
         use super::menu::{Act, Entry};
         match event {
             FootEvent::Cancel => self.cancel_comment(cx),
-            FootEvent::Agent => self.set_audience(None, cx),
-            FootEvent::Everyone => {
-                if let Some(iid) = self.compose_request(cx) {
-                    self.set_audience(Some(iid), cx);
-                }
-            }
+            FootEvent::Readers(at) => self.open_readers(at, cx),
             FootEvent::AddToReview => match self.compose.as_ref().map(|c| c.target) {
                 Some(Target::Request(iid)) => self.post_comment(iid, true, cx),
                 Some(Target::Reply(ix)) => self.reply_to_review(ix, cx),
@@ -1160,7 +1125,7 @@ impl Workspace {
         .map(|audience| compose.audience_chip(&audience, on));
         Some(self.open_input(
             compose,
-            compose.source().color(),
+            compose.tone(),
             placeholder.into(),
             head,
             None,
@@ -1176,6 +1141,51 @@ impl Workspace {
             this,
             cx,
         ))
+    }
+
+    /// The readers' pill's menu: everyone on the request or your agent's chat, the one that reads it ticked; for the
+    /// agent, another chat.
+    fn open_readers(&mut self, at: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
+        use super::menu::{Act, Entry};
+        let Some(compose) = self.compose.as_ref() else {
+            return;
+        };
+        let target = compose.target;
+        let agent = compose.source() == artoo_ui_kit::discussion::Source::Agent;
+        let request = match target {
+            Target::Reply(_) | Target::ThreadNote(_) => self.current_request(cx),
+            _ => self.compose_request(cx),
+        };
+        let mut groups = Vec::new();
+        if let Some(iid) = request.filter(|_| offers_audience(target, &compose.path) || agent) {
+            let chat = (self.compose_chat_of(cx).as_ref())
+                .map_or_else(|| "Your agent".to_owned(), Self::chat_words);
+            let switch = |lit: bool| {
+                Act::new(move |this: &mut Self, _, cx| {
+                    if !lit {
+                        this.toggle_target(cx)
+                    }
+                })
+            };
+            // A note on a paragraph of the description is the agent's alone.
+            if !matches!(target, Target::Overview(_, k) if k > 0) {
+                groups.push(vec![
+                    Entry::new(format!("Everyone on !{iid}"), switch(!agent))
+                        .icon("users")
+                        .picked(!agent),
+                    Entry::new(chat, switch(agent)).icon("bot").picked(agent),
+                ]);
+            }
+        }
+        if matches!(target, Target::Agent | Target::Overview(..)) {
+            groups.push(vec![Entry::new(
+                "Choose the chat…",
+                Act::new(|this, _, cx| this.add_and_pick_chat(cx)),
+            )]);
+        }
+        if !groups.is_empty() {
+            self.open_menu(at, groups, cx);
+        }
     }
 
     /// The one input component, open and in the box that gives it the keyboard, its presses answered here.
@@ -1197,6 +1207,29 @@ impl Workspace {
         typing::input_box_of(input, Input::Compose, this)
     }
 
+    /// A description's editor (`Compose::render_source`), in the box that gives it the keyboard.
+    pub(super) fn open_source(
+        &self,
+        compose: &Compose,
+        tail: Vec<gpui::AnyElement>,
+        this: WeakEntity<Self>,
+        cx: &gpui::App,
+    ) -> gpui::Div {
+        let act = self.compose_acts(this.clone());
+        let look = self.look_of(
+            compose,
+            compose.tone(),
+            "What this request does".into(),
+            None,
+            None,
+            &[Helper::Bold, Helper::Code, Helper::Link, Helper::Bullet],
+            tail,
+            cx,
+        );
+        let input = compose.render_source(look, act, cx);
+        typing::input_box_of(input, Input::Compose, this)
+    }
+
     /// The one input component (`Compose::render_input`), drawn as the tab has it.
     #[allow(clippy::too_many_arguments)]
     fn input_of(
@@ -1211,11 +1244,28 @@ impl Workspace {
         act: ComposeActs,
         cx: &gpui::App,
     ) -> gpui::Div {
+        let look = self.look_of(compose, tone, placeholder, head, lead, tools, tail, cx);
+        compose.render_input(look, act, cx)
+    }
+
+    /// What `compose` is drawn with, in this tab.
+    #[allow(clippy::too_many_arguments)]
+    fn look_of(
+        &self,
+        compose: &Compose,
+        tone: gpui::Rgba,
+        placeholder: gpui::SharedString,
+        head: Option<gpui::AnyElement>,
+        lead: Option<gpui::AnyElement>,
+        tools: &[Helper],
+        tail: Vec<gpui::AnyElement>,
+        cx: &gpui::App,
+    ) -> Look {
         let live = self
             .compose
             .as_ref()
             .is_some_and(|c| std::ptr::eq(c, compose));
-        let look = Look {
+        Look {
             tone,
             placeholder,
             head,
@@ -1233,9 +1283,9 @@ impl Workspace {
             // Its own width decides its buttons' (`compose_narrow`).
             measure: self.widths.measure("composer").into_any_element(),
             link_base: self.link_base().map(str::to_owned),
-            clip: self.compose_clip(compose),
-        };
-        compose.render_input(look, act, cx)
+            clip: self.compose_clip(compose)
+                && !matches!(compose.target, Target::Overview(_, k) if k > 0),
+        }
     }
 
     /// What the composer's presses do: the keyboard taken, the caret placed, the folded helpers' menu.

@@ -341,6 +341,7 @@ impl Review {
                 return div().into_any_element();
             };
             let review = review.read(cx);
+            let at = ix;
             // With all files in one scroll: the file of the row, and its place among the file's
             // rows (the active file's are the review's own).
             let (file, ix) = match &review.stack {
@@ -379,6 +380,19 @@ impl Review {
                     (data, row, review.row_style())
                 }
             };
+            style.last = file.is_some_and(|_| {
+                (review.stack.as_ref()).is_some_and(|stack| stack.last_of_block(at))
+            });
+            let under = match file {
+                Some((b, _)) if !active => {
+                    (review.stack.as_ref()).and_then(|stack| stack.blocks[b].rows.get(ix + 1))
+                }
+                _ => review.rows.get(ix + 1),
+            };
+            style.open = matches!(
+                under,
+                Some(Row::Thread(_) | Row::Request(_) | Row::Draft(_))
+            );
             style.strong = match (&review.stack, file) {
                 (Some(stack), Some((_, f))) => stack.matches.get(stack.match_at) == Some(&(f, ix)),
                 _ => review.matches.get(review.match_at) == Some(&ix),
@@ -778,7 +792,7 @@ impl Review {
         notes: &'a [diff_view::LineNote],
         active: bool,
     ) -> RowStyle<'a> {
-        let digits = data.map_or(3, |d| d.gutter_digits);
+        let digits = data.map_or(2, |d| d.gutter_digits);
         RowStyle {
             wrap: self.options.wrap,
             offset: self.offset,
@@ -791,8 +805,10 @@ impl Review {
                 .annotate
                 .then_some(if active { &self.annotations[..] } else { &[] }),
             row: self.row_height(),
-            // Room for the comment mark (16 px) left of the number.
-            gutter: digits.max(3) as f32 * self.char_width + 30.,
+            // Room for the comment mark (15 px) left of the number; 44 for two digits, as Design's `.ln`.
+            gutter: digits.max(2) as f32 * self.char_width + 29.6,
+            last: false,
+            open: false,
             tab: self.tab,
         }
     }

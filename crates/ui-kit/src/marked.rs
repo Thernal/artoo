@@ -4,8 +4,8 @@
 
 use crate::{px, theme};
 use gpui::{
-    App, DispatchPhase, InteractiveElement, IntoElement, MouseExitEvent, MouseMoveEvent, Rgba,
-    SharedString, Styled, Window, WindowId, canvas,
+    App, Bounds, DispatchPhase, InteractiveElement, IntoElement, MouseExitEvent, MouseMoveEvent,
+    Pixels, Point, Rgba, SharedString, Styled, Window, WindowId, canvas,
 };
 use std::cell::RefCell;
 
@@ -123,10 +123,24 @@ pub fn watch() -> impl IntoElement {
 
 /// The tint behind a marked link.
 pub fn tint() -> Rgba {
-    Rgba {
-        a: 0.14,
-        ..theme::accent()
-    }
+    theme::tint(theme::T::Accent, 16)
+}
+
+thread_local! {
+    static OPEN: RefCell<Option<(SharedString, Point<Pixels>)>> = const { RefCell::new(None) };
+}
+
+/// The link whose card or menu is open, its address and a point in it: drawn on the accent's tint (The Design's
+/// `.lk.on`). Said by the tab as it draws, before its pages.
+pub fn open(link: Option<(SharedString, Point<Pixels>)>) {
+    OPEN.with(|o| *o.borrow_mut() = link);
+}
+
+/// Whether the link to `address` drawn at `at` is the one whose card or menu is open.
+pub fn is_open(address: &str, at: Bounds<Pixels>) -> bool {
+    OPEN.with(|o| {
+        (o.borrow().as_ref()).is_some_and(|(a, p)| a.as_ref() == address && at.contains(p))
+    })
 }
 
 /// An element that is a link, or holds one.

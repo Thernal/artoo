@@ -36,6 +36,8 @@ pub enum Fix {
     Discussions,
     /// A page on the host: the pipeline, the request itself.
     Page(String),
+    /// A comment begun with these usernames: the reviewers still to answer.
+    Remind(Vec<String>),
 }
 
 /// One thing in the way: what, the words, where it is fixed; the few words Merge names it by when it is the only
@@ -71,6 +73,8 @@ pub struct CardLook {
     pub github: bool,
     /// The message has the keyboard.
     pub active: bool,
+    /// The corner its menu hangs from: Merge ▾'s right edge, under it, in from the window's right and top.
+    pub at: Option<(f32, f32)>,
 }
 
 /// What a key in ☺+ asks (`Requests::reaction_key`).
@@ -354,8 +358,8 @@ pub struct Suggestion {
 pub enum Act {
     /// `a`: approve the request open, or take one's approval back.
     ToggleApproval,
-    /// The list of what is in the way of a merge, at a window position.
-    MergeReasons(gpui::Point<gpui::Pixels>),
+    /// Where a reason in the way of a merge is fixed.
+    GoFix(Fix),
     /// The card before a merge goes.
     OpenMerge,
     /// The host puts the request's commits on top of its target; without a pipeline when `true` (#245).
@@ -935,7 +939,7 @@ pub trait Requests {
 
     /// The request open's approval chip and Merge's control, on its bar; `compact` in a narrow window.
     fn approval_chip(&self, compact: bool, cx: &mut App) -> Option<AnyElement>;
-    fn merge_control(&self, compact: bool, github: bool, cx: &mut App) -> Option<AnyElement>;
+    fn merge_control(&self, github: bool, cx: &mut App) -> Option<AnyElement>;
     /// `Description ▾` after the request open's title, its card under it while open; none when it says nothing
     /// (#188). Its card closed: `true` when it was open.
     fn description_button(&self, selecting: Option<Selecting>, cx: &mut App) -> Option<AnyElement>;
@@ -1019,9 +1023,8 @@ pub trait Requests {
     fn load_awards(&self, cx: &mut App);
     fn toggle_reaction(&self, note: u64, name: &str, cx: &mut App);
 
-    /// The request picked in the list: its pipeline and approvals, and with `viewed` (the head you viewed, the one
-    /// now) what changed since.
-    fn read_preview(&self, request: &Mr, viewed: Option<(git2::Oid, git2::Oid)>, cx: &mut App);
+    /// The request picked in the list: its pipeline and approvals, and for a merged one whether its branch is gone.
+    fn read_preview(&self, request: &Mr, cx: &mut App);
 
     /// Where merging the open request stands, read again; the merge sent; the host's rebase; the merge when the
     /// pipeline succeeds cancelled.
@@ -1056,6 +1059,10 @@ pub trait Requests {
     /// The data of a note's place on request `number` (`DESCRIPTION_PLACE`): paragraph `k` of its description,
     /// from 1, or with 0 the request.
     fn description_place(&self, number: u64, k: u32, cx: &App) -> Option<String>;
+    /// Overview goes to its end, where a new discussion is written.
+    fn overview_end(&self, cx: &App);
+    /// Whether the request on screen is your own draft: nothing of a review stands in its bar.
+    fn your_draft(&self, cx: &App) -> bool;
     /// Saves `edits` to request `number` on its host, what shows of it changed once it is taken; `done` told
     /// either way. False without a host.
     fn edit(&self, number: u64, edits: Edits, done: Answered, cx: &mut App) -> bool;

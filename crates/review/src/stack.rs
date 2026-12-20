@@ -17,9 +17,10 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 /// The room between two files' cards.
-pub const CARD_GAP: f32 = 16.;
+pub const CARD_GAP: f32 = 12.;
 /// The card's inset from the sides of the diff.
-pub const CARD_MARGIN: f32 = 6.;
+/// With the pane's own border of 2, 14 in from its edge.
+pub const CARD_MARGIN: f32 = 12.;
 pub const CARD_RADIUS: f32 = 8.;
 
 pub struct Block {
@@ -223,41 +224,36 @@ impl Review {
         div()
             .id(id("file-header"))
             .w_full()
-            .pt(px(if first || stuck { 4. } else { CARD_GAP }))
+            .pt(px(if first || stuck { 0. } else { CARD_GAP }))
             .px(px(CARD_MARGIN))
             .child(
                 div()
                     .w_full()
-                    .h(px(40.))
-                    .pl(px(6.))
-                    .pr(px(8.))
+                    .h(px(37.))
+                    .px(px(12.))
                     .flex()
                     .items_center()
                     .gap_2()
                     .rounded_t(px(CARD_RADIUS))
                     .when(folded, |s| s.rounded_b(px(CARD_RADIUS)))
                     .border_1()
-                    .when(!folded && !stuck, |s| s.border_b_0())
                     .when(stuck, |s| s.shadow_md())
                     // Every card framed alike, as Design draws them: the files' list lights the current one.
                     .border_color(theme::island_border())
-                    .bg(theme::panel())
+                    // Over the card's own ground, so the rows never show through it while it is stuck.
+                    .bg(theme::panel().blend(theme::overlay(2)))
                     .font_family(theme::ui_font())
                     .text_size(px(13.))
                     .cursor_pointer()
-                    .hover(|s| s.bg(theme::hover()))
+                    .hover(|s| s.bg(theme::panel().blend(theme::overlay(5))))
                     .child(
                         div()
-                            .size(px(24.))
-                            .flex()
+                            .size(px(14.))
                             .flex_none()
-                            .items_center()
-                            .justify_center()
-                            .rounded(px(6.))
                             // The chevron turns as the card folds or opens (#56, 9).
                             .child(artoo_ui_kit::motion::toward(
                                 artoo_ui_kit::icons::icon("chevron")
-                                    .size(px(16.))
+                                    .size(px(14.))
                                     .text_color(theme::muted()),
                                 "card-chevron",
                                 !folded,
@@ -294,7 +290,7 @@ impl Review {
                         div()
                             .flex_none()
                             .flex()
-                            .gap_1()
+                            .gap(px(6.))
                             .text_size(px(12.))
                             .child(
                                 div()
@@ -355,6 +351,7 @@ impl Review {
                             .flex_none()
                             .flex()
                             .items_center()
+                            .gap_2()
                             .children(chip)
                             .child(
                                 crate::reviewed::viewed_box(
@@ -637,9 +634,7 @@ impl Review {
                     .border_l_1()
                     .border_r_1()
                     .border_color(border)
-                    .when(last, |s| {
-                        s.border_b_1().rounded_b(px(CARD_RADIUS)).pb(px(4.))
-                    })
+                    .when(last, |s| s.border_b_1().rounded_b(px(CARD_RADIUS)))
                     .child(row),
             )
             .into_any_element()

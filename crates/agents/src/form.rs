@@ -3,8 +3,14 @@
 //! What a click asks is the tab's (`FormEvent`): the answer goes to the drafts, the composer writes the rest.
 
 use crate::review::{Answered, Comment, Form, State};
-use artoo_ui_kit::{ROW_RADIUS, hover, keys, motion, px, theme};
-use gpui::{AnyElement, FontWeight, div, prelude::*};
+use artoo_ui_kit::components::{Kind, Size, button, button_off};
+use artoo_ui_kit::{ROW_RADIUS, hover, keys, px, theme};
+use gpui::{AnyElement, div, prelude::*};
+
+/// Where a note's words start: the 20 px face and the gap after it.
+const TEXT_COLUMN: f32 = 30.;
+/// Where a choice's mark stands, past its key: the note's field and the foot start there.
+const MARK: f32 = 30.;
 
 /// What a click on a form asks, the contract's.
 pub use artoo_agents_api::view::{FormEvent, OnForm};
@@ -32,41 +38,37 @@ pub fn record(form: &Form, answered: Option<&Answered>) -> AnyElement {
     let many = form.kind.many();
     // Plain rows, no box (Design round 70, C2): the pick is said again as your own note under them.
     div()
-        .ml(px(38.))
-        .mr(px(12.))
-        .mb(px(10.))
+        .ml(px(TEXT_COLUMN))
+        .mt(px(4.))
+        .mb(px(4.))
         .flex()
         .flex_col()
-        .gap(px(6.))
+        .gap(px(1.))
         .children(rows.into_iter().map(|(label, on, nth)| {
             div()
+                .min_h(px(30.))
+                .px(px(8.))
                 .flex()
                 .items_center()
                 .gap(px(10.))
-                .text_color(if on { theme::text() } else { theme::faint() })
+                .text_color(if on { theme::text() } else { theme::body() })
                 .child(match nth {
-                    Some(n) => div()
-                        .w(px(14.))
-                        .flex_none()
-                        .text_size(px(11.))
-                        .child(n.to_string()),
-                    None => div()
-                        .size(px(10.))
-                        .flex_none()
-                        .rounded(px(if many { 2. } else { 5. }))
-                        .border_1()
-                        .border_color(if on { theme::accent() } else { theme::faint() })
-                        .when(on, |s| s.bg(theme::accent())),
+                    Some(n) => key(&n.to_string()),
+                    None if many => artoo_ui_kit::components::checkbox(on),
+                    None => artoo_ui_kit::components::radio(on),
                 })
-                .child(hover::cut(
-                    gpui::SharedString::from(format!("answer-{label}")),
-                    label,
-                ))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(artoo_ui_kit::markdown::line_with_code(&label)),
+                )
         }))
         .children(answered.is_none().then(|| {
             div()
-                .text_size(px(11.))
-                .text_color(theme::faint())
+                .px(px(8.))
+                .text_size(px(12.))
+                .text_color(theme::quiet())
                 .child("Not answered — the agent asked again")
         }))
         .into_any_element()
@@ -168,126 +170,126 @@ fn form_at(
             .into_any_element()
     });
     let (call, note, only) = (on.clone(), on.clone(), on);
-    let button = |idn: (&'static str, usize), label: String, primary: bool| {
-        div()
-            .id(idn)
-            .h(px(artoo_ui_kit::height::ROW))
-            .px(px(10.))
-            .flex()
-            .items_center()
-            .gap_2()
-            .rounded(px(ROW_RADIUS))
-            .cursor_pointer()
-            .text_size(px(12.))
-            .when(primary, |s| {
-                s.bg(theme::accent())
-                    .text_color(theme::on_accent())
-                    .font_weight(FontWeight::SEMIBOLD)
-            })
-            .when(!primary, |s| {
-                s.border_1()
-                    .border_color(theme::island_border())
-                    .hover(|s| s.bg(theme::hover()))
-            })
-            .child(label)
+    let many = form.is_some_and(|f| f.kind.many());
+    // The ones the agent ticked itself go as they are.
+    let ticked = form
+        .filter(|_| many && !answered)
+        .map_or(0, |f| f.choices().iter().filter(|o| o.on).count());
+    let picked = match answered {
+        true => answer.picks.len(),
+        false => ticked,
     };
     Some(
         div()
-            // Under the question's text, no box of its own (Design round 90, A5: `.ix-af`).
-            .when(!bare, |s| s.mx(px(12.)).mt(px(4.)).mb(px(10.)).ml(px(30.)))
+            // Under the question's text, no box of its own (The Design's `.chs`).
+            .when(!bare, |s| s.ml(px(TEXT_COLUMN)).mt(px(4.)).mb(px(2.)))
             .flex()
             .flex_col()
-            .gap(px(2.))
+            .gap(px(1.))
             .children(rows)
             .children(own)
-            // The last choice, and a line that is always there (L1): `0 Up to you`, who decides at its end (Design
-            // round 90, A5: `.aopt.up`).
+            // The last choice, and a line that is always there (L1): `0 Up to you`, who decides then under it.
             .child(
                 div()
                     .id(("form-call", id as usize))
-                    .h(px(28.))
+                    .min_h(px(42.))
                     .px(px(8.))
                     .flex()
                     .items_center()
-                    .gap(px(8.))
+                    .gap(px(10.))
                     .rounded(px(ROW_RADIUS))
                     .cursor_pointer()
                     .hover(|s| s.bg(theme::hover()))
-                    .when(answer.your_call, |s| {
-                        s.bg(gpui::Rgba {
-                            a: 0.08,
-                            ..theme::accent()
-                        })
+                    .text_color(match answer.your_call {
+                        true => theme::text(),
+                        false => theme::body(),
                     })
                     .child(key("0"))
                     .child(mark(answer.your_call, false))
-                    .child("Up to you")
                     .child(
                         div()
-                            .ml_auto()
-                            .text_size(px(11.5))
-                            .text_color(theme::faint())
-                            .child(format!("{} decides", agent.unwrap_or("The agent"))),
+                            .flex()
+                            .flex_col()
+                            .child(div().line_height(px(20.)).child("Up to you"))
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .line_height(px(16.))
+                                    .text_color(theme::quiet())
+                                    .child(format!("{} decides", agent.unwrap_or("The agent"))),
+                            ),
                     )
                     .on_click(move |_, _, cx| {
                         call(FormEvent::Pick(id, None), cx);
                     }),
             )
-            // The note and the send in one row (Design round 75 D2): one field, one button that says what it sends —
-            // the answer with a choice, the note alone without one.
+            // The note in a field, and under it one button that says what it sends — the answer with a choice, the
+            // note alone without one — with how many are picked.
             .child(
                 div()
-                    .mt(px(4.))
+                    .id(("form-note", id as usize))
+                    .mt(px(6.))
+                    .ml(px(MARK))
+                    .min_h(px(28.))
+                    .px(px(10.))
+                    .py(px(3.))
                     .flex()
                     .items_center()
-                    .gap(px(6.))
-                    .child(
+                    .rounded(px(ROW_RADIUS))
+                    .border_1()
+                    .border_color(theme::border())
+                    .bg(theme::overlay(2))
+                    .cursor_text()
+                    .text_size(px(12.))
+                    .tooltip_show_delay(hover::LONG)
+                    .tooltip(|_, cx| {
+                        cx.new(|_| hover::Tip("Add a note to your answer  ⇧N"))
+                            .into()
+                    })
+                    .child(if answer.note.is_empty() {
                         div()
-                            .id(("form-note", id as usize))
-                            .flex_1()
-                            .min_w_0()
-                            .min_h(px(28.))
-                            .px(px(10.))
-                            .py(px(4.))
-                            .flex()
-                            .items_center()
-                            .rounded(px(ROW_RADIUS))
-                            .border_1()
-                            .border_color(theme::island_border())
-                            .bg(theme::editor())
-                            .cursor_text()
+                            .text_color(theme::muted())
+                            .child("Anything to add \u{2014} optional")
+                    } else {
+                        div().child(answer.note.clone())
+                    })
+                    .on_click(move |_, _, cx| {
+                        note(FormEvent::Note(id), cx);
+                    }),
+            )
+            .child(
+                div()
+                    .mt(px(8.))
+                    .ml(px(MARK))
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .child({
+                        let words = if chose { "Send answer" } else { "Send" };
+                        let key = ("form-all", id as usize);
+                        match answered || ticked > 0 {
+                            true => button(key, Kind::Agent, Size::Bar)
+                                .child(words)
+                                // Its key only while ⌘ is held (Design round 76 A1).
+                                .child(keys::caps("↵", keys::On::Plain))
+                                .on_click(move |_, _, cx| {
+                                    only(
+                                        match answered {
+                                            true => FormEvent::SendOnly(id),
+                                            false => FormEvent::Approve(id),
+                                        },
+                                        cx,
+                                    );
+                                }),
+                            false => button_off(key, Kind::Agent, Size::Bar).child(words),
+                        }
+                    })
+                    .children((many && picked > 0).then(|| {
+                        div()
                             .text_size(px(12.))
-                            .tooltip_show_delay(hover::LONG)
-                            .tooltip(|_, cx| {
-                                cx.new(|_| hover::Tip("Add a note to your answer  ⇧N"))
-                                    .into()
-                            })
-                            .child(if answer.note.is_empty() {
-                                div().text_color(theme::faint()).child("Anything to add?")
-                            } else {
-                                div().child(answer.note.clone())
-                            })
-                            .on_click(move |_, _, cx| {
-                                note(FormEvent::Note(id), cx);
-                            }),
-                    )
-                    .child(
-                        button(
-                            ("form-all", id as usize),
-                            if chose { "Send answer" } else { "Send" }.to_owned(),
-                            true,
-                        )
-                        // Its key only while ⌘ is held (Design round 76 A1).
-                        .child(keys::caps("↵", keys::On::Plain))
-                        .flex_none()
-                        .h(px(28.))
-                        .when(!answered, |s| s.opacity(0.5))
-                        .when(answered, |s| {
-                            s.on_click(move |_, _, cx| {
-                                only(FormEvent::SendOnly(id), cx);
-                            })
-                        }),
-                    ),
+                            .text_color(theme::quiet())
+                            .child(format!("{picked} picked"))
+                    })),
             )
             .into_any_element(),
     )
@@ -461,7 +463,8 @@ fn option_rows(
                 .gap(px(4.))
                 .px(px(8.))
                 .py(px(5.))
-                .min_h(px(28.))
+                .min_h(px(30.))
+                .text_color(if on { theme::text() } else { theme::body() })
                 .justify_center()
                 .rounded(px(ROW_RADIUS))
                 .cursor_pointer()
@@ -470,7 +473,7 @@ fn option_rows(
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(8.))
+                        .gap(px(10.))
                         .child(key(&(place + 1).to_string()))
                         .children((!order_kind).then(|| mark(on, many)))
                         // The label and its detail stacked, both wrapping inside the row: a detail of a few
@@ -543,45 +546,8 @@ fn option_rows(
                         pick(FormEvent::Pick(id, Some(i)), cx);
                     })
                 });
-            // Each option a plain row; the one picked lights up (#56, 17), its fill the accent's tint (Design round 90,
-            // A5: `.aopt.on`).
-            // Both laid on the card first: a see-through fill (Linear's hover is white at 4 %) taken as opaque would be
-            // white.
-            let card = theme::panel();
-            let over = |c: gpui::Rgba| gpui::Rgba {
-                r: c.r * c.a + card.r * (1. - c.a),
-                g: c.g * c.a + card.g * (1. - c.a),
-                b: c.b * c.a + card.b * (1. - c.a),
-                a: 1.,
-            };
-            let (from, lit) = (
-                over(gpui::Rgba {
-                    a: 0.,
-                    ..theme::hover()
-                }),
-                over(gpui::Rgba {
-                    a: 0.08,
-                    ..theme::accent()
-                }),
-            );
-            Some(
-                motion::toward(
-                    row,
-                    ("form-option-on", id as usize * 64 + i),
-                    on,
-                    false,
-                    motion::FAST,
-                    move |row, v| {
-                        row.bg(gpui::Rgba {
-                            r: from.r + (lit.r - from.r) * v,
-                            g: from.g + (lit.g - from.g) * v,
-                            b: from.b + (lit.b - from.b) * v,
-                            a: 1.,
-                        })
-                    },
-                )
-                .into_any_element(),
-            )
+            // Each option a plain row: its mark says it is picked, no fill (The Design's `.ch-r`).
+            Some(row.into_any_element())
         })
         .collect()
 }
@@ -589,12 +555,12 @@ fn option_rows(
 /// An option's number, the key that picks it (Design round 90, A5: `.ao-n`).
 fn key(n: &str) -> gpui::Div {
     div()
-        .w(px(14.))
+        .w(px(12.))
         .flex_none()
         .flex()
         .items_center()
         .justify_center()
         .text_size(px(11.))
-        .text_color(theme::faint())
+        .text_color(theme::quiet())
         .child(n.to_string())
 }

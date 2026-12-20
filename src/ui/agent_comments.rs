@@ -3,8 +3,9 @@
 //! line as a thread. What is done to them — kept, placed in a file against its text, their lines followed — is the
 //! agents' (`Agents`); the tab hears them changed (`on_comments`).
 
-use super::composer::{Change, Compose, Target, edit_button};
-use super::discussion::{self, Kind, Source};
+use super::composer::{Change, Compose, Target};
+use super::discussion::{self, Source};
+use super::hover::Hover;
 use super::markdown;
 use super::px;
 use super::typing::Input;
@@ -335,7 +336,7 @@ impl Workspace {
         let open = self.toggled_agent.contains(&id) == resolved;
         let selecting = self.selecting(this.clone());
         let (fold, delete, raw) = (this.clone(), this.clone(), this.clone());
-        let (editing, menu) = (this.clone(), this.clone());
+        let (editing, edits, menu) = (this.clone(), this.clone(), this.clone());
         let asking = this;
         let draft = comment.state == State::Draft;
         // The agent it is for, by its name.
@@ -363,9 +364,7 @@ impl Workspace {
             // A strip across the card's top, a line under it (Design round 90, A5).
             div()
                 .id(("agent-bar", id))
-                .mx(px(-14.))
-                .mt(px(-10.))
-                .mb(px(10.))
+                .mt(px(-12.))
                 .px(px(14.))
                 .h(px(36.))
                 .flex()
@@ -388,13 +387,14 @@ impl Workspace {
             div()
                 .id(("agent-bar", id))
                 .group(hover.clone())
+                .px(px(14.))
                 .flex()
                 .items_center()
-                .gap(px(8.))
-                .h(px(28.))
+                .gap(px(10.))
+                .h(px(20.))
                 .cursor_pointer()
                 // Your draft is your comment, under your face (Design round 70 C1).
-                .child(discussion::avatar(&self.me, true, 22.))
+                .child(discussion::avatar(&self.me, true, 20.))
                 // A draft is yours: You beside the agent's face, when after it (its dashed circle, at the far end, says
                 // it is not sent); once sent, to whom.
                 .child(if draft {
@@ -402,23 +402,17 @@ impl Workspace {
                         .flex_none()
                         .flex()
                         .items_center()
-                        .gap(px(6.))
+                        .gap(px(10.))
                         .child(
                             div()
                                 .text_size(px(13.))
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .font_weight(gpui::FontWeight::MEDIUM)
                                 .text_color(theme::text())
                                 .child("You"),
                         )
                         // Whom it is for and that it waits, as tags (Design round 70 C1).
                         .child(note_tag("To your agent", true))
                         .child(note_tag("Draft", false))
-                        .children((open && comment.written > 0).then(|| {
-                            div()
-                                .text_size(px(12.))
-                                .text_color(theme::muted())
-                                .child(format!("· {}", super::format::short_ago(comment.written)))
-                        }))
                         .into_any_element()
                 } else {
                     // Sent, still yours: You, and whom it went to as a tag (Design round 70 C2).
@@ -426,15 +420,25 @@ impl Workspace {
                         .flex_none()
                         .flex()
                         .items_center()
-                        .gap(px(6.))
+                        .gap(px(10.))
                         .child(
                             div()
                                 .text_size(px(13.))
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .font_weight(gpui::FontWeight::MEDIUM)
                                 .text_color(theme::text())
                                 .child("You"),
                         )
                         .child(note_tag(format!("To {to}"), true))
+                        .child(
+                            div()
+                                .ml(px(-2.))
+                                .text_size(px(12.))
+                                .text_color(theme::muted())
+                                .child(match sent_at {
+                                    Some(t) => format!("sent {t}"),
+                                    None => "sent".to_owned(),
+                                }),
+                        )
                         .into_any_element()
                 })
                 .child(if open {
@@ -466,95 +470,77 @@ impl Workspace {
                                         .ok();
                                 })
                         }))
-                        .child(edit_button(
-                            ("edit-agent", id),
-                            None,
-                            true,
-                            Change::Agent(id),
-                            editing.clone(),
-                        ))
+                        .child(
+                            artoo_ui_kit::components::icon_button(
+                                ("edit-agent", id),
+                                "pencil",
+                                artoo_ui_kit::components::Size::Row,
+                            )
+                            .tip("Edit")
+                            .on_click(move |_, _, cx| {
+                                cx.stop_propagation();
+                                edits
+                                    .update(cx, |this, cx| this.start_edit(Change::Agent(id), cx))
+                                    .ok();
+                            }),
+                        )
                         .child(
                             // A trash is the danger's, everywhere (the owner, 2026-11-27): its glyph red, unfilled, as
                             // Design's note draws it (round 70 C1).
-                            div()
-                                .id(("delete-comment", id))
-                                .h(px(22.))
-                                .px(px(5.))
-                                .flex()
-                                .items_center()
-                                .rounded(px(6.))
-                                .cursor_pointer()
-                                .hover(|s| s.bg(theme::danger_bg()))
-                                .child(
-                                    super::icons::icon("trash")
-                                        .size(px(14.))
-                                        .text_color(theme::danger_text()),
-                                )
-                                .tooltip_show_delay(super::hover::LONG)
-                                .tooltip(move |_, cx| {
-                                    cx.new(|_| {
-                                        super::hover::Tip(match erase_kind {
-                                            Erase::Delete => "Delete",
-                                            Erase::Withdraw => "Take back",
-                                            Erase::Archive => "Archive",
-                                        })
-                                    })
-                                    .into()
-                                })
-                                .on_click(move |_, _, cx| {
-                                    cx.stop_propagation();
-                                    erase
-                                        .update(cx, |this, cx| {
-                                            this.erase_comment(id, erase_kind, cx)
-                                        })
-                                        .ok();
-                                }),
-                        ),
-                )
-                .child(if draft {
-                    div()
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .gap(px(6.))
-                        .child(
-                            discussion::icon_button(
-                                ("send-agent", id),
-                                "send",
-                                "Send",
-                                None,
-                                None,
-                                Kind::Primary(theme::agent()),
-                                false,
+                            artoo_ui_kit::components::button(
+                                ("delete-comment", id),
+                                artoo_ui_kit::components::Kind::Quiet,
+                                artoo_ui_kit::components::Size::Row,
                             )
-                            .h(px(22.))
+                            .w(px(24.))
+                            .px(px(0.))
+                            .child(
+                                super::icons::icon("trash")
+                                    .size(px(16.))
+                                    .text_color(theme::danger_text()),
+                            )
                             .tooltip_show_delay(super::hover::LONG)
                             .tooltip(move |_, cx| {
                                 cx.new(|_| {
-                                    super::hover::TipOwned("Send only this one to Claude".into())
+                                    super::hover::Tip(match erase_kind {
+                                        Erase::Delete => "Delete",
+                                        Erase::Withdraw => "Take back",
+                                        Erase::Archive => "Archive",
+                                    })
                                 })
                                 .into()
                             })
                             .on_click(move |_, _, cx| {
                                 cx.stop_propagation();
-                                send.update(cx, |this, cx| this.send_agent(vec![id], cx))
+                                erase
+                                    .update(cx, |this, cx| this.erase_comment(id, erase_kind, cx))
                                     .ok();
                             }),
+                        ),
+                )
+                .children(draft.then(|| {
+                    div().flex_none().ml(px(-4.)).flex().items_center().child(
+                        artoo_ui_kit::components::button_with(
+                            ("send-agent", id),
+                            artoo_ui_kit::components::Kind::Agent,
+                            artoo_ui_kit::components::Size::Row,
+                            Some("send"),
+                            "Send",
                         )
-                        .into_any_element()
-                } else {
-                    div()
-                        .flex_none()
-                        .whitespace_nowrap()
-                        .text_right()
-                        .text_size(px(11.))
-                        .text_color(theme::faint())
-                        .child(match sent_at {
-                            Some(t) => format!("sent {t}"),
-                            None => "sent".to_owned(),
+                        .tooltip_show_delay(super::hover::LONG)
+                        .tooltip(move |_, cx| {
+                            cx.new(|_| {
+                                super::hover::TipOwned("Send only this one to Claude".into())
+                            })
+                            .into()
                         })
-                        .into_any_element()
-                })
+                        .on_click(move |_, _, cx| {
+                            cx.stop_propagation();
+                            send.update(cx, |this, cx| this.send_agent(vec![id], cx))
+                                .ok();
+                        }),
+                    )
+                }))
                 // A double click folds or opens it once, as one click does.
                 .on_click(move |e: &gpui::ClickEvent, _, cx| {
                     if e.click_count() > 1 {
@@ -592,17 +578,23 @@ impl Workspace {
         // In the Inbox your note under your face, the head being its place (Design round 90, A5).
         let body = match answer {
             true => discussion::your_note(words),
-            false => div().pb(px(6.)).pl(px(30.)).child(words),
+            false => div()
+                .pb(px(4.))
+                .pl(px(30.))
+                .text_color(theme::body())
+                .child(words),
         };
         // The last question is answered under it while the comment is open; an earlier one, or
         // the last once it is done, shows its form as it was answered.
         let last = comment.replies.len().saturating_sub(1);
         let asking_now = comment.open();
-        // Claude's name wherever the chat has one; `Agent` only when it has none.
-        let agent_name = comment
-            .sent
-            .as_ref()
-            .and_then(|s| s.title.split(" · ").next().map(str::to_owned))
+        // The agent's name, as the tag over your words says it; a chat gone, by its title.
+        let agent_name = self
+            .agent_name_of(comment, cx)
+            .or_else(|| {
+                let sent = comment.sent.as_ref()?;
+                sent.title.split(" \u{b7} ").next().map(str::to_owned)
+            })
             .filter(|n| !n.is_empty())
             .unwrap_or_else(|| "Agent".to_owned());
         let replies = comment.replies.iter().enumerate().map(|(ix, reply)| {
@@ -616,14 +608,7 @@ impl Workspace {
             let yours = answered
                 .map(|a| a.said(asked))
                 .filter(|said| !said.is_empty())
-                .map(|said| {
-                    discussion::your_note(
-                        div()
-                            .text_color(theme::text())
-                            .child(said)
-                            .into_any_element(),
-                    )
-                });
+                .map(|said| discussion::your_note(div().child(said).into_any_element()));
             div()
                 .flex()
                 .flex_col()
@@ -651,7 +636,7 @@ impl Workspace {
         let answer_box = answering
             .then(|| self.reply_editor(asking, cx))
             .flatten()
-            .map(|editor| div().ml(px(52.)).mr(px(12.)).mb(px(10.)).child(editor));
+            .map(|editor| div().ml(px(30.)).mt(px(4.)).mb(px(2.)).child(editor));
         let on_thread = comment.thread.is_some().then(|| {
             div()
                 .mx(px(12.))
@@ -661,12 +646,11 @@ impl Workspace {
                 .child("🔒 On a discussion")
         });
         // Under a draft, a line to add to it (Design round 70 C1, `.reply`): a click opens its words to edit.
-        let add_to = (draft && !answer && !being_edited).then(|| {
+        let adds = draft && !answer && !being_edited;
+        let add_to = adds.then(|| {
             let start = editing.clone();
             div()
                 .id(("agent-add-to", id))
-                .mx(px(-14.))
-                .mt(px(4.))
                 .h(px(41.))
                 .pl(px(14.))
                 .pr(px(8.))
@@ -692,17 +676,27 @@ impl Workspace {
         let notes = div()
             .flex()
             .flex_col()
-            .children(on_thread)
-            .child(body)
+            // Each part keeps its own 14 from the edge: what folds is cut at its own box, and the rule over the line to
+            // add runs across the card.
+            .child(div().px(px(14.)).children(on_thread).child(body))
             .children(add_to)
-            .children(replies)
-            .children(form)
-            .children(answer_box);
+            .child(
+                div()
+                    .px(px(14.))
+                    .flex()
+                    .flex_col()
+                    .children(replies)
+                    .children(form)
+                    .children(answer_box),
+            )
+            // Where the thread ends with a note or a form; the line to add to a draft ends it itself.
+            .when(!adds, |s| s.pb(px(8.)));
         div()
             .w_full()
             .pl(px(indent))
             .pr(px(12.))
-            .py(px(6.))
+            .pt(px(10.))
+            .pb(px(12.))
             // Its right click: the comment's menu (Edit, copy, Stop listening, Archive, Delete).
             .on_mouse_down(
                 gpui::MouseButton::Right,
@@ -722,7 +716,8 @@ impl Workspace {
                     .border_1()
                     .border_color(theme::island_border())
                     .rounded(px(8.))
-                    .pl(px(14.))
+                    .px(px(0.))
+                    .when(!open, |d| d.pb(px(12.)))
                     .when(answer, |d| d.max_w_full())
                     // Where `Open in Changes` took the reviewer: lit for a moment (#220).
                     .when(self.lit == Some(id), |d| {
@@ -769,4 +764,5 @@ fn note_tag(words: impl Into<gpui::SharedString>, agent: bool) -> gpui::Stateful
         words,
         agent.then(theme::agent),
     )
+    .when(!agent, |s| s.text_color(theme::body()))
 }

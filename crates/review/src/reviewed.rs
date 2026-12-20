@@ -576,21 +576,19 @@ pub fn viewed_box(
     ticked: bool,
     cap: bool,
 ) -> gpui::Stateful<gpui::Div> {
-    use artoo_ui_kit::{ROW_RADIUS, px, theme};
+    use artoo_ui_kit::{px, theme};
     use gpui::{ParentElement, Styled, div, prelude::*};
     div()
         .id(id)
         .flex_none()
         .h(px(24.))
-        .px(px(6.))
         .flex()
         .items_center()
         .gap(px(6.))
-        .rounded(px(ROW_RADIUS))
         .text_size(px(12.))
         .text_color(theme::muted())
         .cursor_pointer()
-        .hover(|s| s.bg(theme::hover()).text_color(theme::text()))
+        .hover(|s| s.text_color(theme::text()))
         .child(artoo_ui_kit::components::checkbox(ticked))
         .child(word)
         .when(cap, |d| {
@@ -703,12 +701,11 @@ impl Review {
 
     /// The steps file `ix` changed through while the diff is what changed since the version you viewed (Design round
     /// 87, D1): `v2 → v3` on its card, before the counts, each version a code chip; gone once it is reviewed again.
-    /// The list's rows keep `since_chip`.
     pub fn since_step(&self, ix: usize) -> Option<gpui::Stateful<gpui::Div>> {
         use artoo_ui_kit::hover::Hover;
         use artoo_ui_kit::{icons, px, theme, tokens};
         use gpui::{FontWeight, ParentElement, Styled, div, prelude::*};
-        let from = self.since?.version;
+        let from = self.since.as_ref()?.version;
         let to = match &self.diff.as_ref()?.header {
             Header::Versions { to, .. } => to.number,
             _ => return None,
@@ -728,6 +725,7 @@ impl Review {
         (self.review_state(ix) != Some(State::Done)).then(|| {
             div()
                 .id(("since-step", ix))
+                .mr(px(10.))
                 .flex_none()
                 .flex()
                 .items_center()
@@ -746,49 +744,25 @@ impl Review {
     /// `↻` beside file `ix`'s name where marks are a Viewed box and it changed since it was ticked (#209); on a
     /// request's card the since step says it instead (`since_step`).
     pub fn ticked_chip(&self, ix: usize) -> Option<gpui::Stateful<gpui::Div>> {
-        self.since.is_none().then(|| self.since_chip(ix)).flatten()
-    }
-
-    /// `↻ v2` beside file `ix`'s name while the diff is what changed since the version you viewed (#187, Design A1):
-    /// the icon and the version, no word; it goes once the file is read again. Where marks are a Viewed box, `↻` beside
-    /// a file ticked and changed since (#209).
-    pub fn since_chip(&self, ix: usize) -> Option<gpui::Stateful<gpui::Div>> {
         use artoo_ui_kit::hover::Hover;
         use artoo_ui_kit::{px, theme};
         use gpui::{ParentElement, Styled, div, prelude::*};
-        if self.since.is_none() && self.viewing() && self.review_state(ix) == Some(State::Stale) {
-            return Some(
-                div()
-                    .id(("since-chip", ix))
-                    .flex_none()
-                    .size(px(18.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded_full()
-                    .border_1()
-                    .border_color(theme::accent_mark())
-                    .text_size(px(11.))
-                    .text_color(theme::accent_text())
-                    .child("↻")
-                    .tip("Changed since you ticked it"),
-            );
-        }
-        let n = self.since?.version;
-        (self.review_state(ix) != Some(State::Done)).then(|| {
+        let changed = self.viewing() && self.review_state(ix) == Some(State::Stale);
+        (self.since.is_none() && changed).then(|| {
             div()
                 .id(("since-chip", ix))
                 .flex_none()
-                .px(px(6.))
-                .h(px(18.))
+                .size(px(18.))
                 .flex()
                 .items_center()
+                .justify_center()
                 .rounded_full()
-                .bg(theme::warning_bg())
+                .border_1()
+                .border_color(theme::accent_mark())
                 .text_size(px(11.))
-                .text_color(theme::warning())
-                .child(format!("↻ v{n}"))
-                .tip(format!("Changed since v{n}, the version you viewed"))
+                .text_color(theme::accent_text())
+                .child("↻")
+                .tip("Changed since you ticked it")
         })
     }
 

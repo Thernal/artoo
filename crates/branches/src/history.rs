@@ -100,7 +100,7 @@ pub struct History {
     /// The version you read of the request open, kept while it stays open (#187).
     pub kept_read: Option<crate::since::KeptRead>,
     /// How many files the request open's whole diff lists, read once for its sides (base, head) (#187).
-    pub whole: Option<((git2::Oid, git2::Oid), usize)>,
+    pub whole: Option<((git2::Oid, git2::Oid), Vec<artoo_core::git::FileStat>)>,
     /// The main line's page shows its Changes tab, not its Commits (#208).
     pub main_changes: bool,
     /// A branch's commit is on its Overview tab, not its Changes.
@@ -819,9 +819,9 @@ impl artoo_branches_api::Branches for Handle {
         self.0.upgrade()?.read(cx).range_pick(range, &*review, cx)
     }
 
-    fn unchanged(&self, files: usize, cx: &gpui::App) -> Option<usize> {
+    fn still(&self, cx: &gpui::App) -> Option<Vec<artoo_core::git::FileStat>> {
         let review = self.review()?;
-        self.0.upgrade()?.read(cx).unchanged(files, &*review, cx)
+        self.0.upgrade()?.read(cx).still(&*review, cx)
     }
 
     fn keep_read(&self, cx: &mut gpui::App) {

@@ -128,7 +128,7 @@ pub fn panel(width: f32, sections: Vec<AnyElement>, open_lists: usize) -> Div {
         .flex_none()
         .h_full()
         // The Design's `.cside`: its first header 10 under its top, 3 of them the header's own.
-        .pt(px(4.))
+        .pt(px(7.))
         .children(sections)
         // Everything folded: the sections sit at the top.
         .when(open_lists == 0, |s| s.child(div().flex_1()))

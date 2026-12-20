@@ -8,9 +8,9 @@ use artoo_core::route::Route;
 use artoo_shell_api::Frame;
 use artoo_ui_kit::format;
 use artoo_ui_kit::hover::{self, Hover, RowTip};
-use artoo_ui_kit::{island, px, row, theme};
+use artoo_ui_kit::{island, px, theme};
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Entity, MouseButton, MouseDownEvent, Render,
+    AnyElement, App, ClickEvent, Context, Entity, FontWeight, MouseButton, MouseDownEvent, Render,
     SharedString, Window, div, prelude::*,
 };
 use std::rc::{Rc, Weak};
@@ -210,41 +210,33 @@ impl History {
                     let stats = stat.map(|(_, added, removed)| {
                         div()
                             .flex()
-                            .gap_1()
+                            .gap(px(6.))
+                            .line_height(px(16.))
                             .child(div().text_color(theme::added()).child(format!("+{added}")))
                             .child(
                                 div()
-                                    .text_color(theme::removed())
+                                    .text_color(theme::danger_text())
                                     .child(format!("−{removed}")),
                             )
                     });
                     // How much of it you viewed (#209).
                     let viewed = (self.viewed.get(&c.id))
                         .and_then(|&(done, total)| crate::side::viewed_word(done, total));
-                    row(("request-commit", ix), selected)
-                        .h(px(48.))
-                        .gap(px(10.))
-                        .px(px(10.))
+                    commit_row(("request-commit", ix), selected)
                         .child(
                             div()
                                 .flex_1()
                                 .min_w_0()
                                 .flex()
                                 .flex_col()
-                                .gap(px(2.))
+                                .gap(px(4.))
                                 .child(
                                     div()
                                         .flex()
                                         .items_center()
-                                        .gap(px(10.))
-                                        .child(
-                                            div()
-                                                .flex_none()
-                                                .font_family(theme::code_font())
-                                                .text_size(px(12.))
-                                                .text_color(theme::faint())
-                                                .child(format::short(c.id)),
-                                        )
+                                        .gap(px(18.))
+                                        .line_height(px(20.))
+                                        .child(sha_of(c.id))
                                         .child(
                                             hover::cut_in_row(
                                                 c.summary.clone(),
@@ -252,14 +244,17 @@ impl History {
                                                 &summary_cut,
                                             )
                                             .flex_1()
-                                            .min_w_0(),
+                                            .min_w_0()
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(theme::text()),
                                         ),
                                 )
                                 .child(
                                     div()
                                         .flex()
                                         .min_w_0()
-                                        .text_size(px(11.))
+                                        .text_size(px(12.))
+                                        .line_height(px(18.))
                                         .text_color(theme::muted())
                                         .child(
                                             hover::cut_in_row(
@@ -271,6 +266,14 @@ impl History {
                                         )
                                         .children(files.map(|f| {
                                             div().flex_none().whitespace_nowrap().child(f)
+                                        }))
+                                        .children(viewed.map(|w| {
+                                            div()
+                                                .flex_none()
+                                                .flex()
+                                                .whitespace_nowrap()
+                                                .child("\u{a0}· ")
+                                                .child(w.text_size(px(12.)))
                                         })),
                                 ),
                         )
@@ -280,11 +283,14 @@ impl History {
                                 .flex()
                                 .flex_col()
                                 .items_end()
-                                .gap(px(2.))
-                                .text_size(px(11.))
+                                .gap(px(4.))
+                                .text_size(px(12.))
                                 .children(stats)
-                                .children(viewed.map(|w| w.text_size(px(11.))))
-                                .child(format::time_cell(c.time).text_color(theme::faint())),
+                                .child(
+                                    format::time_cell(c.time)
+                                        .line_height(px(20.))
+                                        .text_color(theme::muted()),
+                                ),
                         )
                         .row_tip_cut(selected, tip)
                         // Its SHA, its message, its link (#162).
@@ -309,9 +315,63 @@ impl History {
         let rows = self.by_version(rows, &came, acts);
         let order = acts.clone();
         let oldest = self.oldest_first;
+        // Commits and their count, what is picked, and their order at the end (Design round 87, C1).
+        let head = div()
+            .flex_none()
+            .h(px(44.))
+            .pl(px(16.))
+            .pr(px(12.))
+            .border_b_1()
+            .border_color(theme::island_border())
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(
+                div()
+                    .id("commits-count")
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap(px(16.))
+                    .line_height(px(20.))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(theme::text())
+                            .child("Commits"),
+                    )
+                    .child(count_of(self.commits.len()))
+                    .children(run.map(|(newest, oldest)| {
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme::muted())
+                            .child(format!(
+                                "{} picked · ↵ reviews them as one",
+                                oldest - newest + 1
+                            ))
+                    }))
+                    .tip(
+                        "↵ opens one, esc comes back here · shift and a click picks a run of them",
+                    ),
+            )
+            .child(
+                artoo_ui_kit::components::select(
+                    "commits-order",
+                    if oldest {
+                        "Oldest first"
+                    } else {
+                        "Newest first"
+                    },
+                )
+                .on_click(move |e, _, cx| order(Act::CommitsOrder { at: e.position() }, cx)),
+            );
         island()
             .flex_1()
             .min_h_0()
+            .flex()
+            .flex_col()
+            .child(head)
             .child(
                 div()
                     .id("request-commits")
@@ -319,63 +379,55 @@ impl History {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
-                    .px(px(8.))
-                    .py(px(8.))
+                    .px(px(10.))
+                    .py(px(4.))
                     .child(self.widths.measure("commits"))
-                    .child(
-                        // Commits and their count, what is picked, and their order at the end (Design round 87, C1).
-                        div()
-                            .px(px(10.))
-                            .pb(px(6.))
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .child(
-                                div()
-                                    .id("commits-count")
-                                    .flex_1()
-                                    .min_w_0()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(6.))
-                                    .text_size(px(13.))
-                                    .child(
-                                        div()
-                                            .font_weight(gpui::FontWeight::MEDIUM)
-                                            .text_color(theme::text())
-                                            .child("Commits"),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_color(theme::faint())
-                                            .child(self.commits.len().to_string()),
-                                    )
-                                    .children(run.map(|(newest, oldest)| {
-                                        div().text_size(px(12.)).text_color(theme::faint()).child(
-                                            format!(
-                                                "· {} picked · ↵ reviews them as one",
-                                                oldest - newest + 1
-                                            ),
-                                        )
-                                    }))
-                                    .tip(
-                                        "↵ opens one, esc comes back here · shift and a click picks a run of them",
-                                    ),
-                            )
-                            .child(
-                                artoo_ui_kit::components::select(
-                                    "commits-order",
-                                    if oldest { "Oldest first" } else { "Newest first" },
-                                )
-                                .on_click(move |e, _, cx| {
-                                    order(Act::CommitsOrder { at: e.position() }, cx)
-                                }),
-                            ),
-                    )
                     .children(rows),
             )
             .into_any_element()
     }
+}
+
+/// A commit's row (The Design's `.lrow.mq-c`): two lines, 64 high with the gap under it, the picked one a card.
+fn commit_row(id: impl Into<gpui::ElementId>, on: bool) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .mb(px(4.))
+        .h(px(64.))
+        .flex_none()
+        .px(px(14.))
+        .flex()
+        .items_center()
+        .gap(px(12.))
+        .rounded(px(artoo_ui_kit::tokens::RADIUS_MD))
+        .border_1()
+        .cursor_pointer()
+        .map(|row| match on {
+            true => row.bg(theme::overlay(6)).border_color(theme::border()),
+            false => row
+                .border_color(gpui::transparent_black())
+                .hover(|s| s.bg(theme::overlay(4))),
+        })
+}
+
+/// A commit's short id in a row.
+fn sha_of(id: git2::Oid) -> gpui::Div {
+    div()
+        .flex_none()
+        .font_family(theme::code_font())
+        .text_size(px(12.))
+        .text_color(theme::secondary())
+        .child(format::short(id))
+}
+
+/// A count beside its name.
+fn count_of(n: usize) -> gpui::Div {
+    div()
+        .flex_none()
+        .text_size(px(12.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(theme::muted())
+        .child(n.to_string())
 }
 
 impl History {
@@ -434,20 +486,18 @@ impl History {
             out.push(
                 div()
                     .id(("commits-version", v.number))
+                    .h(px(34.))
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .px(px(10.))
-                    .pt(px(8.))
-                    .pb(px(4.))
-                    .text_size(px(12.))
-                    .text_color(theme::muted())
+                    .px(px(6.))
+                    .line_height(px(20.))
                     // A version that does not fold keeps the chevron's room, its badge in line with the others.
                     .child(
                         artoo_ui_kit::icons::icon(if open { "chevron" } else { "chevron-right" })
                             .size(px(12.))
                             .flex_none()
-                            .text_color(theme::faint())
+                            .text_color(theme::muted())
                             .when(!folds, |i| i.invisible()),
                     )
                     .when(folds, |d| {
@@ -457,28 +507,33 @@ impl History {
                     .child(
                         div()
                             .flex_none()
-                            .px(px(6.))
+                            .h(px(16.))
+                            .px(px(5.))
+                            .flex()
+                            .items_center()
                             .rounded(px(4.))
-                            .bg(theme::hover())
+                            .bg(theme::overlay(6))
                             .text_size(px(11.))
-                            .text_color(theme::text())
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(theme::body())
                             .child(format!("v{}", v.number)),
                     )
+                    // One no longer on the branch is quieter than one that is.
                     .child(
                         div()
                             .flex_none()
-                            .text_color(theme::text())
+                            .ml(px(2.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(match here {
+                                true => theme::body(),
+                                false => theme::quiet_on_card(),
+                            })
                             .child(format!("{kind} {}", format::when_word(v.time))),
                     )
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_color(theme::faint())
-                            .child(match mine.len() {
-                                0 => v.commits.to_string(),
-                                n => n.to_string(),
-                            }),
-                    )
+                    .child(count_of(match mine.len() {
+                        0 => v.commits,
+                        n => n,
+                    }))
                     .children(replaced.map(|n| {
                         let how = match format::reason(&n.reason) {
                             "amend" => "amended",
@@ -487,11 +542,13 @@ impl History {
                             "reset" => "reset",
                             _ => "pushed again",
                         };
-                        div()
+                        let said = format!("Replaced by v{}: {how}", n.number);
+                        hover::cut(("version-replaced", v.number as u64), said)
                             .flex_1()
                             .min_w_0()
-                            .text_color(theme::faint())
-                            .child(format!("Replaced by v{}: {how}", n.number))
+                            .ml(px(10.))
+                            .text_size(px(12.))
+                            .text_color(theme::quiet_on_card())
                     }))
                     .into_any_element(),
             );
@@ -535,48 +592,40 @@ impl History {
         (commits.iter().enumerate())
             .map(|(n, c)| {
                 let (show, id) = (acts.clone(), c.id);
-                row(("replaced-commit", n), false)
-                    .h(px(44.))
-                    .gap(px(10.))
-                    .px(px(10.))
+                commit_row(("replaced-commit", n), false)
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
                             .flex()
                             .flex_col()
-                            .gap(px(2.))
+                            .gap(px(4.))
                             .child(
                                 div()
                                     .flex()
                                     .items_center()
-                                    .gap(px(10.))
-                                    .child(
-                                        div()
-                                            .flex_none()
-                                            .font_family(theme::code_font())
-                                            .text_size(px(12.))
-                                            .text_color(theme::faint())
-                                            .child(format::short(c.id)),
-                                    )
+                                    .gap(px(18.))
+                                    .line_height(px(20.))
+                                    .child(sha_of(c.id))
                                     .child(
                                         hover::cut(("replaced-summary", n), c.summary.clone())
                                             .flex_1()
                                             .min_w_0()
-                                            .text_color(theme::muted()),
+                                            .text_color(theme::quiet_on_card()),
                                     ),
                             )
                             .child(
                                 hover::cut(("replaced-author", n), c.author.clone())
                                     .min_w_0()
-                                    .text_size(px(11.))
-                                    .text_color(theme::faint()),
+                                    .text_size(px(12.))
+                                    .line_height(px(18.))
+                                    .text_color(theme::muted()),
                             ),
                     )
                     .child(
                         format::time_cell(c.time)
-                            .text_size(px(11.))
-                            .text_color(theme::faint()),
+                            .text_size(px(12.))
+                            .text_color(theme::muted()),
                     )
                     .on_click(move |_, _, cx| show(Act::ShowCommit(id), cx))
                     .into_any_element()

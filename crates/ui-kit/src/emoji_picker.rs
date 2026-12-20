@@ -18,11 +18,11 @@ use std::rc::Rc;
 pub const USED: &str = "reactions-used.txt";
 /// The picker's cells to a row, and a row's height.
 const COLS: usize = 8;
-const ROW: f32 = 34.;
+const ROW: f32 = 33.;
 /// A cell's width: eight to a row in a picker 316 px wide (the design's).
 const CELL: f32 = 36.;
 /// How many rows show before it scrolls.
-const ROWS_SHOWN: usize = 8;
+const ROWS_SHOWN: usize = 5;
 /// Until there is a history: the eight most people reach for, the reactions' five first.
 const DEFAULT_EIGHT: [&str; 8] = [
     "thumbsup",
@@ -130,15 +130,23 @@ impl Picker {
         let (names, rows) = grid(&g.query, github);
         let at = g.at.min(names.len().saturating_sub(1));
         let search = (!github).then(|| {
+            // As a menu's filter (The Design's `.om-f`): its glyph, the words, a rule under them.
             div()
                 .mb(px(4.))
+                .h(px(32.))
                 .px(px(8.))
-                .py(px(4.))
-                .rounded(px(ROW_RADIUS))
-                .border_1()
-                .border_color(theme::focus())
-                .bg(theme::base())
-                .child(search_field(g, change))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .border_b_1()
+                .border_color(theme::island_border())
+                .child(
+                    crate::icons::icon("search")
+                        .flex_none()
+                        .size(px(14.))
+                        .text_color(theme::muted()),
+                )
+                .child(search_field(g, change).flex_1().min_w_0())
         });
         let foot = match names.get(at) {
             // The one picked, drawn, then its name (the design's foot).
@@ -147,10 +155,10 @@ impl Picker {
                 .min_w_0()
                 .flex()
                 .items_center()
-                .gap(px(6.))
+                .gap(px(8.))
                 .children(
                     emoji::get(name)
-                        .map(|glyph| div().flex_none().text_size(px(16.)).child(glyph.to_owned())),
+                        .map(|glyph| div().flex_none().text_size(px(18.)).child(glyph.to_owned())),
                 )
                 .child(
                     hover::cut(
@@ -162,7 +170,8 @@ impl Picker {
                     )
                     .flex_1()
                     .font_family(theme::code_font())
-                    .text_color(theme::muted()),
+                    .text_size(px(12.))
+                    .text_color(theme::secondary()),
                 )
                 .into_any_element(),
             None => div()
@@ -172,17 +181,18 @@ impl Picker {
         };
         let foot = div()
             .mt(px(4.))
-            .pt(px(6.))
-            .px(px(2.))
+            .h(px(29.))
+            .px(px(6.))
             .border_t_1()
-            .border_color(theme::island_border())
+            .border_color(theme::overlay(6))
             .flex()
             .items_center()
             .gap_3()
             .text_size(px(11.))
             .text_color(theme::faint())
             .child(foot)
-            .child(keys);
+            // What a key does here shows while ⌘ is held, as every key.
+            .child(crate::keys::hint_row(div().flex_none().child(keys)));
         let shown = rows.len().clamp(1, ROWS_SHOWN);
         let (names, rows) = (Rc::new(names), Rc::new(rows));
         let list = gpui::uniform_list(
@@ -195,10 +205,10 @@ impl Picker {
                             .h(px(ROW))
                             .px(px(4.))
                             .flex()
-                            .items_end()
-                            .pb(px(4.))
+                            .items_center()
                             .text_size(px(11.))
-                            .text_color(theme::faint())
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .text_color(theme::quiet_on_card())
                             .child(*title)
                             .into_any_element(),
                         GridRow::Cells(cells) => div()
@@ -222,10 +232,10 @@ impl Picker {
             .occlude()
             .p(px(6.))
             .w(px(COLS as f32 * (CELL + 2.) + 14.))
-            .rounded(px(8.))
+            .rounded(px(crate::tokens::RADIUS_LG))
             .border_1()
-            .border_color(theme::island_border())
-            .bg(theme::panel())
+            .border_color(theme::border())
+            .bg(theme::floating())
             .shadow_lg()
             .children(search)
             .child(list)
@@ -333,35 +343,29 @@ fn grid(query: &str, github: bool) -> (Vec<Cow<'static, str>>, Vec<GridRow>) {
 /// click taking the word.
 fn search_field(g: &Picker, change: Change) -> gpui::Div {
     let look = Look::default();
-    input::field(
-        &g.query,
-        true,
-        "Search emoji, or type :name:",
-        &look,
-        || {
-            let shown = g.query.clone();
-            let place: input::Place = Rc::new(move |at, shift, clicks, drag, lower, cx| {
-                let shown = shown.clone();
-                change(
-                    Rc::new(move |picker: &mut Picker| {
-                        input::sync(&shown, &mut picker.edit);
-                        picker.edit.click(at, clicks, shift || drag);
-                        if clicks == 1 && !shift && !drag {
-                            picker.edit.set_downstream(lower);
-                        }
-                    }),
-                    cx,
-                );
-            });
-            input::text_body(
-                &g.query,
-                &g.edit,
-                look.clone(),
-                g.offset.clone(),
-                Some(place),
-            )
-        },
-    )
+    input::field(&g.query, true, "Search emoji", &look, || {
+        let shown = g.query.clone();
+        let place: input::Place = Rc::new(move |at, shift, clicks, drag, lower, cx| {
+            let shown = shown.clone();
+            change(
+                Rc::new(move |picker: &mut Picker| {
+                    input::sync(&shown, &mut picker.edit);
+                    picker.edit.click(at, clicks, shift || drag);
+                    if clicks == 1 && !shift && !drag {
+                        picker.edit.set_downstream(lower);
+                    }
+                }),
+                cx,
+            );
+        });
+        input::text_body(
+            &g.query,
+            &g.edit,
+            look.clone(),
+            g.offset.clone(),
+            Some(place),
+        )
+    })
 }
 
 /// One of the picker's rows: a group's name, or up to `COLS` emoji by their place in the list.
@@ -423,7 +427,7 @@ fn grid_cell(i: usize, name: &str, picked: bool, pick: Pick) -> AnyElement {
         .items_center()
         .justify_center()
         .rounded(px(ROW_RADIUS))
-        .when(picked, |s| s.bg(theme::selected()))
+        .when(picked, |s| s.bg(theme::overlay(8)))
         .cursor_pointer()
         .hover(|s| s.bg(theme::hover()))
         .child(match glyph {

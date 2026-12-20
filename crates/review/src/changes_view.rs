@@ -22,7 +22,7 @@ use std::rc::Rc;
 
 /// A tree row's start inside its 6 of margin, and a level's step (The Design's 9: a folder's glyph under the filter's,
 /// a file under it 12 further).
-const TREE_IN: f32 = 7.;
+const TREE_IN: f32 = 8.;
 const TREE_STEP: f32 = 12.;
 
 /// What the tab puts on the Changes list.
@@ -128,8 +128,6 @@ impl Review {
                 let host = host.clone();
                 let glyph = if to { "list" } else { "tree" };
                 artoo_ui_kit::components::segment_glyph(id, glyph, on)
-                    .h(px(20.))
-                    .w(px(22.))
                     .tip(word)
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(move |_, _, cx| {
@@ -138,7 +136,6 @@ impl Review {
                     })
             };
             artoo_ui_kit::controls::group()
-                .p(px(1.))
                 .child(switch("changes-tree", "Tree", !list, false))
                 .child(switch("changes-list", "List", list, true))
                 .into_any_element()
@@ -149,7 +146,10 @@ impl Review {
                 if self.all_reviewed() { " ✓" } else { "" },
                 look.tag
             ),
-            count: Some(diff.file_count().to_string()),
+            // What changed since the version you read counts the request's files: those as they were are listed too.
+            count: Some(
+                (diff.file_count() + self.since.as_ref().map_or(0, |s| s.still.len())).to_string(),
+            ),
             summary: Some(summary),
             end: files_as.into_iter().collect(),
             folded,
@@ -251,8 +251,6 @@ impl Review {
                 let host = host.clone();
                 let glyph = if to { "list" } else { "tree" };
                 artoo_ui_kit::components::segment_glyph(id, glyph, on)
-                    .h(px(20.))
-                    .w(px(22.))
                     .tip(word)
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(move |_, _, cx| {
@@ -261,7 +259,6 @@ impl Review {
                     })
             };
             artoo_ui_kit::controls::group()
-                .p(px(1.))
                 .child(switch("changes-tree", "Tree", !list, false))
                 .child(switch("changes-list", "List", list, true))
                 .into_any_element()
@@ -405,6 +402,7 @@ impl Review {
                             FileItem::File { ix, .. } => this.file_key(*ix).unwrap_or_default(),
                             FileItem::Dir { path, .. } => path.clone(),
                             FileItem::Group { group, .. } => group.key().to_owned(),
+                            FileItem::Still { .. } => String::new(),
                         };
                         let row = this.render_file_item(item, counts, draft.as_deref(), &host, cx);
                         div().pb(px(2.)).child(host.tree_row(&path, row, cx))
@@ -498,6 +496,10 @@ impl Review {
                                     }
                                     FileItem::Dir { path, .. } => path.clone(),
                                     FileItem::Group { group, .. } => group.key().to_owned(),
+                                    FileItem::Still { ix, .. } => (this.since.as_ref())
+                                        .and_then(|s| s.still.get(*ix))
+                                        .map(|f| f.path.clone())
+                                        .unwrap_or_default(),
                                 };
                                 let row = this.render_file_item(
                                     item,
@@ -517,27 +519,8 @@ impl Review {
                 .pb(px(6.))
                 .into_any_element()
             })
-            .children(self.render_unchanged())
             .children(foot)
             .into_any_element()
-    }
-
-    /// Under what changed since the version you read: how many of the request's files it leaves as they were (#187).
-    fn render_unchanged(&self) -> Option<gpui::Stateful<gpui::Div>> {
-        use artoo_ui_kit::hover::Hover;
-        let since = self.since?;
-        let n = since.unchanged.filter(|&n| n > 0)?;
-        Some(
-            div()
-                .id("changes-unchanged")
-                .flex_none()
-                .px(px(14.))
-                .pb(px(8.))
-                .text_size(px(11.))
-                .text_color(theme::faint())
-                .child(format!("{n} unchanged"))
-                .tip(format!("Not changed since v{}", since.version)),
-        )
     }
 
     fn render_file_item(
@@ -569,7 +552,7 @@ impl Review {
                 div()
                     .w_full()
                     .h(px(28.))
-                    .px(px(6.))
+                    .px(px(8.))
                     .child(
                         row(("file", ix), self.file == ix)
                             .h(px(artoo_ui_kit::height::ROW))
@@ -587,12 +570,14 @@ impl Review {
                             .map(|s| {
                                 let name = div()
                                     .min_w_0()
-                                    .font_weight(gpui::FontWeight::MEDIUM)
+                                    .when(self.file == ix, |s| {
+                                        s.font_weight(gpui::FontWeight::MEDIUM)
+                                    })
                                     .text_color(name_color(file, done))
                                     .name_in_tip()
                                     .child(name);
                                 // Changed since the version you read: said beside the name (#187).
-                                match self.since_chip(ix) {
+                                match self.ticked_chip(ix) {
                                     Some(chip) => s
                                         .child(name.flex_shrink(1.))
                                         .child(chip)
@@ -623,6 +608,7 @@ impl Review {
                     .into_any_element()
             }
             FileItem::File { ix, .. } => self.render_file_row(*ix, counts, draft, host, cx),
+            FileItem::Still { ix, depth } => self.render_still(*ix, *depth, counts, host),
             FileItem::Group {
                 group,
                 count,
@@ -635,10 +621,13 @@ impl Review {
                 collapsed,
             } => {
                 let (target, host) = (path.clone(), host.clone());
+                // Its files viewed or not, in its menu: no box on a folder (The Design's `.dirrow`).
+                let menu = (self.review_scope.is_some() && !self.staging())
+                    .then(|| (folder_of(path).to_owned(), host.clone()));
                 div()
                     .w_full()
                     .h(px(28.))
-                    .px(px(6.))
+                    .px(px(8.))
                     .child(
                         row(
                             dir_row_id(path),
@@ -650,14 +639,18 @@ impl Review {
                         .pl(px(TREE_IN + *depth as f32 * TREE_STEP))
                         // A row's ink, as The Design's `.crow`.
                         .text_color(theme::body())
-                        .children(self.folder_box(folder_of(path), &host))
                         // Open is how a folder stands; only a folded one says so.
                         .children(collapsed.then(|| {
                             icons::icon("chevron-right")
                                 .size(px(16.))
                                 .text_color(theme::muted())
                         }))
-                        .child(icons::folder_icon(folder_of(path), 16.))
+                        .child(
+                            icons::icon("folder")
+                                .flex_none()
+                                .size(px(16.))
+                                .text_color(theme::body()),
+                        )
                         .child(
                             hover::path(
                                 gpui::SharedString::from(format!("dir-name-{path}")),
@@ -665,6 +658,20 @@ impl Review {
                             )
                             .flex_1(),
                         )
+                        .when_some(menu, |s, (folder, host)| {
+                            s.on_mouse_down(
+                                MouseButton::Right,
+                                move |event: &MouseDownEvent, _, cx| {
+                                    host.changes(
+                                        ChangesEvent::FolderMenu {
+                                            folder: folder.clone(),
+                                            at: event.position,
+                                        },
+                                        cx,
+                                    )
+                                },
+                            )
+                        })
                         // A double click folds or opens it once, as one click does.
                         .on_click(move |e: &ClickEvent, _, cx| {
                             if e.click_count() < 2 {
@@ -691,7 +698,7 @@ impl Review {
         div()
             .w_full()
             .h(px(if tree { 28. } else { 42. }))
-            .px(px(6.))
+            .px(px(8.))
             .flex()
             .items_end()
             .child(
@@ -794,7 +801,7 @@ impl Review {
                             .child(d)
                     })),
             )
-            .children(self.since_chip(ix))
+            .children(self.ticked_chip(ix))
             .children(draft_mark(path, draft))
             .children(self.pick_mark(path))
             .children(generated_tag(self.root.as_deref(), file))
@@ -814,68 +821,76 @@ impl Review {
         div()
             .w_full()
             .h(px(42.))
-            .px(px(6.))
+            .px(px(8.))
             .py(px(1.))
             .child(item)
             .into_any_element()
     }
 
-    /// The box of a folder: empty, part-marked or all marked; a click marks or unmarks the folder.
-    fn folder_box(&self, path: &str, host: &Rc<dyn Host>) -> Option<impl IntoElement + use<>> {
-        self.review_scope.as_ref().filter(|_| !self.staging())?;
-        // Folders carry no box where files are viewed (#209).
-        if self.viewing() {
-            return None;
-        }
-        let ixs = self.files_under(path);
-        let done = ixs
-            .iter()
-            .filter(|&&ix| self.review_state(ix) == Some(State::Done))
-            .count();
-        let all = done == ixs.len() && done > 0;
-        let (border, fill, glyph) = if all {
-            (theme::added(), Some(theme::added()), "✓")
-        } else if done > 0 {
-            (theme::added(), None, "–")
-        } else {
-            (theme::faint(), None, "")
+    /// A file as it was at the version you read: its row dimmed, no box of its own to tick, a click its place in all
+    /// the changes.
+    fn render_still(
+        &self,
+        ix: usize,
+        depth: usize,
+        counts: bool,
+        host: &Rc<dyn Host>,
+    ) -> AnyElement {
+        let Some(since) = &self.since else {
+            return div().into_any_element();
         };
-        let (folder, host) = (path.to_owned(), host.clone());
-        Some(
-            div()
-                .id(gpui::ElementId::Name(format!("folder-box-{path}").into()))
-                .flex_none()
-                .size(px(16.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(3.))
-                .border_2()
-                .border_color(border)
-                .when_some(fill, |s, c| s.bg(c))
-                .text_size(px(10.))
-                .font_weight(FontWeight::BOLD)
-                .text_color(if all { theme::base() } else { theme::added() })
-                .cursor_pointer()
-                .hover(|s| s.border_color(theme::text()))
-                .tooltip_show_delay(LONG)
-                .tooltip(move |_, cx| {
-                    cx.new(|_| {
-                        Tip(if all {
-                            "Folder reviewed — click to unmark it"
-                        } else {
-                            "Mark the whole folder reviewed"
-                        })
+        let Some(file) = since.still.get(ix) else {
+            return div().into_any_element();
+        };
+        let (path, host) = (file.path.clone(), host.clone());
+        let (dir, name) = match file.path.rsplit_once('/') {
+            Some((dir, name)) => (Some(dir.to_owned()), name.to_owned()),
+            None => (None, file.path.clone()),
+        };
+        let tree = !self.flat() && self.pfilter.trim().is_empty();
+        div()
+            .w_full()
+            .h(px(if tree { 28. } else { 42. }))
+            .px(px(8.))
+            .when(!tree, |s| s.py(px(1.)))
+            .child(
+                row(("still", ix), false)
+                    .h(px(if tree { artoo_ui_kit::height::ROW } else { 40. }))
+                    .gap_2()
+                    .when(tree, |s| s.pl(px(TREE_IN + depth as f32 * TREE_STEP)))
+                    .child(artoo_ui_kit::components::checkbox(false))
+                    .child(icons::file_icon(&file.path, 14.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .opacity(0.5)
+                            .child(
+                                div()
+                                    .text_color(change_color(file.change))
+                                    .name_in_tip()
+                                    .child(name),
+                            )
+                            .children(dir.filter(|_| !tree).map(|d| {
+                                div()
+                                    .path_in_tip()
+                                    .text_size(px(11.))
+                                    .text_color(theme::faint())
+                                    .child(d)
+                            })),
+                    )
+                    .when(counts, |s| {
+                        s.child(line_counts(file.added, file.removed).opacity(0.5))
                     })
-                    .into()
-                })
-                .child(glyph)
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(move |_: &ClickEvent, _, cx| {
-                    let folder = folder.clone();
-                    host.changes(ChangesEvent::FolderReviewed { folder, done: !all }, cx)
-                }),
-        )
+                    .row_tip(
+                        false,
+                        format!("{} \u{b7} not changed since v{}", file.path, since.version),
+                    )
+                    .on_click(move |_: &ClickEvent, _, cx| {
+                        host.changes(ChangesEvent::Still(path.clone()), cx)
+                    }),
+            )
+            .into_any_element()
     }
 
     /// What a file's box says on a long hover: when it was marked, at which version (X59).
@@ -923,12 +938,13 @@ impl Review {
         let state = self.review_state(ix)?;
         let said: gpui::SharedString = self.review_said(ix, state, host, cx).into();
         let viewing = self.viewing();
+        // The kit's checkbox at rest (`components::checkbox`), 14 and a hairline.
+        let empty = theme::overlay(22);
         let (border, fill, glyph) = match state {
-            State::Open => (theme::faint(), None, ""),
-            State::Done if viewing => (theme::accent(), Some(theme::accent()), "✓"),
-            State::Done => (theme::added(), Some(theme::added()), "✓"),
+            State::Open => (empty, None, ""),
+            State::Done => (theme::accent(), Some(theme::accent()), "✓"),
             // Viewed: unticked, `↻` beside its name (#209).
-            State::Stale if viewing => (theme::faint(), None, ""),
+            State::Stale if viewing => (empty, None, ""),
             State::Stale => (theme::warning(), None, "↻"),
         };
         let host = host.clone();
@@ -936,18 +952,18 @@ impl Review {
             div()
                 .id(("review-box", ix))
                 .flex_none()
-                .size(px(16.))
+                .size(px(14.))
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(3.))
-                .border_2()
+                .rounded(px(artoo_ui_kit::tokens::RADIUS_XS))
+                .border_1()
                 .border_color(border)
                 .when_some(fill, |s, c| s.bg(c))
-                .text_size(px(10.))
+                .text_size(px(9.))
                 .font_weight(FontWeight::BOLD)
                 .text_color(if state == State::Done {
-                    theme::base()
+                    theme::on_accent()
                 } else {
                     theme::warning()
                 })
@@ -1009,9 +1025,13 @@ fn name_color(file: &FileDiff, reviewed: bool) -> gpui::Rgba {
     if reviewed {
         return theme::muted();
     }
-    toward_body(match file.change {
+    change_color(file.change)
+}
+
+fn change_color(change: ChangeKind) -> gpui::Rgba {
+    toward_body(match change {
         ChangeKind::Added => theme::added(),
-        ChangeKind::Modified => theme::area(theme::Area::Code),
+        ChangeKind::Modified => theme::info(),
         ChangeKind::Deleted => theme::removed(),
         ChangeKind::Renamed | ChangeKind::Copied => theme::renamed(),
         ChangeKind::TypeChanged => theme::warning(),
@@ -1033,7 +1053,7 @@ pub(crate) fn toward_body(kind: gpui::Rgba) -> gpui::Rgba {
 fn line_counts(added: usize, removed: usize) -> gpui::Div {
     div()
         .flex()
-        .gap_1()
+        .gap_2()
         .text_size(px(12.))
         .when(added > 0, |s| {
             s.child(div().text_color(theme::added()).child(format!("+{added}")))

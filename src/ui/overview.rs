@@ -9,7 +9,7 @@ use super::{discussion, px};
 use crate::textedit::TextEdit;
 use artoo_agents_api::places;
 use artoo_requests_api::{OverviewComposer, OverviewComposers};
-use artoo_ui_kit::{icons, theme, words};
+use artoo_ui_kit::{icons, theme};
 use gpui::{AnyElement, App, Context, MouseButton, SharedString, WeakEntity, div, prelude::*};
 use std::rc::Rc;
 
@@ -49,7 +49,7 @@ pub(super) fn overview_composers(this: WeakEntity<Workspace>) -> OverviewCompose
 impl Workspace {
     /// What a comment at Overview's end says while empty, with or without discussions (Design round 86, A2).
     pub(super) fn first_words(&self, _: &App) -> SharedString {
-        "Start a discussion".into()
+        "Start a discussion…".into()
     }
 
     fn overview_composer(&self, iid: u64, this: WeakEntity<Self>, cx: &App) -> OverviewComposer {
@@ -67,8 +67,8 @@ impl Workspace {
         let end = match compose.and_then(Compose::overview) {
             Some(i) if i == iid => self
                 .compose_box(this.clone(), cx)
-                .map(|boxed| self.beside_me(boxed.into_any_element())),
-            _ => Some(self.beside_me(self.idle_composer(iid, this.clone(), cx))),
+                .map(gpui::IntoElement::into_any_element),
+            _ => Some(self.idle_composer(iid, this.clone(), cx)),
         };
         let reply = match (compose.map(|c| c.target), self.overview_reply) {
             (Some(Target::Reply(ix)), Some(here)) if ix == here => self
@@ -85,17 +85,6 @@ impl Workspace {
         }
     }
 
-    /// The composer at the section's end beside my face.
-    fn beside_me(&self, boxed: AnyElement) -> AnyElement {
-        div()
-            .flex()
-            .items_start()
-            .gap(px(12.))
-            .child(discussion::avatar(&self.me, true, 28.).mt(px(3.)))
-            .child(div().flex_1().min_w_0().flex().child(boxed))
-            .into_any_element()
-    }
-
     /// The composer at the section's end before it is clicked: one quiet line (Design round 70 B1), its words and who
     /// it goes to. A click, or files dropped on it, opens the detailed composer in its place; Esc with nothing typed
     /// folds it back.
@@ -103,27 +92,22 @@ impl Workspace {
         let dropped = this.clone();
         div()
             .id("overview-composer-idle")
-            .flex_1()
-            .min_w_0()
-            .h(px(36.))
-            .px(px(12.))
+            .w_full()
+            .h(px(44.))
+            .px(px(11.))
             .flex()
             .items_center()
-            .gap(px(8.))
-            .rounded(px(artoo_ui_kit::tokens::RADIUS_MD))
+            .gap(px(10.))
+            .rounded(px(artoo_ui_kit::tokens::RADIUS_LG))
             .border_1()
             .border_color(theme::border())
             .bg(theme::overlay(2))
             .cursor_text()
             .hover(|s| s.bg(theme::overlay(4)))
             .text_size(px(13.))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .text_color(theme::faint())
-                    .child(format!("{}\u{2026}", self.first_words(cx))),
-            )
+            .text_color(theme::quiet())
+            .child(discussion::avatar(&self.me, true, 18.))
+            .child(div().flex_1().min_w_0().child(self.first_words(cx)))
             .child(
                 div()
                     .flex_none()
@@ -131,11 +115,10 @@ impl Workspace {
                     .items_center()
                     .gap(px(5.))
                     .text_size(px(12.))
-                    .text_color(theme::muted())
                     .child(
                         icons::icon("users")
-                            .size(px(14.))
-                            .text_color(theme::muted()),
+                            .size(px(13.))
+                            .text_color(theme::quiet()),
                     )
                     .child(format!("Everyone on !{iid}")),
             )
@@ -159,7 +142,25 @@ impl Workspace {
     pub(super) fn start_overview_comment(&mut self, iid: u64, cx: &mut Context<Self>) {
         if self.compose.as_ref().and_then(Compose::overview) != Some(iid) {
             self.open_overview(blank(Target::Request(iid)), cx);
+            if let Some(requests) = self.requests_api() {
+                requests.overview_end(cx);
+            }
         }
+    }
+
+    /// `start_overview_comment` on the request open, `text` written in it: a reminder's names.
+    pub(super) fn start_overview_comment_with(&mut self, text: &str, cx: &mut Context<Self>) {
+        let Some(iid) = self.current_request(cx) else {
+            return;
+        };
+        self.start_overview_comment(iid, cx);
+        if let Some(compose) = self.compose.as_mut()
+            && compose.edit.text().trim().is_empty()
+        {
+            compose.edit = crate::textedit::TextEdit::new(text.to_owned());
+            compose.edit.move_to(crate::textedit::Move::End, false);
+        }
+        cx.notify();
     }
 
     /// + on paragraph `k` of the description on screen.
@@ -181,23 +182,6 @@ impl Workspace {
         self.refresh_rows(cx);
         self.rv().remeasure_pages(cx);
         cx.notify();
-    }
-
-    /// The place a note on paragraph `k` is on, as it reads: `!398 · description · ¶1`.
-    pub(super) fn paragraph_chip(&self, iid: u64, k: u32) -> AnyElement {
-        div()
-            .h(px(22.))
-            .px(px(8.))
-            .flex()
-            .items_center()
-            .gap(px(6.))
-            .rounded(px(6.))
-            .bg(theme::selected())
-            .text_size(px(11.))
-            .text_color(theme::muted())
-            .child(icons::icon("pin").size(px(12.)).text_color(theme::muted()))
-            .child(words::say(&format!("!{iid} · description · ¶{k}")).into_owned())
-            .into_any_element()
     }
 
     /// ⌘↵ on a note on request `iid`'s Overview: kept as a draft on its place, paragraph `k` of the description

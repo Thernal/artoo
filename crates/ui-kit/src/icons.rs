@@ -46,12 +46,13 @@ const ICONS: &[(&str, &str)] = &[
     ),
     // The composer's ☺ (#240).
     (
-        "smile",
+        "smile-plus",
         lucide!(
-            r#"<circle cx="12" cy="12" r="10"/>"#
+            r#"<path d="M22 11v1a10 10 0 1 1-9-10"/>"#
             r#"<path d="M8 14s1.5 2 4 2 4-2 4-2"/>"#
             r#"<line x1="9" x2="9.01" y1="9" y2="9"/>"#
             r#"<line x1="15" x2="15.01" y1="9" y2="9"/>"#
+            r#"<path d="M16 5h6"/><path d="M19 2v6"/>"#
         ),
     ),
     // The working tree's two parts (Design round 14, W2): a ring with a dot, in the next commit; a dashed ring, only on disk.
@@ -282,6 +283,14 @@ const ICONS: &[(&str, &str)] = &[
         lucide!(
             r#"<circle cx="12" cy="12" r="8.5" opacity=".5"/>"#
             r#"<path d="M12 3.5a8.5 8.5 0 0 1 0 17"/>"#
+        ),
+    ),
+    // An issue begun: a ring round a half-full disc.
+    (
+        "circle-started",
+        lucide!(
+            r#"<circle cx="12" cy="12" r="9"/>"#
+            r#"<path d="M12 6.5a5.5 5.5 0 0 1 0 11z" fill="black" stroke="none"/>"#
         ),
     ),
     (
@@ -683,6 +692,13 @@ const ICONS: &[(&str, &str)] = &[
     (
         "circle-x",
         lucide!(r#"<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>"#),
+    ),
+    // A run of unchanged lines folded away: a click opens it.
+    (
+        "unfold",
+        lucide!(
+            r#"<path d="M12 22v-6"/><path d="M12 8V2"/><path d="M4 12H2"/><path d="M10 12H8"/><path d="M16 12h-2"/><path d="M22 12h-2"/><path d="m15 19-3 3-3-3"/><path d="m15 5-3-3-3 3"/>"#
+        ),
     ),
     (
         "loader",

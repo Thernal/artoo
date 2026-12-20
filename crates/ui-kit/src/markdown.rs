@@ -8,8 +8,7 @@ use artoo_core::highlight;
 use artoo_core::markdown::{self, Block, Helper, Inline, Mark};
 use gpui::{
     AnyElement, App, Div, ElementId, FontStyle, FontWeight, HighlightStyle, InteractiveText,
-    MouseButton, SharedString, StrikethroughStyle, StyledText, TextLayout, UnderlineStyle, div,
-    prelude::*,
+    MouseButton, SharedString, StrikethroughStyle, StyledText, TextLayout, div, prelude::*,
 };
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -62,7 +61,8 @@ impl TextSel {
                 t.get(range)
             })
             .collect();
-        Some(parts.join("\n").replace(MARK_PAD, ""))
+        let copied = parts.join("\n").replace(MARK_PAD, "").replace(CODE_PAD, "");
+        Some(copied.trim_matches(CODE_PAD_CHAR).to_owned())
     }
 }
 
@@ -245,7 +245,7 @@ pub fn paragraphs(
     div()
         .flex()
         .flex_col()
-        .gap(px(6.))
+        .gap(px(10.))
         .children((1..).zip(&blocks).map(|(n, b)| wrap(n, block(b, &mut ctx))))
 }
 
@@ -780,12 +780,12 @@ fn code_block(lang: &str, text: &str, marks: &[(usize, Mark)], ctx: &mut Ctx) ->
     };
     // A suggested change's lines carry their sign, as a diff's do.
     let sign = |sign: &'static str, color: gpui::Rgba| {
-        div().flex_none().w(px(16.)).text_color(color).child(sign)
+        div().flex_none().w(px(18.)).text_color(color).child(sign)
     };
     let replaced_rows: Vec<Div> = (replaced.iter())
         .map(|line| {
             div()
-                .px(px(8.))
+                .px(px(10.))
                 .flex()
                 .bg(theme::removed_line())
                 .child(sign("-", theme::removed()))
@@ -825,7 +825,7 @@ fn code_block(lang: &str, text: &str, marks: &[(usize, Mark)], ctx: &mut Ctx) ->
             // In a changed document, a line added or removed (#11).
             let mark = marks.iter().find(|(at, _)| *at == n).map(|(_, m)| *m);
             div()
-                .px(px(8.))
+                .px(px(if suggestion { 10. } else { 8. }))
                 .when(suggestion, |s| {
                     s.flex()
                         .bg(theme::added_line())
@@ -852,18 +852,19 @@ fn code_block(lang: &str, text: &str, marks: &[(usize, Mark)], ctx: &mut Ctx) ->
     div()
         .flex()
         .flex_col()
-        .rounded(px(if suggestion { 6. } else { 4. }))
+        .rounded(px(if suggestion { 8. } else { 4. }))
         .border_1()
         .border_color(theme::island_border())
-        .bg(theme::editor())
+        .when(!suggestion, |s| s.bg(theme::editor()))
         .overflow_hidden()
         .children(suggestion.then(|| {
             div()
                 .px(px(10.))
-                .py(px(4.))
+                .h(px(30.))
                 .flex()
                 .items_center()
                 .gap(px(6.))
+                .bg(theme::overlay(2))
                 .border_b_1()
                 .border_color(theme::island_border())
                 .font_family(theme::ui_font())
@@ -880,8 +881,8 @@ fn code_block(lang: &str, text: &str, marks: &[(usize, Mark)], ctx: &mut Ctx) ->
             div()
                 .py(px(if suggestion { 0. } else { 4. }))
                 .font_family(theme::code_font())
-                .text_size(px(11.5))
-                .line_height(px(if suggestion { 20. } else { 16. }))
+                .text_size(px(if suggestion { 12. } else { 11.5 }))
+                .line_height(px(if suggestion { 22. } else { 16. }))
                 .text_color(theme::code_text())
                 .children(replaced_rows)
                 .children(lines),
@@ -924,12 +925,122 @@ fn inline(i: &Inline, ctx: &mut Ctx) -> AnyElement {
     inline_drawn(i, true, ctx)
 }
 
+/// The room inside a piece of code's chip, at each of its ends: about 5.
+const CODE_PAD: &str = "\u{202f}\u{202f}";
+const CODE_PAD_CHAR: char = '\u{202f}';
+
 /// Inline `i`, its mentions on their tint when `mentions` (a text as written has none); a found link with a mark
-/// has it before it (`Selecting::mark`).
+/// has it before it (`Selecting::mark`), a piece of code room for its chip around it.
 fn inline_drawn(i: &Inline, mentions: bool, ctx: &mut Ctx) -> AnyElement {
+    let bare = without_schemes(i, ctx);
+    let i = bare.as_ref().unwrap_or(i);
+    let padded = with_code_rooms(i);
+    let i = padded.as_ref().unwrap_or(i);
     match with_marks(i, ctx) {
         Some((roomy, marks)) => inline_marked(&roomy, mentions, marks, ctx),
         None => inline_marked(i, mentions, Vec::new(), ctx),
+    }
+}
+
+/// `i` with each web address found in it as The Design writes one: without its `https://`, the link going where it did.
+/// None when it has none, and in a changed document, whose marked words stay as written.
+fn without_schemes(i: &Inline, ctx: &Ctx) -> Option<Inline> {
+    if !i.marks.is_empty() {
+        return None;
+    }
+    let taken: Vec<_> = i.spans.iter().map(|s| s.range.clone()).collect();
+    let mut bare: Vec<(Range<usize>, String)> = (found(&i.text, &taken, ctx).into_iter())
+        .filter(|(r, _)| scheme_of(i.text.get(r.clone()).unwrap_or_default()) > 0)
+        .collect();
+    if bare.is_empty() {
+        return None;
+    }
+    bare.sort_by_key(|(r, _)| r.start);
+    Some(shorn(i, bare))
+}
+
+/// The bytes of a web address's scheme at the start of `text`; 0 when it has none, or nothing after it.
+fn scheme_of(text: &str) -> usize {
+    ["https://", "http://"]
+        .iter()
+        .find(|s| text.starts_with(**s) && text.len() > s.len())
+        .map_or(0, |s| s.len())
+}
+
+/// `i` with the scheme of each address of `bare` (sorted) left out, each a link of its own, its spans moved to match.
+fn shorn(i: &Inline, bare: Vec<(Range<usize>, String)>) -> Inline {
+    let cuts: Vec<Range<usize>> = (bare.iter())
+        .map(|(r, _)| r.start..r.start + scheme_of(&i.text[r.clone()]))
+        .collect();
+    let moved = |x: usize| {
+        x - (cuts.iter())
+            .map(|c| x.clamp(c.start, c.end) - c.start)
+            .sum::<usize>()
+    };
+    let mut text = String::with_capacity(i.text.len());
+    let mut from = 0;
+    for c in &cuts {
+        text.push_str(&i.text[from..c.start]);
+        from = c.end;
+    }
+    text.push_str(&i.text[from..]);
+    let mut spans: Vec<markdown::Span> = (i.spans.iter())
+        .map(|s| markdown::Span {
+            range: moved(s.range.start)..moved(s.range.end),
+            ..s.clone()
+        })
+        .collect();
+    spans.extend(bare.iter().map(|(r, url)| markdown::Span {
+        range: moved(r.start)..moved(r.end),
+        style: Default::default(),
+        link: Some(url.clone()),
+    }));
+    spans.sort_by_key(|s| s.range.start);
+    Inline {
+        text,
+        spans,
+        marks: Vec::new(),
+    }
+}
+
+/// `i` with `CODE_PAD` before and after each piece of code in it, its spans and marks moved to match; none when it has
+/// no code.
+fn with_code_rooms(i: &Inline) -> Option<Inline> {
+    let mut at: Vec<usize> = (i.spans.iter())
+        .filter(|s| s.style.code && s.range.start < s.range.end)
+        .flat_map(|s| [s.range.start, s.range.end])
+        .collect();
+    if at.is_empty() {
+        return None;
+    }
+    at.sort_unstable();
+    Some(with_rooms(i, &at, CODE_PAD))
+}
+
+/// `i` with `pad` put in at each byte of `at`, sorted. A range's start at a room moves past it, its end there stays.
+fn with_rooms(i: &Inline, at: &[usize], pad: &str) -> Inline {
+    let n = pad.len();
+    let start = |x: usize| x + n * at.iter().filter(|p| **p <= x).count();
+    let end = |x: usize| x + n * at.iter().filter(|p| **p < x).count();
+    let mut text = String::with_capacity(i.text.len() + n * at.len());
+    let mut from = 0;
+    for p in at {
+        text.push_str(&i.text[from..*p]);
+        text.push_str(pad);
+        from = *p;
+    }
+    text.push_str(&i.text[from..]);
+    Inline {
+        text,
+        spans: (i.spans.iter())
+            .map(|s| markdown::Span {
+                range: start(s.range.start)..end(s.range.end),
+                ..s.clone()
+            })
+            .collect(),
+        marks: (i.marks.iter())
+            .map(|(r, m)| (start(r.start)..end(r.end), *m))
+            .collect(),
     }
 }
 
@@ -947,30 +1058,9 @@ fn with_marks(i: &Inline, ctx: &Ctx) -> Option<(Inline, Vec<(usize, LinkMark)>)>
         return None;
     }
     at.sort_by_key(|(start, _)| *start);
+    let rooms: Vec<usize> = at.iter().map(|(p, _)| *p).collect();
+    let roomy = with_rooms(i, &rooms, MARK_PAD);
     let n = MARK_PAD.len();
-    // A range's start at a room moves past it, onto its link; an end there stays before it.
-    let start = |x: usize| x + n * at.iter().filter(|(p, _)| *p <= x).count();
-    let end = |x: usize| x + n * at.iter().filter(|(p, _)| *p < x).count();
-    let mut text = String::with_capacity(i.text.len() + n * at.len());
-    let mut from = 0;
-    for (p, _) in &at {
-        text.push_str(&i.text[from..*p]);
-        text.push_str(MARK_PAD);
-        from = *p;
-    }
-    text.push_str(&i.text[from..]);
-    let roomy = Inline {
-        text,
-        spans: (i.spans.iter())
-            .map(|s| markdown::Span {
-                range: start(s.range.start)..end(s.range.end),
-                ..s.clone()
-            })
-            .collect(),
-        marks: (i.marks.iter())
-            .map(|(r, m)| (start(r.start)..end(r.end), *m))
-            .collect(),
-    };
     let marks = (at.into_iter().enumerate())
         .map(|(k, (p, mark))| (p + n * k, mark))
         .collect();
@@ -984,8 +1074,7 @@ fn inline_marked(
     marks: Vec<(usize, LinkMark)>,
     ctx: &mut Ctx,
 ) -> AnyElement {
-    let code_bg: gpui::Hsla = theme::hover().into();
-    let accent: gpui::Hsla = theme::accent().into();
+    let accent: gpui::Hsla = theme::link().into();
     let highlights: Vec<_> = i
         .spans
         .iter()
@@ -1001,17 +1090,11 @@ fn inline_marked(
                 HighlightStyle {
                     font_weight: st.bold.then_some(FontWeight::BOLD),
                     font_style: st.italic.then_some(FontStyle::Italic),
-                    background_color: st.code.then_some(code_bg),
                     strikethrough: st.strike.then_some(StrikethroughStyle {
                         thickness: px(1.),
                         color: None,
                     }),
                     color: link.then_some(accent),
-                    underline: link.then_some(UnderlineStyle {
-                        thickness: px(1.),
-                        color: Some(accent),
-                        wavy: false,
-                    }),
                     ..Default::default()
                 },
             )
@@ -1026,23 +1109,16 @@ fn inline_marked(
         .collect();
     let found = found(&i.text, &taken, ctx);
     let mut highlights = highlights;
-    // A SHA found in the text is drawn as code, in the link's colour, not underlined (Design round 85, C1).
+    // A SHA found in the text is in the code's face and the link's colour, with no chip (The Design's `.lk.sha`).
     let sha = |r: &std::ops::Range<usize>| {
         let word = i.text.get(r.clone()).unwrap_or_default();
         (7..=40).contains(&word.len()) && word.bytes().all(|b| b.is_ascii_hexdigit())
     };
     for (r, _) in &found {
-        let code = sha(r);
         highlights.push((
             r.clone(),
             HighlightStyle {
                 color: Some(accent),
-                background_color: code.then_some(code_bg),
-                underline: (!code).then_some(UnderlineStyle {
-                    thickness: px(1.),
-                    color: Some(accent),
-                    wavy: false,
-                }),
                 ..Default::default()
             },
         ));
@@ -1065,14 +1141,14 @@ fn inline_marked(
         let (ink, tint) = if mine {
             (theme::warning(), theme::warning_bg())
         } else {
-            (theme::accent(), theme::info_bg())
+            (theme::link(), gpui::transparent_black().into())
         };
         highlights.push((
             r,
             HighlightStyle {
                 color: Some(ink.into()),
                 background_color: Some(tint.into()),
-                font_weight: Some(FontWeight::SEMIBOLD),
+                font_weight: Some(FontWeight::MEDIUM),
                 ..Default::default()
             },
         ));
@@ -1141,6 +1217,37 @@ fn inline_marked(
         .collect();
     links.sort_by_key(|(r, _)| r.start);
     let layout = styled.layout().clone();
+    // Each piece of code on its chip, behind the words.
+    let chips: Vec<Range<usize>> = (i.spans.iter())
+        .filter(|s| s.style.code && s.range.start < s.range.end)
+        .map(|s| s.range.clone())
+        .collect();
+    let chipped = {
+        let under = layout.clone();
+        move |text: AnyElement| -> AnyElement {
+            if chips.is_empty() {
+                return text;
+            }
+            div()
+                .relative()
+                .child(
+                    gpui::canvas(
+                        |_, _, _| (),
+                        move |_, _, window, _| {
+                            for r in &chips {
+                                paint_code(&under, r.clone(), window);
+                            }
+                        },
+                    )
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full(),
+                )
+                .child(text)
+                .into_any_element()
+        }
+    };
     // The cites among the links: boxed under the text, opened and carded by their address.
     let cites = ctx.cites.clone();
     let boxed: Vec<(Range<usize>, String)> = match cites {
@@ -1163,7 +1270,7 @@ fn inline_marked(
         tagged.extend(links.iter().filter(|(_, url)| has_card(url)).cloned());
     }
     if links.is_empty() && tagged.is_empty() {
-        return text_block(styled.into_any_element(), layout, &i.text, ctx);
+        return text_block(chipped(styled.into_any_element()), layout, &i.text, ctx);
     }
     ctx.next += 1;
     let id = ElementId::NamedInteger(ctx.key.clone(), ctx.next as u64);
@@ -1189,6 +1296,8 @@ fn inline_marked(
     let carded = boxed.clone();
     let linked = InteractiveText::new(id, styled)
         .on_click(ranges, move |ix, window, cx| {
+            // What is behind the words (a description a click edits) does not take it too.
+            window.prevent_default();
             if let Some(url) = urls.get(ix) {
                 if let (Some(at), Some(cites)) = (url.strip_prefix(CITE_SCHEME), opens.as_ref()) {
                     return (cites.open)(at, cx);
@@ -1248,9 +1357,19 @@ fn inline_marked(
                 gpui::canvas(
                     |_, _, _| (),
                     move |_, _, window, cx| {
-                        for (r, spot, _) in &marks {
+                        for (r, spot, url) in &marks {
                             if crate::marked::is(spot) {
-                                paint_mark(&under, r.clone(), window);
+                                paint_mark(&under, r.clone(), LinkLook::Line, window);
+                            }
+                            if mention_spot(&under, r)
+                                .is_some_and(|at| crate::marked::is_open(url, at))
+                            {
+                                // A mark before it is the link's own: under the one tint.
+                                let room = (sources.iter())
+                                    .map(|(room, _)| *room)
+                                    .find(|room| room + MARK_PAD.len() == r.start);
+                                let whole = room.unwrap_or(r.start)..r.end;
+                                paint_mark(&under, whole, LinkLook::Tint, window);
                             }
                         }
                         for (room, mark) in sources.iter() {
@@ -1289,7 +1408,8 @@ fn inline_marked(
             .into_any_element()
     };
     let Some(cites) = cites.filter(|_| !boxed.is_empty()) else {
-        return text_block(with_menu(linked.into_any_element()), layout, &i.text, ctx);
+        let text = chipped(with_menu(linked.into_any_element()));
+        return text_block(text, layout, &i.text, ctx);
     };
     // delay: a card of a text's range has none to set.
     let linked = linked.tooltip(move |at, _, cx| {
@@ -1315,7 +1435,50 @@ fn inline_marked(
         )
         .child(linked)
         .into_any_element();
-    text_block(with_menu(boxes), layout, &i.text, ctx)
+    text_block(chipped(with_menu(boxes)), layout, &i.text, ctx)
+}
+
+/// The chip of the code at `range` (Design's `code`: the faintest lift, its corner 4, 5 in at each end), one on each
+/// line it wraps over.
+fn paint_code(layout: &TextLayout, range: Range<usize>, window: &mut gpui::Window) {
+    use gpui::{Bounds, point};
+    let height = layout.line_height();
+    let area = layout.bounds();
+    // Where its letters stand, line by line: a place between two lines belongs to the upper one.
+    let mut lines: Vec<(gpui::Pixels, gpui::Pixels, gpui::Pixels)> = Vec::new();
+    for at in layout_steps(layout, &range) {
+        match lines.last_mut() {
+            Some((y, _, right)) if *y == at.y => *right = at.x,
+            // Wrapped on: it starts at the line's own start.
+            Some(_) => lines.push((at.y, area.left(), at.x)),
+            None => lines.push((at.y, at.x, at.x)),
+        }
+    }
+    for (y, left, right) in lines {
+        if right <= left {
+            continue;
+        }
+        window.paint_quad(
+            gpui::fill(
+                Bounds::from_corners(
+                    point((left - px(5.)).max(area.left()), y + px(1.)),
+                    point(right + px(5.), y + height - px(1.)),
+                ),
+                theme::overlay(6),
+            )
+            .corner_radii(px(4.)),
+        );
+    }
+}
+
+/// Where each place in `range` is drawn, in order.
+fn layout_steps(layout: &TextLayout, range: &Range<usize>) -> Vec<gpui::Point<gpui::Pixels>> {
+    let text = layout.text();
+    let inside = text.get(range.clone()).unwrap_or_default();
+    (inside.char_indices().map(|(ix, _)| range.start + ix))
+        .chain(std::iter::once(range.end))
+        .filter_map(|ix| layout.position_for_index(ix))
+        .collect()
 }
 
 /// A cite's hairline box under `range`, line by line as it wraps, with the file's glyph at its start.
@@ -1465,8 +1628,15 @@ fn paint_link_mark(
     }
 }
 
-/// The tint behind the link at `range` while ⌘ marks it, a line at a time.
-fn paint_mark(layout: &TextLayout, range: Range<usize>, window: &mut gpui::Window) {
+/// How a link is marked: the line under it while ⌘ does, the tint behind it while its card or its menu is open.
+#[derive(Clone, Copy, PartialEq)]
+enum LinkLook {
+    Line,
+    Tint,
+}
+
+/// The mark of the link at `range`, a line at a time.
+fn paint_mark(layout: &TextLayout, range: Range<usize>, look: LinkLook, window: &mut gpui::Window) {
     use gpui::{Bounds, point};
     let (Some(start), Some(end)) = (
         layout.position_for_index(range.start),
@@ -1480,9 +1650,25 @@ fn paint_mark(layout: &TextLayout, range: Range<usize>, window: &mut gpui::Windo
         let left = if y == start.y { start.x } else { area.left() };
         let right = if y == end.y { end.x } else { area.right() };
         if right > left {
-            let corners =
-                Bounds::from_corners(point(left - px(2.), y), point(right + px(2.), y + height));
-            window.paint_quad(gpui::fill(corners, crate::marked::tint()).corner_radii(px(3.)));
+            let quad = match look {
+                LinkLook::Tint => gpui::fill(
+                    Bounds::from_corners(
+                        point(left - px(2.), y),
+                        point(right + px(2.), y + height),
+                    ),
+                    crate::marked::tint(),
+                )
+                .corner_radii(px(4.)),
+                // The Design's `text-underline-offset: 3px`, under the line's letters.
+                LinkLook::Line => {
+                    let under = y + height * 0.5 + px(8.);
+                    gpui::fill(
+                        Bounds::from_corners(point(left, under), point(right, under + px(1.))),
+                        theme::link(),
+                    )
+                }
+            };
+            window.paint_quad(quad);
         }
         y += height;
     }
@@ -1523,30 +1709,114 @@ fn ticked(text: &str) -> (String, Vec<Range<usize>>) {
     (out, code)
 }
 
-/// A line with its `code` drawn as code, the backticks dropped (an agent's form's option, Design round 90, A5).
-pub fn line_with_code(text: &str) -> StyledText {
+/// A line with its `code` as chips, the backticks dropped (an agent's form's option, Design round 90, A5).
+pub fn line_with_code(text: &str) -> AnyElement {
     let (text, code) = ticked(text);
-    let ground: gpui::Hsla = theme::hover().into();
-    let grounds: Vec<_> = (code.iter())
-        .map(|r| {
-            let style = HighlightStyle {
-                background_color: Some(ground),
-                ..Default::default()
-            };
-            (r.clone(), style)
-        })
-        .collect();
-    let fonts: Vec<_> = (code.into_iter())
-        .map(|r| (r, theme::code_font()))
-        .collect();
-    StyledText::new(text)
-        .with_highlights(grounds)
-        .with_font_family_overrides(fonts)
+    if code.is_empty() {
+        return SharedString::from(text).into_any_element();
+    }
+    let chip = |words: &str| {
+        div()
+            .px(px(5.))
+            .rounded(px(4.))
+            .bg(theme::overlay(6))
+            .font_family(theme::code_font())
+            .text_size(px(11.7))
+            .child(words.to_owned())
+    };
+    div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap_x(px(3.6))
+        .children(words_of(&text, &code).into_iter().map(|word| {
+            (div().flex().items_center()).children(word.into_iter().map(|part| match part {
+                (words, true) => chip(words),
+                (words, false) => div().child(words.to_owned()),
+            }))
+        }))
+        .into_any_element()
+}
+
+/// The words of `text`, each its parts in order and whether they are code: what `code` covers is one part, its spaces
+/// its own, and a word beside it with no space between stays with it.
+fn words_of<'a>(text: &'a str, code: &[Range<usize>]) -> Vec<Vec<(&'a str, bool)>> {
+    let mut words: Vec<Vec<(&str, bool)>> = vec![Vec::new()];
+    let plain = |from: usize, to: usize, words: &mut Vec<Vec<(&'a str, bool)>>| {
+        for (n, part) in text[from..to].split(char::is_whitespace).enumerate() {
+            if n > 0 {
+                words.push(Vec::new());
+            }
+            if let Some(word) = words.last_mut().filter(|_| !part.is_empty()) {
+                word.push((part, false));
+            }
+        }
+    };
+    let mut at = 0;
+    for r in code {
+        plain(at, r.start, &mut words);
+        if let Some(word) = words.last_mut() {
+            word.push((&text[r.clone()], true));
+        }
+        at = r.end;
+    }
+    plain(at, text.len(), &mut words);
+    words.retain(|w| !w.is_empty());
+    words
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_line_with_code_goes_by_words_its_code_one_of_them() {
+        let (text, code) = ticked("Set `last form` in `submit`, then go");
+        let word = |w: &'static str| vec![(w, false)];
+        assert_eq!(
+            words_of(&text, &code),
+            [
+                word("Set"),
+                vec![("last form", true)],
+                word("in"),
+                vec![("submit", true), (",", false)],
+                word("then"),
+                word("go"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_bare_address_is_written_without_its_scheme() {
+        let text = "at https://x.io/a and http://y.io, **b**";
+        let i = Inline {
+            text: text.to_owned(),
+            spans: vec![markdown::Span {
+                range: 35..40,
+                style: Default::default(),
+                link: None,
+            }],
+            marks: Vec::new(),
+        };
+        let bare = vec![
+            (3..17, "https://x.io/a".to_owned()),
+            (22..33, "http://y.io".to_owned()),
+        ];
+        let out = shorn(&i, bare);
+        assert_eq!(out.text, "at x.io/a and y.io, **b**");
+        let words: Vec<_> = (out.spans.iter())
+            .map(|s| (&out.text[s.range.clone()], s.link.as_deref()))
+            .collect();
+        assert_eq!(
+            words,
+            [
+                ("x.io/a", Some("https://x.io/a")),
+                ("y.io", Some("http://y.io")),
+                ("**b**", None)
+            ]
+        );
+        assert_eq!(scheme_of("https://"), 0);
+    }
 
     #[test]
     fn a_lines_code_loses_its_backticks_and_keeps_its_place() {

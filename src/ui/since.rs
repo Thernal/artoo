@@ -22,13 +22,12 @@ impl Workspace {
     }
 
     /// What the review is told of the diff in when it is what changed since the version you read: that version's
-    /// number, and how many of the request's files it leaves as they were.
+    /// number, and the request's files it leaves as they were.
     pub(super) fn since_read(&self, cx: &App) -> Option<SinceRead> {
         let on = self.range_on(cx).filter(|r| r.on == Range::Since)?;
-        let files = self.shown_diff(cx)?.files.len();
         Some(SinceRead {
             version: on.read?,
-            unchanged: self.branches()?.unchanged(files, cx),
+            still: self.branches()?.still(cx).unwrap_or_default().into(),
         })
     }
 
@@ -94,6 +93,26 @@ impl Workspace {
             .collect();
         if !sections.is_empty() {
             self.open_menu(at, sections, cx);
+        }
+    }
+
+    /// A file as it was at the version you read, picked among what changed since: it in All changes.
+    pub(super) fn show_still(&mut self, path: String, cx: &mut Context<Self>) {
+        self.still_wanted = Some(path);
+        self.show_range(Range::All, cx);
+        self.go_to_still(cx);
+    }
+
+    /// The file `show_still` asked for, once the diff that holds it is on screen.
+    pub(super) fn go_to_still(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = &self.still_wanted else {
+            return;
+        };
+        let at = (self.shown_diff(cx).as_ref())
+            .and_then(|d| d.files.iter().position(|f| f.path() == path));
+        if let Some(ix) = at {
+            self.still_wanted = None;
+            self.jumping(cx, |this, cx| this.select_file(ix, cx));
         }
     }
 

@@ -11,7 +11,7 @@ use gpui::{AnyElement, ClickEvent, Div, IntoElement, Stateful, canvas, prelude::
 use std::cell::Cell;
 
 /// A width not measured yet, taken as wide enough: Split · Unified, Collapse all, View ▾.
-const GUESS: [f32; 3] = [112., HEIGHT, 72.];
+const GUESS: [f32; 3] = [64., HEIGHT, HEIGHT];
 /// One control height in a bar (Design `SYSTEM.md`, One control, one source): the group's, the icon buttons' side.
 const HEIGHT: f32 = 28.;
 /// The toolbar's gap between its parts and its side padding (`render_toolbar`, `render_options`).

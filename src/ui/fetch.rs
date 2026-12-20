@@ -17,6 +17,18 @@ const LIST_AFTER: Duration = Duration::from_secs(30);
 /// While a window of the project is in front, the open list is read again this often.
 const LIST_EVERY: Duration = Duration::from_secs(90);
 
+/// The list's age said in full, in three short lines (Design's `.mq-tip`: 240 wide).
+struct AgeTip(gpui::SharedString);
+
+impl gpui::Render for AgeTip {
+    fn render(&mut self, _: &mut gpui::Window, _: &mut Context<Self>) -> impl IntoElement {
+        artoo_ui_kit::components::tooltip_box()
+            .mt(px(6.))
+            .w(px(240.))
+            .child(self.0.clone())
+    }
+}
+
 #[derive(Default)]
 pub struct Fetch {
     pub enabled: bool,
@@ -175,7 +187,46 @@ impl Workspace {
         self.open_menu(at, vec![entries], cx);
     }
 
-    pub(super) fn render_fetch(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+    /// On the requests list kept while its host does not answer, the status is the list's age: a clock and `As of
+    /// 10:42`, why in its tooltip (Design round 87, A3); the band over the list has Try again.
+    fn render_list_age(&self, cx: &gpui::App) -> Option<gpui::AnyElement> {
+        let list = self.nav.space == super::spaces::REQUESTS && self.nav_page().is_none();
+        let artoo_ui_kit::fresh::Slot::AsOf(at) =
+            (self.requests_api()).filter(|_| list).map(|r| r.slot(cx))?
+        else {
+            return None;
+        };
+        let host = (self.web.as_ref())
+            .and_then(|w| w.base.split("://").nth(1)?.split('/').next())
+            .unwrap_or("the host");
+        let tip =
+            format!("The list as read at {at}. It refreshes itself when {host} answers again.");
+        Some(
+            div()
+                .id("list-age")
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(px(5.))
+                .px(px(8.))
+                .text_size(px(12.))
+                .text_color(theme::quiet())
+                .child(
+                    artoo_ui_kit::icons::icon("clock")
+                        .size(px(12.))
+                        .text_color(theme::quiet()),
+                )
+                .child(format!("As of {at}"))
+                .tooltip_show_delay(super::hover::LONG)
+                .tooltip(move |_, cx| cx.new(|_| AgeTip(tip.clone().into())).into())
+                .into_any_element(),
+        )
+    }
+
+    pub(super) fn render_fetch(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+        if let Some(age) = self.render_list_age(cx) {
+            return Some(age);
+        }
         if !self.fetch.enabled {
             return None;
         }
@@ -275,7 +326,8 @@ impl Workspace {
                 .items_center()
                 .gap(px(4.))
                 .child(status)
-                .children(retry),
+                .children(retry)
+                .into_any_element(),
         )
     }
 }

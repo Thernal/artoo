@@ -209,7 +209,8 @@ pub fn icon_button(id: impl Into<ElementId>, icon: &'static str, size: Size) -> 
     button(id, Kind::Quiet, size)
         .w(px(size.height()))
         .px(px(0.))
-        .child(glyph(icon, Kind::Quiet))
+        // A glyph alone is 16; beside words, 14 (Design's `.btn.ico`).
+        .child(glyph(icon, Kind::Quiet).size(px(16.)))
 }
 
 /// A split button's ▾, its left corners square: set beside a button whose right corners are (`rounded_r` 0).
@@ -220,8 +221,21 @@ pub fn split_end(id: impl Into<ElementId>, kind: Kind, size: Size) -> Stateful<D
         .rounded_l(px(0.))
         .child(
             icons::icon("chevron")
-                .size(px(tokens::ICON_SIZE_SM))
+                .size(px(tokens::ICON_SIZE))
                 .text_color(kind.ink()),
+        )
+}
+
+/// The ▾ that ends a split button of a fill of its own (`button_fill`), a hairline after it: 24, its chevron 12.
+pub fn fill_end(id: impl Into<ElementId>, fill: Rgba, size: Size) -> Stateful<Div> {
+    button_fill(id, fill, size)
+        .w(px(24.))
+        .px(px(0.))
+        .rounded_l(px(0.))
+        .child(
+            icons::icon("chevron")
+                .size(px(12.))
+                .text_color(theme::on_accent()),
         )
 }
 
@@ -375,7 +389,7 @@ pub fn dot(name: &str) -> Div {
 }
 
 /// A colour's dot alone, 8, in `color`: a state's, a call's, a status's (Design's `h.dot`, merged from the 7, 8 and 9 px
-/// dots). The unread dot is its own (`controls::unread_dot`).
+/// dots).
 pub fn dot_in(color: impl Into<gpui::Hsla>) -> Div {
     div()
         .flex_none()
@@ -452,7 +466,28 @@ pub fn segments() -> Div {
 /// A segment's look, its height the caller's: the chosen one filled; another's words brighten on a fill under the
 /// pointer. A switch shows its result at once: no pressed look.
 pub fn segment_look(on: bool) -> Div {
-    let frame = div()
+    let frame = segment_frame().cursor_pointer();
+    if on {
+        frame.bg(theme::overlay(8)).text_color(theme::text())
+    } else {
+        frame
+            .text_color(theme::muted())
+            .hover(|s| s.bg(theme::overlay(4)).text_color(theme::text()))
+    }
+}
+
+/// A segment whose place is kept while there is nothing it would show: quiet, the pointer passing it, the reason its
+/// tooltip, which the caller sets.
+pub fn segment_off(id: impl Into<ElementId>, words: &'static str) -> Stateful<Div> {
+    segment_frame()
+        .h(px(tokens::CONTROL_HEIGHT_SM))
+        .text_color(theme::muted())
+        .child(words)
+        .id(id)
+}
+
+fn segment_frame() -> Div {
+    div()
         .flex_none()
         .px(px(tokens::SPACE_8))
         .flex()
@@ -463,14 +498,6 @@ pub fn segment_look(on: bool) -> Div {
         .text_size(px(tokens::FONT_SIZE_SMALL))
         .font_weight(FontWeight::MEDIUM)
         .whitespace_nowrap()
-        .cursor_pointer();
-    if on {
-        frame.bg(theme::overlay(8)).text_color(theme::text())
-    } else {
-        frame
-            .text_color(theme::muted())
-            .hover(|s| s.bg(theme::overlay(4)).text_color(theme::text()))
-    }
 }
 
 /// One segment of `segments`, 24 high: in its 1 px frame the switch is a bar's 28.
@@ -479,20 +506,16 @@ pub fn segment(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
 }
 
 /// A segment that is a glyph alone (round 76 B, DESIGN-RULES 2.2): the app's own words of a view switch (Split,
-/// Unified, Rendered, Source, Tree, List) drawn as their glyph, square, the words its tooltip, which the caller sets.
+/// Unified, Rendered, Source, Tree, List) drawn as their glyph, 30 wide, the words its tooltip, which the caller sets.
 pub fn segment_glyph(id: impl Into<ElementId>, icon: &'static str, on: bool) -> Stateful<Div> {
     segment(id, on)
-        .w(px(tokens::CONTROL_HEIGHT_SM))
+        .w(px(30.))
         .px(px(0.))
-        .child(
-            icons::icon(icon)
-                .size(px(tokens::ICON_SIZE))
-                .text_color(if on {
-                    theme::text()
-                } else {
-                    theme::secondary()
-                }),
-        )
+        .child(icons::icon(icon).size(px(16.)).text_color(if on {
+            theme::text()
+        } else {
+            theme::muted()
+        }))
 }
 
 /// Rendered · Source as Design draws them (round 89 C4): an eye and a code glyph in one switch, the one shown lit, each
@@ -534,9 +557,9 @@ pub fn select(id: impl Into<ElementId>, value: impl Into<SharedString>) -> State
         .bg(theme::overlay(3))
         .text_size(px(tokens::FONT_SIZE_SMALL))
         .font_weight(FontWeight::MEDIUM)
-        .text_color(theme::body())
+        .text_color(theme::text())
         .cursor_pointer()
-        .hover(|s| s.bg(theme::overlay(6)).text_color(theme::text()))
+        .hover(|s| s.bg(theme::overlay(6)))
         .child(crate::hover::cut("select-value", value).flex_1().min_w_0())
         .child(
             icons::icon("chevron")
@@ -638,7 +661,7 @@ pub fn fold_head(name: impl Into<SharedString>, count: Option<String>, shut: Opt
         .px(px(6.))
         .flex()
         .items_center()
-        .gap(px(tokens::SPACE_6))
+        .gap(px(tokens::SPACE_8))
         .children(shut.map(|shut| {
             icons::icon(if shut { "chevron-right" } else { "chevron" })
                 .flex_none()
@@ -688,7 +711,7 @@ pub fn fact(label: impl Into<SharedString>, key: f32, value: impl IntoElement) -
             div()
                 .w(px(key))
                 .flex_none()
-                .text_color(theme::faint())
+                .text_color(theme::quiet())
                 .child(label.into()),
         )
         .child(
@@ -728,7 +751,7 @@ pub fn tooltip_box() -> Div {
         .shadow(theme::shadow(4))
         .text_size(px(tokens::FONT_SIZE_SMALL))
         .line_height(px(tokens::LINE_HEIGHT_SMALL))
-        .text_color(theme::text())
+        .text_color(theme::muted())
 }
 
 /// A card that floats over the page (a toast, rounds 40, 63, 68): the lg corner on the floating surface, its hairline

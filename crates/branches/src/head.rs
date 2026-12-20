@@ -202,20 +202,20 @@ fn since_banner(
         .items_center()
         .gap(px(8.))
         .mx(px(12.))
-        .mb(px(8.))
-        .px(px(10.))
-        .h(px(32.))
-        .rounded(px(ROW_RADIUS))
+        .mb(px(20.))
+        .px(px(9.))
+        .h(px(34.))
+        .rounded(px(artoo_ui_kit::tokens::RADIUS_MD))
         .border_1()
-        .border_color(theme::island_border())
-        .bg(theme::panel())
-        .text_size(px(12.))
-        .text_color(theme::text())
+        .border_color(theme::tint(theme::T::Accent, 30))
+        .bg(theme::tint(theme::T::Accent, 8))
+        .text_size(px(12.5))
+        .text_color(theme::body())
         .child(
             icons::icon("eye")
                 .size(px(14.))
                 .flex_none()
-                .text_color(theme::accent()),
+                .text_color(theme::accent_text()),
         )
         .child(
             div()
@@ -226,6 +226,7 @@ fn since_banner(
                 .child(
                     div()
                         .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(theme::text())
                         .child(format!("v{read}")),
                 )
                 .child(format!("{}: {files} changed", when.unwrap_or_default())),
@@ -236,7 +237,8 @@ fn since_banner(
                 .id("since-every-change")
                 .flex_none()
                 .cursor_pointer()
-                .text_color(theme::accent())
+                .text_size(px(12.))
+                .text_color(theme::accent_text())
                 .hover(|s| s.underline())
                 .child("Every change")
                 .on_click(asks(acts, Act::Range(Range::All))),
@@ -265,8 +267,8 @@ fn asks(acts: &Acts, act: Act) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 
     move |_, _, cx| acts(act.clone(), cx)
 }
 
-/// A request's range on its Changes as Design's segment: `All changes · Since you viewed · Compare…`, Since only when a
-/// push came after the version you viewed, its tooltip saying so, Compare… from two versions — its menu the pairs, the
+/// A request's range on its Changes as Design's segment: `All changes · Since you viewed · Compare…`, Since inert until
+/// a push came after the version you viewed, its tooltip saying so, Compare… from two versions — its menu the pairs, the
 /// pair shown its words (Design round 87, D1).
 fn range_switch(on: RangeOn, acts: &Acts) -> AnyElement {
     let range = |id: &'static str, label: String, range: Range, tip: String| {
@@ -295,6 +297,13 @@ fn range_switch(on: RangeOn, acts: &Acts) -> AnyElement {
                         format!("Since v{n}, the version you viewed{key}"),
                     )
                 }))
+                // Its place kept where there is nothing to compare yet, its tooltip the reason.
+                .when(on.read.is_none() && on.versions > 1, |g| {
+                    g.child(
+                        artoo_ui_kit::components::segment_off("range-since", "Since you viewed")
+                            .tip("Nothing was pushed since you viewed it".to_owned()),
+                    )
+                })
                 .when(on.versions > 1, |g| {
                     let label = match on.pair {
                         Some((a, b)) => format!("Compare v{a} → v{b}"),

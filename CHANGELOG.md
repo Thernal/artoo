@@ -6,6 +6,31 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **The merge requests list as The Design draws it.** Every request is a card of two lines with no unread dot, its
+  numbers in one column; a list of one group has no caption. Its preview opens with a bar (number, who, when, ⋯, Open),
+  then the title, the branches, the description and the facts as labelled rows; a click on Discussions opens the first
+  one waiting for you, so "Waiting for you" and "Open the first" are gone from it. State, Group and Sort each have a
+  menu under them, the state's with how many are in each.
+- **The list keeps its tabs and menus while it is first read.** They were missing until the requests came.
+- **A merge request's page as The Design draws it.** Merge is one button with one menu: what holds the merge, each with
+  its way out, then the squash, the branch and the commit's message; the separate list of reasons is gone. "Remind"
+  there starts a comment with the names of those waited for, and sends nothing by itself. On your own draft Mark as
+  ready stands in Merge's place, with no Submit review or Approve.
+- **The description opens for editing with one click**, and an address in a text is written without its `https://`.
+- **Cards and menus on links.** A request, a commit, a person, an issue and a web address each have The Design's card and
+  right-click menu; an issue's card says when its tracker was not reached, and as of when it was read.
+- **☺ in the composer** opens the emoji picker at the caret.
+- **Changes as The Design draws them.** Every file is a card, a single one too. A selection over several lines is drawn
+  as whole lines, with a small toolbar over it: Comment, Suggest, To the agent, and how many lines. A suggested change
+  reads as a small diff with Apply on it.
+- **Since you viewed shows the rest faintly.** Files that did not change since stand dimmed among the ones that did; a
+  click opens one in All changes.
+- **A folder's box is gone from a request's files.** Right-click the folder: Mark the folder viewed, or Copy path.
+- **The agent's questions in a diff as The Design draws them**: its square mark, its choices as rows with their keys,
+  "Up to you" with who decides, and Send answer with how many are picked. What the agent ticked itself can be sent as it
+  is, with nothing clicked.
+- **‹ leads back from any page**, a plugin's too, and names where it goes ("Back to !398").
+- **Tooltips are quieter**, with their key drawn as a key.
 - **Type as thin as The Design's.** On a Mac the app no longer lets the system thicken its type, so every word is
   drawn at The Design's weight.
 - **Menus end with their last row.** Every menu ran 7 px past it.

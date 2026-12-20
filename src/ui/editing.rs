@@ -8,16 +8,15 @@ use super::composer::{Change, Compose, Target};
 use super::input;
 use super::lists::Field;
 use super::menu::{Act, Entry};
+use super::px;
 use super::typing::Input;
-use super::{discussion, px};
-use crate::markdown::Helper;
 use crate::textedit::TextEdit;
 use artoo_core::mr::Edits;
 use artoo_core::request_edits::{self, Mark, Proposal};
 use artoo_requests_api::{Editable, OverviewComposer};
 use artoo_ui_kit::{ROW_RADIUS, hover::Hover, icons, theme};
 use gpui::{
-    AnyElement, App, ClickEvent, Context, FontWeight, HighlightStyle, Pixels, Point, Rgba,
+    AnyElement, App, ClickEvent, Context, FontWeight, HighlightStyle, Pixels, Point,
     StrikethroughStyle, StyledText, WeakEntity, div, prelude::*,
 };
 
@@ -324,7 +323,7 @@ impl Workspace {
         this: WeakEntity<Self>,
         cx: &App,
     ) -> OverviewComposer {
-        let title = (self.title_editing == Some(iid) && self.field == Some(Field::Title))
+        let field = (self.title_editing == Some(iid) && self.field == Some(Field::Title))
             .then(|| self.title_field(this.clone()));
         let editing = Target::Edit(Change::Description(iid));
         let editor = (self.compose.as_ref())
@@ -332,15 +331,16 @@ impl Workspace {
             .map(|c| self.description_editor(c, this.clone(), cx));
         let now = self.requests_api().and_then(|r| r.editable(iid, cx));
         let proposal = self.proposal(iid).zip(now);
-        let (bar, proposed) = match &proposal {
+        let (bar, proposed, title) = match &proposal {
             Some((p, now)) => (
                 Some(self.proposal_bar(iid, p, now, this)),
-                self.proposed_text(p, now),
+                self.proposed_text(p, now, cx),
+                self.proposed_title(p, now),
             ),
-            None => (None, None),
+            None => (None, None, None),
         };
         OverviewComposer {
-            title,
+            title: field.or(title),
             description: editor.or(proposed),
             proposal: bar,
             ..Default::default()
@@ -349,18 +349,21 @@ impl Workspace {
 
     fn title_field(&self, this: WeakEntity<Self>) -> AnyElement {
         let out = this.clone();
+        // The Design's `.ow-h1`: the words where they stood, a ring round them.
         div()
             .id("title-field")
-            .w_full()
-            .min_w_0()
+            .ml(px(-8.))
+            .max_w_full()
+            .min_w(px(120.))
             .flex()
+            .line_height(px(24.))
             .items_center()
-            .h(px(artoo_ui_kit::height::FIELD))
-            .px(px(8.))
+            .h(px(34.))
+            .my(px(-2.))
+            .px(px(7.))
             .rounded(px(ROW_RADIUS))
-            .border_2()
-            .border_color(theme::focus())
-            .bg(theme::base())
+            .border_1()
+            .border_color(theme::tint(theme::T::Accent, 75))
             .cursor_text()
             .child(self.field_look(
                 &self.label_name,
@@ -375,7 +378,7 @@ impl Workspace {
             .into_any_element()
     }
 
-    /// The description's editor: the composer's, with `Kept on this Mac`, Cancel and Save.
+    /// The description's editor (`open_source`), with Cancel and Save. What is written is kept on this Mac.
     fn description_editor(
         &self,
         compose: &Compose,
@@ -383,36 +386,27 @@ impl Workspace {
         cx: &App,
     ) -> AnyElement {
         let on = this.clone();
-        let tail = compose.edit_foot(
-            false,
+        let mut tail = compose.edit_foot(
+            artoo_ui_kit::components::Size::Bar,
             std::rc::Rc::new(move |event, cx| {
                 on.update(cx, |this, cx| this.foot_event(event, cx)).ok();
             }),
         );
-        let kept = div()
-            .text_size(px(11.))
-            .text_color(theme::faint())
-            .child(match self.saving_edit {
-                Some(_) => "Saving\u{2026}",
-                None => "Kept on this Mac",
-            })
-            .into_any_element();
-        let tail = std::iter::once(kept).chain(tail).collect();
-        self.open_input(
-            compose,
-            theme::focus(),
-            "What this request does".into(),
-            None,
-            None,
-            &[Helper::Bold, Helper::Code, Helper::Link, Helper::Bullet],
-            tail,
-            this,
-            cx,
-        )
-        .into_any_element()
+        if self.saving_edit.is_some() {
+            tail.insert(
+                0,
+                div()
+                    .text_size(px(12.))
+                    .text_color(theme::muted())
+                    .child("Saving\u{2026}")
+                    .into_any_element(),
+            );
+        }
+        self.open_source(compose, tail, this, cx).into_any_element()
     }
 
-    /// `Claude proposes a new description and title · from edit_request · 2m`, with Compare, Discard and Save.
+    /// `Claude proposes a new title and description · from edit_request · 2m`, with Compare, Discard and Save (The
+    /// Design's `.ow-prop`).
     fn proposal_bar(
         &self,
         iid: u64,
@@ -420,146 +414,129 @@ impl Workspace {
         now: &Editable,
         this: WeakEntity<Self>,
     ) -> AnyElement {
+        use artoo_ui_kit::components::{Kind, Size, button};
         let what = match (&p.description, &p.title) {
-            (Some(_), Some(_)) => "a new description and title",
+            (Some(_), Some(_)) => "a new title and description",
             (Some(_), None) => "a new description",
             _ => "a new title",
         };
-        let button = |id: &'static str, label: String| {
-            discussion::button(id, label, None, discussion::Kind::Quiet)
-                .h(px(artoo_ui_kit::height::ROW))
-                .px(px(10.))
-        };
         let (compare, discard, save) = (this.clone(), this.clone(), this);
         let plain = self.proposal_plain;
-        let title = p.title.as_ref().map(|title| {
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(2.))
-                .text_size(px(13.))
-                .when(!plain, |s| {
-                    s.child(
-                        div()
-                            .line_through()
-                            .text_color(theme::muted())
-                            .child(now.title.clone()),
-                    )
-                })
-                .child(div().font_weight(FontWeight::SEMIBOLD).child(title.clone()))
-        });
         div()
             .flex()
-            .flex_col()
+            .flex_wrap()
+            .items_center()
             .gap(px(8.))
-            .px(px(12.))
-            .py(px(8.))
-            .rounded(px(ROW_RADIUS))
+            .min_h(px(40.))
+            .pl(px(12.))
+            .pr(px(8.))
+            .rounded(px(artoo_ui_kit::tokens::RADIUS_MD))
             .border_1()
-            .border_color(Rgba {
-                a: 0.4,
-                ..theme::agent()
-            })
-            .bg(theme::agent_bg())
+            .border_color(theme::tint(theme::T::Agent, 30))
+            .bg(theme::tint(theme::T::Agent, 6))
+            .text_size(px(13.))
+            .line_height(px(20.))
+            .text_color(theme::body())
+            .child(icons::icon("bot").size(px(14.)).text_color(theme::agent()))
             .child(
                 div()
                     .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(px(8.))
-                    .text_size(px(12.))
-                    .child(icons::icon("bot").size(px(14.)).text_color(theme::agent()))
-                    .child(format!("{} proposes {what}", p.agent))
+                    .gap(px(4.))
                     .child(
                         div()
-                            .text_size(px(11.))
-                            .text_color(theme::faint())
-                            .child(format!(
-                                "from edit_request \u{b7} {}",
-                                artoo_ui_kit::format::short_ago(p.at)
-                            )),
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(theme::text())
+                            .child(p.agent.clone()),
                     )
-                    .child(div().flex_1())
-                    .child(
-                        button("proposal-compare", "Compare".to_owned())
-                            .when(!plain, |s| s.bg(theme::selected()))
-                            .tip(match plain {
-                                true => "Mark what it changes",
-                                false => "Show it as it would read",
-                            })
-                            .on_click(move |_: &ClickEvent, _, cx| {
-                                compare
-                                    .update(cx, |this, cx| {
-                                        this.proposal_plain = !this.proposal_plain;
-                                        cx.notify();
-                                    })
-                                    .ok();
-                            }),
-                    )
-                    .child(button("proposal-discard", "Discard".to_owned()).on_click(
-                        move |_: &ClickEvent, _, cx| {
-                            discard
-                                .update(cx, |this, cx| this.drop_proposal(iid, cx))
-                                .ok();
-                        },
-                    ))
-                    // Only where the host lets you edit.
-                    .children(now.can.then(|| {
-                        let label = match self.saving_edit {
-                            Some(_) => "Saving\u{2026}".to_owned(),
-                            None => format!("Save to {}", self.host_name()),
-                        };
-                        // Saved by its button alone (the owner's answer to round 46): no key sends it to the host.
-                        discussion::button(
-                            "proposal-save",
-                            label,
-                            None,
-                            discussion::Kind::Primary(theme::accent()),
-                        )
-                        .h(px(artoo_ui_kit::height::ROW))
-                        .px(px(10.))
-                        .on_click(move |_: &ClickEvent, _, cx| {
-                            save.update(cx, |this, cx| this.save_proposal(iid, cx)).ok();
-                        })
-                    })),
+                    .child(format!("proposes {what}")),
             )
-            .children(title)
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(theme::quiet_on_card())
+                    .child(format!(
+                        "from edit_request \u{b7} {}",
+                        artoo_ui_kit::format::short_ago(p.at)
+                    )),
+            )
+            .child(div().flex_1())
+            .child(
+                button("proposal-compare", Kind::Quiet, Size::Bar)
+                    .child("Compare")
+                    .tip(match plain {
+                        true => "Mark what it changes",
+                        false => "Show it as it would read",
+                    })
+                    .on_click(move |_: &ClickEvent, _, cx| {
+                        compare
+                            .update(cx, |this, cx| {
+                                this.proposal_plain = !this.proposal_plain;
+                                cx.notify();
+                            })
+                            .ok();
+                    }),
+            )
+            .child(
+                button("proposal-discard", Kind::Quiet, Size::Bar)
+                    .child("Discard")
+                    .on_click(move |_: &ClickEvent, _, cx| {
+                        discard
+                            .update(cx, |this, cx| this.drop_proposal(iid, cx))
+                            .ok();
+                    }),
+            )
+            // Only where the host lets you edit.
+            .children(now.can.then(|| {
+                let label = match self.saving_edit {
+                    Some(_) => "Saving\u{2026}".to_owned(),
+                    None => format!("Save to {}", self.host_name()),
+                };
+                // Saved by its button alone (the owner's answer to round 46): no key sends it to the host.
+                button("proposal-save", Kind::Primary, Size::Bar)
+                    .child(label)
+                    .on_click(move |_: &ClickEvent, _, cx| {
+                        save.update(cx, |this, cx| this.save_proposal(iid, cx)).ok();
+                    })
+            }))
             .into_any_element()
     }
 
-    /// The proposed description in the place of the one it would replace: with Compare on, as written, what goes
-    /// struck out and what comes marked; off, formatted as it would read.
-    fn proposed_text(&self, p: &Proposal, now: &Editable) -> Option<AnyElement> {
+    /// The proposed title where the title stands: what goes struck out, what comes marked; with Compare off as it
+    /// would read.
+    fn proposed_title(&self, p: &Proposal, now: &Editable) -> Option<AnyElement> {
+        let new = p.title.as_ref().filter(|t| **t != now.title)?;
+        Some(match self.proposal_plain {
+            true => div().child(new.clone()).into_any_element(),
+            false => marked_words(request_edits::compared(&now.title, new)),
+        })
+    }
+
+    /// The proposed description in the place of the one it would replace: a block it changes as written, what goes
+    /// struck out and what comes marked, the others formatted; with Compare off, all of it as it would read.
+    fn proposed_text(&self, p: &Proposal, now: &Editable, cx: &App) -> Option<AnyElement> {
         let new = p.description.as_ref()?;
+        let body = |text: &str, key: String| {
+            artoo_ui_kit::markdown::body(text, true, key, self.link_base(), None, cx)
+                .into_any_element()
+        };
         if self.proposal_plain {
-            return None;
+            return Some(body(new, "proposal".to_owned()));
         }
-        let mut text = String::new();
-        let mut marks = Vec::new();
-        for (mark, run) in request_edits::compared(&now.description, new) {
-            let from = text.len();
-            text.push_str(&run);
-            let style = match mark {
-                Mark::Same => continue,
-                Mark::Out => HighlightStyle {
-                    background_color: Some(theme::removed_word().into()),
-                    strikethrough: Some(StrikethroughStyle {
-                        thickness: gpui::px(1.),
-                        ..Default::default()
-                    }),
-                    ..Default::default()
-                },
-                Mark::In => HighlightStyle {
-                    background_color: Some(theme::added_word().into()),
-                    ..Default::default()
-                },
-            };
-            marks.push((from..text.len(), style));
-        }
+        let blocks = proposal_blocks(request_edits::compared(&now.description, new));
         Some(
             div()
-                .text_size(px(13.))
-                .child(StyledText::new(text).with_highlights(marks))
+                .flex()
+                .flex_col()
+                .gap(px(10.))
+                .children(
+                    blocks
+                        .into_iter()
+                        .enumerate()
+                        .map(|(n, block)| match block {
+                            Block::Same(text) => body(&text, format!("proposal-{n}")),
+                            Block::Marked(runs) => marked_words(runs),
+                        }),
+                )
                 .into_any_element(),
         )
     }
@@ -586,4 +563,73 @@ impl Workspace {
         };
         self.send_edits(iid, edits, move |this, cx| this.drop_proposal(iid, cx), cx);
     }
+}
+
+/// A block of a proposed description: one it leaves as it is, or one it changes, its runs marked.
+enum Block {
+    Same(String),
+    Marked(Vec<(Mark, String)>),
+}
+
+/// What `request_edits::compared` found, by the blocks (split at empty lines) it is in.
+fn proposal_blocks(runs: Vec<(Mark, String)>) -> Vec<Block> {
+    let mut blocks: Vec<Vec<(Mark, String)>> = vec![Vec::new()];
+    for (mark, run) in runs {
+        for (n, part) in run.split("\n\n").enumerate() {
+            if n > 0 {
+                blocks.push(Vec::new());
+            }
+            if let (false, Some(block)) = (part.is_empty(), blocks.last_mut()) {
+                block.push((mark, part.to_owned()));
+            }
+        }
+    }
+    (blocks.into_iter())
+        .filter(|runs| runs.iter().any(|(_, t)| !t.trim().is_empty()))
+        .map(|runs| {
+            let marked = (runs.iter()).any(|(m, t)| *m != Mark::Same && !t.trim().is_empty());
+            match marked {
+                true => Block::Marked(runs),
+                false => Block::Same(runs.into_iter().map(|(_, t)| t).collect()),
+            }
+        })
+        .collect()
+}
+
+/// Compared words as The Design's `del` and `ins`: what goes struck out in the danger's text, what comes in the
+/// success's, each on its tint.
+fn marked_words(runs: Vec<(Mark, String)>) -> AnyElement {
+    let mut text = String::new();
+    let mut marks = Vec::new();
+    let last = runs.len().saturating_sub(1);
+    for (n, (mark, run)) in runs.into_iter().enumerate() {
+        let from = text.len();
+        text.push_str(match (n, n == last) {
+            (0, true) => run.trim_matches('\n'),
+            (0, _) => run.trim_start_matches('\n'),
+            (_, true) => run.trim_end_matches('\n'),
+            _ => &run,
+        });
+        let style = match mark {
+            Mark::Same => continue,
+            Mark::Out => HighlightStyle {
+                color: Some(theme::danger_text().into()),
+                background_color: Some(theme::tint(theme::T::Danger, 8).into()),
+                strikethrough: Some(StrikethroughStyle {
+                    thickness: gpui::px(1.),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            Mark::In => HighlightStyle {
+                color: Some(theme::success_text().into()),
+                background_color: Some(theme::tint(theme::T::Success, 8).into()),
+                ..Default::default()
+            },
+        };
+        marks.push((from..text.len(), style));
+    }
+    div()
+        .child(StyledText::new(text).with_highlights(marks))
+        .into_any_element()
 }

@@ -1,8 +1,9 @@
 //! The Changes list as the review keeps it: a file's key in the tree, the rows shown (`changes::file_items`) and
 //! the files in their order, the folders opened to show a file, the list scrolled to it.
 
-use crate::changes::{FileItem, file_items, files_of, inside, row_key};
+use crate::changes::{FileItem, file_items, files_of, inside, row_key, since_items};
 use crate::review::Review;
+use artoo_core::git::FileStat;
 use gpui::ScrollStrategy;
 use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
@@ -16,11 +17,16 @@ pub struct ItemsOf {
     list: bool,
     filter: String,
     collapsed: (usize, u64),
+    still: Option<Rc<Vec<FileStat>>>,
 }
 
 impl PartialEq for ItemsOf {
     fn eq(&self, other: &ItemsOf) -> bool {
         Arc::ptr_eq(&self.diff, &other.diff)
+            && match (&self.still, &other.still) {
+                (Some(a), Some(b)) => Rc::ptr_eq(a, b),
+                (a, b) => a.is_none() && b.is_none(),
+            }
             && (self.list, &self.filter, self.collapsed)
                 == (other.list, &other.filter, other.collapsed)
     }
@@ -69,19 +75,29 @@ impl Review {
             list: self.flat(),
             filter: self.pfilter.clone(),
             collapsed: folds(&self.collapsed),
+            still: self.since.as_ref().map(|s| s.still.clone()),
         };
         if let Some((built, items)) = self.items_built.borrow().as_ref()
             && *built == of
         {
             return items.clone();
         }
-        let items = Rc::new(file_items(
-            &diff.files,
-            self.flat(),
-            &self.pfilter,
-            &self.collapsed,
-            diff.tags.unstaged,
-        ));
+        let items = Rc::new(match &self.since {
+            Some(since) => since_items(
+                &diff.files,
+                &since.still,
+                self.flat(),
+                &self.pfilter,
+                &self.collapsed,
+            ),
+            None => file_items(
+                &diff.files,
+                self.flat(),
+                &self.pfilter,
+                &self.collapsed,
+                diff.tags.unstaged,
+            ),
+        });
         *self.items_built.borrow_mut() = Some((of, items.clone()));
         items
     }

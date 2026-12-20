@@ -2,17 +2,13 @@
 //! is fixed; Merge's card opened with the keyboard (`artoo_requests::merging` draws it and keeps its message);
 //! Rebase and Cancel asked of the host; and what follows a merge — a toast, the list read again.
 
+use super::Workspace;
 use super::menu::{Act, Entry};
 use super::typing::Input;
-use super::{Workspace, px};
 use crate::mr::Merge;
 use artoo_requests_api::{CardLook, Fix, Stand};
-use artoo_ui_kit::menu::Lead;
-use artoo_ui_kit::theme;
 use gpui::{Context, KeyDownEvent, Pixels, Point};
 
-/// The width of the list of reasons: each says what and why on one line.
-const REASONS_WIDTH: f32 = 320.;
 /// Rebase's ▾, its rows two lines each (Design `mg-rbmenu`).
 const REBASE_WAYS_WIDTH: f32 = 300.;
 
@@ -30,80 +26,33 @@ impl Workspace {
         }
     }
 
-    /// Merge's ▾: each reason in the way, and where it is fixed.
-    pub(super) fn open_merge_reasons(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
-        let Some(requests) = self.requests_api() else {
-            return;
-        };
-        let Some(Stand::InTheWay(blocks)) = requests.merge_stand(cx) else {
-            return;
-        };
-        let entries: Vec<_> = blocks
-            .into_iter()
-            .map(|b| {
-                let (icon, value) = reason_look(b.what, &b.detail);
-                // A failing pipeline is a pill in red; the others are quiet facts.
-                let tone = (b.what == "Pipeline").then(theme::removed);
-                let go = match (&b.fix, b.what) {
-                    (Fix::Nowhere, _) => None,
-                    (Fix::Discussions, _) => Some(format!("Show the {value} discussions")),
-                    (Fix::Page(_), "Pipeline") => Some(format!("Open the {value} job")),
-                    (Fix::Page(_), _) => Some(format!("Open the {}", b.what.to_lowercase())),
-                };
-                let entry = Entry::new(b.what, {
-                    let fix = b.fix;
-                    Act::new(move |this, _, cx| this.go_fix(fix.clone(), cx))
-                })
-                .lead(Lead::Icon(icon, theme::muted()))
-                .value(icon, value, b.detail, tone);
-                match go {
-                    Some(tip) => entry.go(tip),
-                    None => entry.go_blank(),
-                }
-            })
-            .collect();
-        // A list of facts under its heading, a glyph and a short value each (Design M1); the heading counts them
-        // (Design round 69 B1: "3 things hold it").
-        let heading: &'static str = match entries.len() {
-            1 => "1 thing holds it",
-            2 => "2 things hold it",
-            3 => "3 things hold it",
-            4 => "4 things hold it",
-            _ => "Things hold it",
-        };
-        self.ctx_menu.update(cx, |m, cx| {
-            m.open_plain(
-                at,
-                vec![(Some(heading), entries)],
-                REASONS_WIDTH,
-                "The host asks again on every push",
-                cx,
-            )
-        });
-    }
-
     /// Goes where a reason in the way is fixed.
     pub(super) fn go_fix(&mut self, fix: Fix, cx: &mut Context<Self>) {
         match fix {
             Fix::Nowhere => {}
             Fix::Discussions => self.set_tool(Some(artoo_requests_api::DISCUSSIONS), cx),
             Fix::Page(url) => cx.open_url(&url),
+            // A comment begun with their names, yours to finish and send.
+            Fix::Remind(logins) => {
+                let names: String = logins.iter().map(|l| format!("@{l} ")).collect();
+                if let Some(requests) = self.requests_api() {
+                    requests.drop_merge(cx);
+                }
+                self.show_section(super::nav::Section::Overview, cx);
+                self.start_overview_comment_with(&names, cx);
+            }
         }
     }
 
-    /// Merge… or ⌘K's Merge this merge request: the card, the project's defaults filled in; while
-    /// something is in the way, the list of what.
+    /// Merge, its ▾ or ⌘K's Merge this merge request: its menu, the project's defaults filled in; while something
+    /// holds it, what does, and Merge when ready. A second press closes it.
     pub(super) fn open_merge(&mut self, cx: &mut Context<Self>) {
         let Some(requests) = self.requests_api() else {
             return;
         };
         let when = match requests.merge_stand(cx) {
             Some(Stand::Ready) => false,
-            Some(Stand::Running) => true,
-            Some(Stand::InTheWay(_)) => {
-                let at = Point::new(px(self.win_width), px(84.));
-                return self.open_merge_reasons(at, cx);
-            }
+            Some(Stand::Running | Stand::InTheWay(_)) => true,
             _ => return,
         };
         let github = self.on_github();
@@ -208,41 +157,8 @@ impl Workspace {
             commits: self.commit_count(cx),
             github: self.on_github(),
             active: self.has_keyboard(Input::Merge, cx),
+            at: self.placed.corner("merge", self.win_width),
         };
         self.requests_api()?.merge_card(look, cx)
-    }
-}
-
-/// A reason in the way as a row says it: its glyph and a value short enough for one line — `1/2`, `2`, `lint`,
-/// `with main` —, else its words; the whole sentence is the value's tooltip and the Merge button's. A row's end never
-/// gives way, so a value as long as a sentence cut the reason's own name to `…` (`Conflicts`).
-fn reason_look(what: &str, detail: &str) -> (&'static str, String) {
-    let first = |text: &str| {
-        text.split_whitespace()
-            .next()
-            .unwrap_or_default()
-            .to_owned()
-    };
-    match what {
-        "Approvals" => {
-            let nums: Vec<&str> = detail
-                .split(|c: char| !c.is_ascii_digit())
-                .filter(|n| !n.is_empty())
-                .collect();
-            match nums.as_slice() {
-                [have, required, ..] => ("circle-check", format!("{have}/{required}")),
-                _ => ("circle-check", detail.to_owned()),
-            }
-        }
-        "Discussions" => ("message", first(detail)),
-        "Pipeline" => ("circle-x", first(detail)),
-        // `with main: resolve them on the host`: what is in the way, not what to do.
-        _ => (
-            "circle-slash",
-            detail
-                .split_once(": ")
-                .map_or(detail, |(what, _)| what)
-                .to_owned(),
-        ),
     }
 }

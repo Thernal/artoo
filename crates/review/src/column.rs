@@ -147,13 +147,20 @@ impl Review {
         // The side panel's toggle first, lit while it is shown (Design's diff bar, `sidet`; ⌘J).
         let toggle = side.map(|on| {
             let host = host.clone();
-            artoo_ui_kit::components::icon_button(
+            artoo_ui_kit::components::button(
                 "diff-side-panel",
-                "sidebar",
+                artoo_ui_kit::components::Kind::Quiet,
                 artoo_ui_kit::components::Size::Bar,
             )
+            .w(px(artoo_ui_kit::height::ROW))
+            .px(px(0.))
+            .child(
+                artoo_ui_kit::icons::icon("sidebar")
+                    .size(px(16.))
+                    .text_color(if on { theme::text() } else { theme::muted() }),
+            )
             .relative()
-            .when(on, |s| s.bg(theme::selected()))
+            .when(on, |s| s.bg(theme::overlay(6)))
             // Its key while ⌘ is held (The Design's 14).
             .children(artoo_ui_kit::keys::held_cap("⌘J"))
             .tooltip_show_delay(artoo_ui_kit::hover::LONG)
@@ -174,12 +181,22 @@ impl Review {
             .flex_wrap()
             .items_center()
             .gap_2()
-            .min_h(px(40.))
-            .px(px(12.))
-            .py(px(6.))
-            .border_b_1()
-            .border_color(theme::island_border())
-            .children(toggle)
+            // No rule under it: the files stand under it on the same ground (The Design's `.dbar`).
+            .px(px(crate::stack::CARD_MARGIN))
+            .pt(px(8.))
+            .pb(px(10.))
+            .children(toggle.map(|toggle| {
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(toggle)
+                    // A hairline between the panel's toggle and what is shown.
+                    .when(bar.is_some(), |s| {
+                        s.child(div().w(px(1.)).h(px(16.)).bg(theme::border()))
+                    })
+            }))
             .children(bar.map(|bar| {
                 // Measured with its count: without it, the width it comes back at stays.
                 div()

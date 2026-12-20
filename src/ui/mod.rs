@@ -1798,6 +1798,8 @@ pub struct Workspace {
     /// A request opened anew: once its diff and versions are in, it shows what changed since the version you read,
     /// when a push came after it (#187).
     since_keep: Option<u64>,
+    /// A file as it was at the version you read, picked to be shown in All changes once its diff is in.
+    still_wanted: Option<String>,
     /// Merge requests agents drafted (#152), with who did: the last one for each branch, until
     /// the reviewer creates it.
     agent_requests: Vec<(String, crate::bus::RequestDraft)>,
@@ -1847,7 +1849,7 @@ pub struct Workspace {
     /// A context menu open at the pointer, and the repository's address on the web.
     ctx_menu: gpui::Entity<artoo_ui_kit::menu::Menu<Act>>,
     /// The link whose menu `ctx_menu` shows (`linked`): what ↵, ⌥↵ and ⇧⌘C act on while it is open.
-    menu_link: Option<String>,
+    menu_link: Option<(String, gpui::Point<gpui::Pixels>)>,
     web: Option<crate::git::WebRemote>,
     /// The host `web` is on, set with it.
     host: Option<Arc<dyn Host>>,
@@ -1908,6 +1910,8 @@ pub struct Workspace {
     /// frame draws it over the page until a list draws again (`list_head_untaken`).
     list_head: std::cell::RefCell<Option<gpui::AnyElement>>,
     list_head_untaken: std::cell::Cell<bool>,
+    /// Where the buttons whose menus open under them were drawn.
+    placed: menu::Placed,
     /// Which input has the keyboard (#168).
     keyboard: typing::Keyboard,
     /// A file of Code being read and the line to show once it is in (a note from the Agents
@@ -2029,6 +2033,7 @@ impl Workspace {
             held_gen: 0,
             since_on_open: None,
             since_keep: None,
+            still_wanted: None,
             agent_requests: Vec::new(),
             create_waiting: None,
             drafts_unseen: HashSet::new(),
@@ -2084,6 +2089,7 @@ impl Workspace {
             page_left: Default::default(),
             list_head: Default::default(),
             list_head_untaken: Default::default(),
+            placed: Default::default(),
             keyboard: Default::default(),
             file_jump: None,
             on_screen: Rc::new(Shared::new(true)),
@@ -2615,6 +2621,7 @@ impl Workspace {
                 let since = self.since_read(cx);
                 self.rv().set_since(since, cx);
                 self.keep_since_read(cx);
+                self.go_to_still(cx);
             }
             ReviewEvent::Failed(err) => self.error = Some(err.clone().into()),
             ReviewEvent::FileBuilt => {
@@ -3014,6 +3021,24 @@ impl Workspace {
         if let Some(code) = self.code() {
             code.browse(Some(rev), cx);
         }
+    }
+
+    /// A folder of the Changes tree: its files viewed or no longer, its path.
+    fn folder_context(&mut self, folder: String, at: Point<gpui::Pixels>, cx: &mut Context<Self>) {
+        let ixs = self.rv().files_under(&folder, cx);
+        let viewed = |ix: &usize| {
+            self.rv().review_state(*ix, cx) == Some(artoo_review_api::ReviewState::Done)
+        };
+        let all = !ixs.is_empty() && ixs.iter().all(viewed);
+        let mark = Entry::new(
+            match all {
+                true => "Mark the folder not viewed",
+                false => "Mark the folder viewed",
+            },
+            Act::new(move |this, _, cx| this.set_reviewed_many(&ixs, !all, cx)),
+        );
+        let copy = Entry::new("Copy path", Act::copy(folder));
+        self.open_menu(at, vec![vec![mark], vec![copy]], cx);
     }
 
     fn file_context(&mut self, ix: usize, at: Point<gpui::Pixels>, cx: &mut Context<Self>) {
@@ -3843,10 +3868,8 @@ impl artoo_review_api::Host for TabHost {
                         this.rv().review_state(ix, cx) == Some(artoo_review_api::ReviewState::Done);
                     this.set_reviewed(ix, !done, cx);
                 }
-                ChangesEvent::FolderReviewed { folder, done } => {
-                    let ixs = this.rv().files_under(&folder, cx);
-                    this.set_reviewed_many(&ixs, done, cx);
-                }
+                ChangesEvent::FolderMenu { folder, at } => this.folder_context(folder, at, cx),
+                ChangesEvent::Still(path) => this.show_still(path, cx),
                 ChangesEvent::ReviewAll => this.toggle_all_reviewed(cx),
                 ChangesEvent::ListFiles(list) => this.set_file_view(list, cx),
                 ChangesEvent::Pick(ix) => {

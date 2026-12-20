@@ -404,9 +404,16 @@ impl Workspace {
         let edited = self.edited();
         let state = edited.as_ref().map_or(own, |(state, _)| *state);
         let editing = edited.is_some();
+        let own_draft = self.requests_api().is_some_and(|r| r.your_draft(cx));
         // GitHub has no call for a cherry-pick: no Cherry-pick… there.
         let tools: Vec<Tool> = (self.bars.of(state).into_iter())
             .filter(|t| *t != Tool::CherryPick || self.cherry_picks())
+            // Your own draft has no review yet: Mark as ready alone (The Design's draft), and what is pending.
+            .filter(|t| match t {
+                Tool::Submit => editing || !own_draft || !self.request_drafts(cx).is_empty(),
+                Tool::Approve => editing || !own_draft,
+                _ => true,
+            })
             .collect();
         let ids: Vec<&str> = Tool::ALL.iter().map(|t| t.id()).collect();
         let (mut out, mut known): (Vec<BarAction>, Vec<BarAction>) =

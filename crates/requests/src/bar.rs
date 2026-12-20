@@ -132,12 +132,7 @@ impl Requests {
 
     /// Merge in the request's bar, as it stands; none while the host has not said. `compact` in a
     /// narrow window; `github` names the host.
-    pub fn render_merge_control(
-        &self,
-        compact: bool,
-        github: bool,
-        acts: Acts,
-    ) -> Option<AnyElement> {
+    pub fn render_merge_control(&self, github: bool, acts: Acts) -> Option<AnyElement> {
         // Merging and merged stand in the button's own box.
         let sending =
             (self.merging.as_ref()).is_some_and(|c| c.busy && Some(c.iid) == self.current);
@@ -201,61 +196,20 @@ impl Requests {
             );
         }
         Some(match stand {
+            // What holds it is its menu's first rows, the sentences its tooltip too; outlined until that menu is open
+            // (Design round 69 B1).
             Stand::InTheWay(blocks) => {
-                let n = blocks.len();
-                let tip: SharedString = blocks
-                    .iter()
+                let tip = (blocks.iter())
                     .map(|b| format!("{}: {}", b.what, b.detail))
                     .collect::<Vec<_>>()
-                    .join("\n")
-                    .into();
-                // Design round 69 B1: Merge and its ▾ as one split button, outlined; what holds it is its menu's
-                // first rows, the sentences its tooltip too.
-                let open = |acts: Acts| {
-                    move |e: &ClickEvent, _: &mut gpui::Window, cx: &mut gpui::App| {
-                        let at = e.position();
-                        acts(Act::MergeReasons(Point::new(at.x - px(120.), at.y + px(18.))), cx)
-                    }
-                };
-                let said = tip.clone();
-                div()
-                    .id("bar-merge-split")
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(px(1.))
-                    .child(
-                        artoo_ui_kit::components::button_with(
-                            "bar-merge",
-                            artoo_ui_kit::components::Kind::Outlined,
-                            artoo_ui_kit::components::Size::Bar,
-                            Some("merge"),
-                            "Merge",
-                        )
-                        .rounded_r(px(0.))
-                        .tooltip_show_delay(hover::LONG)
-                        .tooltip(move |_, cx| cx.new(|_| TipOwned(said.clone())).into())
-                        .on_click(open(acts.clone())),
-                    )
-                    .child(
-                        artoo_ui_kit::components::button(
-                            "bar-merge-options",
-                            artoo_ui_kit::components::Kind::Outlined,
-                            artoo_ui_kit::components::Size::Bar,
-                        )
-                        .rounded_l(px(0.))
-                        .w(px(24.))
-                        .px(px(0.))
-                        .justify_center()
-                        .child(icons::icon("chevron").size(px(12.)).text_color(theme::muted()))
-                        .tooltip_show_delay(hover::LONG)
-                        .tooltip(move |_, cx| {
-                            cx.new(|_| TipOwned(format!("Merge options · {n} in the way").into()))
-                                .into()
-                        })
-                        .on_click(open(acts.clone())),
-                    )
-                    .into_any_element()
+                    .join("\n");
+                let open = (self.merging.as_ref()).is_some_and(|c| Some(c.iid) == self.current);
+                merge_split(open, (!open).then_some(tip), acts).into_any_element()
+            }
+            Stand::Running => {
+                let open = (self.merging.as_ref()).is_some_and(|c| Some(c.iid) == self.current);
+                let tip = (!open).then(|| "The pipeline is running".to_owned());
+                merge_split(open, tip, acts).into_any_element()
             }
             Stand::Checking => word(
                 format!(
@@ -322,36 +276,7 @@ impl Requests {
                         .on_click(move |_: &ClickEvent, _, cx| acts(Act::CancelAutoMerge, cx)),
                 )
                 .into_any_element(),
-            Stand::Running | Stand::Ready => {
-                let label = match stand {
-                    Stand::Running if !compact => "Merge when the pipeline succeeds…",
-                    _ => "Merge…",
-                };
-                // Merge is filled in the success green (Design round 69 B1), its ▾ beside it: both open its menu
-                // under them (Design round 86 C1).
-                use artoo_ui_kit::components::{Kind, Size, button_with};
-                let ways = acts.clone();
-                row()
-                    .gap(px(1.))
-                    .child(
-                        button_with("bar-merge", Kind::Go, Size::Bar, Some("merge"), label)
-                            .min_w(px(MERGE_BOX - Size::Bar.height() - 1.))
-                            .justify_center()
-                            .rounded_r(px(0.))
-                            .on_click(move |_: &ClickEvent, _, cx| acts(Act::OpenMerge, cx)),
-                    )
-                    .child(
-                        button_with("bar-merge-ways", Kind::Go, Size::Bar, Some("chevron"), "")
-                            .w(px(Size::Bar.height()))
-                            .px(px(0.))
-                            .justify_center()
-                            .rounded_l(px(0.))
-                            .tooltip_show_delay(hover::LONG)
-                            .tooltip(|_, cx| cx.new(|_| TipOwned("Merge options".into())).into())
-                            .on_click(move |_: &ClickEvent, _, cx| ways(Act::OpenMerge, cx)),
-                    )
-                    .into_any_element()
-            }
+            Stand::Ready => merge_split(true, None, acts).into_any_element(),
         })
     }
 }
@@ -363,6 +288,39 @@ impl Requests {
         (self.current.and_then(|iid| self.find(iid)))
             .is_some_and(|m| m.draft && !me.is_empty() && m.author_login == me)
     }
+}
+
+/// Merge and its ▾ as one split button (Design round 69 B1), `go` in the success green: ready, or its menu open. Either
+/// opens the menu under it (Design round 86 C1); `tip` what holds it, while that menu is not there to say it.
+fn merge_split(go: bool, tip: Option<String>, acts: Acts) -> gpui::Div {
+    use artoo_ui_kit::components::{Kind, Size, button_with, split_end};
+    let kind = if go { Kind::Go } else { Kind::Outlined };
+    let ways = acts.clone();
+    let tip: Option<SharedString> = tip.map(Into::into);
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .child(
+            button_with("bar-merge", kind, Size::Bar, Some("merge"), "Merge")
+                .rounded_r(px(0.))
+                .when_some(tip, |s, tip| {
+                    s.tooltip_show_delay(hover::LONG)
+                        .tooltip(move |_, cx| cx.new(|_| TipOwned(tip.clone())).into())
+                })
+                .on_click(move |_: &ClickEvent, _, cx| acts(Act::OpenMerge, cx)),
+        )
+        .child(
+            split_end("bar-merge-ways", kind, Size::Bar)
+                // One hairline between the two, the button's; filled, the end a shade darker. No negative margin to lay
+                // theirs over each other: the row is measured short of its words with one.
+                .w(px(25.))
+                .border_l_0()
+                .when(go, |s| s.bg(theme::go_fill_dim()))
+                .tooltip_show_delay(hover::LONG)
+                .tooltip(|_, cx| cx.new(|_| TipOwned("Merge options".into())).into())
+                .on_click(move |_: &ClickEvent, _, cx| ways(Act::OpenMerge, cx)),
+        )
 }
 
 /// A request's title as its page shows it: a draft's without the host's "Draft:" (or "[Draft]", "WIP:"), which its

@@ -34,7 +34,7 @@ pub struct PaneLook {
 /// What stands in the place of a diff with no file: `No changes`, and in what changed since the version you viewed
 /// why there is none, with how many files are as they were (the words of its list's foot, which an empty diff has
 /// not).
-fn no_changes(since: Option<SinceRead>) -> (String, Option<String>) {
+fn no_changes(since: Option<&SinceRead>) -> (String, Option<String>) {
     let Some(since) = since else {
         return ("No changes".to_owned(), None);
     };
@@ -43,8 +43,7 @@ fn no_changes(since: Option<SinceRead>) -> (String, Option<String>) {
             "No changes since v{}, the version you viewed",
             since.version
         ),
-        since
-            .unchanged
+        Some(since.still.len())
             .filter(|&n| n > 0)
             .map(|n| format!("{n} unchanged")),
     )
@@ -112,7 +111,7 @@ impl Review {
                     .into_any_element()
             }
             (None, _) => {
-                let (said, rest) = no_changes(self.since);
+                let (said, rest) = no_changes(self.since.as_ref());
                 div()
                     .flex_1()
                     .flex()
@@ -465,17 +464,20 @@ mod tests {
     #[test]
     fn what_changed_since_the_version_read_is_never_empty_without_saying_why() {
         assert_eq!(no_changes(None), ("No changes".to_owned(), None));
-        let since = |unchanged| {
-            no_changes(Some(SinceRead {
+        let since = |files: usize| {
+            let still = artoo_core::git::FileStat {
+                path: "a.kt".into(),
+                change: artoo_core::git::ChangeKind::Modified,
+                added: 1,
+                removed: 0,
+            };
+            no_changes(Some(&SinceRead {
                 version: 2,
-                unchanged,
+                still: vec![still; files].into(),
             }))
         };
         let said = "No changes since v2, the version you viewed".to_owned();
-        assert_eq!(
-            since(Some(8)),
-            (said.clone(), Some("8 unchanged".to_owned()))
-        );
-        assert_eq!(since(None), (said, None));
+        assert_eq!(since(8), (said.clone(), Some("8 unchanged".to_owned())));
+        assert_eq!(since(0), (said, None));
     }
 }

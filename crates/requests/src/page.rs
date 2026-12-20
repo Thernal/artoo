@@ -101,8 +101,16 @@ impl Requests {
                 let show = look.show.clone();
                 div()
                     .id("overview-description")
-                    .on_click(move |e: &ClickEvent, _, cx| {
-                        if e.click_count() == 2 {
+                    // A click in it edits it: not one on a link, nor the end of a drag that picks its words.
+                    .on_click(move |e: &ClickEvent, window, cx| {
+                        let still = match e {
+                            ClickEvent::Mouse(e) => {
+                                let d = e.up.position - e.down.position;
+                                f32::from(d.x).abs() < 3. && f32::from(d.y).abs() < 3.
+                            }
+                            _ => true,
+                        };
+                        if still && !window.default_prevented() {
                             show(Act::EditDescription, cx)
                         }
                     })
@@ -115,7 +123,7 @@ impl Requests {
             Some(bar) => div()
                 .flex()
                 .flex_col()
-                .gap(px(10.))
+                .gap(px(22.))
                 .child(bar)
                 .child(description)
                 .into_any_element(),
@@ -159,24 +167,47 @@ impl Requests {
             false => (None, props),
         };
         let head = self.overview_head(m, title, edit, &look.facts);
-        // The description bare, at the reading size, its pencil at its corner while it is yours to edit.
+        // The description bare, at the reading size, its pencil at its corner while it is yours to edit: under the
+        // pointer a box round it and the pencil lit.
+        let edits = can_edit && !editing && !loading;
+        const DESCRIPTION: &str = "overview-description-box";
         let description = div()
             .relative()
+            .group(DESCRIPTION)
             .max_w(px(READ_MAX))
-            .pr(px(28.))
+            // The pencil's height under one line.
+            .when(edits, |s| {
+                s.min_h(px(32.)).child(
+                    div()
+                        .absolute()
+                        .left(px(-12.))
+                        .right(px(-12.))
+                        .top(px(-10.))
+                        .bottom(px(-10.))
+                        .rounded(px(artoo_ui_kit::tokens::RADIUS_MD))
+                        .border_1()
+                        .border_color(theme::border())
+                        .bg(theme::card())
+                        .invisible()
+                        .group_hover(DESCRIPTION, |s| s.visible()),
+                )
+            })
             .text_size(px(14.))
+            .line_height(px(22.))
+            .text_color(theme::body())
             .child(description)
-            .children((can_edit && !editing && !loading).then(|| {
+            .children(edits.then(|| {
                 let show = look.show.clone();
                 artoo_ui_kit::components::icon_button(
                     "overview-description-edit",
                     "pencil",
-                    artoo_ui_kit::components::Size::Row,
+                    artoo_ui_kit::components::Size::Bar,
                 )
                 .absolute()
                 .top(px(-4.))
                 .right(px(-7.))
-                .tip("Edit the description  ·  double-click")
+                .group_hover(DESCRIPTION, |s| s.bg(theme::overlay(7)))
+                .tip_two("Edit the description", "or click in it")
                 .on_click(move |_: &ClickEvent, _, cx| show(Act::EditDescription, cx))
             }));
         let main = div()
@@ -243,7 +274,7 @@ impl Requests {
             .gap(px(6.))
             .text_size(px(13.))
             .text_color(theme::muted())
-            .child(discussion::avatar(&m.author, mine, 16.))
+            .child(discussion::avatar(&m.author, mine, 18.))
             .child(
                 div()
                     .ml(px(2.))
@@ -277,7 +308,11 @@ impl Requests {
             .gap(px(6.))
             .child(state_pill(m, edit.clone()));
         if let Some(p) = &self.pipeline {
-            let (icon, color) = pipeline_icon(p);
+            // Running is a ring, quiet: its jobs say how far it is.
+            let (icon, color) = match p.status.as_str() {
+                "running" => ("loader", theme::muted()),
+                _ => pipeline_icon(p),
+            };
             let (_, said, _) = pipeline_word(p);
             let failed = p.status == "failed";
             let url = p.url.clone();
@@ -290,7 +325,12 @@ impl Requests {
                         s.cursor_pointer()
                             .on_click(move |_: &ClickEvent, _, cx| cx.open_url(&url))
                     })
-                    .tip(format!("Pipeline {said}")),
+                    .tip(match &p.progress {
+                        Some(g) if p.status == "running" => {
+                            format!("Pipeline {said} \u{b7} {} of {}", g.done, g.total)
+                        }
+                        _ => format!("Pipeline {said}"),
+                    }),
             );
         }
         if let Some(a) = &self.approvals {
@@ -318,6 +358,8 @@ impl Requests {
         }
         // Your own marks, not the team's state (#190); a tint where they will stand while the diff is read.
         match facts.reviewed {
+            // Your own draft is not read by you: nothing until you mark a file.
+            Some((0, _)) if mine && m.draft => {}
             Some((done, total)) => {
                 pills = pills.child(
                     pill("overview-reviewed")
@@ -364,13 +406,16 @@ impl Requests {
             .child(title_row(m, title, edit))
             .child(summary)
             // Merged: into what, by whom, when and its commit.
-            .children((m.state == MrState::Merged).then(|| crate::list::merged_line(m, mine)))
+            .children((m.state == MrState::Merged).then(|| {
+                let gone = self.rows.preview(m.iid).is_some_and(|p| p.gone);
+                crate::list::merged_line(m, mine, gone)
+            }))
             .child(pills)
     }
 
     /// Who reviews, with where each stands: those asked, then whoever approved or asked for changes without being
     /// asked (GitHub drops an approving reviewer from the asked ones).
-    fn reviewers_of(&self, d: &Details) -> Vec<ReviewerSeen> {
+    pub(crate) fn reviewers_of(&self, d: &Details) -> Vec<ReviewerSeen> {
         let approved = self
             .approvals
             .as_ref()
@@ -416,11 +461,16 @@ impl Requests {
                 .child(
                     div()
                         .text_size(px(12.))
+                        .line_height(px(20.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme::muted())
                         .child(title),
                 )
-                .child(body.text_size(px(13.)).text_color(theme::body()))
+                .child(
+                    body.text_size(px(13.))
+                        .line_height(px(20.))
+                        .text_color(theme::body()),
+                )
         };
         let line = || div().flex().items_center().gap(px(8.)).min_w_0();
         let end = |words: String, color: Rgba| {
@@ -456,7 +506,7 @@ impl Requests {
                         };
                         let mine = me.is_some() && r.login.as_deref() == me;
                         line()
-                            .child(discussion::avatar(&r.name, mine, 16.))
+                            .child(discussion::avatar(&r.name, mine, 18.))
                             .child(hover::cut(("overview-reviewer", ix), r.name.clone()).min_w_0())
                             // The check before the word (the owner, 2026-12-19).
                             .child(
@@ -483,10 +533,17 @@ impl Requests {
                 // A job skipped is a dash, as Design draws it beside the others.
                 let (icon, color) = match status {
                     "skipped" => ("minus", theme::faint()),
+                    "running" => ("loader", theme::warning()),
+                    "pending" | "created" | "waiting_for_resource" | "preparing" | "scheduled" => {
+                        ("minus", theme::faint())
+                    }
                     _ => crate::pipelines::status_icon(status),
                 };
-                let quiet = matches!(status, "skipped" | "canceled" | "created" | "manual");
-                let word = crate::pipelines::status_word(status);
+                let word = match crate::pipelines::status_word(status) {
+                    "pending" => "waiting",
+                    word => word,
+                };
+                let quiet = matches!(word, "skipped" | "canceled" | "waiting" | "manual");
                 let said = match took {
                     Some(took) if took > 0 => {
                         format!("{word} \u{b7} {}", crate::pipelines::took(took))
@@ -568,7 +625,7 @@ impl Requests {
         }
         let size = self.size_of(m.iid);
         if size.is_some() || facts.commits > 0 {
-            let mut body = div().flex().flex_wrap().items_center().gap(px(6.));
+            let mut body = div().flex().flex_wrap().items_center().gap(px(8.));
             if let Some((files, added, removed, _)) = size {
                 body = body
                     .child(
@@ -663,11 +720,18 @@ impl Requests {
 }
 
 /// The request's state as the head's first pill (Design round 86): a dot in its colour, its word; yours to change,
-/// a chevron and Mark as ready or as a draft.
+/// a click offers Mark as ready or as a draft.
 fn state_pill(m: &Mr, edit: Option<Acts>) -> gpui::Stateful<Div> {
     // Merged, as Design's round 87 B1: the merge glyph on the requests' tint.
     if m.state == MrState::Merged {
-        return crate::list::merged_pill("overview-state").tip("State");
+        let hue = theme::area(theme::Area::Requests);
+        return artoo_ui_kit::components::pill("overview-state")
+            .border_color(gpui::transparent_black())
+            .bg(Rgba { a: 0.16, ..hue })
+            .text_color(hue)
+            .child(icons::icon("merge").size(px(14.)).text_color(hue))
+            .child("Merged")
+            .tip("State");
     }
     let (word, color) = match m.state {
         MrState::Merged => ("Merged", theme::accent()),
@@ -677,16 +741,21 @@ fn state_pill(m: &Mr, edit: Option<Acts>) -> gpui::Stateful<Div> {
     };
     let pill = artoo_ui_kit::components::pill("overview-state")
         .when(m.draft, |s| s.text_color(theme::muted()))
-        .child(div().flex_none().size(px(7.)).rounded_full().bg(color))
+        .child(
+            div()
+                .flex_none()
+                .size(px(7.))
+                .rounded_full()
+                // A draft's is a ring: nothing is asked of anyone yet.
+                .map(|s| match m.draft {
+                    true => s.border(px(1.5)).border_color(color),
+                    false => s.bg(color),
+                }),
+        )
         .child(word);
     match edit {
         Some(show) => pill
             .cursor_pointer()
-            .child(
-                icons::icon("chevron-down")
-                    .size(px(11.))
-                    .text_color(theme::muted()),
-            )
             .tip(if m.draft {
                 "Mark as ready"
             } else {
@@ -697,7 +766,7 @@ fn state_pill(m: &Mr, edit: Option<Acts>) -> gpui::Stateful<Div> {
     }
 }
 
-/// A pipeline in its pill's words: `Failed at lint`, `Passed`, `Running · 2 of 3`.
+/// A pipeline in its pill's words: `Failed at lint`, `Pipeline passed`, `Pipeline running`.
 pub(crate) fn pipeline_pill_word(p: &artoo_hosts_api::Pipeline) -> String {
     match p.status.as_str() {
         "failed" => match p.failed.first() {
@@ -705,31 +774,9 @@ pub(crate) fn pipeline_pill_word(p: &artoo_hosts_api::Pipeline) -> String {
             None => "Failed".to_owned(),
         },
         "success" => "Pipeline passed".to_owned(),
-        "running" => match &p.progress {
-            Some(g) => format!("Running \u{b7} {} of {}", g.done, g.total),
-            None => "Running".to_owned(),
-        },
+        "running" => "Pipeline running".to_owned(),
         _ => capital(&pipeline_word(p).1),
     }
-}
-
-/// The request's state as a chip: open, a draft, merged or closed (#114).
-pub(crate) fn state_chip(m: &Mr) -> Div {
-    let (word, color) = match m.state {
-        MrState::Merged => ("Merged", theme::accent()),
-        MrState::Closed => ("Closed", theme::removed()),
-        MrState::Opened if m.draft => ("Draft", theme::warning()),
-        MrState::Opened => ("Open", theme::added()),
-    };
-    div()
-        .flex_none()
-        .px(px(6.))
-        .rounded(px(4.))
-        .bg(Rgba { a: 0.15, ..color })
-        .text_size(px(11.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(color)
-        .child(word)
 }
 
 /// The discussions of a request that are still open, in the host's order: what the Discussions card lists and counts.
@@ -816,7 +863,10 @@ fn title_row(m: &Mr, title: Title, edit: Option<Acts>) -> Div {
     let row = div().flex().items_center().gap(px(10.));
     let size = |d: Div| d.text_size(px(TITLE)).font_weight(FontWeight::SEMIBOLD);
     let words = match title {
-        Title::Field(field) => return row.child(size(div().flex_1().min_w_0()).child(field)),
+        Title::Field(field) => {
+            return row
+                .child(size(div().flex_1().min_w_0().flex().line_height(px(30.))).child(field));
+        }
         Title::Words(words) => words,
     };
     let words = hover::cut_with("overview-title", m.title.clone(), words)
@@ -847,8 +897,8 @@ fn title_row(m: &Mr, title: Title, edit: Option<Acts>) -> Div {
         )
 }
 
-/// A paragraph of the description (#241): + on its edge, shown under the pointer, for a note to the agent;
-/// while `note` is written under it, the paragraph is marked.
+/// A paragraph of the description (#241): + beside it, shown under the pointer, for a note to the agent; while
+/// `note` is written under it, the paragraph is on the agent's tint (The Design's `.ow-para`, `.ow-plus`).
 fn paragraph_row(k: u32, drawn: AnyElement, note: Option<AnyElement>, show: Acts) -> AnyElement {
     let group: SharedString = format!("overview-para-{k}").into();
     let on = note.is_some();
@@ -860,32 +910,42 @@ fn paragraph_row(k: u32, drawn: AnyElement, note: Option<AnyElement>, show: Acts
             div()
                 .group(group.clone())
                 .relative()
-                .ml(px(-22.))
-                .pl(px(22.))
-                .rounded(px(4.))
-                .when(on, |s| s.bg(theme::selected()))
+                .ml(px(-34.))
+                .pl(px(34.))
+                .when(on, |s| {
+                    s.child(
+                        div()
+                            .absolute()
+                            .left(px(24.))
+                            .top_0()
+                            .right_0()
+                            .bottom_0()
+                            .rounded(px(6.))
+                            .bg(theme::tint(theme::T::Agent, 6)),
+                    )
+                })
                 .child(drawn)
                 .child(
                     div()
                         .id(("overview-para-add", k as usize))
                         .absolute()
-                        .left(px(1.))
-                        .top(px(1.))
-                        .size(px(18.))
-                        .rounded(px(4.))
+                        .left_0()
+                        .top_0()
+                        .size(px(22.))
+                        .rounded(px(6.))
                         .flex()
                         .items_center()
                         .justify_center()
-                        .bg(theme::agent())
+                        .bg(theme::tint(theme::T::Agent, 10))
+                        .hover(|s| s.bg(theme::tint(theme::T::Agent, 16)))
                         .cursor_pointer()
                         .when(!on, |s| s.invisible().group_hover(group, |s| s.visible()))
-                        .child(
-                            icons::icon("plus")
-                                .size(px(12.))
-                                .text_color(theme::on_accent()),
-                        )
-                        .tip("Note for an agent on this paragraph")
-                        .on_click(move |_: &ClickEvent, _, cx| show(Act::ParagraphNote(k), cx)),
+                        .child(icons::icon("plus").size(px(13.)).text_color(theme::agent()))
+                        .tip("A note for your agent on this paragraph")
+                        .on_click(move |_: &ClickEvent, _, cx| {
+                            cx.stop_propagation();
+                            show(Act::ParagraphNote(k), cx)
+                        }),
                 ),
         )
         .children(note)

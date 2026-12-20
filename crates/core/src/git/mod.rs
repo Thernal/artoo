@@ -16,7 +16,8 @@ mod tests;
 #[cfg(any(test, feature = "sandbox"))]
 pub use diff::Hunk;
 pub use diff::{
-    ChangeKind, DiffLine, DiffSettings, FileDiff, ImageKind, ImageSide, LineKind, svg_size,
+    ChangeKind, DiffLine, DiffSettings, FileDiff, FileStat, ImageKind, ImageSide, LineKind,
+    svg_size,
 };
 pub use versions::{PairCommit, PairKind, RangePair, Version, VersionDiff};
 
@@ -756,9 +757,10 @@ impl Repo {
         Some(paths)
     }
 
-    /// The paths `head` changed since it left `base` (`base...head`), without reading file contents: what a
-    /// request's whole diff lists (#187).
-    pub fn paths_since(&self, base: Oid, head: Oid) -> Result<Vec<String>> {
+    /// The files `head` changed since it left `base` (`base...head`), in their paths' order: what a request's whole
+    /// diff lists (#187). Their lines are counted while they are few; past that no file's contents are read.
+    pub fn files_since(&self, base: Oid, head: Oid) -> Result<Vec<FileStat>> {
+        const COUNTED: usize = 300;
         let start = self.start_of(base, head);
         let old = self.inner.find_commit(start)?.tree()?;
         let new = self.inner.find_commit(head)?.tree()?;
@@ -768,10 +770,24 @@ impl Repo {
             .inner
             .diff_tree_to_tree(Some(&old), Some(&new), Some(&mut opts))?;
         diff.find_similar(None)?;
+        let counted = diff.deltas().len() <= COUNTED;
         Ok(diff
             .deltas()
-            .filter_map(|d| d.new_file().path().or(d.old_file().path()))
-            .map(|p| p.to_string_lossy().into_owned())
+            .enumerate()
+            .filter_map(|(ix, d)| {
+                let path = d.new_file().path().or(d.old_file().path())?;
+                let (_, added, removed) = counted
+                    .then(|| git2::Patch::from_diff(&diff, ix).ok().flatten())
+                    .flatten()
+                    .and_then(|p| p.line_stats().ok())
+                    .unwrap_or_default();
+                Some(FileStat {
+                    path: path.to_string_lossy().into_owned(),
+                    change: diff::kind_of(d.status()),
+                    added,
+                    removed,
+                })
+            })
             .collect())
     }
 

@@ -5,7 +5,7 @@ use super::Workspace;
 use super::menu::{Act, Entry};
 use artoo_shell_api::issues;
 use artoo_shell_api::links::{self, Claim, Kind};
-use artoo_ui_kit::hover::{card_frame, cut};
+use artoo_ui_kit::hover::{card_frame, card_glyph, card_head, card_title, cut};
 use artoo_ui_kit::menu::Lead;
 use artoo_ui_kit::toast::{Tone, Words};
 use artoo_ui_kit::{marked, px, theme};
@@ -107,13 +107,13 @@ impl Workspace {
             return false;
         };
         let groups = self.link_groups(&linked, cx);
-        self.open_menu(at, groups, cx);
+        self.open_wide(at, groups, 210., cx);
         // The menu's keys act on this link while it is open.
-        self.menu_link = Some(linked.address);
+        self.menu_link = Some((linked.address, at));
         true
     }
 
-    /// A link's menu: Open, the browser, Copy link (and its name), then its kind's own rows.
+    /// A link's menu: Open, the browser, Copy link, then its kind's own rows.
     pub(super) fn link_groups(&self, linked: &Linked, cx: &App) -> Vec<Vec<Entry>> {
         let Linked {
             address,
@@ -140,9 +140,9 @@ impl Workspace {
             None => Entry::off(format!("{}: no address", claim.open_in())),
         };
         open.push(browser.lead(glyph("external")));
-        let mut copy = Vec::new();
+        // The Design's `.hc-menu`: Open, the browser and Copy link in one group.
         let (url, name) = (claim.url.clone(), claim.name.clone());
-        copy.push(
+        open.push(
             match url {
                 Some(url) => Entry::new(
                     "Copy link",
@@ -153,9 +153,10 @@ impl Workspace {
             }
             .lead(glyph("link")),
         );
+        // A commit's own words are what is written elsewhere: its SHA.
         if claim.copy_name {
             let name = claim.name.clone();
-            copy.push(
+            open.push(
                 Entry::new(format!("Copy {name}"), Act::copy_said(name.clone(), name))
                     .lead(glyph("copy")),
             );
@@ -170,15 +171,12 @@ impl Workspace {
                 entry.key(item.key).lead(glyph(item.icon.unwrap_or("dot")))
             })
             .collect();
-        [open, copy, own]
-            .into_iter()
-            .filter(|g| !g.is_empty())
-            .collect()
+        [open, own].into_iter().filter(|g| !g.is_empty()).collect()
     }
 
     /// The link whose menu is open: what the menu's keys act on.
     fn menu_focus(&self, cx: &App) -> Option<Linked> {
-        let address = self.menu_link.as_ref()?;
+        let (address, _) = self.menu_link.as_ref()?;
         if !self.ctx_menu.read(cx).is_open() {
             return None;
         }
@@ -396,34 +394,22 @@ impl WebCard {
 
 impl Render for WebCard {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let head = div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .text_color(theme::muted())
-            .child(
-                artoo_ui_kit::icons::icon("link")
-                    .size(px(14.))
-                    .flex_none()
-                    .text_color(theme::muted()),
-            )
+        let head = card_head()
+            .child(card_glyph("globe"))
             .child(
                 cut("web-card-host", host(&self.url).to_owned())
                     .flex_1()
-                    .min_w_0(),
+                    .min_w_0()
+                    .text_color(theme::text()),
             )
             .child(links::glyphs(&self.address, &self.claim));
-        let title = self.title.clone().map(|title| {
-            div()
-                .text_color(theme::text())
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(title)
-        });
+        let title = (self.title.clone()).map(|title| card_title("web-card-title", title));
         super::motion::appear(
-            card_frame().w(px(340.)).child(head).children(title).child(
+            card_frame().child(head).children(title).child(
                 cut("web-card-address", self.url.clone())
                     .font_family(theme::code_font())
-                    .text_color(theme::muted()),
+                    .text_size(px(11.5))
+                    .text_color(theme::quiet_on_card()),
             ),
             "card-in",
             super::motion::FAST,

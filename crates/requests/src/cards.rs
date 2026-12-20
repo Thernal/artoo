@@ -44,6 +44,8 @@ struct Card {
     open: Opener,
     /// The discussion's place among the request's, for Reply (#255); none for a pending comment or one on its way.
     thread: Option<usize>,
+    /// It waits on you (`Requests::on_you`).
+    on_you: bool,
     /// It may be resolved, and is.
     resolvable: bool,
     resolved: bool,
@@ -118,6 +120,7 @@ impl Requests {
                 folded: self.page.folded.contains(&t.id),
                 open,
                 thread: at.filter(|_| !crate::waiting::is_temp_thread(&t.id)),
+                on_you: self.on_you(t),
                 resolvable: t.resolvable,
                 resolved: t.resolved,
             };
@@ -173,6 +176,7 @@ impl Requests {
                 id: key,
                 open,
                 thread: None,
+                on_you: false,
                 resolvable: false,
                 resolved: false,
             };
@@ -201,7 +205,7 @@ impl Requests {
                     .child(
                         div()
                             .text_size(px(12.))
-                            .font_weight(FontWeight::NORMAL)
+                            .font_weight(FontWeight::MEDIUM)
                             .text_color(theme::faint())
                             .child(count.to_string()),
                     ),
@@ -211,10 +215,18 @@ impl Requests {
                     div()
                         .flex()
                         .items_center()
+                        .h(px(34.))
+                        .pt(px(6.))
+                        .pl(px(2.))
                         .gap(px(8.))
-                        .text_size(px(12.))
-                        .text_color(theme::faint())
-                        .child(icons::icon("message").size(px(14.)).flex_none())
+                        .text_size(px(13.))
+                        .text_color(theme::quiet_on_card())
+                        .child(
+                            icons::icon("message")
+                                .size(px(14.))
+                                .flex_none()
+                                .text_color(theme::quiet_on_card()),
+                        )
                         .child("No discussions yet"),
                 )
             })
@@ -236,6 +248,25 @@ impl Requests {
             }))
             .children(composer.map(|c| div().pt(px(4.)).child(c)))
             .into_any_element()
+    }
+
+    /// Whether discussion `t` waits on you: still open, its last word someone else's, and you are in it — it is on your
+    /// own request, you wrote in it, or a note since your last names you.
+    pub(crate) fn on_you(&self, t: &Thread) -> bool {
+        let Some(me) = self.login.as_deref().filter(|me| !me.is_empty()) else {
+            return false;
+        };
+        if t.resolved || !t.resolvable || t.notes.last().is_none_or(|n| n.login == me) {
+            return false;
+        }
+        let mine =
+            (self.current.and_then(|iid| self.find(iid))).is_some_and(|m| m.author_login == me);
+        let named = |body: &str| {
+            artoo_core::markdown::mentions(body)
+                .into_iter()
+                .any(|r| body[r.start + 1..r.end].eq_ignore_ascii_case(me))
+        };
+        mine || t.notes.iter().any(|n| n.login == me || named(&n.body))
     }
 
     /// `Changed` or `Line gone` for a discussion whose line is not as it was when written; nothing when it is, or
@@ -270,6 +301,7 @@ impl Requests {
             folded,
             open,
             thread,
+            on_you,
             resolvable,
             resolved,
         } = card;
@@ -333,18 +365,8 @@ impl Requests {
              (name, mine, when, body): &(String, bool, Option<i64>, String),
              one_line: bool| {
                 let more = if n == 0 { more.take() } else { None };
-                let role = (author.as_deref() == Some(name.as_str())).then(|| {
-                    div()
-                        .flex_none()
-                        .px(px(6.))
-                        .rounded(px(4.))
-                        .border_1()
-                        .border_color(theme::selected())
-                        .text_size(px(11.))
-                        .line_height(px(16.))
-                        .text_color(theme::muted())
-                        .child("Author")
-                });
+                let role =
+                    (author.as_deref() == Some(name.as_str())).then(|| discussion::role("Author"));
                 let said = if one_line {
                     hover::cut(("overview-folded", id.1), format::one_line(body, true))
                         .text_color(theme::muted())
@@ -441,15 +463,17 @@ impl Requests {
                     .child(at),
             )
             .children(place.since.map(|word| {
-                div()
-                    .flex_none()
-                    .px(px(5.))
-                    .rounded(px(4.))
-                    .bg(theme::selected())
-                    .text_color(theme::warning())
+                discussion::badge()
+                    .px(px(6.))
+                    .bg(theme::tint(theme::T::Attention, 14))
+                    .text_color(theme::body())
                     .child(word)
             }))
-            .child(div().flex_1());
+            .child(div().flex_1())
+            // Whose move it is, where it is yours (Design round 70 A).
+            .when(on_you, |s| {
+                s.child(discussion::waiting_on_you().mr(px(-2.)))
+            });
         if pending {
             head = head.child(
                 div()
@@ -476,7 +500,7 @@ impl Requests {
             .rounded(px(artoo_ui_kit::tokens::RADIUS_MD))
             .border_1()
             .border_color(theme::island_border())
-            .bg(theme::panel())
+            .bg(theme::card())
             .cursor_pointer()
             .when(waits, |s| s.opacity(FADED))
             .child(head)
@@ -503,7 +527,6 @@ impl Requests {
             .children(thread.map(|ix| {
                 let (reply, resolve) = (acts.clone(), acts.clone());
                 div()
-                    .mt(px(8.))
                     .py(px(6.))
                     .pl(px(14.))
                     .pr(px(8.))

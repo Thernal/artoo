@@ -156,7 +156,7 @@ pub fn glyphs(address: &str, claim: &Claim) -> Div {
         .flex_none()
         .flex()
         .items_center()
-        .gap(artoo_ui_kit::px(2.))
+        .gap(artoo_ui_kit::px(7.))
         .child(
             card_action("link-copy", "copy", "Copy link").on_click(move |_, window, cx| {
                 let copy = CopyLinkOf {

@@ -159,7 +159,7 @@ impl Workspace {
                 .map_or_else(|| "Artoo".to_owned(), crate::labels::project_name)
         });
         let mut items: Vec<gpui::AnyElement> = self.bar_items(cx);
-        items.extend(self.render_fetch(cx).map(IntoElement::into_any_element));
+        items.extend(self.render_fetch(cx));
         items.extend(self.render_status(cx).map(IntoElement::into_any_element));
         title::title_bar(
             title::TitleBar {
@@ -295,6 +295,8 @@ impl title::TitleHost for TitleGlue {
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // The link a card or a menu is open for, before the pages that draw it.
+        artoo_ui_kit::marked::open(self.link_shown(cx));
         // A setting's row drawn outside Settings (Set up's Look) marks nothing and is lit by nothing (#203).
         if !self.settings_open {
             artoo_ui_kit::controls::settings_look_off();
