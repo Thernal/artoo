@@ -48,7 +48,7 @@ impl Review {
             let (at, all) = (self.match_at + 1, self.file_matches.len());
             (
                 format!("{at}/{all}"),
-                format!("{at} of {all} in this file · ↵ next, ⇧↵ previous"),
+                format!("{at} of {all} found in this file · ↵ next, ⇧↵ previous"),
             )
         } else if let Some(count) = self.stack_match_count() {
             count
@@ -186,12 +186,12 @@ impl Review {
         // The file read in Code finds in its own lines (#206), only while Code shows it (#248): one left read under a
         // diff is not read again at each key (#247).
         self.file_matches = match &self.file_view {
-            Some(view) if !self.dterms.is_empty() && self.code_shown => {
-                (view.text.iter().enumerate())
-                    .filter(|(_, (line, _))| self.dterms.hits(line))
-                    .map(|(n, _)| n)
-                    .collect()
-            }
+            Some(view) if !self.dterms.is_empty() && self.code_shown => (view
+                .text
+                .iter()
+                .enumerate())
+            .flat_map(|(n, (line, _))| std::iter::repeat_n(n, self.dterms.ranges(line).len()))
+            .collect(),
             _ => Vec::new(),
         };
         // Within the list it counts in: the file's lines in Code, else the diff's rows.

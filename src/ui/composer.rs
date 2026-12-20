@@ -818,6 +818,53 @@ impl Workspace {
         }
     }
 
+    /// Whether `compose` offers Suggest: a comment for everyone on a request, on lines of its new side.
+    fn suggests(&self, compose: &Compose) -> bool {
+        matches!(compose.target, Target::Request(_))
+            && !compose.old
+            && compose.line > 0
+            && compose.page.is_none()
+            && compose.overview().is_none()
+    }
+
+    /// Suggest: the lines commented on as a suggested change, at the caret, the caret then on their last line, where
+    /// the change is typed.
+    pub(super) fn suggest_lines(&mut self, cx: &mut Context<Self>) {
+        let Some(data) = self.diff_data(cx) else {
+            return;
+        };
+        let github = self.web.as_ref().is_some_and(|w| w.github);
+        let Some(compose) = self.compose.as_mut() else {
+            return;
+        };
+        let (first, last) = (compose.first.unwrap_or(compose.line), compose.line);
+        let lines: Vec<&str> = (first..=last)
+            .map(|n| data.side(compose.old).line(n).0)
+            .collect();
+        // GitLab counts the lines it replaces from the one the comment is on; GitHub takes the comment's range.
+        let fence = match github || first == last {
+            true => "```suggestion".to_owned(),
+            false => format!("```suggestion:-{}+0", last - first),
+        };
+        let block = format!("{fence}\n{}\n```", lines.join("\n"));
+        let text = compose.edit.text();
+        if text.trim().is_empty() {
+            compose.edit = TextEdit::new(block);
+            compose.edit.move_to(crate::textedit::Move::End, false);
+        } else {
+            let caret = compose.edit.caret();
+            let fresh = caret == 0 || text[..caret].ends_with('\n');
+            compose
+                .edit
+                .insert(&format!("{}{block}\n", if fresh { "" } else { "\n" }));
+            compose.edit.move_to(crate::textedit::Move::Up, false);
+        }
+        compose.edit.move_to(crate::textedit::Move::Up, false);
+        compose.edit.move_to(crate::textedit::Move::LineEnd, false);
+        compose.preview = false;
+        cx.notify();
+    }
+
     pub(super) fn toggle_preview(&mut self, cx: &mut Context<Self>) {
         if self.compose.is_some() {
             self.take_keyboard(Input::Compose, cx);
@@ -936,23 +983,28 @@ impl Workspace {
             switch: both,
         };
         let head = compose.audience_chip(&audience, on.clone());
-        // A note on a rendered document's block says which, after who reads it (round 72 C2): On "Build".
-        let head = match compose.page.and_then(|_| block_words(&compose.code)) {
-            Some(words) => div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .child(head)
-                .child(
-                    div()
-                        .min_w_0()
-                        .text_size(px(12.))
-                        .text_color(artoo_ui_kit::theme::faint())
-                        .child(format!("On “{words}”")),
-                )
-                .into_any_element(),
-            None => head,
-        };
+        // Where it is written is lit on the page: no words for it (the owner, 2026-12-21).
+        // Suggest leads the tools of a comment on a request's new lines (the owner, 2026-12-21: not on the
+        // selection's toolbar).
+        let lead = self.suggests(compose).then(|| {
+            let on = on.clone();
+            artoo_ui_kit::components::icon_button(
+                "compose-suggest",
+                "pencil",
+                artoo_ui_kit::components::Size::Row,
+            )
+            .tooltip_show_delay(artoo_ui_kit::hover::LONG)
+            .tooltip(|_, cx| {
+                cx.new(|_| {
+                    artoo_ui_kit::hover::Tip(
+                        "Suggest a change: the lines go in, to be edited into what they should be",
+                    )
+                })
+                .into()
+            })
+            .on_click(move |_, _, cx| on(FootEvent::Suggest, cx))
+            .into_any_element()
+        });
         let look = FootLook {
             audience,
             room: self.compose_room(cx),
@@ -979,7 +1031,7 @@ impl Workspace {
             tone,
             placeholder,
             Some(head),
-            None,
+            lead,
             match compose.target {
                 // A note on a paragraph is a line or two: no tools (The Design's `a1-comp`).
                 Target::Overview(_, k) if k > 0 => &[],
@@ -1009,6 +1061,7 @@ impl Workspace {
                 _ => {}
             },
             FootEvent::Add => self.add_comment(cx),
+            FootEvent::Suggest => self.suggest_lines(cx),
             // ▾: the chat it goes to, Copy as markdown (#50 F).
             FootEvent::More(at) => self.open_menu(
                 at,
@@ -1252,7 +1305,7 @@ impl Workspace {
             lead,
             tools: tools.to_vec(),
             tail,
-            folded: self.compose_room(cx) == Room::S,
+            folded: artoo_ui_kit::composer::tools_fold(self.widths.width("composer")),
             // Without the keyboard it shows no caret (#168), nor does one not open yet (#241).
             focused: live && self.has_keyboard(Input::Compose, cx),
             lines: live.then(|| self.field_lines.clone()),
@@ -1355,37 +1408,8 @@ fn offers_audience(target: Target, path: &str) -> bool {
     }
 }
 
-/// A rendered block's words from its first line of Markdown: the heading's or the item's text, its marks off, cut
-/// at 40 letters; `None` for a line with no words.
-fn block_words(line: &str) -> Option<String> {
-    let words = line
-        .trim()
-        .trim_start_matches(['#', '>', '-', '*', '+'])
-        .trim_start_matches(|c: char| c.is_ascii_digit())
-        .trim_start_matches(['.', ')'])
-        .trim()
-        .replace(['*', '_', '`'], "");
-    if words.is_empty() {
-        return None;
-    }
-    Some(match words.char_indices().nth(40) {
-        Some((at, _)) => format!("{}…", &words[..at]),
-        None => words,
-    })
-}
-
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn a_rendered_block_is_named_by_its_words() {
-        assert_eq!(super::block_words("## Build").as_deref(), Some("Build"));
-        assert_eq!(
-            super::block_words("1. **First** step").as_deref(),
-            Some("First step")
-        );
-        assert_eq!(super::block_words("---"), None);
-    }
-
     use super::*;
 
     #[test]

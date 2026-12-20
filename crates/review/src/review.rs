@@ -148,7 +148,8 @@ pub struct Review {
     /// Rows of the open diff that hold the find text, and the one stepped to.
     pub matches: Vec<usize>,
     pub match_at: usize,
-    /// The lines of the file read in Code that hold the find text (#206).
+    /// The find's hits in the file read in Code (#206), each by its line: a line holding it twice is here twice,
+    /// as The Design's 111 counts them (`4/5`).
     pub file_matches: Vec<usize>,
     /// The declarations of a name ⌘-clicked or F12'd in Code's file, open under its line (#207).
     pub peek: Option<crate::names::Peek>,
@@ -769,6 +770,11 @@ impl Review {
     /// The code's font size and line height with the zoom applied.
     pub fn code_size(&self) -> f32 {
         (CODE_SIZE * f32::from(self.settings.zoom) / 100.).round()
+    }
+
+    /// A file's code in Code, a point over a diff's (The Design's 109: 13 on 20).
+    pub fn file_code_size(&self) -> f32 {
+        ((CODE_SIZE + 1.) * f32::from(self.settings.zoom) / 100.).round()
     }
 
     pub(crate) fn row_height(&self) -> f32 {

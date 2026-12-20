@@ -848,6 +848,8 @@ fn rows_of(f: &FindFiles, this: WeakEntity<Review>) -> Vec<AnyElement> {
                         )))
                     },
                 ))
+                // Its type's glyph before its name, as in the tree (The Design's 112).
+                .child(icons::file_icon(&path, 13.))
                 .child(
                     div()
                         .flex_none()
@@ -896,18 +898,22 @@ fn hit_row(f: &FindFiles, at: usize, this: WeakEntity<Review>) -> AnyElement {
     let hit = &f.hits[at];
     let (text, marks, spans) = shown_line(hit);
     let runs = rows::runs(&text, &spans, &[], &marks, None);
+    // The line in one quiet ink, its hits tinted as the file's find tints them (The Design's 112).
     let styled = StyledText::new(text.clone()).with_highlights(runs.into_iter().map(|run| {
         let style = if run.found {
             HighlightStyle {
                 color: Some(theme::text().into()),
-                background_color: Some(theme::warning_bg().into()),
+                background_color: Some(
+                    gpui::Rgba {
+                        a: 0.22,
+                        ..theme::warning()
+                    }
+                    .into(),
+                ),
                 ..Default::default()
             }
         } else {
-            HighlightStyle {
-                color: run.color.map(theme::code),
-                ..Default::default()
-            }
+            HighlightStyle::default()
         };
         (
             run.range,
@@ -937,8 +943,8 @@ fn hit_row(f: &FindFiles, at: usize, this: WeakEntity<Review>) -> AnyElement {
             hover::cut_with("ffind-line", text, styled)
                 .flex_1()
                 .font_family(theme::code_font())
-                .text_size(px(12.))
-                .text_color(theme::muted()),
+                .text_size(px(11.5))
+                .text_color(theme::body()),
         )
         .on_click(move |_, _, cx| {
             this.update(cx, |rv, cx| rv.open_hit(at, cx)).ok();

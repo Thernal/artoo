@@ -40,10 +40,9 @@ formed from the app; when the owner asks for a change the design does not draw, 
   same head.
 - **Reading a file in Code** (#206, `crates/review/src/file_view.rs`): ⌘F finds in its lines (`Review::file_matches`,
   the diff's find bar and field; only while Code shows the file — `Review::code_shown`, said by the tab each frame:
-  the file stays read under a request's diff, whose find is the diff's, #248), a minimap at its right (`render_minimap`: the file small — a line 4 px, a char 1.2 px, each
-  run of characters in its colour, painted on a canvas for the lines in view only, scrolling with the page when the
-  file is taller —, the find's hits at their columns, lines changed since HEAD — `changed_since_head` —, a slider on
-  hover, click and drag scroll). ⌥⌘F searches every file git knows in the
+  the file stays read under a request's diff, whose find is the diff's, #248), each hit counted (a line holding two is
+  in `file_matches` twice, The Design's 111: `4/5`), tinted, the one stepped to strong, and ticked down the code's right
+  edge where its line is (`render_file_ticks`; the minimap is gone). ⌥⌘F searches every file git knows in the
   working tree in Code's side panel, in its tree's place (Design round 89, C2): ⌥⌘F opens Code and its side panel
   (`findfiles.rs`); the search is a tool window of Code's with no stripe icon (`find_files.rs`,
   `artoo_review_api::SEARCH`) whose view `artoo_code_api::Host::side_search` hands the side panel, its × and esc

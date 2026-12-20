@@ -640,7 +640,7 @@ impl Compose {
             .on_click(move |_, _, cx| act(ComposeAct::Clip, cx))
         });
         // One row at every width (Design shell round 6, #129): who sees it and the writing helpers
-        // on the left, the buttons on the right; at S the helpers fold into T, a menu of them.
+        // on the left, the buttons on the right; narrow (`tools_fold`) the helpers fold into T, a menu of them.
         let (open_format, format) = (act.clone(), tools.clone());
         let helpers = div()
             .flex()
@@ -679,9 +679,9 @@ impl Compose {
                         open_format(ComposeAct::Format { at, tools }, cx);
                     })
             }))
-            // The row holds Design's tools alone — Bold, Code, Link, List, Mention, the clip —; the emoji (⌃⌘E) and
-            // Preview (⌘⇧P) are keys and the folded menu's. While the emoji picker is open its button is there, lit,
-            // after List, the picker over it.
+            // The row holds Design's tools — Bold, Code, Link, List, Mention, Preview, the clip (The Design's 104) —;
+            // the emoji (⌃⌘E) is a key and the folded menu's. While the emoji picker is open its button is there,
+            // lit, after List, the picker over it.
             .when(!folded, |mut s| {
                 for &h in &tools {
                     s = s.child(tool(h, act.clone()));
@@ -705,7 +705,20 @@ impl Compose {
                         );
                     }
                 }
-                s
+                let show = act.clone();
+                s.when(!tools.is_empty(), |s| {
+                    s.child(
+                        crate::components::icon_button(
+                            "compose-preview",
+                            "eye",
+                            crate::components::Size::Row,
+                        )
+                        .when(preview, |s| s.bg(theme::selected()))
+                        .tooltip_show_delay(hover::LONG)
+                        .tooltip(|_, cx| cx.new(|_| hover::Tip("Preview  ⌘⇧P")).into())
+                        .on_click(move |_, _, cx| show(ComposeAct::Preview, cx)),
+                    )
+                })
             })
             .children(
                 popup
@@ -1201,6 +1214,8 @@ pub enum FootEvent {
     Add,
     /// The primary's own ▾ at S, at a point: what folded into it.
     Folded(Point<Pixels>),
+    /// Suggest, the lead of a comment on a request's new lines: they go in as a suggested change.
+    Suggest,
 }
 
 /// What answers a foot's clicks.
@@ -1589,9 +1604,14 @@ pub enum Room {
     L,
     /// The secondary buttons are their icons, who sees it its dot, the keys go.
     M,
-    /// Under 440 px: the helpers fold into T, Send and ▾ into the primary's own ▾; the hint is
-    /// short. (Drawn at 420; a request's audience chip with its ▾ needs 423 for M's row.)
+    /// Under 440 px: Send and ▾ fold into the primary's own ▾; the hint is short. (Drawn at 420; a request's
+    /// audience chip with its ▾ needs 423 for M's row.) The helpers stay till `tools_fold`.
     S,
+}
+
+/// Whether a box `width` wide folds its helpers into T: under 360 px, as The Design's 104 keeps all seven at 414.
+pub fn tools_fold(width: f32) -> bool {
+    width > 0. && width < 360.
 }
 
 /// The room of a box `width` wide; 0 is not measured yet. A tight diff is never L.
@@ -1617,5 +1637,8 @@ mod tests {
         assert_eq!(room_for(136., false), Room::S);
         assert_eq!(room_for(900., true), Room::M);
         assert_eq!(room_for(300., true), Room::S);
+        // The helpers keep their row longer than the buttons theirs.
+        assert!(!tools_fold(0.) && !tools_fold(414.) && !tools_fold(360.));
+        assert!(tools_fold(359.));
     }
 }

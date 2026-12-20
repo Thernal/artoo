@@ -294,12 +294,22 @@ impl Names {
         self.read.keys()
     }
 
-    /// The declarations of `name`, those in `here` (the file read) first, then by path and line.
+    /// The declarations of `name`, those in `here` (the file read) first, then the nearest to it — the most folders
+    /// shared with it (The Design's 113: `LoginState.kt` beside the file before a migration's elsewhere) — then by
+    /// path and line.
     pub fn of(&self, name: &str, here: &str) -> Vec<Declared> {
         let mut found = self.by.get(name).cloned().unwrap_or_default();
+        let near = |path: &str| {
+            let folders = |p: &str| p.rsplit_once('/').map_or("", |(dir, _)| dir).to_owned();
+            let (a, b) = (folders(path), folders(here));
+            (a.split('/').zip(b.split('/')))
+                .take_while(|(x, y)| x == y && !x.is_empty())
+                .count()
+        };
         found.sort_by(|a, b| {
             (b.path == here)
                 .cmp(&(a.path == here))
+                .then_with(|| near(&b.path).cmp(&near(&a.path)))
                 .then_with(|| a.path.cmp(&b.path))
                 .then(a.line.cmp(&b.line))
         });

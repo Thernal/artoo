@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 const FILE: &str = "open-with.txt";
 
-use artoo_ui_kit::controls::{self, REVEAL};
+use artoo_ui_kit::controls::REVEAL;
 use artoo_ui_kit::hover::Hover;
 
 /// An app a file opens in.
@@ -479,7 +479,7 @@ impl Workspace {
                 // The diff toolbar's 28 px icon square.
                 artoo_ui_kit::components::icon_button(
                     "binary-reveal",
-                    "folder-search",
+                    "folder",
                     artoo_ui_kit::components::Size::Bar,
                 )
                 .tip(format!(
@@ -488,14 +488,46 @@ impl Workspace {
                 ))
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.reveal_target(cx))),
             );
-        controls::empty_state(
-            "file",
-            "This file can’t be shown as text".to_owned(),
+        // Its glyph in a tile, why, and where it opens, 160 down the page (The Design's 115).
+        div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(8.))
+            .pt(px(160.))
+            .px(px(24.))
+            .text_size(px(13.))
+            .text_center()
+            .text_color(theme::quiet())
+            .child(
+                div()
+                    .size(px(40.))
+                    .mb(px(4.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(8.))
+                    .border_1()
+                    .border_color(theme::overlay(10))
+                    .bg(theme::overlay(4))
+                    .child(icons::icon("file").size(px(20.)).text_color(theme::muted())),
+            )
+            .child(
+                div()
+                    .text_size(px(14.))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(theme::text())
+                    .child("This file can’t be shown as text"),
+            )
             // Why there is no picture either (Design round 89, C5).
-            "Images are shown here; other binary files open where they belong.".to_owned(),
-            Some(actions.into_any_element()),
-        )
-        .into_any_element()
+            .child(
+                div()
+                    .pb(px(6.))
+                    .child("Images are shown here; other binary files open where they belong."),
+            )
+            .child(actions)
+            .into_any_element()
     }
 }
 

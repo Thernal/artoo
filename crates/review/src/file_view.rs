@@ -9,9 +9,9 @@ use artoo_ui_kit::markdown::{self, Selecting};
 use artoo_ui_kit::{ROW_RADIUS, format, icons, keys, px, theme};
 use git2::Oid;
 use gpui::{
-    AnyElement, App, Bounds, ClickEvent, Context, Entity, FontStyle, HighlightStyle, Hsla,
-    ListAlignment, ListState, Pixels, SharedString, StyledText, Task, UnderlineStyle, WeakEntity,
-    div, img, list, point, prelude::*, size,
+    AnyElement, App, Bounds, ClickEvent, Context, Entity, FontStyle, HighlightStyle, ListAlignment,
+    ListState, SharedString, StyledText, Task, UnderlineStyle, WeakEntity, div, img, list,
+    prelude::*,
 };
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -29,7 +29,7 @@ pub struct FileView {
     /// Those lines as the selection copies them (#93).
     pub plain: Rc<std::cell::RefCell<Vec<String>>>,
     pub list: ListState,
-    /// Its lines (0-based) that differ from HEAD, read from the working tree (#206): the gutter and the minimap mark
+    /// Its lines (0-based) that differ from HEAD, read from the working tree (#206): the gutter marks
     /// them.
     pub changed: Rc<std::collections::HashSet<usize>>,
     /// The rows as last drawn, its notes among its lines: where a line's row is.
@@ -60,29 +60,6 @@ pub enum Row {
     Note(u64),
     Composer,
     Peek,
-}
-
-/// The line row `ix` is, or the one it is under (a note, the composer, a peek); `ix` itself before the rows are drawn.
-fn line_of_row(rows: &[Row], ix: usize) -> usize {
-    if rows.is_empty() {
-        return ix;
-    }
-    (rows[..=ix.min(rows.len() - 1)].iter().rev())
-        .find_map(|r| match r {
-            Row::Line(n) => Some(*n),
-            _ => None,
-        })
-        .unwrap_or(0)
-}
-
-/// The row line `line` is in, or the next line's; `line` itself before the rows are drawn.
-fn row_of_line(rows: &[Row], line: usize) -> usize {
-    if rows.is_empty() {
-        return line;
-    }
-    (rows.iter())
-        .position(|r| matches!(r, Row::Line(n) if *n >= line))
-        .unwrap_or(rows.len() - 1)
 }
 
 /// What the lines of the file at `path` select as, one text across its rows (#93): where a caret in it is.
@@ -355,7 +332,7 @@ impl Review {
                         if let Some(view) = rv.file_view.as_mut() {
                             view.own_stamp = Some(task);
                         }
-                        // The find open as it came finds in its lines too: its count, its marks on the minimap.
+                        // The find open as it came finds in its lines too: its count, its ticks down the edge.
                         rv.recompute_matches();
                         ReviewEvent::FileRead
                     }
@@ -500,20 +477,22 @@ impl Review {
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
-                .px(px(24.))
-                .py(px(18.))
-                .text_size(px(13.))
-                .child(markdown::body(
+                // A page's measures (The Design's 114): 32 in, 760 at most, its words 14 on 22.
+                .px(px(32.))
+                .pt(px(20.))
+                .pb(px(32.))
+                .text_size(px(14.))
+                .line_height(px(22.))
+                .text_color(theme::body())
+                .child(div().max_w(px(696.)).child(markdown::page_body(
                     &view.lines.join("\n"),
-                    true,
                     format!("file-{}", view.path),
-                    None,
                     Some(selecting),
                     cx,
-                ))
+                )))
                 .into_any_element()
         } else {
-            // ⌘F's bar under the head, the lines, and the minimap at their right (#206).
+            // ⌘F's bar under the head, the lines, the find's ticks down their right edge (#206; The Design's 111).
             let this = cx.entity().downgrade();
             let frame = self.frame.as_ref().and_then(std::rc::Weak::upgrade);
             let bar = (self.render_find_bar(finding, this.clone())).map(|bar| match &frame {
@@ -527,27 +506,23 @@ impl Review {
                 .flex_col()
                 .children(bar)
                 .child(
-                    div()
-                        .flex_1()
-                        .min_h_0()
-                        .flex()
-                        .child(
-                            div()
-                                .relative()
-                                .flex_1()
-                                .min_w_0()
-                                .flex()
-                                .flex_col()
-                                .child(self.render_file_lines(
-                                    view,
-                                    host,
-                                    notes,
-                                    selecting,
-                                    this.clone(),
-                                ))
-                                .children(self.render_scope(view, this.clone())),
-                        )
-                        .child(self.render_minimap(view, this)),
+                    div().flex_1().min_h_0().flex().child(
+                        div()
+                            .relative()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .child(self.render_file_lines(
+                                view,
+                                host,
+                                notes,
+                                selecting,
+                                this.clone(),
+                            ))
+                            .children(self.render_scope(view, this.clone()))
+                            .children(self.render_file_ticks(view)),
+                    ),
                 )
                 .into_any_element()
         };
@@ -563,10 +538,15 @@ impl Review {
         cx: &Context<Self>,
     ) -> gpui::Div {
         let markdown = view.markdown() && view.image.is_none();
-        // Its path; what it is read at and Read only head the page (Design round 89).
-        let binary = view
-            .binary
-            .map(|size| format!("Binary · {}", crate::image_view::bytes(size as usize)));
+        // Its path; what it is read at and Read only head the page (Design round 89). A binary file's kind and size
+        // are its glyph's tooltip (The Design's 115).
+        let binary = view.binary.map(|size| {
+            format!(
+                "{} · {}",
+                kind_of(&view.path),
+                crate::image_view::bytes(size as usize)
+            )
+        });
         div()
             .flex_none()
             .h(px(34.))
@@ -586,7 +566,10 @@ impl Review {
                     .when_some(binary.clone(), |d, tip| d.tip(tip)),
             )
             // Its name first, then its folders smaller, the middle ones folded (round 72 C1a).
-            .child(path_crumbs(&view.path))
+            .child(path_crumbs(
+                &view.path,
+                self.frame.as_ref().and_then(std::rc::Weak::upgrade),
+            ))
             .children(self.render_file_line(line_typing).map(|field| {
                 match self.frame.as_ref().and_then(std::rc::Weak::upgrade) {
                     Some(frame) => {
@@ -630,17 +613,20 @@ impl Review {
                     cx.listener(move |rv, rendered: &bool, _, cx| rv.set_rendered(*rendered, cx)),
                 )
             }))
-            .child({
+            // A binary file's head is its glyph and its path alone (The Design's 115): its path is ⋯'s to copy.
+            .when(view.binary.is_none(), |head| {
                 let path = view.path.clone();
-                artoo_ui_kit::components::icon_button(
-                    "file-copy-path",
-                    "copy",
-                    artoo_ui_kit::components::Size::Inner,
+                head.child(
+                    artoo_ui_kit::components::icon_button(
+                        "file-copy-path",
+                        "copy",
+                        artoo_ui_kit::components::Size::Inner,
+                    )
+                    .tip("Copy path")
+                    .on_click(move |_: &ClickEvent, _, cx| {
+                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(path.clone()))
+                    }),
                 )
-                .tip("Copy path")
-                .on_click(move |_: &ClickEvent, _, cx| {
-                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(path.clone()))
-                })
             })
         // The file's last commit and Read only head the page (Design round 89: `Workspace::code_revision`).
     }
@@ -661,7 +647,7 @@ impl Review {
         if held.is_empty() {
             return None;
         }
-        let size = self.code_size();
+        let size = self.file_code_size();
         let digits = view.lines.len().max(1).to_string().len() as f32;
         let left = digits * size * 0.62 + 42. + 3. + 8.;
         let parts = held
@@ -716,180 +702,49 @@ impl Review {
         )
     }
 
-    /// The minimap (#206, Design `explore/audit/code.js`): the file drawn small — a line 4 px high, a char 1.2 px wide,
-    /// each run of characters in its own colour, after a 6 px gutter where a line that differs from HEAD has its bar
-    /// —, the find's hits over it at their columns (the current line's whole), and a slider over what is on screen
-    /// while the pointer is over it. A file taller than the minimap scrolls in it with the page, and only the lines in
-    /// view are drawn. A click or a drag scrolls there.
-    fn render_minimap(&self, view: &FileView, this: WeakEntity<Review>) -> AnyElement {
-        const WIDTH: f32 = 72.;
-        let (lh, cw, gutter, top) = (
-            f32::from(px(4.)),
-            f32::from(px(1.2)),
-            f32::from(px(6.)),
-            f32::from(px(8.)),
-        );
-        let total = view.text.len().max(1);
-        let shown = view.shown.borrow().clone();
-        // The first line on screen, and how many lines the screen holds.
-        let first = line_of_row(&shown, view.list.logical_scroll_top().item_ix);
-        let row = f32::from(px((self.code_size() * 1.55).round()));
-        let seen = (f32::from(view.list.viewport_bounds().size.height) / row).max(1.);
-        // How far the minimap's lines are scrolled up in `room`: none while they fit, else as far as the page is down.
-        let offset = move |room: f32| {
-            let height = total as f32 * lh;
-            if height <= room {
-                return 0.;
-            }
-            let span = (total as f32 - seen).max(1.);
-            (first as f32 / span).clamp(0., 1.) * (height - room)
+    /// The find's hits down the code's right edge, the one stepped to strong (The Design's 111, as the diff's): each
+    /// where its line is in the file.
+    fn render_file_ticks(&self, view: &FileView) -> Option<AnyElement> {
+        if self.file_matches.is_empty() {
+            return None;
+        }
+        let total = view.text.len().max(1) as f32;
+        let hit = theme::warning();
+        let faint = gpui::Rgba {
+            a: hit.a * 0.6,
+            ..hit
         };
-        // The first line a press at `y` puts on screen: the slider's middle under the pointer.
-        let aim = move |y: f32, bounds: Bounds<Pixels>| {
-            let room = f32::from(bounds.size.height) - top;
-            let at = y - f32::from(bounds.origin.y) - top;
-            let slider = (seen * lh).min(room);
-            let line = if total as f32 * lh <= room {
-                at / lh - seen / 2.
-            } else {
-                ((at - slider / 2.) / (room - slider).max(1.)).clamp(0., 1.)
-                    * (total as f32 - seen).max(0.)
-            };
-            line.max(0.) as usize
-        };
-        let (text, changed, terms) = (view.text.clone(), view.changed.clone(), self.dterms.clone());
-        let (matches, current) = (
-            self.file_matches.clone(),
-            self.file_matches.get(self.match_at).copied(),
-        );
-        let paint = move |bounds: Bounds<Pixels>, _: (), window: &mut gpui::Window, _: &mut App| {
-            let left = f32::from(bounds.origin.x);
-            let right = left + f32::from(bounds.size.width);
-            let y0 = f32::from(bounds.origin.y) + top;
-            let room = f32::from(bounds.size.height) - top;
-            let up = offset(room);
-            let from = ((up / lh) as usize).min(text.len());
-            let to = (((up + room) / lh).ceil() as usize).min(text.len());
-            let quad = |window: &mut gpui::Window, x: f32, y: f32, w: f32, h: f32, color: Hsla| {
-                window.paint_quad(gpui::fill(
-                    Bounds::new(
-                        point(gpui::px(x), gpui::px(y)),
-                        size(gpui::px(w), gpui::px(h)),
-                    ),
-                    color,
-                ));
-            };
-            let faded = |c: Hsla, by: f32| Hsla { a: c.a * by, ..c };
-            let plain: Hsla = theme::code_text().into();
-            for n in from..to {
-                let y = y0 + n as f32 * lh - up;
-                let (line, spans) = &text[n];
-                // Each run of characters of one colour, a space ending it.
-                let mut run: Option<(usize, Hsla)> = None;
-                let mut col = 0usize;
-                let mut at = 0usize;
-                let flush = |window: &mut gpui::Window, run: Option<(usize, Hsla)>, col: usize| {
-                    if let Some((start, color)) = run {
-                        let x = left + gutter + start as f32 * cw;
-                        let w = ((col - start) as f32 * cw).min(right - x);
-                        quad(window, x, y, w, lh - 1., faded(color, 0.85));
-                    }
-                };
-                for (b, ch) in line.char_indices() {
-                    if left + gutter + col as f32 * cw > right {
-                        break;
-                    }
-                    while at < spans.len() && spans[at].range.end <= b {
-                        at += 1;
-                    }
-                    let color = match spans.get(at) {
-                        Some(s) if s.range.start <= b => theme::code(s.color),
-                        _ => plain,
-                    };
-                    if ch.is_whitespace() {
-                        flush(window, run.take(), col);
-                    } else if run.is_none_or(|(_, c)| c != color) {
-                        flush(window, run.take(), col);
-                        run = Some((col, color));
-                    }
-                    col += 1;
-                }
-                flush(window, run, col);
-                if changed.contains(&n) {
-                    quad(window, left, y, 3., lh, theme::added().into());
-                }
-            }
-            // The find's hits in view, at their columns.
-            let attention: Hsla = theme::warning().into();
-            let lo = matches.partition_point(|&n| n < from);
-            let hi = matches.partition_point(|&n| n < to);
-            for &n in &matches[lo..hi] {
-                let line = &text[n].0;
-                let y = y0 + n as f32 * lh - up;
-                for range in terms.ranges(line) {
-                    let x = left + gutter + line[..range.start].chars().count() as f32 * cw;
-                    let w = (line[range].chars().count() as f32 * cw).max(3.);
-                    if Some(n) == current {
-                        quad(window, x - 1., y - 2., w + 2., lh + 3., attention);
-                    } else {
-                        quad(window, x, y - 1., w, lh + 1., faded(attention, 0.6));
-                    }
-                }
-            }
-            // What is on screen, while the pointer is over the minimap.
-            if bounds.contains(&window.mouse_position()) {
-                let y = y0 + first as f32 * lh - up;
-                let h = (seen * lh).min(room);
-                quad(
-                    window,
-                    left,
-                    y,
-                    right - left,
-                    h,
-                    faded(theme::text().into(), 0.16),
-                );
-            }
-        };
-        let list = view.list.clone();
-        let rows = shown.clone();
-        let scroll = move |y: f32, bounds: Bounds<Pixels>| {
-            let line = aim(y, bounds);
-            list.scroll_to(gpui::ListOffset {
-                item_ix: row_of_line(&rows, line),
-                offset_in_item: gpui::px(0.),
-            });
-        };
-        let (down, drag) = (scroll.clone(), scroll);
-        let (that, those) = (this.clone(), this);
-        // Where the minimap is, read as it is laid out: a press's place in it.
-        let place: Rc<std::cell::Cell<Bounds<Pixels>>> = Rc::default();
-        let (keep, at_down, at_drag) = (place.clone(), place.clone(), place);
-        div()
-            .id("minimap")
-            .relative()
-            .flex_none()
-            .w(px(WIDTH))
-            .h_full()
-            .overflow_hidden()
-            .cursor_pointer()
-            // Its hover drawn again as the pointer comes and goes: the slider shows with it.
-            .hover(|s| s.bg(gpui::transparent_black()))
-            .child(
-                gpui::canvas(move |bounds, _, _| keep.set(bounds), paint)
-                    .absolute()
-                    .size_full(),
-            )
-            .on_mouse_down(gpui::MouseButton::Left, move |ev, _, cx| {
-                down(f32::from(ev.position.y), at_down.get());
-                that.update(cx, |_, cx| cx.notify()).ok();
-            })
-            .on_mouse_move(move |ev, _, cx| {
-                if ev.pressed_button == Some(gpui::MouseButton::Left) {
-                    drag(f32::from(ev.position.y), at_drag.get());
-                    those.update(cx, |_, cx| cx.notify()).ok();
-                }
-            })
-            .into_any_element()
+        let current = self.file_matches.get(self.match_at).copied();
+        Some(
+            div()
+                .absolute()
+                .right(px(2.))
+                .top(px(8.))
+                .bottom(px(8.))
+                .w(px(6.))
+                .children(
+                    self.file_matches
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, line)| {
+                            // One tick a line: its first hit's, or the one stepped to.
+                            *i == self.match_at
+                                || (self.file_matches.iter().position(|m| m == *line) == Some(*i)
+                                    && Some(**line) != current)
+                        })
+                        .map(|(_, &line)| {
+                            div()
+                                .absolute()
+                                .left_0()
+                                .top(gpui::relative(line as f32 / total))
+                                .w(px(6.))
+                                .h(px(3.))
+                                .rounded(px(1.))
+                                .bg(if Some(line) == current { hit } else { faint })
+                        }),
+                )
+                .into_any_element(),
+        )
     }
 
     /// The lines with their numbers; a number's click writes a note on its line.
@@ -901,7 +756,7 @@ impl Review {
         selecting: Selecting,
         this: WeakEntity<Review>,
     ) -> AnyElement {
-        let size = self.code_size();
+        let size = self.file_code_size();
         let row = (size * 1.55).round();
         let digits = view.lines.len().max(1).to_string().len() as f32;
         // Room on its left for the + that writes a note (#104).
@@ -911,6 +766,13 @@ impl Review {
             self.peek.as_ref().map(|p| p.line),
         ));
         let peek = (self.peek.as_ref()).map(|p| Rc::new(crate::names::PeekLook::of(p, &view.path)));
+        // The card 40 left of the name it is under (The Design's 113), never left of the code.
+        let peek_left = (self.peek.as_ref()).map_or(gutter + 11., |p| {
+            let column = (view.text.get(p.line))
+                .and_then(|(line, _)| line.get(..p.range.start))
+                .map_or(0, |before| before.chars().count());
+            (gutter + 11. + column as f32 * size * 0.6 - 40.).max(gutter + 3.)
+        });
         // The name underlined: the peek's, in the accent, or the one under the pointer while ⌘ is held (#207).
         let underlined = self.underlined();
         // A peek opened (or filled) under a line at the window's foot: how far it reaches past it, read from where
@@ -925,10 +787,12 @@ impl Review {
         });
         let target = self.file_target;
         *view.shown.borrow_mut() = rows.clone();
-        let (terms, current) = (
-            self.dterms.clone(),
-            self.file_matches.get(self.match_at).copied(),
-        );
+        // The hit stepped to: its line, and which of the line's hits it is.
+        let current = (self.file_matches.get(self.match_at).copied()).map(|line| {
+            let first = (self.file_matches.iter()).position(|&m| m == line);
+            (line, self.match_at - first.unwrap_or(self.match_at))
+        });
+        let terms = self.dterms.clone();
         let changed = view.changed.clone();
         if view.list.item_count() != rows.len() {
             let top = view.list.logical_scroll_top();
@@ -953,25 +817,36 @@ impl Review {
             let Some(&row_kind) = rows.get(ix) else {
                 return div().into_any_element();
             };
-            let n = match row_kind {
-                Row::Line(n) => n,
-                Row::Note(id) => {
-                    return host.pin(artoo_core::rows::Row::Thread(id), true, gutter + 8., cx);
-                }
-                Row::Composer => {
-                    return host.pin(artoo_core::rows::Row::Composer, true, gutter + 8., cx);
-                }
-                Row::Peek => {
-                    return match &peek {
-                        Some(look) => crate::names::peek_card(look, gutter + 11., this.clone()),
-                        None => div().into_any_element(),
-                    };
-                }
-            };
+            let n =
+                match row_kind {
+                    Row::Line(n) => n,
+                    Row::Note(id) => {
+                        return host.pin(artoo_core::rows::Row::Thread(id), true, gutter + 8., cx);
+                    }
+                    Row::Composer => {
+                        return host.pin(artoo_core::rows::Row::Composer, true, gutter + 8., cx);
+                    }
+                    // The card floats over the lines below it, as a menu does (The Design's 113): its row takes no room.
+                    Row::Peek => {
+                        return match &peek {
+                            Some(look) => div()
+                                .h(px(0.))
+                                .child(
+                                    gpui::deferred(gpui::anchored().child(
+                                        crate::names::peek_card(look, peek_left, this.clone()),
+                                    ))
+                                    .with_priority(1),
+                                )
+                                .into_any_element(),
+                            None => div().into_any_element(),
+                        };
+                    }
+                };
             let (line, spans) = &text[n];
             // The find's hits tinted, the current line's filled (#206).
             let found = terms.ranges(line);
-            let strong = current == Some(n);
+            let strong =
+                (current.filter(|(at, _)| *at == n)).and_then(|(_, nth)| found.get(nth).cloned());
             let name = underlined.as_ref().filter(|(at, ..)| *at == n);
             let marks: Vec<_> = name
                 .map(|(_, range, _)| range.clone())
@@ -987,14 +862,27 @@ impl Review {
                         font_weight: run.bold.then_some(gpui::FontWeight::SEMIBOLD),
                         ..Default::default()
                     };
-                    let style = match (run.found, strong) {
+                    // Each hit tinted, its code's colours kept; the one stepped to white on a stronger tint (The
+                    // Design's 111).
+                    let tint = |a: f32| {
+                        Some(
+                            gpui::Rgba {
+                                a,
+                                ..theme::warning()
+                            }
+                            .into(),
+                        )
+                    };
+                    let stepped = (strong.as_ref())
+                        .is_some_and(|s| s.start <= run.range.start && run.range.end <= s.end);
+                    let style = match (run.found, stepped) {
                         (true, true) => HighlightStyle {
-                            color: Some(theme::base().into()),
-                            background_color: Some(theme::warning().into()),
+                            color: Some(theme::text().into()),
+                            background_color: tint(0.4),
                             ..style
                         },
                         (true, false) => HighlightStyle {
-                            background_color: Some(theme::warning_bg().into()),
+                            background_color: tint(0.22),
                             ..style
                         },
                         _ => style,
@@ -1176,17 +1064,61 @@ impl artoo_review_api::FileView for FileViewImpl {
 }
 
 /// A file's place, as VS Code's breadcrumbs say it (round 72 C1a): its name in the text colour, then its folders
-/// smaller and faint, the middle ones folded to "…" past four; the whole path in its tooltip.
-fn path_crumbs(path: &str) -> gpui::Stateful<gpui::Div> {
+/// What a binary file is, by its extension, as Finder names it: `Photoshop document`; `PSD file` past the known ones.
+fn kind_of(path: &str) -> String {
+    let ext = (path.rsplit_once('.'))
+        .map_or("", |(_, e)| e)
+        .to_ascii_lowercase();
+    let known = match ext.as_str() {
+        "psd" => "Photoshop document",
+        "ai" => "Illustrator document",
+        "sketch" => "Sketch document",
+        "fig" => "Figma document",
+        "pdf" => "PDF document",
+        "zip" => "ZIP archive",
+        "gz" | "tgz" => "Gzip archive",
+        "jar" => "Java archive",
+        "aar" => "Android library",
+        "apk" => "Android app",
+        "ipa" => "iOS app",
+        "keystore" | "jks" => "Keystore",
+        "ttf" | "otf" | "woff" | "woff2" => "Font",
+        "mp4" | "mov" | "webm" => "Video",
+        "mp3" | "wav" | "ogg" | "m4a" => "Audio",
+        "so" | "dylib" | "dll" => "Library",
+        "class" => "Java class",
+        "db" | "sqlite" => "Database",
+        _ => "",
+    };
+    match (known, ext.as_str()) {
+        ("", "") => "Binary file".to_owned(),
+        ("", ext) => format!("{} file", ext.to_ascii_uppercase()),
+        (known, _) => known.to_owned(),
+    }
+}
+
+/// A file's name, then its folders smaller, the middle ones folded into `…` past four (round 72 C1a); each folder a way
+/// to its page (The Design's 109: the folders are the code's own header's, not the window's), the whole path the
+/// tooltip.
+fn path_crumbs(
+    path: &str,
+    frame: Option<Rc<dyn artoo_shell_api::Frame>>,
+) -> gpui::Stateful<gpui::Div> {
     let mut parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
     let name = parts.pop().unwrap_or(path).to_owned();
-    let folders: Vec<String> = if parts.len() > 4 {
-        (parts[..2].iter().map(|p| (*p).to_owned()))
-            .chain(std::iter::once("…".to_owned()))
-            .chain(parts[parts.len() - 2..].iter().map(|p| (*p).to_owned()))
+    // Each folder with the path up to it; the folded middle's names in its tooltip.
+    let up = |n: usize| parts[..=n].join("/");
+    let folders: Vec<(String, Result<String, String>)> = if parts.len() > 4 {
+        let middle = parts[2..parts.len() - 2].join(" / ");
+        (0..2)
+            .map(|n| (parts[n].to_owned(), Ok(up(n))))
+            .chain(std::iter::once(("…".to_owned(), Err(middle))))
+            .chain((parts.len() - 2..parts.len()).map(|n| (parts[n].to_owned(), Ok(up(n)))))
             .collect()
     } else {
-        parts.iter().map(|p| (*p).to_owned()).collect()
+        (0..parts.len())
+            .map(|n| (parts[n].to_owned(), Ok(up(n))))
+            .collect()
     };
     let whole = path.to_owned();
     div()
@@ -1212,14 +1144,52 @@ fn path_crumbs(path: &str) -> gpui::Stateful<gpui::Div> {
             div()
                 .flex()
                 .items_center()
-                .gap(px(6.))
+                .gap(px(2.))
                 .text_size(px(12.))
                 .text_color(theme::faint())
-                .children(folders.into_iter().enumerate().flat_map(|(i, folder)| {
-                    let sep = (i > 0).then(|| div().child("/").into_any_element());
-                    sep.into_iter()
-                        .chain(std::iter::once(div().child(folder).into_any_element()))
-                })),
+                .children(
+                    folders
+                        .into_iter()
+                        .enumerate()
+                        .flat_map(|(i, (label, to))| {
+                            let sep = (i > 0).then(|| {
+                                div()
+                                    .px(px(1.))
+                                    .text_color(theme::overlay(18))
+                                    .child("/")
+                                    .into_any_element()
+                            });
+                            let seg = div()
+                                .id(("file-folder", i))
+                                .h(px(22.))
+                                .px(px(3.))
+                                .flex()
+                                .items_center()
+                                .rounded(px(4.))
+                                .child(label);
+                            let seg = match to {
+                                Ok(folder) => {
+                                    let frame = frame.clone();
+                                    seg.cursor_pointer()
+                                        .hover(|s| s.bg(theme::hover()).text_color(theme::text()))
+                                        .on_click(move |_: &ClickEvent, _, cx| {
+                                            cx.stop_propagation();
+                                            if let Some(frame) = &frame {
+                                                use artoo_core::route::Place as _;
+                                                let route = artoo_code_api::FolderRoute {
+                                                    path: folder.clone(),
+                                                }
+                                                .route();
+                                                frame.open(route, cx);
+                                            }
+                                        })
+                                        .into_any_element()
+                                }
+                                Err(middle) => seg.tip(middle).into_any_element(),
+                            };
+                            sep.into_iter().chain(std::iter::once(seg))
+                        }),
+                ),
         )
 }
 
@@ -1252,6 +1222,13 @@ mod tests {
     }
 
     #[test]
+    fn a_binary_file_is_named_by_its_kind() {
+        assert_eq!(kind_of("brand/logo.psd"), "Photoshop document");
+        assert_eq!(kind_of("lib/x.ABC"), "ABC file");
+        assert_eq!(kind_of("bin/blob"), "Binary file");
+    }
+
+    #[test]
     fn find_in_a_file_counts_and_steps_through_its_hits() {
         let mut rv = viewing(&["fn one()", "let x = 1;", "fn two()", "fn Three()"]);
         assert!(rv.file_lines_shown());
@@ -1271,6 +1248,10 @@ mod tests {
         rv.dfind_word = true;
         rv.set_find("Three".to_owned());
         assert_eq!(rv.file_matches, [3]);
+        // A line holding it twice counts twice (The Design's 111: 4/5).
+        rv.dfind_word = false;
+        rv.set_find("n".to_owned());
+        assert_eq!(rv.file_matches, [0, 0, 2, 3]);
     }
 
     #[test]

@@ -1,12 +1,13 @@
-//! The floating toolbar under lines selected in a diff (Design round 70, D2, in Linear's own pieces): Suggest and ⋯, and
-//! Comment its filled button. Your agent is the composer's other tab and ⌘C copies, so neither is here (the owner,
-//! 2026-12-20). It comes when the mouse goes up on a selection of lines, or of one line whole — a word picked shows
-//! none —, pinned under the last line as the composer is, and goes with the selection or when what it does opens.
+//! The button under lines selected in a diff (Design round 70, D2: Comment its FAB): Comment, alone. Your agent is the
+//! composer's other tab, ⌘C copies, Suggest is the composer's first tool and a right click has the lines' menu (the
+//! owner, 2026-12-20 and 21: a bar of three was no good). It comes when the mouse goes up on a selection of lines, or of
+//! one line whole — a word picked shows none —, pinned under the last line as the composer is, and goes with the
+//! selection or when the composer opens.
 
 use super::Workspace;
 use super::rows::{Pin, Row};
 use artoo_ui_kit::components::{self, Kind, Size};
-use artoo_ui_kit::{px, theme, tokens};
+use artoo_ui_kit::{px, theme};
 use gpui::{AnyElement, App, ClickEvent, Context, WeakEntity, div, prelude::*};
 
 /// The row the toolbar is pinned as: apart from every decorator's, which are hashes of a path.
@@ -19,12 +20,6 @@ pub(super) struct SelBar {
     old: bool,
     first: u32,
     last: u32,
-}
-
-impl SelBar {
-    fn count(&self) -> u32 {
-        self.last - self.first + 1
-    }
 }
 
 impl Workspace {
@@ -72,113 +67,32 @@ impl Workspace {
     }
 
     /// Comment: the composer on the lines, for whom its tabs say.
-    fn sel_comment(&mut self, cx: &mut Context<Self>) -> Option<SelBar> {
-        let bar = self.sel_bar.take()?;
-        self.zone = super::zones::Zone::Diff;
-        self.start_comment_on(bar.old, Some(bar.first), bar.last, cx);
-        Some(bar)
-    }
-
-    /// Suggest: a comment on the lines that holds them as a suggested change, to be edited into what they should be.
-    fn sel_suggest(&mut self, cx: &mut Context<Self>) {
-        let Some(data) = self.diff_data(cx) else {
-            return;
-        };
-        let github = self.web.as_ref().is_some_and(|w| w.github);
-        let Some(bar) = self.sel_comment(cx) else {
-            return;
-        };
-        let lines: Vec<&str> = (bar.first..=bar.last)
-            .map(|n| data.side(bar.old).line(n).0)
-            .collect();
-        // GitLab counts the lines it replaces from the one the comment is on; GitHub takes the comment's range.
-        let fence = match github || bar.count() == 1 {
-            true => "```suggestion".to_owned(),
-            false => format!("```suggestion:-{}+0", bar.count() - 1),
-        };
-        if let Some(compose) = self.compose.as_mut() {
-            let mut edit =
-                crate::textedit::TextEdit::new(format!("{fence}\n{}\n```", lines.join("\n")));
-            // The caret on the last line suggested, where the change is typed.
-            edit.move_to(crate::textedit::Move::End, false);
-            edit.move_to(crate::textedit::Move::Up, false);
-            edit.move_to(crate::textedit::Move::LineEnd, false);
-            compose.edit = edit;
+    fn sel_comment(&mut self, cx: &mut Context<Self>) {
+        if let Some(bar) = self.sel_bar.take() {
+            self.zone = super::zones::Zone::Diff;
+            self.start_comment_on(bar.old, Some(bar.first), bar.last, cx);
         }
-        cx.notify();
     }
 
     /// The toolbar under the lines (`ROW`).
-    pub(super) fn render_sel_bar(
-        &self,
-        indent: f32,
-        this: WeakEntity<Self>,
-        cx: &App,
-    ) -> AnyElement {
-        let Some(bar) = self.sel_bar.clone() else {
+    pub(super) fn render_sel_bar(&self, indent: f32, this: WeakEntity<Self>) -> AnyElement {
+        if self.sel_bar.is_none() {
             return div().into_any_element();
-        };
-        let suggests = !bar.old && self.request_target(cx).is_some();
-        let act = |f: fn(&mut Workspace, &ClickEvent, &mut Context<Workspace>)| {
-            let this = this.clone();
-            move |event: &ClickEvent, _: &mut gpui::Window, cx: &mut App| {
-                this.update(cx, |w, cx| f(w, event, cx)).ok();
-            }
-        };
-        let rule = || {
-            div()
-                .flex_none()
-                .mx(px(4.))
-                .w(px(1.))
-                .h(px(16.))
-                .bg(theme::island_border())
-        };
-        // One bar on the floating surface, its buttons the kit's: what can be done with the lines, Comment the filled
-        // one at its end (the owner, 2026-12-20: a pill with a button of its own beside it was not Linear's); not how
-        // many lines, the selection shows them (the owner, the same day).
-        let toolbar = div()
-            .flex_none()
-            .p(px(4.))
-            .flex()
-            .items_center()
-            .gap(px(2.))
-            .rounded(px(tokens::RADIUS_MD))
-            .bg(theme::floating())
-            .border_1()
-            .border_color(theme::float_ring())
-            .shadow(theme::shadow(4))
-            .children(suggests.then(|| {
-                components::button_with(
-                    "sel-bar-suggest",
-                    Kind::Quiet,
-                    Size::Bar,
-                    Some("pencil"),
-                    "Suggest",
-                )
-                .on_click(act(|w, _, cx| w.sel_suggest(cx)))
-            }))
-            .child(
-                components::icon_button("sel-bar-more", "ellipsis", Size::Bar).on_click(act(
-                    |w, event, cx| {
-                        if let Some(bar) = w.sel_bar.clone() {
-                            w.line_context(bar.old, bar.last, event.position(), false, cx);
-                        }
-                    },
-                )),
-            )
-            .child(rule())
-            .child(
-                components::button_with(
-                    "sel-bar-comment",
-                    Kind::Primary,
-                    Size::Bar,
-                    Some("message"),
-                    "Comment",
-                )
-                .on_click(act(|w, _, cx| {
-                    w.sel_comment(cx);
-                })),
-            );
+        }
+        let comment = this.clone();
+        // The filled button on its own, floating over the code (Design: the toolbar's FAB); not how many lines, the
+        // selection shows them (the owner, 2026-12-20).
+        let toolbar = components::button_with(
+            "sel-bar-comment",
+            Kind::Primary,
+            Size::Bar,
+            Some("message"),
+            "Comment",
+        )
+        .shadow(theme::shadow(4))
+        .on_click(move |_: &ClickEvent, _, cx| {
+            comment.update(cx, |w, cx| w.sel_comment(cx)).ok();
+        });
         div()
             .w_full()
             // Under a line of code, in the interface's face.

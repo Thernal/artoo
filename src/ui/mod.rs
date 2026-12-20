@@ -3747,7 +3747,7 @@ impl artoo_review_api::Host for TabHost {
             Row::Request(ix) => workspace.render_request_thread(ix, indent, this, cx),
             Row::Draft(ix) => workspace.render_draft(ix, indent, this, cx),
             Row::Note(id) => workspace.render_agent_note(id, indent, this, cx),
-            Row::Decoration(sel_bar::ROW) => workspace.render_sel_bar(indent, this, cx),
+            Row::Decoration(sel_bar::ROW) => workspace.render_sel_bar(indent, this),
             Row::Decoration(id) => match workspace.decorated.borrow().get(&id) {
                 Some((_, under)) => (under.draw)(indent, cx),
                 None => div().into_any_element(),

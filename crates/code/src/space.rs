@@ -385,61 +385,46 @@ impl CodeSpace {
         })
     }
 
-    /// The bar's path to a file or a folder: Code, each folder above it a way up (its page); the whole path in its
-    /// long hover, the file's revision and length with it; a file's revision, a folder's files counted after it. The
-    /// project is the title bar's to name (the owner, 2026-12-03: it was said three times).
+    /// The bar's path to a file or a folder: Code, then its name after its glyph — its folders are the code's own
+    /// header's (The Design's 109, 115, 116) —; the whole path in its long hover, the file's revision and length with
+    /// it; a folder's files counted after it. The project is the title bar's to name (the owner, 2026-12-03: it was
+    /// said three times).
     fn path_of(&self, route: &Route, cx: &App) -> Option<PagePath> {
         let page = Page::from_route(route)?;
         let (Page::File(path) | Page::Folder(path)) = &page;
-        let mut parts: Vec<&str> = path.split('/').collect();
-        let name = parts.pop().unwrap_or_default().to_owned();
-        let mut up = vec![PathUp::new("Code", None)];
-        let mut above = String::new();
-        for part in parts {
-            if !above.is_empty() {
-                above.push('/');
-            }
-            above.push_str(part);
-            let folder = FolderRoute {
-                path: above.clone(),
-            };
-            up.push(PathUp::new(part, Some(folder.route())));
-        }
+        let name = path.rsplit('/').next().unwrap_or_default().to_owned();
+        let up = vec![PathUp::new("Code", None)];
+        let lead = match &page {
+            Page::File(_) => icons::file_icon(path, 14.),
+            Page::Folder(_) => icons::icon("folder")
+                .size(px(14.))
+                .text_color(theme::muted())
+                .into_any_element(),
+        };
         let read = self
             .frame
             .services()
             .get::<Rc<dyn Review>>()
             .and_then(|r| r.file_read(cx));
-        let (tip, count) = match &page {
+        let tip = match &page {
             Page::File(_) => {
                 let at = (read.as_ref())
                     .filter(|v| &v.path == path)
                     .map(|v| format!(" · as of {} · {} lines", v.at, v.lines))
                     .unwrap_or_default();
                 // The revision is the chip's to say (#208): the path's long hover keeps it.
-                (format!("{path}{at}"), None)
+                format!("{path}{at}")
             }
-            Page::Folder(_) => {
-                let inside = format!("{path}/");
-                let n = self
-                    .code
-                    .files
-                    .iter()
-                    .filter(|f| f.starts_with(&inside) && !f.ends_with('/'))
-                    .count();
-                (
-                    format!("{path}/"),
-                    Some(artoo_ui_kit::format::plural(n, "file")),
-                )
-            }
+            // How many files it holds is its page's (Files 4), not the path's.
+            Page::Folder(_) => format!("{path}/"),
         };
         Some(PagePath {
-            lead: None,
+            lead: Some(lead),
             up,
             name,
             mono: false,
             hover: Some(NameHover::Tip(tip)),
-            count,
+            count: None,
             title: None,
         })
     }
@@ -953,7 +938,11 @@ impl CodeSpace {
                             }
                             _ => drawn,
                         };
-                        this.host.tree_row(&path, drawn, cx)
+                        // Inside the panel by 8, 2 apart (The Design's 109: rows of 28 every 30).
+                        div()
+                            .px(px(8.))
+                            .pb(px(2.))
+                            .child(this.host.tree_row(&path, drawn, cx))
                     })
                     .collect::<Vec<_>>()
             }),
@@ -1018,7 +1007,10 @@ impl CodeSpace {
                             .items_center()
                             .gap(px(8.))
                             .rounded(px(artoo_ui_kit::ROW_RADIUS))
-                            .bg(theme::base())
+                            // A field's own outline (The Design's 109).
+                            .bg(theme::overlay(2))
+                            .border_1()
+                            .border_color(theme::overlay(12))
                             .text_color(theme::faint())
                             .cursor_pointer()
                             .child(
@@ -1229,24 +1221,37 @@ impl CodeSpace {
     /// revision tinted, `231a547 ×`, the × going back to the working tree.
     fn render_revision_chip(&self, label: String, cx: &Context<Self>) -> gpui::Stateful<Div> {
         let elsewhere = self.code.rev.is_some() && !self.plain;
+        // A commit picked reads as a branch's chip does: its glyph, its id, on a quiet ground (The Design's 109); × back
+        // to the working tree while the pointer is on it.
+        let glyph = (self.code.rev.as_ref())
+            .filter(|_| elsewhere)
+            .map(
+                |(name, id)| match id.to_string().starts_with(name.as_str()) {
+                    true => "commit",
+                    false => "branch",
+                },
+            );
         div()
             .id("code-revision")
+            .group("code-revision")
             .relative()
             .flex_none()
             .flex()
             .items_center()
             .gap(px(4.))
-            .h(px(22.))
-            .pl(px(7.))
-            .pr(px(if self.plain { 7. } else { 4. }))
+            .h(px(if elsewhere { 20. } else { 22. }))
+            .pl(px(if elsewhere { 6. } else { 7. }))
+            .pr(px(if self.plain || elsewhere { 6. } else { 4. }))
             .rounded(px(4.))
             .map(|s| match elsewhere {
                 true => s
-                    .bg(theme::info_bg())
-                    .text_color(theme::accent_text())
+                    .bg(theme::overlay(7))
+                    .text_size(px(11.))
+                    .text_color(theme::body())
                     .font_family(theme::code_font()),
                 false => s.text_color(theme::faint()),
             })
+            .children(glyph.map(|g| icons::icon(g).size(px(12.)).text_color(theme::muted())))
             .when(!self.plain, |s| {
                 s.cursor_pointer()
                     .hover(|s| s.bg(theme::hover()).text_color(theme::text()))
@@ -1273,17 +1278,14 @@ impl CodeSpace {
                 s.child(
                     div()
                         .id("code-revision-clear")
-                        .size(px(16.))
-                        .flex()
+                        .size(px(14.))
+                        .hidden()
+                        .group_hover("code-revision", |s| s.flex())
                         .items_center()
                         .justify_center()
                         .rounded(px(3.))
                         .hover(|s| s.bg(theme::hover()))
-                        .child(
-                            icons::icon("x")
-                                .size(px(11.))
-                                .text_color(theme::accent_text()),
-                        )
+                        .child(icons::icon("x").size(px(11.)).text_color(theme::muted()))
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _: &MouseDownEvent, _, cx| {
@@ -1600,10 +1602,20 @@ impl CodeSpace {
         }
         let (count, notes) = self.host.folder_notes(path, cx);
         let none = notes.is_empty();
-        let heading = |text: String| {
+        // A section's name, its count after it in the faint ink (The Design's 116: For your agent 1, Files 4).
+        let heading = |text: String, n: Option<usize>| {
             artoo_ui_kit::components::section_head(text)
+                .flex()
+                .items_center()
+                .gap(px(6.))
                 .pt(px(14.))
                 .pb(px(6.))
+                .children(n.map(|n| {
+                    div()
+                        .font_weight(gpui::FontWeight::NORMAL)
+                        .text_color(theme::faint())
+                        .child(n.to_string())
+                }))
         };
         let entry = |id: SharedString, name: String, folder: bool, to: String| {
             artoo_ui_kit::row(id, false)
@@ -1654,7 +1666,10 @@ impl CodeSpace {
                 let md = file.ends_with(".md") || file.ends_with(".markdown");
                 let selecting = self.frame.selecting(cx);
                 div()
-                    .child(heading(file.rsplit('/').next().unwrap_or(&file).to_owned()))
+                    .child(heading(
+                        file.rsplit('/').next().unwrap_or(&file).to_owned(),
+                        None,
+                    ))
                     .child(markdown::body(
                         &text,
                         md,
@@ -1678,15 +1693,42 @@ impl CodeSpace {
                     .gap(px(8.))
                     .border_b_1()
                     .border_color(theme::island_border())
-                    .text_size(px(12.))
-                    // Its path and count are the bar's, its name the tab's (A, 2026-10-23); what it is read at
+                    .text_size(px(13.))
+                    // Its glyph and name, then a note for your agent on it (The Design's 116); what it is read at is
                     // the revision chip's (#208). Its key only while ⌘ is held (Design round 76), as every key.
+                    .child(
+                        icons::icon("folder")
+                            .size(px(14.))
+                            .text_color(theme::muted()),
+                    )
+                    .child(
+                        div()
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(theme::text())
+                            .child(path.rsplit('/').next().unwrap_or(path).to_owned()),
+                    )
                     .child(div().flex_1())
                     .children(artoo_ui_kit::keys::held().is_some().then(|| {
                         div()
+                            .text_size(px(12.))
                             .text_color(theme::faint())
                             .child("c writes a note for your agent")
-                    })),
+                    }))
+                    .child({
+                        use artoo_ui_kit::hover::Hover as _;
+                        let folder = path.to_owned();
+                        artoo_ui_kit::components::icon_button(
+                            "dir-note",
+                            "message",
+                            artoo_ui_kit::components::Size::Inner,
+                        )
+                        .tip("A note for your agent  C")
+                        .on_click(cx.listener(
+                            move |this, _: &ClickEvent, _, cx| {
+                                this.host.note_folder(folder.clone(), cx)
+                            },
+                        ))
+                    }),
             )
             .child(
                 div()
@@ -1700,10 +1742,10 @@ impl CodeSpace {
                     .child(
                         div()
                             .max_w(px(820.))
-                            .child(heading(match count {
-                                0 => "For your agent".to_owned(),
-                                n => format!("For your agent · {n}"),
-                            }))
+                            .child(heading(
+                                "For your agent".to_owned(),
+                                (count > 0).then_some(count),
+                            ))
                             .children(notes)
                             .children(none.then(|| {
                                 let folder = path.to_owned();
@@ -1733,7 +1775,10 @@ impl CodeSpace {
                                         this.host.note_folder(folder.clone(), cx)
                                     }))
                             }))
-                            .child(heading(format!("In it · {}", folders.len() + here.len())))
+                            .child(heading(
+                                "Files".to_owned(),
+                                Some(folders.len() + here.len()),
+                            ))
                             .children(rows)
                             .children(readme),
                     ),
@@ -1751,7 +1796,7 @@ impl CodeSpace {
         let document = path.ends_with(".md") || path.ends_with(".markdown");
         let source = self.code.readme_source;
         let body = if document && !source {
-            markdown::body(text, true, "folder-readme", None, selecting, cx)
+            markdown::page_body(text, "folder-readme", selecting, cx)
         } else {
             div()
                 .font_family(theme::code_font())
@@ -1780,9 +1825,14 @@ impl CodeSpace {
                     .gap(px(8.))
                     .border_b_1()
                     .border_color(theme::island_border())
-                    .text_size(px(12.))
+                    .text_size(px(13.))
                     .child(icons::file_icon(path, 14.))
-                    .child(div().text_color(theme::text()).child(path.clone()))
+                    .child(
+                        div()
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(theme::text())
+                            .child(path.clone()),
+                    )
                     .child(div().flex_1())
                     .children(document.then(|| {
                         artoo_ui_kit::components::rendered_source(
@@ -1801,11 +1851,14 @@ impl CodeSpace {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
-                    .px(px(40.))
-                    .py(px(20.))
-                    .text_size(px(13.))
-                    // As wide as it reads well (Design round 89, C4).
-                    .child(div().max_w(px(720.)).child(body)),
+                    // A page's measures (The Design's 114): 32 in, 696 of words at most, 14 on 22.
+                    .px(px(32.))
+                    .pt(px(20.))
+                    .pb(px(32.))
+                    .text_size(px(14.))
+                    .line_height(px(22.))
+                    .text_color(theme::body())
+                    .child(div().max_w(px(696.)).child(body)),
             )
             .into_any_element()
     }

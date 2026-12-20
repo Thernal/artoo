@@ -185,6 +185,31 @@ pub fn body(
     drawn(text, rich, key.into(), base, sel, None, None, cx)
 }
 
+/// `body` of a Markdown file read in Code (The Design's 114): a page's headings, its code on chips as a comment's.
+pub fn page_body(
+    text: &str,
+    key: impl Into<SharedString>,
+    sel: Option<Selecting>,
+    cx: &App,
+) -> AnyElement {
+    let mut ctx = Ctx {
+        app: cx,
+        key: key.into(),
+        next: 0,
+        base: None,
+        sel,
+        blocks: 0,
+        texts: Rc::default(),
+        doc: None,
+        titles: true,
+        pictures: crate::pictures::get(cx),
+        cites: None,
+        replaces: None,
+        foot: None,
+    };
+    blocks_of(&markdown::parse(text), &mut ctx).into_any_element()
+}
+
 /// The lines a suggested change replaces, given its fence (`suggestion:-2+0`).
 pub type Replaces<'a> = dyn Fn(&str) -> Vec<String> + 'a;
 
@@ -236,6 +261,7 @@ pub fn paragraphs(
         blocks: 0,
         texts: Rc::default(),
         doc: None,
+        titles: false,
         pictures: crate::pictures::get(cx),
         cites: None,
         replaces: None,
@@ -275,6 +301,7 @@ fn drawn(
         blocks: 0,
         texts: Rc::default(),
         doc: None,
+        titles: false,
         pictures: crate::pictures::get(cx),
         cites,
         replaces,
@@ -317,6 +344,7 @@ pub fn doc_block(
         blocks: 0,
         texts: Rc::default(),
         doc: Some(pictures),
+        titles: true,
         pictures: crate::pictures::get(cx),
         cites: None,
         replaces: None,
@@ -360,6 +388,8 @@ struct Ctx<'a> {
     texts: Rc<RefCell<Vec<String>>>,
     /// Drawn as a page (a changed document), with its images.
     doc: Option<Rc<DocPictures>>,
+    /// Its headings a page's: a changed document's, a file read in Code (The Design's 114).
+    titles: bool,
     /// Images from the web (the port hosts provides).
     pictures: Option<Arc<dyn Pictures>>,
     cites: Option<Cites>,
@@ -499,7 +529,7 @@ fn blocks_of(blocks: &[Block], ctx: &mut Ctx) -> Div {
     div()
         .flex()
         .flex_col()
-        .gap(px(if ctx.doc.is_some() { 10. } else { 6. }))
+        .gap(px(if ctx.titles { 10. } else { 6. }))
         .children(blocks.iter().map(|b| block(b, ctx)))
 }
 
@@ -631,7 +661,7 @@ fn block(block: &Block, ctx: &mut Ctx) -> AnyElement {
         // A document's as The Design's rendered page has them (`.md2`): its title 20, a section's 15, no README's rules
         // under them.
         Block::Heading(level, i) => {
-            let (weight, size, line) = match (ctx.doc.is_some(), level) {
+            let (weight, size, line) = match (ctx.titles, level) {
                 (true, 1) => (FontWeight::SEMIBOLD, 20., 24.),
                 (true, 2) => (FontWeight::SEMIBOLD, 15., 20.),
                 (true, _) => (FontWeight::SEMIBOLD, 13., 20.),
@@ -643,7 +673,7 @@ fn block(block: &Block, ctx: &mut Ctx) -> AnyElement {
                 .font_weight(weight)
                 .text_size(px(size))
                 .line_height(px(line))
-                .when(ctx.doc.is_some(), |s| s.text_color(theme::text()))
+                .when(ctx.titles, |s| s.text_color(theme::text()))
                 .child(inline(i, ctx))
                 .into_any_element()
         }

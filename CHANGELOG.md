@@ -6,6 +6,25 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **Under lines you selected, one Comment button.** The toolbar of Suggest, ⋯ and Comment is gone; the right click
+  keeps the line's menu.
+- **Suggest is the comment box's first tool.** It puts the lines the comment is on into a suggestion, ready to be edited
+  into what they should be. Preview is a tool of its own after the others, and the tools fold into ⋯ only when the box is
+  narrower than 360 points. The "On …" words over the box are gone.
+- **Code as The Design draws it.** The window's header ends at the file's name: its folders are in the code's own
+  header, each one a way to that folder's page. The revision is a chip with its glyph, its × only under the pointer;
+  Go to file is a framed field; the tree's rows are 28 high with a gap between them; code is 13 points on 20.
+- **A file's find counts every hit** (`4/5`), tints each one and marks the one stepped to; small ticks down the code's
+  right edge show where they are. The minimap is gone.
+- **By name floats over the code** under the name, as a menu does: the declarations nearest the file first, each with
+  its folder folded in the middle, and what ↵, ⌘↵ and ⌥F12 do under them.
+- **The project's search** shows each file's glyph, and its lines quiet with their hits tinted.
+- **A file's and a folder's ⋯ in Code** copy the path and show it in Finder. A folder's page has its name and a note
+  button in its header, then "For your agent" and "Files" with their counts.
+- **A README reads as a page**: 14 points on 22, titles of 20 and 15, at most 696 wide.
+- **A file that can't be shown as text** names its kind and size in its glyph's tooltip ("Photoshop document · 2.4 MB");
+  its page says where it opens, and the bar has no second Open in.
+
 - **The merge requests list as The Design draws it.** Every request is a card of two lines with no unread dot, its
   numbers in one column; a list of one group has no caption. Its preview opens with a bar (number, who, when, ⋯, Open),
   then the title, the branches, the description and the facts as labelled rows; a click on Discussions opens the first

@@ -5,7 +5,7 @@
 //! and brought up to date at each one after: only the files changed since are read again. Holding ⌘ underlines a
 //! declared name under the pointer (the first hold reads the names). The peek opens under the line, scrolled into
 //! view, its name underlined in the accent, headed `By name · 3`: the file read's own declaration first, then the
-//! others; ↑ ↓ choose, ↵ opens it in Code's preview tab, ⌘↵ (or a ⌘-click) in a tab of its own, ⇧F12 searches the
+//! others; ↑ ↓ choose, ↵ opens it in Code's preview tab, ⌘↵ (or a ⌘-click) in a tab of its own, ⌥F12 searches the
 //! word in the repository, esc closes. A name declared once, elsewhere, is opened at once. ⌃G puts `Line` in the
 //! file's head, ↵ goes there, `42:7` to its seventh character with the caret. Each is one of the tab's inputs
 //! (`peek_input`, `line_input`).
@@ -306,7 +306,8 @@ impl Review {
                 self.open_declared(at, key.modifiers.platform, cx);
                 return Typed::Leave;
             }
-            "f12" if key.modifiers.shift => {
+            // Every use: ⌥F12 as the card says (The Design's 113), ⇧F12 as before.
+            "f12" if key.modifiers.shift || key.modifiers.alt => {
                 let word = peek.word.clone();
                 self.peek = None;
                 cx.emit(ReviewEvent::SearchWord(word));
@@ -441,14 +442,24 @@ fn byte_of_column(text: &str, column: usize) -> usize {
         .map_or(text.len(), |(at, _)| at)
 }
 
-/// How tall the peek's card is with its gaps (`peek_card`), in the kit's points: its head, a row a declaration (or
-/// the one saying there is none yet), its foot.
+/// How tall the peek's card is (`peek_card`), in the kit's points: its head, a row a declaration (or the one saying
+/// there is none yet), its foot, the gap under the line.
 pub fn peek_height(peek: &Peek) -> f32 {
     let rows = peek.found.as_ref().map_or(1, |f| f.len().max(1));
-    8. + 2. + 30. + 28. * rows as f32 + 28.
+    4. + 8. + 34. + 28. * rows as f32 + 35. + 4.
 }
 
-/// The peek's card under its line, `left` in from the row's start: `By name · 3`, the declarations, the keys.
+/// A folder's path with its middle folded: `app/…/payments/login` (The Design's 113).
+fn folded(dir: &str) -> String {
+    let parts: Vec<&str> = dir.split('/').filter(|p| !p.is_empty()).collect();
+    match parts.len() {
+        0..=3 => parts.join("/"),
+        n => format!("{}/…/{}/{}", parts[0], parts[n - 2], parts[n - 1]),
+    }
+}
+
+/// The peek's card, floating under its line `left` in from the row's start, over the lines below (The Design's 113):
+/// `By name 3` and the word, the declarations, what ↵ ⌘↵ ⌥F12 do.
 pub fn peek_card(look: &PeekLook, left: f32, this: WeakEntity<Review>) -> AnyElement {
     let count = match &look.found {
         Some(found) => found.len().to_string(),
@@ -458,38 +469,32 @@ pub fn peek_card(look: &PeekLook, left: f32, this: WeakEntity<Review>) -> AnyEle
         .id("peek-head")
         .flex()
         .items_center()
-        .gap(px(8.))
-        .h(px(artoo_ui_kit::height::ROW))
+        .gap(px(6.))
+        .h(px(34.))
         .px(px(10.))
-        .border_b_1()
-        .border_color(theme::island_border())
+        .pt(px(2.))
+        .text_size(px(12.))
+        .text_color(theme::faint())
         .child(
             div()
-                .flex_none()
-                .flex()
-                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .font_weight(gpui::FontWeight::MEDIUM)
                 .text_color(theme::text())
-                .child("By name")
-                .child(
-                    div()
-                        .ml(px(6.))
-                        .font_weight(gpui::FontWeight::NORMAL)
-                        .text_color(theme::faint())
-                        .child(count),
-                ),
+                .child("By name"),
         )
+        .child(div().font_weight(gpui::FontWeight::MEDIUM).child(count))
         // The word looked for at the head's end (Design round 89, C3).
         .child(div().flex_1())
         .child(
             div()
                 .font_family(theme::code_font())
-                .text_color(theme::faint())
+                .text_size(px(11.5))
+                .text_color(theme::quiet())
                 .child(look.word.clone()),
         )
         .tip(keys::text("Where the name is declared · ⌘-click or F12 on a name").into_owned());
     let rows = (look.found.iter().flatten().enumerate()).map(|(ix, d)| {
         let (dir, name) = match d.path.rsplit_once('/') {
-            Some((dir, name)) => (dir.to_owned(), name.to_owned()),
+            Some((dir, name)) => (folded(dir), name.to_owned()),
             None => (String::new(), d.path.clone()),
         };
         let open = this.clone();
@@ -498,64 +503,57 @@ pub fn peek_card(look: &PeekLook, left: f32, this: WeakEntity<Review>) -> AnyEle
             .id(("peek-row", ix))
             .flex()
             .items_center()
-            .gap(px(12.))
-            .min_h(px(28.))
-            .px(px(10.))
+            .gap(px(8.))
+            .h(px(28.))
+            .px(px(8.))
+            .rounded(px(6.))
             .whitespace_nowrap()
             .overflow_hidden()
             .cursor_pointer()
-            .when(ix == look.sel, |s| s.bg(theme::selected()))
+            .text_color(theme::body())
+            .when(ix == look.sel, |s| {
+                s.bg(theme::selected()).text_color(theme::text())
+            })
             .hover(|s| s.bg(theme::hover()))
+            .child(artoo_ui_kit::icons::file_icon(&d.path, 14.))
             .child(
-                // The file's glyph, its name giving way in its middle and its line quiet after it:
-                // `Lega…Migration.kt:31` (Design round 89, C3).
+                // Its name giving way in its middle and its line quiet after it, in 190 (The Design's 113).
                 div()
                     .flex()
                     .flex_none()
-                    .items_center()
-                    .gap(px(6.))
-                    .max_w(px(240.))
-                    .text_color(if d.path == look.here {
-                        theme::accent()
-                    } else {
-                        theme::text()
-                    })
-                    .child(artoo_ui_kit::icons::file_icon(&d.path, 14.))
+                    .w(px(190.))
+                    .min_w_0()
+                    .text_size(px(13.))
+                    .when(d.path == look.here, |s| s.text_color(theme::accent()))
+                    .child(
+                        hover::name(("peek-name", ix), name)
+                            .flex_shrink(1.)
+                            .min_w_0(),
+                    )
                     .child(
                         div()
-                            .flex()
-                            .min_w_0()
-                            .child(
-                                hover::name(("peek-name", ix), name)
-                                    .flex_shrink(1.)
-                                    .min_w_0(),
-                            )
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .text_color(theme::faint())
-                                    .child(format!(":{}", d.line)),
-                            ),
+                            .flex_none()
+                            .text_color(theme::faint())
+                            .child(format!(":{}", d.line)),
                     ),
             )
+            // The declaration's line gives way at its end; its file:line is whole beside it.
             .child(
-                div()
+                hover::cut(("peek-line", ix), d.text.clone())
                     .flex_1()
                     .min_w_0()
-                    .overflow_hidden()
                     .font_family(theme::code_font())
-                    .text_color(theme::code_text())
-                    // clip: the declaration's line, its file:line is whole beside it.
-                    .child(d.text.clone()),
+                    .text_size(px(11.5))
+                    .text_color(theme::body()),
             )
             .child(
-                // The folder is held to 190 px and gives way in its middle.
                 div()
                     .flex()
                     .flex_initial()
                     .min_w_0()
-                    .max_w(px(190.))
+                    .max_w(px(140.))
                     .justify_end()
+                    .text_size(px(11.5))
                     .text_color(theme::faint())
                     .child(hover::name(("peek-dir", ix), dir).min_w_0()),
             )
@@ -574,40 +572,36 @@ pub fn peek_card(look: &PeekLook, left: f32, this: WeakEntity<Review>) -> AnyEle
         .flex()
         .items_center()
         .gap(px(14.))
-        .h(px(28.))
-        .px(px(10.))
+        .h(px(35.))
+        .mx(px(-4.))
+        .px(px(14.))
         .border_t_1()
-        .border_color(theme::island_border())
+        .border_color(theme::overlay(6))
+        .text_size(px(11.5))
         .text_color(theme::faint())
         .child(hint("↵", "open"))
-        .child(hint("⌘↵", "new tab"))
-        .child(hint("⇧F12", "search the word"))
-        .child(div().flex_1())
-        .child(keys::caps("esc", keys::On::Plain));
+        .child(hint("⌘↵", "beside"))
+        .child(hint("⌥F12", "every use"));
     div()
-        .py(px(4.))
+        .pt(px(4.))
         .pl(px(left))
         .child(
-            div()
-                .w(px(620.))
-                .max_w_full()
+            artoo_ui_kit::components::floating_card()
+                .w(px(560.))
+                .px(px(4.))
+                .pt(px(4.))
                 .overflow_hidden()
-                .rounded(px(6.))
-                .border_1()
-                .border_color(theme::border())
-                .bg(theme::panel())
-                .shadow_md()
                 .font_family(theme::ui_font())
-                .text_size(px(12.))
                 .whitespace_normal()
                 .child(head)
                 .children(rows)
                 .children(empty.map(|text| {
                     div()
                         .h(px(28.))
-                        .px(px(10.))
+                        .px(px(8.))
                         .flex()
                         .items_center()
+                        .text_size(px(12.))
                         .text_color(theme::faint())
                         .child(text)
                 }))
@@ -616,15 +610,18 @@ pub fn peek_card(look: &PeekLook, left: f32, this: WeakEntity<Review>) -> AnyEle
         .into_any_element()
 }
 
+/// What a key does, in words; its cap before them while ⌘ is held (the owner, 2026-11-26).
 fn hint(key: &'static str, what: &'static str) -> gpui::Div {
-    keys::hint_row(
-        div()
-            .flex()
-            .items_center()
-            .gap(px(5.))
-            .child(keys::caps_shown(key, keys::On::Plain))
-            .child(what),
-    )
+    div()
+        .flex()
+        .items_center()
+        .gap(px(5.))
+        .children(
+            keys::held()
+                .is_some()
+                .then(|| keys::caps_shown(key, keys::On::Plain)),
+        )
+        .child(what)
 }
 
 /// The peek as one of the tab's inputs: ↑ ↓ ↵ ⇧F12 esc are its own; one left closes.

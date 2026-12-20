@@ -138,7 +138,10 @@ impl Workspace {
             actions.append(&mut parts.actions);
             actions
         };
-        let more_shown = !parts.more.is_empty() || pin_row.is_some();
+        // A Code page's ⋯ holds its path's rows (The Design's 109).
+        let more_shown = !parts.more.is_empty()
+            || pin_row.is_some()
+            || matches!(page, Some(Page::File(_) | Page::Folder(_)));
         let mut more = self.more_of(page.as_ref(), cx);
         more.append(&mut parts.more);
         more.extend(pin_row);
@@ -538,28 +541,10 @@ impl Workspace {
                     out.push(self.filter_action("Filter", cx));
                 }
             }
-            // A folder's page: a note for your agent on it (#97), then Open in.
-            (CODE, Some(Page::Folder(path))) => {
-                let (folder, again) = (path.clone(), path.clone());
-                out.push(
-                    BarAction::new(
-                        "folder-note",
-                        self.bar_action("bar-folder-note", "bot", "Note for your agent", "C")
-                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                this.start_folder_comment(&folder, cx)
-                            })),
-                    )
-                    .folds(
-                        MenuItem::new(
-                            "Note for your agent",
-                            on_tab(&tab, move |this, cx| this.start_folder_comment(&again, cx)),
-                        )
-                        .key("C"),
-                    ),
-                );
-                out.extend(self.open_in_action(&tab, cx));
-            }
-            // The file or the project's folder in the app it belongs to, named (#78).
+
+            // The file or the project's folder in the app it belongs to, named (#78); a binary file's is its page's
+            // own button (The Design's 115).
+            (CODE, Some(Page::File(_))) if matches!(self.rv().file_binary(cx), Some(Some(_))) => {}
             (CODE, _) => out.extend(self.open_in_action(&tab, cx)),
             // main has nothing to propose: a quiet Compare… in place of Create merge request (#208).
             (BRANCHES, Some(Page::Branch(refname)))
@@ -964,6 +949,21 @@ impl Workspace {
 
     /// The rows only `⋯` holds, after the actions folded into it: a request's page on its host and its link (#186).
     /// ⋯'s Pin to every project for the open page on screen, or Unpin when it is pinned (Design round 49).
+    /// A file's or a folder's ⋯ in Code (The Design's 109): its path copied, it shown in Finder.
+    fn code_more(&self, path: &str) -> Vec<MenuItem> {
+        let text = path.to_owned();
+        let mut out = vec![MenuItem::new("Copy path", move |_, cx| {
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.clone()))
+        })];
+        out.extend(self.root.as_ref().map(|root| {
+            let full = root.join(path);
+            MenuItem::new(artoo_ui_kit::controls::REVEAL, move |_, cx| {
+                cx.reveal_path(&full)
+            })
+        }));
+        out
+    }
+
     fn pin_bar_row(&self, cx: &mut Context<Self>) -> Option<MenuItem> {
         let root = self.root.clone()?;
         let item = self.nav_page().and_then(|p| self.item_of(p))?;
@@ -984,6 +984,7 @@ impl Workspace {
     fn more_of(&self, page: Option<&Page>, cx: &mut Context<Self>) -> Vec<MenuItem> {
         let iid = match page {
             Some(Page::Request(iid)) => iid,
+            Some(Page::File(path) | Page::Folder(path)) => return self.code_more(path),
             Some(Page::BranchCommit(_, commit) | Page::RequestCommit(_, commit)) => {
                 return self.commit_more(*commit, cx);
             }
