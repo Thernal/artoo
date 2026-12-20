@@ -8,7 +8,7 @@ use crate::inbox::{Counts, InboxFilter, InboxView, SourcePick, SourceRow, picked
 use crate::notices::Notice;
 use crate::waiting::{FADED, Waiting};
 use artoo_core::markdown::plain;
-use artoo_hosts_api::{Mr, MrState, Thread};
+use artoo_hosts_api::{Mr, Thread};
 use artoo_shell_api::notices::Why;
 use artoo_ui_kit::controls::{self, chip};
 use artoo_ui_kit::discussion::{self, Source};
@@ -1534,7 +1534,7 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
                 let resolve = t.resolvable.then(|| {
                     artoo_ui_kit::components::button_with(
                         "inbox-resolve",
-                        artoo_ui_kit::components::Kind::Quiet,
+                        artoo_ui_kit::components::Kind::Outlined,
                         artoo_ui_kit::components::Size::Row,
                         (!resolved && resolving.is_none()).then_some("check"),
                         match resolving {
@@ -1829,17 +1829,12 @@ fn fact_row(label: impl Into<SharedString>, value: Div) -> Div {
 /// and the changes once read.
 fn request_facts(m: &Mr, facts: Option<&crate::list::Facts>) -> Div {
     let row = |label: &'static str, value: Div| fact_row(label, value);
-    let (state, color) = match m.state {
-        MrState::Merged => ("Merged", theme::accent()),
-        MrState::Closed => ("Closed", theme::removed()),
-        MrState::Opened if m.draft => ("Draft", theme::warning()),
-        MrState::Opened => ("Open", theme::added()),
-    };
+    let state = crate::state::look(m);
     let mut rows = vec![row(
         "State",
         div()
-            .child(artoo_ui_kit::components::dot_in(color))
-            .child(state),
+            .child(artoo_ui_kit::components::dot_in(state.hue))
+            .child(state.word),
     )];
     if let Some(p) = facts.and_then(|f| f.pipeline.as_ref()) {
         let (name, color) = crate::bar::pipeline_icon(p);

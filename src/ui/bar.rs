@@ -1,5 +1,5 @@
 //! The page bar (#71): one 44 px line over every page — the path ending in the item's id, each
-//! part above it a way up; "‹ Inbox" while a page reached from another space is on screen; the
+//! part above it a way up, no ‹ before it (two fingers and ⌘[ go back); the
 //! page's view switch; its actions and one primary action. Nothing else: the item's facts are the
 //! first block of its content. A request's bar carries the public orange along its top.
 
@@ -79,20 +79,13 @@ impl Workspace {
             Some(Page::RequestVersions(..)) => !self.on_request_changes(cx),
             _ => true,
         });
-        // Narrow, the path keeps its crumbs, its middle folders folded into `…` as the bar narrows (#16); esc still
-        // goes one level up, there is no ‹ for it.
-        let up = (self.compact())
-            .then(|| path.last().map(|c| c.to.clone()))
-            .flatten();
+        // Narrow, the path keeps its crumbs, its middle folders folded into `…` as the bar narrows (#16). No ‹ before it at
+        // any width (the owner, 2026-12-20): two fingers and ⌘[ go back, esc one level up.
         // A space the project lacks git or a remote for is its name alone; its middle says what is missing (#210).
         let lacking = self.missing_page(space, cx).is_some();
         // A root's name stands alone: the Inbox's unread are its first row (Design round 73 A1), Branches' counts are
         // its tabs' (Design round 89, A2).
         let count = count.filter(|_| !lacking);
-        // Narrow, ‹ is one level up; ⌘[ and the title bar still go back (#80).
-        let from = (self.nav.from)
-            .filter(|_| self.nav_page().is_some() && !self.compact())
-            .map(|from| self.back_words(from, cx));
         let links: Vec<Option<Route>> = path.iter().map(|c| c.to.clone()).collect();
         let folders: Vec<Option<String>> = path.iter().map(code_folder).collect();
         let crumbs = path
@@ -122,13 +115,13 @@ impl Workspace {
         let host = Rc::new(BarGlue {
             tab: cx.weak_entity(),
             space,
-            up: up.clone(),
             links,
             folders,
         });
         // Pin to every project, or Unpin, in ⋯ (Design round 49).
-        let pin_row = self.pin_bar_row(cx);
+        // Not while a request is written: there is no page to pin yet, and Design's bar has no ⋯ there.
         let written = writing.is_some();
+        let pin_row = self.pin_bar_row(cx).filter(|_| !written);
         let actions = if let Some(writing) = writing {
             self.create_actions(writing, cx)
         } else if lacking {
@@ -157,10 +150,8 @@ impl Workspace {
         let path = (self.zen.is_none()).then(|| {
             bar::page_path(
                 bar::BarPath {
-                    // A pinned page shown for another tab: no way back, its project's mark and name first (The
+                    // A pinned page shown for another tab: its project's mark and name first (The
                     // Design's 15 and 20, `.cr.cproj`: a 16 px mark, 6 from the name).
-                    from: from.filter(|_| self.host_tab.is_none()),
-                    back: parts.back.take().filter(|_| self.host_tab.is_none()),
                     mark: (self.root.as_ref())
                         .filter(|_| self.host_tab.is_some())
                         .map(|root| {
@@ -177,7 +168,6 @@ impl Workspace {
                             )
                         }),
                     project: self.project_crumb(cx).filter(|_| self.host_tab.is_none()),
-                    up: false,
                     crumbs,
                     title_text: words::say(&name).into_owned(),
                     title: lead_title(
@@ -246,11 +236,8 @@ impl Workspace {
             .to_owned();
         bar::page_path(
             bar::BarPath {
-                from: None,
-                back: None,
                 mark: None,
                 project: None,
-                up: false,
                 crumbs: vec![bar::Crumb {
                     label: "Settings".to_owned(),
                     mono: false,
@@ -389,18 +376,6 @@ impl Workspace {
             count: None,
             title: None,
         })
-    }
-
-    /// Where ‹ goes back to, said: the page left behind by its name (`!398`), or the space at its root.
-    fn back_words(&self, from: Space, cx: &mut Context<Self>) -> String {
-        (self.nav.left_in(from).cloned())
-            .and_then(|route| {
-                let pages = self.pages_drawing(from, Some(&route))?;
-                (pages.path)(&route, &self.drawing(cx), cx)
-            })
-            .map(|path| path.name)
-            .filter(|name| !name.is_empty())
-            .unwrap_or_else(|| super::spaces::label(from, cx).to_owned())
     }
 
     /// The page's view switch: the Inbox's filters, the requests list's, a request's section
@@ -883,10 +858,10 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Vec<BarAction> {
         use super::hover::Hover;
-        // Cancel a word, as Design's (round 71): the commits and the files are the tabs' and the form's.
+        // Cancel a button (the owner, 2026-12-20: no words alone as buttons): the commits and the files are the tabs' and the form's.
         let close = artoo_ui_kit::components::button_with(
             "create-cancel",
-            artoo_ui_kit::components::Kind::Quiet,
+            artoo_ui_kit::components::Kind::Outlined,
             artoo_ui_kit::components::Size::Bar,
             None,
             "Cancel",
@@ -963,10 +938,7 @@ impl Workspace {
             )
             .child(
                 artoo_ui_kit::components::tab("create-changes", on)
-                    .child(match files {
-                        Some(n) => format!("Changes {n}"),
-                        None => "Changes".to_owned(),
-                    })
+                    .child(artoo_ui_kit::components::tab_words("Changes", files))
                     .tip("⌃⇥")
                     .on_click(set(true)),
             )
@@ -1114,8 +1086,6 @@ fn on_tab(
 struct Still;
 
 impl bar::BarHost for Still {
-    fn back(&self, _: &mut Window, _: &mut App) {}
-    fn up(&self, _: &mut Window, _: &mut App) {}
     fn up_to(&self, _: usize, _: &mut Window, _: &mut App) {}
     fn folder(&self, _: usize, _: &mut Window, _: &mut App) {}
     fn folder_menu(&self, _: usize, _: gpui::Point<gpui::Pixels>, _: &mut Window, _: &mut App) {}
@@ -1133,8 +1103,6 @@ impl bar::BarHost for Still {
 struct BarGlue {
     tab: WeakEntity<Workspace>,
     space: Space,
-    /// Where ‹ goes, narrow: a page, or the space's own (`None`).
-    up: Option<Option<Route>>,
     /// Where each crumb goes, and the folder of Code it is.
     links: Vec<Option<Route>>,
     folders: Vec<Option<String>>,
@@ -1144,25 +1112,12 @@ impl BarGlue {
     fn show(&self, to: Option<Route>, cx: &mut App) {
         let space = self.space;
         self.tab
-            .update(cx, |this, cx| {
-                this.nav.from = None;
-                this.show(space, to, cx)
-            })
+            .update(cx, |this, cx| this.show(space, to, cx))
             .ok();
     }
 }
 
 impl bar::BarHost for BarGlue {
-    fn back(&self, _: &mut Window, cx: &mut App) {
-        self.tab.update(cx, |this, cx| this.go_back(cx)).ok();
-    }
-
-    fn up(&self, _: &mut Window, cx: &mut App) {
-        if let Some(to) = self.up.clone() {
-            self.show(to, cx);
-        }
-    }
-
     fn up_to(&self, n: usize, window: &mut Window, cx: &mut App) {
         if let Some(to) = self.links.get(n).cloned() {
             // A request's crumb, ⌘/Ctrl-clicked: the request in the browser.

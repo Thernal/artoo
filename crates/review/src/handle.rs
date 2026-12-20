@@ -50,6 +50,7 @@ impl artoo_review_api::Review for Handle {
         tag: String,
         held: Option<bool>,
         plain: bool,
+        lit: bool,
         host: Rc<dyn Host>,
         cx: &mut App,
     ) -> Option<(gpui::AnyElement, bool)> {
@@ -68,6 +69,7 @@ impl artoo_review_api::Review for Handle {
             list,
             held,
             plain,
+            lit,
         };
         rv.update(cx, |rv, cx| rv.changes_section(look, host, cx))
     }

@@ -146,7 +146,6 @@ impl Workspace {
         let Some(b) = self.beside.take() else {
             return;
         };
-        self.nav.from = None;
         match at.checked_sub(1).and_then(|i| rows.get(i)) {
             None => self.open_folder_page(b.folder, cx),
             Some((path, true)) => self.open_folder_page(path.clone(), cx),

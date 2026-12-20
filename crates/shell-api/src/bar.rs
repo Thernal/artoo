@@ -1,5 +1,5 @@
 //! The page bar's contract (#71): one 44 px line over every page — the path ending in the item's id, each part above
-//! it a way up; "‹ Inbox" while a page reached from another space is on screen; the page's view switch; its actions;
+//! it a way up; the page's view switch; its actions;
 //! a request's public edge. The tab says what it shows and answers its clicks; the frame draws it.
 
 use crate::{MenuItem, render};
@@ -104,30 +104,15 @@ pub struct Crumb {
     pub list: Option<AnyElement>,
 }
 
-/// A page's own way back in the back button's slot (`BarParts::back`): `‹`, its tooltip's title and keys, what a click
-/// does.
-#[derive(Clone)]
-pub struct BarBack {
-    pub tip: &'static str,
-    pub keys: &'static str,
-    pub run: crate::Run,
-}
-
 /// Where you are: the path of the page on screen, in the window's header (Design round 66, A1: the window's header
 /// says where you are, the page's holds its tabs and actions).
 pub struct BarPath {
-    /// What a page was reached from, in another space: "Back to !398", "Back to Inbox".
-    pub from: Option<String>,
-    /// The page's own way back, at the path's start (`BarParts::back`).
-    pub back: Option<BarBack>,
     /// Its project's mark before the path, with its tooltip: a pinned page of another project shown where you are
-    /// (Design round 49), which has no way back of its own.
+    /// (Design round 49).
     pub mark: Option<(AnyElement, String)>,
-    /// The project heading the path, after the way back (Design's `payments-service › Merge requests › !398`, the
+    /// The project heading the path (Design's `payments-service › Merge requests › !398`, the
     /// project at the menu's head).
     pub project: Option<AnyElement>,
-    /// Narrow: the path is ‹, one level up (#80).
-    pub up: bool,
     pub crumbs: Vec<Crumb>,
     /// The page's title, with what its long hover says.
     pub title: AnyElement,
@@ -161,10 +146,6 @@ pub struct PageBar {
 
 /// What a click on the bar does.
 pub trait BarHost {
-    /// ‹ Inbox: back where the page was reached from.
-    fn back(&self, window: &mut Window, cx: &mut App);
-    /// ‹: one level up.
-    fn up(&self, window: &mut Window, cx: &mut App);
     /// Crumb `n` clicked: up to its page.
     fn up_to(&self, n: usize, window: &mut Window, cx: &mut App);
     /// Folder crumb `n` clicked: what is beside it.

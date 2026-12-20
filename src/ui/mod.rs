@@ -1260,9 +1260,6 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
             ws.update(cx, |this, cx| {
                 if let Ok(iid) = iid.parse() {
                     this.open_request(iid, cx);
-                    // Reached from its own place, as The Design draws a request: no way back to the space the
-                    // snapshot started in.
-                    this.nav.from = None;
                 }
             });
             wait(2000).await;

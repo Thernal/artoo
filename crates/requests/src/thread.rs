@@ -355,7 +355,7 @@ pub fn render_thread(
                     };
                     artoo_ui_kit::components::button_with(
                         ("thread-resolve", ix),
-                        artoo_ui_kit::components::Kind::Quiet,
+                        artoo_ui_kit::components::Kind::Outlined,
                         artoo_ui_kit::components::Size::Bar,
                         Some(icon),
                         label,
@@ -559,7 +559,7 @@ pub fn render_draft(
                 "Edit",
                 None,
                 None,
-                Kind::Quiet,
+                if look.tight { Kind::Quiet } else { Kind::Plain },
                 look.tight,
             )
             .h(px(24.))
@@ -614,8 +614,9 @@ pub fn render_draft(
         .into_any_element()
 }
 
-/// A suggested change's foot (Design round 70 D1): Apply commits it on the request's branch; Add to the batch collects
-/// it with others, which then land as one commit from here.
+/// A suggested change's foot (Design round 70 D1): Apply commits it on the request's branch; Add to batch collects it
+/// with others, which then land as one commit from here. Every one a button, Apply the filled one, what each does in its
+/// tooltip (the owner, 2026-12-20).
 fn suggestion_foot(
     s: Suggestion,
     batch: &[Suggestion],
@@ -643,7 +644,7 @@ fn suggestion_foot(
         .child(
             button_with(
                 gpui::ElementId::Name(format!("suggestion-apply-{key}").into()),
-                Kind::Outlined,
+                Kind::Primary,
                 Size::Bar,
                 None,
                 "Apply",
@@ -657,14 +658,10 @@ fn suggestion_foot(
         .child(
             button_with(
                 gpui::ElementId::Name(format!("suggestion-batch-{key}").into()),
-                Kind::Quiet,
+                Kind::Outlined,
                 Size::Bar,
                 inside.then_some("check"),
-                if inside {
-                    "In the batch"
-                } else {
-                    "Add to the batch"
-                },
+                if inside { "In batch" } else { "Add to batch" },
             )
             .tip(if inside {
                 "Take it out of the batch"
@@ -685,18 +682,13 @@ fn suggestion_foot(
                     .ok();
             }),
         )
-        .child(match mine.len() {
-            0 => div()
-                .text_size(px(12.))
-                .text_color(theme::faint())
-                .child("The batch lands as one commit")
-                .into_any_element(),
-            n => button_with(
+        .children((!mine.is_empty()).then(|| {
+            button_with(
                 gpui::ElementId::Name(format!("suggestion-commit-{key}").into()),
                 Kind::Outlined,
                 Size::Bar,
                 None,
-                &format!("Commit the batch \u{b7} {n}"),
+                &format!("Commit batch \u{b7} {}", mine.len()),
             )
             .tip(batch_tip)
             .on_click(move |_: &ClickEvent, _, cx| {
@@ -707,7 +699,6 @@ fn suggestion_foot(
                     .ok();
                 acts(Act::ApplySuggestions(items), cx)
             })
-            .into_any_element(),
-        })
+        }))
         .into_any_element()
 }

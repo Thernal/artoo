@@ -11,7 +11,7 @@ use artoo_core::git::WebRemote;
 use artoo_review_api::Review;
 use artoo_review_api::diff::{Diff, Header};
 use artoo_shell_api::{Piece, Services, Slot};
-use artoo_ui_kit::controls::{chip, chip_lead, group};
+use artoo_ui_kit::controls::{chip, group};
 use artoo_ui_kit::format::{self, plural};
 use artoo_ui_kit::hover::{self, Hover};
 use artoo_ui_kit::{ROW_RADIUS, icons, island, px, theme};
@@ -340,17 +340,17 @@ pub fn what(diff: &Diff, history: &History, narrowed: bool, acts: &Acts) -> AnyE
         // A compare has no Since · Direct switch (Design, `branch.html?crange=b&cpick=1`): its sides are in View ▾ for
         // a request's, and a branch's own page shows it since it left the main line (#226).
         Header::Compare { .. } => div().into_any_element(),
-        Header::Interdiff { from, to, .. } => {
-            chip_lead("back-to-commits", Some("chevron-left"), "Commits", false)
-                .on_click(asks(
-                    acts,
-                    Act::Versions {
-                        from: *from,
-                        to: *to,
-                    },
-                ))
-                .into_any_element()
-        }
+        // One commit of two versions compared: their halves stay, Commits the way back to the rest of them (no ‹
+        // anywhere: the owner, 2026-12-20).
+        Header::Interdiff { from, to, .. } => group()
+            .child(chip("tab-commits", "Commits", true).on_click(asks(
+                acts,
+                Act::Versions {
+                    from: *from,
+                    to: *to,
+                },
+            )))
+            .into_any_element(),
         Header::Versions { .. } => group()
             .child(
                 chip(

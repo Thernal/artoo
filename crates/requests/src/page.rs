@@ -719,41 +719,11 @@ impl Requests {
     }
 }
 
-/// The request's state as the head's first pill (Design round 86): a dot in its colour, its word; yours to change,
-/// a click offers Mark as ready or as a draft.
+/// The request's state, always the first of the head's pills (Design round 86), in its own colour (`state::mark`);
+/// yours to change, a click offers Mark as ready or as a draft.
 fn state_pill(m: &Mr, edit: Option<Acts>) -> gpui::Stateful<Div> {
-    // Merged, as Design's round 87 B1: the merge glyph on the requests' tint.
-    if m.state == MrState::Merged {
-        let hue = theme::area(theme::Area::Requests);
-        return artoo_ui_kit::components::pill("overview-state")
-            .border_color(gpui::transparent_black())
-            .bg(Rgba { a: 0.16, ..hue })
-            .text_color(hue)
-            .child(icons::icon("merge").size(px(14.)).text_color(hue))
-            .child("Merged")
-            .tip("State");
-    }
-    let (word, color) = match m.state {
-        MrState::Merged => ("Merged", theme::accent()),
-        MrState::Closed => ("Closed", theme::removed()),
-        MrState::Opened if m.draft => ("Draft", theme::faint()),
-        MrState::Opened => ("Open", theme::added()),
-    };
-    let pill = artoo_ui_kit::components::pill("overview-state")
-        .when(m.draft, |s| s.text_color(theme::muted()))
-        .child(
-            div()
-                .flex_none()
-                .size(px(7.))
-                .rounded_full()
-                // A draft's is a ring: nothing is asked of anyone yet.
-                .map(|s| match m.draft {
-                    true => s.border(px(1.5)).border_color(color),
-                    false => s.bg(color),
-                }),
-        )
-        .child(word);
-    match edit {
+    let pill = crate::state::mark(m, artoo_ui_kit::tokens::CONTROL_HEIGHT).id("overview-state");
+    match edit.filter(|_| m.state == MrState::Opened) {
         Some(show) => pill
             .cursor_pointer()
             .tip(if m.draft {

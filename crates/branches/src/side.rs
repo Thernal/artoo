@@ -22,8 +22,8 @@ use gpui::{
 const COMPARE_ROWS: usize = 8;
 /// A version's row.
 const VERSION_ROW: f32 = 28.;
-/// A row's height in a comparison's commits: two lines (Design round 89, B2).
-const COMPARE_ROW: f32 = 44.;
+/// A row's height in a comparison's commits, as the history's: two lines (Design round 89, B2), 2 between two.
+const COMPARE_ROW: f32 = crate::panel::COMMIT_ROW + 2.;
 
 /// The versions, newest first, for the side panel's Versions section; those from `new_from` on arrived since the
 /// user last looked, `read` the one you read when a push came after it (#187).
@@ -205,9 +205,11 @@ impl History {
     }
 
     /// A comparison's own commits (#21), a row each — its card linking to its page on `web` —, as many as there
-    /// are room for before the list scrolls; `None` until they are read.
+    /// are room for before the list scrolls; `None` until they are read. `newest` lights the newest: a request being
+    /// written starts from it (Design round 71).
     pub fn render_compare_commits(
         &self,
+        newest: bool,
         web: Option<WebRemote>,
         acts: Acts,
         cx: &mut Context<Self>,
@@ -223,7 +225,7 @@ impl History {
                         let card = compare
                             .and_then(|c| c.list.as_ref()?.get(ix))
                             .map(|info| h.card(info.clone(), web.as_ref()));
-                        compare_row(compare, ix, card, &acts)
+                        compare_row(compare, ix, newest && ix == 0, card, &acts)
                     })
                     .collect::<Vec<_>>()
             }),
@@ -409,10 +411,11 @@ pub fn compare_commits(list: UniformList, n: usize) -> Div {
         .child(list.h(px(n.min(COMPARE_ROWS) as f32 * COMPARE_ROW)))
 }
 
-/// Commit `ix` of the comparison's commits `c`: its id, subject and age, `card` on a long hover.
+/// Commit `ix` of the comparison's commits `c`: its id, subject and age, `card` on a long hover; `lit` beside those picked.
 pub fn compare_row(
     c: Option<&CompareCommits>,
     ix: usize,
+    lit: bool,
     card: Option<CommitCard>,
     acts: &Acts,
 ) -> AnyElement {
@@ -425,7 +428,8 @@ pub fn compare_row(
     let acts = acts.clone();
     // Two lines as a branch's commits (Design round 89, B2): its message and when, its SHA and who; what a click does
     // in its tooltip while it has no card.
-    let item = row(("compare-commit", ix), picked)
+    let on = picked || lit;
+    let item = row(("compare-commit", ix), on)
         .when(
             picked && artoo_ui_kit::focus::ringed(artoo_ui_kit::focus::COMMITS),
             artoo_ui_kit::components::focus_ring,
@@ -445,13 +449,13 @@ pub fn compare_row(
                     div()
                         .flex_1()
                         .min_w_0()
-                        .text_size(px(12.))
+                        .when(on, |s| s.font_weight(FontWeight::MEDIUM))
                         .cut_in_tip()
                         .child(info.summary.clone()),
                 )
                 .child(
                     format::time_cell(info.time)
-                        .text_size(px(11.))
+                        .text_size(px(12.))
                         .text_color(theme::faint()),
                 ),
         )
@@ -461,12 +465,14 @@ pub fn compare_row(
                 .flex()
                 .items_center()
                 .gap_2()
-                .text_size(px(11.))
+                .text_size(px(12.))
                 .text_color(theme::faint())
                 .child(
                     div()
                         .flex_none()
                         .font_family(theme::code_font())
+                        .text_size(px(11.5))
+                        .text_color(theme::muted())
                         .child(format::short(info.id)),
                 )
                 .child(
@@ -489,7 +495,7 @@ pub fn compare_row(
     div()
         .w_full()
         .h(px(COMPARE_ROW))
-        .px(px(6.))
+        .px(px(8.))
         .py(px(1.))
         .child(item)
         .into_any_element()

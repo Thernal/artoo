@@ -3,7 +3,7 @@
 //! said, its open discussions and its approvals — each when it is known.
 
 use crate::requests::Requests;
-use artoo_core::mr::{Approvals, Mr, MrState, Pipeline};
+use artoo_core::mr::{Approvals, Mr, Pipeline};
 use artoo_shell_api::links::{self, Claim};
 use artoo_ui_kit::discussion::avatar;
 use artoo_ui_kit::hover::{card_frame, card_glyph, card_head, card_title, cut, ref_chip};
@@ -51,12 +51,6 @@ impl Render for Card {
         let m = &self.request;
         let line = || div().flex().items_center().gap(px(8.)).min_w_0();
         // Its glyph, its number, its state; the link's glyphs at the end (Design round 85, A2).
-        let state = match m.state {
-            MrState::Merged => "Merged",
-            MrState::Closed => "Closed",
-            MrState::Opened if m.draft => "Draft",
-            MrState::Opened => "Open",
-        };
         let head = card_head()
             .child(card_glyph(self.claim.icon))
             .child(
@@ -66,21 +60,7 @@ impl Render for Card {
                     .text_color(theme::text())
                     .child(self.claim.name.clone()),
             )
-            // Its state, a word in an outline (The Design's `.bdg`): the card has no colour of its own.
-            .child(
-                div()
-                    .flex_none()
-                    .h(px(20.))
-                    .px(px(6.))
-                    .flex()
-                    .items_center()
-                    .rounded_full()
-                    .border_1()
-                    .border_color(theme::border())
-                    .text_size(px(12.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(state),
-            )
+            .child(crate::state::mark(m, 20.))
             .child(div().flex_1())
             .child(links::glyphs(&self.address, &self.claim));
         let who = line().child(avatar(&m.author, false, 18.)).child(

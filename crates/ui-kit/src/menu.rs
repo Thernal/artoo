@@ -283,16 +283,22 @@ fn end<A>(entry: &Entry<A>) -> impl IntoElement {
         .flex()
         .items_center()
         .gap(px(8.))
-        .children(entry.quiet.clone().map(|q| {
-            match entry.picked {
-                // A value's count (`.mq-n`).
-                Some(_) => div()
-                    .text_size(px(12.))
-                    .text_color(theme::quiet_on_card())
-                    .child(q),
-                None => div().text_size(px(11.)).text_color(theme::faint()).child(q),
-            }
-        }))
+        // The chosen row's count is not said: its check stands there, in one column with the others' counts (the owner,
+        // 2026-12-20), and the tab says how many it lists.
+        .children(
+            (entry.quiet.clone())
+                .filter(|_| entry.picked != Some(true))
+                .map(|q| {
+                    match entry.picked {
+                        // A value's count (`.mq-n`).
+                        Some(_) => div()
+                            .text_size(px(12.))
+                            .text_color(theme::quiet_on_card())
+                            .child(q),
+                        None => div().text_size(px(11.)).text_color(theme::faint()).child(q),
+                    }
+                }),
+        )
         .children((entry.picked == Some(true)).then(|| {
             crate::icons::icon("check")
                 .size(px(14.))

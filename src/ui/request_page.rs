@@ -134,7 +134,7 @@ impl Workspace {
                         SharedString::from(format!("worktree-{on}")),
                         on == only_unstaged,
                     )
-                    .child(format!("{name} {n}"))
+                    .child(artoo_ui_kit::components::tab_words(name, Some(n)))
                     .on_click(cx.listener(
                         move |this, _: &ClickEvent, _, cx| {
                             if let Some(b) = this.branches() {
@@ -164,16 +164,12 @@ impl Workspace {
             [(false, "Commits", Some(commits)), (true, "Changes", files)]
                 .into_iter()
                 .fold(artoo_ui_kit::components::tabs(), |group, (on, name, n)| {
-                    let label = match n {
-                        Some(n) => format!("{name} {n}"),
-                        None => name.to_owned(),
-                    };
                     group.child(
                         artoo_ui_kit::components::tab(
                             SharedString::from(format!("compare-{name}")),
                             on == changes,
                         )
-                        .child(label)
+                        .child(artoo_ui_kit::components::tab_words(name, n))
                         .on_click(cx.listener(
                             move |this, _: &ClickEvent, _, cx| {
                                 if let Some(b) = this.branches() {
@@ -200,16 +196,12 @@ impl Workspace {
         .fold(
             artoo_ui_kit::components::tabs(),
             |group, (on, name, n, tip)| {
-                let label = match n {
-                    Some(n) => format!("{name} {n}"),
-                    None => name.to_owned(),
-                };
                 group.child(
                     artoo_ui_kit::components::tab(
                         SharedString::from(format!("section-{name}")),
                         on == changes,
                     )
-                    .child(label)
+                    .child(artoo_ui_kit::components::tab_words(name, n))
                     // ⌘ held: ⌃⇥ over the one it turns to (#193).
                     .relative()
                     .children(

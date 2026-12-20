@@ -1237,23 +1237,6 @@ fn even_digits() -> gpui::FontFeatures {
     gpui::FontFeatures(std::sync::Arc::new(vec![("tnum".to_owned(), 1)]))
 }
 
-/// A small outlined tag after a title: `Draft` (Design's `.bdg.out.xs`).
-pub(crate) fn tag(text: &'static str) -> Div {
-    div()
-        .flex_none()
-        .px(px(6.))
-        .h(px(18.))
-        .flex()
-        .items_center()
-        .rounded(px(artoo_ui_kit::tokens::RADIUS_XS))
-        .border_1()
-        .border_color(theme::border())
-        .text_size(px(11.))
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(theme::body())
-        .child(text)
-}
-
 /// Whether a request passes the list's filter, typed as `terms` (lower case): each matches its number, title,
 /// author (name or username) or source branch (#191).
 pub(crate) fn filter_lets(m: &Mr, terms: &[&str]) -> bool {
@@ -1465,7 +1448,7 @@ fn row(
                                     )
                                     .font_weight(FontWeight::MEDIUM),
                                 )
-                                .when(m.draft, |s| s.child(tag("Draft")))
+                                .when(m.draft, |s| s.child(crate::state::mark(m, 18.)))
                                 .child(div().flex_1())
                                 .children(room.second().then(|| {
                                     format::time_cell(when_time)
@@ -1659,14 +1642,9 @@ fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
                     },
                 ),
         );
-    // Its state after the number when it is not just open: Merged's pill (round 87, A2), Draft, Closed.
-    let state = match m.state {
-        MrState::Merged => Some(merged_pill(("preview-merged", iid)).into_any_element()),
-        MrState::Closed => Some(tag("Closed").into_any_element()),
-        MrState::Opened => m.draft.then(|| tag("Draft").into_any_element()),
-    };
     let head = head
-        .children(state)
+        // Its state, always right after the number, whatever it is.
+        .child(crate::state::mark(m, 22.))
         .child(discussion::avatar(author, mine, 18.))
         .child(
             hover::cut(("preview-author", iid), author.to_owned())
@@ -1958,9 +1936,9 @@ fn out_of_reach(error: &str, acts: &Acts) -> AnyElement {
     let (lead, host, rest) = reach_words(error);
     let acts = acts.clone();
     div()
-        // Design's `.mq-off`: 12 in, on the bar's rule; 8 under it, then the list's own 4.
+        // Design's `.mq-off`, 12 from the bar's rule too (the owner, 2026-12-20).
         .mx(px(12.))
-        .mb(px(12.))
+        .my(px(12.))
         .h(px(40.))
         .pl(px(10.))
         .pr(px(6.))
@@ -2034,27 +2012,6 @@ fn shown_title(m: &Mr) -> String {
         rest = rest[p.len()..].trim_start();
     }
     rest.to_owned()
-}
-
-/// A merged request's state (Design round 87, `.mq-pill`): the merge glyph and Merged in the requests' colour, on
-/// its tint, no edge.
-pub(crate) fn merged_pill(id: impl Into<gpui::ElementId>) -> gpui::Stateful<Div> {
-    let hue = theme::area(theme::Area::Requests);
-    div()
-        .id(id)
-        .flex_none()
-        .h(px(22.))
-        .px(px(8.))
-        .flex()
-        .items_center()
-        .gap(px(5.))
-        .rounded(px(11.))
-        .bg(gpui::Rgba { a: 0.16, ..hue })
-        .text_size(px(12.))
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(hue)
-        .child(icons::icon("merge").size(px(12.)).text_color(hue))
-        .child("Merged")
 }
 
 #[cfg(test)]

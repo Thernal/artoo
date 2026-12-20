@@ -1,12 +1,12 @@
-//! The floating toolbar under lines selected in a diff (Design round 70, D2, Material 3 Expressive's): Ask the agent,
-//! Suggest, Copy and ⋯ in a pill, Comment its filled button beside it, how many lines under them. It comes when the
+//! The floating toolbar under lines selected in a diff (Design round 70, D2, in Linear's own pieces): how many lines,
+//! Ask the agent, Suggest, Copy and ⋯, and Comment its filled button. It comes when the
 //! mouse goes up on a selection of lines, or of one line whole — a word picked shows none —, pinned under the last
 //! line as the composer is, and goes with the selection or when what it does opens.
 
 use super::Workspace;
 use super::rows::{Pin, Row};
 use artoo_ui_kit::components::{self, Kind, Size};
-use artoo_ui_kit::{icons, px, theme};
+use artoo_ui_kit::{px, theme, tokens};
 use gpui::{
     AnyElement, App, ClickEvent, ClipboardItem, Context, SharedString, WeakEntity, div, prelude::*,
 };
@@ -120,7 +120,7 @@ impl Workspace {
         }
     }
 
-    /// The toolbar under the lines (`ROW`): the pill, Comment, and how many lines.
+    /// The toolbar under the lines (`ROW`).
     pub(super) fn render_sel_bar(
         &self,
         indent: f32,
@@ -138,35 +138,44 @@ impl Workspace {
             }
         };
         let quiet = |id: &'static str, icon: &'static str, label: &'static str| {
-            div()
-                .id(id)
-                .h(px(28.))
-                .px(px(10.))
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .rounded(px(14.))
-                .text_size(px(12.))
-                .font_weight(gpui::FontWeight::MEDIUM)
-                .text_color(theme::muted())
-                .cursor_pointer()
-                .hover(|s| s.bg(theme::hover()).text_color(theme::text()))
-                .active(|s| s.bg(theme::selected()))
-                .child(icons::icon(icon).size(px(16.)).text_color(theme::muted()))
-                .when(!label.is_empty(), |d| d.child(label))
+            components::button_with(id, Kind::Quiet, Size::Bar, Some(icon), label)
         };
-        let pill = div()
+        let count = bar.count();
+        let lines = SharedString::from(match count {
+            1 => "1 line".to_owned(),
+            n => format!("{n} lines"),
+        });
+        let rule = || {
+            div()
+                .flex_none()
+                .mx(px(4.))
+                .w(px(1.))
+                .h(px(16.))
+                .bg(theme::island_border())
+        };
+        // One bar on the floating surface, its buttons the kit's: how many lines, what can be done with them, Comment
+        // the filled one at its end (the owner, 2026-12-20: a pill with a button of its own beside it was not Linear's).
+        let toolbar = div()
             .flex_none()
-            .h(px(36.))
-            .px(px(3.))
+            .p(px(4.))
             .flex()
             .items_center()
             .gap(px(2.))
-            .rounded(px(18.))
-            .bg(theme::hover_card())
+            .rounded(px(tokens::RADIUS_MD))
+            .bg(theme::floating())
             .border_1()
             .border_color(theme::float_ring())
-            .shadow_lg()
+            .shadow(theme::shadow(4))
+            .child(
+                div()
+                    .flex_none()
+                    .pl(px(8.))
+                    .pr(px(4.))
+                    .text_size(px(tokens::FONT_SIZE_SMALL))
+                    .text_color(theme::muted())
+                    .child(lines),
+            )
+            .child(rule())
             .child(
                 quiet("sel-bar-agent", "bot", "Ask the agent").on_click(act(|w, _, cx| {
                     w.sel_comment(true, cx);
@@ -178,65 +187,37 @@ impl Workspace {
             }))
             .child(quiet("sel-bar-copy", "copy", "Copy").on_click(act(|w, _, cx| w.sel_copy(cx))))
             .child(
-                quiet("sel-bar-more", "ellipsis", "")
-                    .w(px(28.))
-                    .justify_center()
-                    .px_0()
-                    .on_click(act(|w, event, cx| {
+                components::icon_button("sel-bar-more", "ellipsis", Size::Bar).on_click(act(
+                    |w, event, cx| {
                         if let Some(bar) = w.sel_bar.clone() {
                             w.line_context(bar.old, bar.last, event.position(), cx);
                         }
-                    })),
-            );
-        let comment = components::button("sel-bar-comment", Kind::Primary, Size::Bar)
-            .h(px(40.))
-            .px(px(16.))
-            .rounded(px(14.))
-            .gap(px(8.))
-            .shadow_lg()
-            .child(
-                icons::icon("message")
-                    .size(px(16.))
-                    .text_color(theme::on_accent()),
+                    },
+                )),
             )
-            .child("Comment")
-            .on_click(act(|w, _, cx| {
-                w.sel_comment(false, cx);
-            }));
-        let count = bar.count();
-        let lines = SharedString::from(match count {
-            1 => "1 line".to_owned(),
-            n => format!("{n} lines"),
-        });
+            .child(rule())
+            .child(
+                components::button_with(
+                    "sel-bar-comment",
+                    Kind::Primary,
+                    Size::Bar,
+                    Some("message"),
+                    "Comment",
+                )
+                .on_click(act(|w, _, cx| {
+                    w.sel_comment(false, cx);
+                })),
+            );
         div()
             .w_full()
             // Under a line of code, in the interface's face.
             .font_family(theme::ui_font())
             .pl(px(indent))
             .pr(px(14.))
-            .pt(px(8.))
-            .pb(px(10.))
+            .py(px(8.))
             .flex()
-            .flex_col()
-            .items_end()
-            .gap(px(6.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(10.))
-                    .child(pill)
-                    .child(comment),
-            )
-            .child(
-                div()
-                    .h(px(20.))
-                    .flex()
-                    .items_center()
-                    .text_size(px(11.5))
-                    .text_color(theme::quiet())
-                    .child(lines),
-            )
+            .justify_end()
+            .child(toolbar)
             .into_any_element()
     }
 }

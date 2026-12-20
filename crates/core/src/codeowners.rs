@@ -36,29 +36,32 @@ pub fn parse(text: &str) -> Vec<Rule> {
 
 /// The owners of `path`: those of the last rule matching it.
 pub fn owners<'a>(rules: &'a [Rule], path: &str) -> &'a [String] {
-    rules
-        .iter()
-        .rev()
-        .find(|r| matches(&r.pattern, path))
-        .map_or(&[], |r| r.owners.as_slice())
+    rule_of(rules, path).map_or(&[], |r| r.owners.as_slice())
 }
 
-/// The owners of all `paths`, most files first, without `me`.
-pub fn suggest(rules: &[Rule], paths: &[String], me: Option<&str>) -> Vec<String> {
-    let mut counts: Vec<(String, usize)> = Vec::new();
+/// The last rule matching `path`.
+fn rule_of<'a>(rules: &'a [Rule], path: &str) -> Option<&'a Rule> {
+    rules.iter().rev().find(|r| matches(&r.pattern, path))
+}
+
+/// The owners of all `paths`, most files first, without `me`; each with the pattern that first made them one.
+pub fn suggest(rules: &[Rule], paths: &[String], me: Option<&str>) -> Vec<(String, String)> {
+    let mut counts: Vec<(&String, &String, usize)> = Vec::new();
     for path in paths {
-        for owner in owners(rules, path) {
-            if Some(owner.as_str()) == me {
-                continue;
-            }
-            match counts.iter_mut().find(|(o, _)| o == owner) {
-                Some((_, n)) => *n += 1,
-                None => counts.push((owner.clone(), 1)),
+        let Some(rule) = rule_of(rules, path) else {
+            continue;
+        };
+        for owner in rule.owners.iter().filter(|o| Some(o.as_str()) != me) {
+            match counts.iter_mut().find(|(o, _, _)| *o == owner) {
+                Some((_, _, n)) => *n += 1,
+                None => counts.push((owner, &rule.pattern, 1)),
             }
         }
     }
-    counts.sort_by_key(|c| std::cmp::Reverse(c.1));
-    counts.into_iter().map(|(o, _)| o).collect()
+    counts.sort_by_key(|c| std::cmp::Reverse(c.2));
+    (counts.into_iter())
+        .map(|(owner, pattern, _)| (owner.clone(), pattern.clone()))
+        .collect()
 }
 
 /// Whether a CODEOWNERS pattern takes `path` (relative, `/`-separated), as `.gitignore` reads it.
@@ -144,7 +147,14 @@ mod tests {
         assert_eq!(owners(&rules, "core/build.gradle"), ["ember"]);
         assert_eq!(owners(&rules, "README.md"), ["lead"]);
         let paths = ["core/a.kt", "core/b.gradle", "x.kt"].map(String::from);
-        assert_eq!(suggest(&rules, &paths, Some("ember")), ["juniper"]);
-        assert_eq!(suggest(&rules, &paths, None), ["juniper", "ember"]);
+        let pair = |owner: &str, of: &str| (owner.to_owned(), of.to_owned());
+        assert_eq!(
+            suggest(&rules, &paths, Some("ember")),
+            [pair("juniper", "*.kt")]
+        );
+        assert_eq!(
+            suggest(&rules, &paths, None),
+            [pair("juniper", "*.kt"), pair("ember", "/core/")]
+        );
     }
 }

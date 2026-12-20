@@ -107,6 +107,8 @@ pub struct Review {
     /// Changes drawn as a new request's (Design's): one flat list, no boxes, no file glyphs, no Tree | List. Set
     /// each time the side panel draws the section.
     pub plain: std::cell::Cell<bool>,
+    /// The diff is on screen: the file it shows is lit in the Changes list (`changes_view`).
+    pub lit: std::cell::Cell<bool>,
     pub items_built: std::cell::RefCell<
         Option<(
             crate::lists::ItemsOf,
@@ -262,6 +264,7 @@ impl Review {
             file: 0,
             collapsed: HashSet::new(),
             plain: Default::default(),
+            lit: std::cell::Cell::new(true),
             items_built: Default::default(),
             sel: None,
             selecting: false,

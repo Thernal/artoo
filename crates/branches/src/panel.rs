@@ -139,8 +139,11 @@ impl Render for Panel {
             .map(|(_, v)| v)
             .unwrap_or_default();
         self.history.update(cx, |h, _| h.of_request = of_request);
-        let creating = (services.get::<Rc<dyn artoo_requests_api::Requests>>())
-            .is_some_and(|r| r.creating(cx));
+        let writing =
+            (services.get::<Rc<dyn artoo_requests_api::Requests>>()).and_then(|r| r.create_bar(cx));
+        let creating = writing.is_some();
+        // The form itself on screen, not its changes: no file of them is the one shown.
+        let form = writing.is_some_and(|w| !w.changes);
         let shows = self.history.read(cx).panel_shows(route.as_ref(), creating);
         let mut open_lists = 0;
         let mut sections: Vec<AnyElement> = Vec::new();
@@ -191,10 +194,9 @@ impl Render for Panel {
                 sections.push(gap().into_any_element());
             }
             let (tag, acts) = (tag(ListZone::Commits), acts.clone());
-            sections.extend(
-                self.history
-                    .update(cx, |h, cx| h.compare_section(&tag, web, creating, acts, cx)),
-            );
+            sections.extend(self.history.update(cx, |h, cx| {
+                h.compare_section(&tag, web, creating, form, acts, cx)
+            }));
         }
 
         // A comparison's two sections take turns, as its tabs say (Design round 89): Changes folded while its commits
@@ -204,7 +206,7 @@ impl Render for Panel {
             .get::<Rc<dyn artoo_review_api::Review>>()
             .zip(services.get::<Rc<dyn artoo_review_api::Host>>())
             .and_then(|(review, host)| {
-                review.changes_section(tag(ListZone::Files), held, creating, host, cx)
+                review.changes_section(tag(ListZone::Files), held, creating, !form, host, cx)
             });
         if let Some((changes, open)) = changes.filter(|_| !shows.no_changes) {
             if open {
@@ -523,6 +525,7 @@ impl History {
         tag: &str,
         web: Option<WebRemote>,
         creating: bool,
+        form: bool,
         acts: Acts,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
@@ -551,7 +554,7 @@ impl History {
             folded,
             opens: true,
         };
-        let rows = self.render_compare_commits(web, acts.clone(), cx);
+        let rows = self.render_compare_commits(form, web, acts.clone(), cx);
         let press = acts.clone();
         Some(
             div()

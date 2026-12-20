@@ -1,5 +1,5 @@
 //! The two headers drawn (Design round 66, A1): the path, where you are, in the window's header — ending in the item's
-//! id, each part above it a way up, "‹ Inbox" while a page reached from another space is on screen — and the page's
+//! id, each part above it a way up, no ‹ before it (two fingers and ⌘[ go back) — and the page's
 //! own 44 px header over the page, its view switch and its actions. What the path is and what a click does are the tab's (`artoo_shell_api::bar`, its contract).
 
 use artoo_shell_api::MenuItem;
@@ -126,7 +126,6 @@ fn fit(
     foldable: Vec<usize>,
     title: String,
     count: Option<String>,
-    up: bool,
 ) -> impl IntoElement {
     canvas(
         move |_, window, _| {
@@ -158,9 +157,6 @@ fn fit(
                 width(&c.text, c.mono, false, size) + if c.dot { 10. } else { 0. } + sep
             };
             let mut fixed = width(&title, false, true, size);
-            if up {
-                fixed += 8. + width("‹", false, false, size) + 6.;
-            }
             let count_width = (count.as_ref())
                 .map_or(0., |count| 10. + width(count, false, false, gpui::px(12.)));
             fixed += count_width;
@@ -230,7 +226,6 @@ fn page_path(bar: BarPath, host: Rc<dyn BarHost>) -> AnyElement {
         foldable,
         bar.title_text.clone(),
         bar.count.clone(),
-        bar.up,
     );
     // A click on `…` lists the folded folders, each opening as its crumb does (#225).
     let fold_items: Vec<MenuItem> = gone
@@ -341,8 +336,6 @@ fn page_path(bar: BarPath, host: Rc<dyn BarHost>) -> AnyElement {
                 .child(sep()),
         )
     });
-    let (going_back, up) = (host.clone(), host.clone());
-    let own_back = bar.back.is_some();
     let room = bar.room.clone();
     // clip: the header's room; its folders fold into `…` and its crumbs cut with an ellipsis (#184), so nothing reaches
     // its edge.
@@ -356,32 +349,6 @@ fn page_path(bar: BarPath, host: Rc<dyn BarHost>) -> AnyElement {
         .gap(px(SEP_GAP))
         .overflow_hidden()
         .whitespace_nowrap()
-        // A page's own way back (#260): `‹` at the start, its words and keys in the tooltip.
-        .children(bar.back.map(|back| {
-            let run = back.run.clone();
-            artoo_ui_kit::components::icon_button(
-                "bar-back",
-                "chevron-left",
-                artoo_ui_kit::components::Size::Row,
-            )
-            .ml(px(-6.))
-            .mr(px(8.))
-            .tip_two(back.tip, back.keys)
-            .on_click(move |_: &ClickEvent, window, cx| run(window, cx))
-        }))
-        // Reached from another space: Design's way back, `‹` at the path's start, the place in its tooltip, the
-        // path itself left whole.
-        .children(bar.from.filter(|_| !own_back).map(|from| {
-            artoo_ui_kit::components::icon_button(
-                "bar-from",
-                "chevron-left",
-                artoo_ui_kit::components::Size::Row,
-            )
-            .ml(px(-6.))
-            .mr(px(8.))
-            .tip_named("Back to", words::say(&from).into_owned(), "⌘[")
-            .on_click(move |_: &ClickEvent, window, cx| going_back.back(window, cx))
-        }))
         // A pinned page of another project shown where you are: its project, mark and name, starts the path.
         .children(bar.mark.map(|(mark, tip)| {
             div()
@@ -416,19 +383,6 @@ fn page_path(bar: BarPath, host: Rc<dyn BarHost>) -> AnyElement {
                 // The room it has: the folders folded into `…` are fitted to it.
                 .child(measure(move |w| room.avail.replace(w) != w))
                 .child(fit)
-                .children(bar.up.then(|| {
-                    div()
-                        .id("crumb-up")
-                        .flex_none()
-                        .px(px(4.))
-                        .rounded(px(ROW_RADIUS))
-                        .cursor_pointer()
-                        .hover(|s| s.bg(theme::hover()).text_color(theme::text()))
-                        .child("‹")
-                        .tooltip_show_delay(hover::LONG)
-                        .tooltip(|_, cx| cx.new(|_| Tip("Up a level  esc")).into())
-                        .on_click(move |_: &ClickEvent, window, cx| up.up(window, cx))
-                }))
                 .children(crumbs)
                 .child(bar.title)
                 .children(bar.count.filter(|_| !count_gone).map(|n| {

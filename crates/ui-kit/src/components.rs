@@ -421,6 +421,16 @@ pub fn tabs() -> Div {
     div().flex_none().flex().items_center().gap(px(4.))
 }
 
+/// A tab's words with how many it holds, the count quieter than the name (Design's `.tab .cnt`).
+pub fn tab_words(name: impl Into<SharedString>, count: Option<usize>) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(5.))
+        .child(name.into())
+        .children(count.map(|n| div().text_color(theme::muted()).child(n.to_string())))
+}
+
 /// A view's tab: 24, small type; chosen, a fill and an edge; else its words brighten on the faintest fill under the
 /// pointer. A tab shows its result at once: no pressed look.
 pub fn tab(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {

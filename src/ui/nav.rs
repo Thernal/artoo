@@ -274,8 +274,6 @@ pub struct Nav {
     pages: HashMap<Space, Route>,
     time: Vec<Moment>,
     at: usize,
-    /// The space a link came from, while its page is on screen (‹ Inbox).
-    pub from: Option<Space>,
     pub open: Vec<Opened>,
     /// The groups of them (#246).
     pub groups: Groups,
@@ -304,7 +302,6 @@ impl Default for Nav {
             pages: Default::default(),
             time: Vec::new(),
             at: 0,
-            from: None,
             open: Vec::new(),
             groups: Groups::default(),
             // Every place's pages shown at first, Branches' too, as The Design draws Open.
@@ -320,12 +317,6 @@ impl Default for Nav {
 }
 
 impl Nav {
-    /// The page of `space` the one on screen was reached from; none when that was the space's root.
-    pub fn left_in(&self, space: Space) -> Option<&Route> {
-        let before = self.time.get(self.at.checked_sub(1)?)?;
-        before.page.as_ref().filter(|_| before.space == space)
-    }
-
     pub fn can_back(&self) -> bool {
         self.at > 0
     }
@@ -832,15 +823,11 @@ impl Workspace {
         self.branches()?.version(ix, cx)
     }
 
-    /// Something was opened: its space and page come on screen, over the Inbox or Settings. From
-    /// another space it was a link, and the page says where it came from.
+    /// Something was opened: its space and page come on screen, over the Inbox or Settings.
     pub(super) fn arrive(&mut self, page: Route, cx: &mut App) {
         let Some(space) = self.drawn().space(&page) else {
             return;
         };
-        if !self.nav.restoring && space != self.nav.space {
-            self.nav.from = Some(self.nav.space);
-        }
         self.inbox = space == INBOX;
         self.settings_open = false;
         self.set_page(page, cx);
@@ -1375,7 +1362,6 @@ impl Workspace {
                 }
                 _ => {}
             }
-            self.nav.from = None;
         }
         self.show(self.nav.space, up, cx);
     }
@@ -1402,7 +1388,6 @@ impl Workspace {
             return;
         };
         let at = self.nav.at;
-        self.nav.from = None;
         // A place on the page on screen: the diff scrolls back to it (#194).
         let here = !self.settings_open
             && moment.space == self.nav.space
@@ -1432,7 +1417,6 @@ impl Workspace {
         } else {
             self.page_of(space).cloned()
         };
-        self.nav.from = None;
         self.show(space, page, cx);
     }
 
@@ -1450,7 +1434,6 @@ impl Workspace {
         let Some(space) = self.drawn().space(&page) else {
             return;
         };
-        self.nav.from = None;
         self.show(space, Some(page), cx);
     }
 
@@ -1537,7 +1520,6 @@ impl Workspace {
                 self.drop_request(cx);
             }
             if space == self.nav.space {
-                self.nav.from = None;
                 match neighbour {
                     Some(next) => self.show_open(&next, cx),
                     None => self.show(space, None, cx),
@@ -1585,7 +1567,6 @@ impl Workspace {
         let Some(space) = self.drawn().space(&page) else {
             return self.reopen_page(tab_at, cx);
         };
-        self.nav.from = None;
         self.show(space, Some(page), cx);
         true
     }

@@ -21,7 +21,7 @@ for someone using the app, not for someone reading the code; the commits follow 
   right-click menu; an issue's card says when its tracker was not reached, and as of when it was read.
 - **☺ in the composer** opens the emoji picker at the caret.
 - **Changes as The Design draws them.** Every file is a card, a single one too. A selection over several lines is drawn
-  as whole lines, with a small toolbar over it: Comment, Suggest, To the agent, and how many lines. A suggested change
+  as whole lines, with one toolbar over it: how many lines, Ask the agent, Suggest, Copy, ⋯ and Comment. A suggested change
   reads as a small diff with Apply on it.
 - **Since you viewed shows the rest faintly.** Files that did not change since stand dimmed among the ones that did; a
   click opens one in All changes.
@@ -29,7 +29,18 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **The agent's questions in a diff as The Design draws them**: its square mark, its choices as rows with their keys,
   "Up to you" with who decides, and Send answer with how many are picked. What the agent ticked itself can be sent as it
   is, with nothing clicked.
-- **‹ leads back from any page**, a plugin's too, and names where it goes ("Back to !398").
+- **No ‹ on any page.** Two fingers or ⌘[ go back, as they did; the terminal's ‹ is gone too (⌘J or ▾ show its list).
+- **A merge request's state has its own colour**: Open green, Draft orange, Merged purple, Closed red, the same pill in
+  the same place on the page, in the list's preview and on its card. A row picked in the State menu has its check alone,
+  without the count.
+- **Buttons look like buttons.** Resolve, Compare, Discard, Cancel and a suggestion's Add to batch are outlined, the one
+  that goes on (Apply, Save) is filled.
+- **The comments between in place.** A long discussion on Overview shows its first and last; one glyph opens the rest
+  there and folds them again.
+- **The new merge request's page as The Design draws it.** The likely reviewers stand under Reviewers with why ("Owns
+  docs/", "Reviewed 3 of your last 5"), and none is added for you any more. Into opens a list of branches with a filter,
+  each saying whether it takes yours cleanly or with how many conflicts. What a template says is faint until you write
+  over it. A second click on a chip closes its list.
 - **Tooltips are quieter**, with their key drawn as a key.
 - **Type as thin as The Design's.** On a Mac the app no longer lets the system thicken its type, so every word is
   drawn at The Design's weight.

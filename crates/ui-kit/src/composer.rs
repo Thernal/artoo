@@ -1333,7 +1333,7 @@ impl Compose {
             (_, true) => tail.push(
                 crate::components::button(
                     "compose-cancel",
-                    crate::components::Kind::Quiet,
+                    crate::components::Kind::Outlined,
                     crate::components::Size::Row,
                 )
                 .child("Cancel")
@@ -1444,7 +1444,7 @@ impl Compose {
                     true,
                 )
             } else {
-                discussion::button("reply-cancel", "Cancel", None, Kind::Quiet)
+                discussion::button("reply-cancel", "Cancel", None, Kind::Plain)
                     .tooltip_show_delay(hover::LONG)
                     .tooltip(|_, cx| cx.new(|_| hover::Tip("Esc")).into())
             }
@@ -1462,7 +1462,7 @@ impl Compose {
                     "Add to review",
                     Some("⇧⌘↵"),
                     Some("Pending until you submit the review"),
-                    Kind::Quiet,
+                    if narrow { Kind::Quiet } else { Kind::Plain },
                     narrow,
                 )
                 .h(px(24.))

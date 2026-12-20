@@ -659,28 +659,6 @@ fn bar(percent: f32, height: f32) -> Div {
         .bg(theme::hover())
 }
 
-/// `chip` with `icon` before its words, when there is one (the Inbox's Source: with its source's icon).
-pub fn chip_lead(
-    id: impl Into<gpui::ElementId>,
-    icon: Option<&'static str>,
-    label: impl Into<SharedString>,
-    active: bool,
-) -> gpui::Stateful<gpui::Div> {
-    let Some(icon) = icon else {
-        return chip(id, label, active);
-    };
-    chip_frame(id, active)
-        .flex()
-        .items_center()
-        .gap(px(5.))
-        .child(
-            crate::icons::icon(icon)
-                .size(px(13.))
-                .text_color(theme::muted()),
-        )
-        .child(label.into())
-}
-
 /// A small toggle in the diff toolbar.
 pub fn chip(
     id: impl Into<gpui::ElementId>,

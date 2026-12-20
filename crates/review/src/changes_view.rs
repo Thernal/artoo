@@ -45,6 +45,8 @@ pub struct SectionLook {
     pub held: Option<bool>,
     /// A new request's: one flat list, as Design draws it (`Review::plain`).
     pub plain: bool,
+    /// The diff is on screen, so the file it shows is lit.
+    pub lit: bool,
 }
 
 /// The Changes section's key in `storage::PANEL`: open or folded.
@@ -122,6 +124,7 @@ impl Review {
         // Tree | List in the head while it is open, as the design has it (the owner, 2026-11-26); View ▾ has it too.
         // A new request's list has none: Design draws it flat.
         self.plain.set(look.plain);
+        self.lit.set(look.lit);
         let list = self.options.list_files;
         let files_as = (!folded && !look.plain).then(|| {
             let switch = |id: &'static str, word: &'static str, on: bool, to: bool| {
@@ -764,16 +767,16 @@ impl Review {
             None => (None, path.to_owned()),
         };
         let (menu, pick) = (host.clone(), host.clone());
-        let item = row(("file", ix), self.file == ix)
-            .when(
-                self.file == ix && self.keyed(None),
-                artoo_ui_kit::components::focus_ring,
-            )
-            .h(px(40.))
+        // A new request's rows are Design's, as its commits over them: the name and its counts, its folder under them.
+        let plain = self.plain.get();
+        let on = self.file == ix && self.lit.get();
+        let height = if plain { 54. } else { 40. };
+        let item = row(("file", ix), on)
+            .when(on && self.keyed(None), artoo_ui_kit::components::focus_ring)
+            .h(px(height))
             .gap_2()
             .when(done, |s| s.text_color(theme::muted()))
-            // A new request's rows are Design's: the name, its folder under it and its counts.
-            .when(!self.plain.get(), |s| {
+            .when(!plain, |s| {
                 s.children(self.row_box(ix, host, cx))
                     .child(icons::file_icon(path, 14.))
             })
@@ -783,20 +786,31 @@ impl Review {
                     .min_w_0()
                     .flex()
                     .flex_col()
+                    .when(plain, |s| s.gap(px(1.)))
                     .child(
                         div()
-                            .font_weight(gpui::FontWeight::MEDIUM)
-                            .text_color(match self.plain.get() {
-                                true => theme::text(),
-                                false => name_color(file, done),
-                            })
-                            .name_in_tip()
-                            .child(name),
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .when(!plain || on, |s| s.font_weight(gpui::FontWeight::MEDIUM))
+                                    .text_color(match (plain, on) {
+                                        (true, true) => theme::text(),
+                                        (true, false) => theme::body(),
+                                        _ => name_color(file, done),
+                                    })
+                                    .name_in_tip()
+                                    .child(name),
+                            )
+                            .when(plain && counts, |s| s.child(stats(file))),
                     )
                     .children(dir.map(|d| {
                         div()
                             .path_in_tip()
-                            .text_size(px(11.))
+                            .text_size(px(if plain { 12. } else { 11. }))
                             .text_color(theme::faint())
                             .child(d)
                     })),
@@ -806,8 +820,8 @@ impl Review {
             .children(self.pick_mark(path))
             .children(generated_tag(self.root.as_deref(), file))
             .children(file_tag(tag).filter(|_| !self.staging()))
-            .when(counts, |s| s.child(stats(file)))
-            .row_tip(self.file == ix, change_tip(file))
+            .when(counts && !plain, |s| s.child(stats(file)))
+            .row_tip(on, change_tip(file))
             .on_mouse_down(MouseButton::Right, move |event: &MouseDownEvent, _, cx| {
                 menu.changes(
                     ChangesEvent::Menu {
@@ -820,7 +834,7 @@ impl Review {
             .on_click(move |_, _, cx| pick.changes(ChangesEvent::Pick(ix), cx));
         div()
             .w_full()
-            .h(px(42.))
+            .h(px(height + 2.))
             .px(px(8.))
             .py(px(1.))
             .child(item)

@@ -37,6 +37,7 @@ mod root;
 mod search;
 mod seen;
 mod snoozed;
+mod state;
 mod submit;
 mod tabs;
 mod thread;

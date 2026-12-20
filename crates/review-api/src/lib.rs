@@ -159,12 +159,14 @@ pub trait Review {
     /// The side panel's Changes section while the diff has files, with whether it is open: `tag` the keyboard's mark
     /// on its title, what else goes on it and its clicks `host`'s. `held`: folded (`Some(true)`) or open whatever it
     /// was left, as a comparison's is, folded while its commits are open (Design round 89, its tabs). `plain`: a new
-    /// request's, one flat list with no boxes, as Design draws it. Asked from a view's own drawing.
+    /// request's, one flat list with no boxes, as Design draws it. `lit`: the diff is on screen, so its file's row is lit;
+    /// not while the request's form stands in its place. Asked from a view's own drawing.
     fn changes_section(
         &self,
         tag: String,
         held: Option<bool>,
         plain: bool,
+        lit: bool,
         host: Rc<dyn Host>,
         cx: &mut App,
     ) -> Option<(AnyElement, bool)>;

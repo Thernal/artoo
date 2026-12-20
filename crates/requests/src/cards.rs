@@ -27,16 +27,25 @@ struct Place {
     since: Option<&'static str>,
 }
 
+/// A note as a card says it: who, whether it is yours, when, and its words.
+type Said = (String, bool, Option<i64>, String);
+
+/// What `Act::FoldCard` is given to show the notes between a discussion's first and last, or fold them again.
+fn between_key(id: &str) -> String {
+    format!("{id}#between")
+}
+
 /// A card to draw.
 struct Card {
     id: String,
     /// The first note, and the last when there are more.
-    first: (String, bool, Option<i64>, String),
-    last: Option<(String, bool, Option<i64>, String)>,
+    first: Said,
+    last: Option<Said>,
     /// The ids of those two notes, for their right click's menu; none for a pending comment.
     ids: [Option<u64>; 2],
-    /// How many notes stand between the two.
-    between: usize,
+    /// The notes between the two with their ids, folded into one glyph until `whole`.
+    between: Vec<(u64, Said)>,
+    whole: bool,
     place: Place,
     pending: bool,
     waits: bool,
@@ -106,7 +115,11 @@ impl Requests {
                     Some(first.id),
                     t.notes.last().filter(|_| t.notes.len() > 1).map(|n| n.id),
                 ],
-                between: t.notes.len().saturating_sub(2),
+                between: match t.notes.as_slice() {
+                    [_, between @ .., _] => between.iter().map(|n| (n.id, said(n))).collect(),
+                    _ => Vec::new(),
+                },
+                whole: self.page.folded.contains(&between_key(&t.id)),
                 place: Place {
                     file: t.path.as_ref().map(|p| {
                         let name = p.rsplit('/').next().unwrap_or(p);
@@ -162,7 +175,8 @@ impl Requests {
                 first: ("You".to_owned(), true, None, d.body.clone()),
                 last: None,
                 ids: [None, None],
-                between: 0,
+                between: Vec::new(),
+                whole: false,
                 place: Place {
                     file: self.draft_place(d).map(|(p, new, old)| {
                         let name = p.rsplit('/').next().unwrap_or(&p).to_owned();
@@ -295,6 +309,7 @@ impl Requests {
             last,
             ids,
             between,
+            whole,
             place,
             pending,
             waits,
@@ -506,15 +521,44 @@ impl Requests {
             .child(head)
             .child(menu_on(note(0, &first, folded), ids[0]));
         if !folded {
-            if between > 0 {
+            // Those between the two stand behind one glyph under the faces, a hairline beside it; a click shows them
+            // here, in their place, and folds them again (the owner, 2026-12-20).
+            if !between.is_empty() {
+                let (acts, key, n) = (acts.clone(), between_key(&key), between.len());
                 el = el.child(
                     div()
                         .pt(px(8.))
-                        .pl(px(44.))
-                        .text_size(px(12.))
-                        .text_color(theme::faint())
-                        .child(format!("{between} more")),
+                        .pl(px(13.))
+                        .pr(px(14.))
+                        .flex()
+                        .items_center()
+                        .gap(px(9.))
+                        .child(
+                            artoo_ui_kit::components::icon_button(
+                                ("overview-between", id.1),
+                                if whole {
+                                    "chevrons-down-up"
+                                } else {
+                                    "chevrons-up-down"
+                                },
+                                artoo_ui_kit::components::Size::Inner,
+                            )
+                            .tip(match whole {
+                                true => "Fold them again".to_owned(),
+                                false => {
+                                    format!("Show the {} between", format::plural(n, "comment"))
+                                }
+                            })
+                            .on_click(move |_: &ClickEvent, _, cx| {
+                                cx.stop_propagation();
+                                acts(Act::FoldCard(key.clone()), cx)
+                            }),
+                        )
+                        .child(div().flex_1().h(px(1.)).bg(theme::island_border())),
                 );
+            }
+            for (at, (id, said)) in between.iter().enumerate().filter(|_| whole) {
+                el = el.child(menu_on(note(2 + at, said, false), Some(*id)));
             }
             if let Some(last) = &last {
                 el = el.child(menu_on(note(1, last, false), ids[1]));
@@ -561,7 +605,7 @@ impl Requests {
                     .children(resolvable.then(|| {
                         artoo_ui_kit::components::button_with(
                             ("overview-resolve", id.1),
-                            artoo_ui_kit::components::Kind::Quiet,
+                            artoo_ui_kit::components::Kind::Outlined,
                             artoo_ui_kit::components::Size::Bar,
                             (!resolved).then_some("check"),
                             if resolved { "Reopen" } else { "Resolve" },

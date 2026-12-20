@@ -422,46 +422,58 @@ impl Workspace {
         };
         let (compare, discard, save) = (this.clone(), this.clone(), this);
         let plain = self.proposal_plain;
+        // The words take the room there is and go on to the next line; the buttons keep theirs at the end, every one a
+        // button, so a long name never runs into them (the owner, 2026-12-20).
         div()
             .flex()
-            .flex_wrap()
             .items_center()
-            .gap(px(8.))
-            .min_h(px(40.))
+            .gap(px(10.))
+            .min_h(px(52.))
+            .py(px(8.))
             .pl(px(12.))
-            .pr(px(8.))
+            .pr(px(10.))
             .rounded(px(artoo_ui_kit::tokens::RADIUS_MD))
             .border_1()
             .border_color(theme::tint(theme::T::Agent, 30))
             .bg(theme::tint(theme::T::Agent, 6))
             .text_size(px(13.))
-            .line_height(px(20.))
+            .line_height(px(18.))
             .text_color(theme::body())
-            .child(icons::icon("bot").size(px(14.)).text_color(theme::agent()))
+            .child(
+                icons::icon("bot")
+                    .flex_none()
+                    .size(px(16.))
+                    .text_color(theme::agent()),
+            )
             .child(
                 div()
+                    .flex_1()
+                    .min_w_0()
                     .flex()
-                    .gap(px(4.))
+                    .flex_col()
+                    .child(
+                        gpui::StyledText::new(format!("{} proposes {what}", p.agent))
+                            .with_highlights([(
+                                0..p.agent.len(),
+                                gpui::HighlightStyle {
+                                    color: Some(theme::text().into()),
+                                    font_weight: Some(FontWeight::MEDIUM),
+                                    ..Default::default()
+                                },
+                            )]),
+                    )
                     .child(
                         div()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(theme::text())
-                            .child(p.agent.clone()),
-                    )
-                    .child(format!("proposes {what}")),
+                            .text_size(px(12.))
+                            .text_color(theme::quiet_on_card())
+                            .child(format!(
+                                "from edit_request \u{b7} {}",
+                                artoo_ui_kit::format::short_ago(p.at)
+                            )),
+                    ),
             )
             .child(
-                div()
-                    .text_size(px(12.))
-                    .text_color(theme::quiet_on_card())
-                    .child(format!(
-                        "from edit_request \u{b7} {}",
-                        artoo_ui_kit::format::short_ago(p.at)
-                    )),
-            )
-            .child(div().flex_1())
-            .child(
-                button("proposal-compare", Kind::Quiet, Size::Bar)
+                button("proposal-compare", Kind::Outlined, Size::Bar)
                     .child("Compare")
                     .tip(match plain {
                         true => "Mark what it changes",
@@ -477,7 +489,7 @@ impl Workspace {
                     }),
             )
             .child(
-                button("proposal-discard", Kind::Quiet, Size::Bar)
+                button("proposal-discard", Kind::Outlined, Size::Bar)
                     .child("Discard")
                     .on_click(move |_: &ClickEvent, _, cx| {
                         discard

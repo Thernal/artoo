@@ -575,8 +575,6 @@ impl Workspace {
             .map(|m| m.agent.clone())
             .unwrap_or_default();
         self.review_agent(iid, &agent, cx);
-        // From its row, not a link: no way back to another space.
-        self.nav.from = None;
     }
 
     /// The agent's line on request `iid`, when one gathered it: the latest.

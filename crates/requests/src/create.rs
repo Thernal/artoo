@@ -2,8 +2,9 @@
 //! request is written in place of the diff while the branch's commits and changes stay on the left.
 //! From → Into, the target picked from the branch list; the description starts from the project's
 //! template on the target, else the project's template setting, else a single commit's body, and
-//! Templates ▾ offers the others; whether the pair merges cleanly is worked out in memory; the code
-//! owners of the changed files start as the reviewers, and Reviewers searches the project's members for more (#190);
+//! Templates ▾ offers the others; whether the pair merges cleanly is worked out in memory; the
+//! likely reviewers — the code owners of the changed files, then who reviewed your last requests — stand a click away
+//! (Design round 71, A1), and Reviewers searches the project's members for more (#190);
 //! with nothing to merge, Create says so and cannot be pressed; labels and a milestone are picked from the
 //! project's lists; Request | Changes (⌃⇥) shows the diff and keeps the draft. ⌘K's Create merge request… opens
 //! this form, the one way in (#190: the quick way is gone). The one outward
@@ -17,8 +18,9 @@ use artoo_branches_api::Branches;
 use artoo_core::codeowners;
 use artoo_core::git::{BranchRef, RefKind, Repo};
 use artoo_core::markdown::Helper;
+use artoo_core::mr::Whose;
 use artoo_core::request_drafts::{self, Kept};
-use artoo_hosts_api::{Host, Label, Milestone, NewOptions};
+use artoo_hosts_api::{Host, Label, Milestone, Mr, MrState, NewOptions};
 use artoo_shell_api::{Input, Services, Typed};
 use artoo_ui_kit::complete::{list_key, render_list};
 use artoo_ui_kit::components::{self, Size};
@@ -34,7 +36,8 @@ use git2::Oid;
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, FontWeight, KeyDownEvent, Pixels, div, prelude::*,
 };
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -90,10 +93,12 @@ pub struct NewRequest {
     before: Focus,
     /// The files merging into the target would leave in conflict; `None` while not known.
     conflicts: Option<Vec<String>>,
-    /// Code owners of the changed files; they start as the reviewers.
-    suggested: Vec<String>,
-    /// The reviewers were changed by hand: another target no longer replaces them.
-    reviewers_touched: bool,
+    /// Who is likely to review it: the code owners of the changed files, each with what of it they own.
+    owners: Vec<(String, String)>,
+    /// Who reviewed your last merged requests, each with how many, and how many were looked at; read as the form opens.
+    reviewed: (Vec<(String, usize)>, usize),
+    /// How the branches Into offers take the source in, as they are worked out while its list is open.
+    fits: Rc<RefCell<Fits>>,
     draft: bool,
     delete_branch: bool,
     squash: bool,
@@ -126,7 +131,7 @@ pub struct NewRequest {
     /// The description's completion list: the row picked, and where esc closed it.
     pick: usize,
     closed: Option<usize>,
-    /// From's and Into's widths, which their lists take.
+    /// The column's fields' widths, which their lists take.
     widths: Widths,
     /// The repository's folder and whether its host is GitHub, as it was opened with (`Here`).
     root: std::path::PathBuf,
@@ -139,7 +144,34 @@ pub struct NewRequest {
     restored: Option<String>,
 }
 
+/// Into's branches, each merged with the source in memory: how many files are in conflict, by the two tips; `None` when
+/// they cannot be merged here (no common start).
+#[derive(Default)]
+struct Fits {
+    known: HashMap<(Oid, Oid), Option<usize>>,
+    reading: bool,
+}
+
+/// How many of your last merged requests say who reviews them.
+const LAST: usize = 5;
+/// How many likely reviewers stand under the field.
+const LIKELY: usize = 3;
+
 impl NewRequest {
+    /// The likely reviewers not chosen yet, each with why: the files' owners first, then who reviewed your last
+    /// requests, the most often first.
+    fn likely(&self) -> Vec<(String, String)> {
+        let (reviewed, of) = &self.reviewed;
+        let past = (reviewed.iter())
+            .filter(|(login, _)| !self.owners.iter().any(|(owner, _)| owner == login))
+            .map(|(login, n)| (login.clone(), format!("Reviewed {n} of your last {of}")));
+        (self.owners.iter().cloned())
+            .chain(past)
+            .filter(|(login, _)| !self.reviewers.contains(login))
+            .take(LIKELY)
+            .collect()
+    }
+
     /// The form as it would be kept (#222); `saved` is left for the store.
     fn snapshot(&self) -> Kept {
         Kept {
@@ -181,8 +213,9 @@ impl NewRequest {
         }
     }
 
-    /// Another field has the keyboard: its caret starts at the end of its text.
+    /// Another field has the keyboard: its caret starts at the end of its text, an open list's filter empty.
     fn reset_field(&mut self) {
+        self.filter.clear();
         self.area = Area::new(String::new());
         self.pick = 0;
         self.closed = None;
@@ -367,8 +400,9 @@ impl Requests {
             menu_at: 0,
             before: Focus::Title,
             conflicts: None,
-            suggested: Vec::new(),
-            reviewers_touched: false,
+            owners: Vec::new(),
+            reviewed: Default::default(),
+            fits: Rc::default(),
             draft: false,
             delete_branch: true,
             squash: false,
@@ -442,7 +476,6 @@ impl Requests {
                 n.labels = d.labels;
                 if !d.reviewers.is_empty() {
                     n.reviewers = d.reviewers;
-                    n.reviewers_touched = true;
                 }
             }
             if let Some(k) = kept {
@@ -451,7 +484,6 @@ impl Requests {
                 n.started_from = Some("your kept draft".to_owned());
                 n.labels = k.labels;
                 n.reviewers = k.reviewers;
-                n.reviewers_touched = true;
                 n.milestone = k.milestone;
                 n.draft = k.draft;
                 n.delete_branch = k.delete_branch;
@@ -468,14 +500,20 @@ impl Requests {
     /// The project's labels, milestones and template setting, in the background. The template
     /// setting comes after a template file and before a commit's message.
     fn read_create_lists(&mut self, host: Arc<dyn Host>, cx: &mut Context<Self>) {
+        let me = self.login.clone().filter(|me| !me.is_empty());
         cx.spawn(async move |this, cx| {
-            let (labels, milestones, template) = cx
+            let (labels, milestones, template, past) = cx
                 .background_executor()
                 .spawn(async move {
                     (
                         host.labels().unwrap_or_default(),
                         host.milestones().unwrap_or_default(),
                         host.project_template().ok().flatten(),
+                        me.and_then(|me| {
+                            let whose = Whose::Author(me.clone());
+                            let past = host.list_past(MrState::Merged, &whose, None).ok()?;
+                            Some(reviewed(&past.list, &me))
+                        }),
                     )
                 })
                 .await;
@@ -485,6 +523,7 @@ impl Requests {
                 };
                 n.all_labels = labels;
                 n.milestones = milestones;
+                n.reviewed = past.unwrap_or_default();
                 n.lists_read = true;
                 if let Some(text) = template {
                     let had_file = !n.templates.is_empty();
@@ -627,35 +666,31 @@ impl Requests {
                 .unwrap_or_default(),
             _ => Vec::new(),
         };
-        let suggested = codeowners::suggest(&owners, &paths, self.login.as_deref());
+        let likely = codeowners::suggest(&owners, &paths, self.login.as_deref())
+            .into_iter()
+            .map(|(login, pattern)| (login, owns(&pattern)))
+            .collect();
         let nothing = source.is_some() && target.is_some() && commits == 0;
         if let Some(n) = self.creating.as_mut() {
             n.existing = existing;
             n.commits = commits;
             n.nothing = nothing;
             n.conflicts = conflicts;
-            if !n.reviewers_touched {
-                n.reviewers = suggested.clone();
-            }
-            n.suggested = suggested;
+            n.owners = likely;
         }
         // The diff the request would hold: under Changes, and the files on the left.
         target.zip(source)
     }
 
-    /// The branches From (`source`) or Into offers for what is typed, the other side left out.
+    /// The branches From (`source`) or Into offers for what its filter holds, the other side left out.
     /// Into: on origin first (the default first), then those only on this Mac; From: those here
     /// first, then those only on origin. Each with whether it is only local.
     fn branch_choices(&self, branches: &[BranchRef], source: bool) -> Vec<(String, bool)> {
         let Some(n) = self.creating.as_ref() else {
             return Vec::new();
         };
-        let (typed, other) = if source {
-            (&n.source, &n.target)
-        } else {
-            (&n.target, &n.source)
-        };
-        let typed = typed.to_lowercase();
+        let other = if source { &n.target } else { &n.source };
+        let typed = n.filter.trim().to_lowercase();
         let mut remote: Vec<String> = branches
             .iter()
             .filter(|b| b.kind == RefKind::Remote)
@@ -686,10 +721,6 @@ impl Requests {
             all.extend(local.into_iter().map(|s| (s, true)));
             all
         };
-        // An exact match is the choice already made: everything is offered again.
-        if all.iter().any(|(s, _)| s.to_lowercase() == typed) {
-            return all;
-        }
         all.retain(|(s, _)| s.to_lowercase().contains(&typed));
         all
     }
@@ -798,7 +829,6 @@ impl Requests {
         let Some(n) = self.creating.as_mut() else {
             return;
         };
-        n.reviewers_touched = true;
         match n.reviewers.iter().position(|r| r == login) {
             Some(at) => {
                 n.reviewers.remove(at);
@@ -1007,9 +1037,7 @@ impl Requests {
                     return None;
                 }
                 "backspace" if typed => {
-                    if n.reviewers.pop().is_some() {
-                        n.reviewers_touched = true;
-                    }
+                    n.reviewers.pop();
                     cx.notify();
                     return None;
                 }
@@ -1044,8 +1072,7 @@ impl Requests {
             return None;
         }
         let text = match n.focus {
-            Focus::Source => &mut n.source,
-            Focus::Target => &mut n.target,
+            Focus::Source | Focus::Target => &mut n.filter,
             Focus::Title => &mut n.title,
             Focus::Description => &mut n.description,
             Focus::Reviewers => &mut n.reviewer_query,
@@ -1268,27 +1295,32 @@ impl Requests {
             return None;
         }
         let chosen = n.templates.iter().position(|(_, text)| *text == n.started);
-        let rows = (n.templates.iter())
-            .map(|(name, text)| (Some(name.as_str()), template_gist(text)))
-            .chain(std::iter::once((None, None)))
-            .enumerate()
-            .map(|(i, (name, gist))| {
-                let acts = acts.clone();
-                menu_row(
-                    ("create-template", i),
-                    icons::icon(if name.is_some() { "file" } else { "minus" })
-                        .size(px(14.))
-                        .into_any_element(),
-                    name.map_or_else(|| "No template".to_owned(), |n| template_name(n).to_owned()),
-                    gist,
-                    chosen.map_or(name.is_none(), |c| c == i),
-                    false,
-                )
-                .on_click(move |_: &ClickEvent, _, cx| acts(Act::UseTemplate(i), cx))
-            });
+        let rows =
+            (n.templates.iter())
+                .map(|(name, text)| (Some(name.as_str()), template_gist(text)))
+                .chain(std::iter::once((None, None)))
+                .enumerate()
+                .map(|(i, (name, gist))| {
+                    let acts = acts.clone();
+                    menu_row(
+                        ("create-template", i),
+                        icons::icon(if name.is_some() { "file" } else { "minus" })
+                            .size(px(14.))
+                            .into_any_element(),
+                        menu_name(name.map_or_else(
+                            || "No template".to_owned(),
+                            |n| template_name(n).to_owned(),
+                        )),
+                        gist.map(quiet_end),
+                        chosen.map_or(name.is_none(), |c| c == i),
+                        false,
+                    )
+                    .on_click(move |_: &ClickEvent, _, cx| acts(Act::UseTemplate(i), cx))
+                });
         Some(floating(
-            menu_box().w(px(300.)).children(rows),
+            menu_box().w(px(302.)).children(rows),
             gpui::Anchor::TopRight,
+            4.,
         ))
     }
 
@@ -1312,41 +1344,16 @@ impl Requests {
         } else {
             "create-milestone-menu"
         };
-        let filter = div()
-            .h(px(32.))
-            .px(px(8.))
-            .mb(px(4.))
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .border_b_1()
-            .border_color(theme::border())
-            .child(
-                icons::icon("search")
-                    .flex_none()
-                    .size(px(14.))
-                    .text_color(theme::faint()),
-            )
-            .child(
-                // clip: a field being typed in scrolls with its caret.
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .child(n.area.field(
-                        &n.filter,
-                        typing && n.focus == Focus::Filter,
-                        if labels {
-                            "Filter labels…"
-                        } else {
-                            "Filter milestones…"
-                        },
-                        false,
-                        area_of,
-                        cx,
-                    )),
-            );
+        let filter = menu_filter(
+            n,
+            typing && n.focus == Focus::Filter,
+            if labels {
+                "Filter labels…"
+            } else {
+                "Filter milestones…"
+            },
+            cx,
+        );
         let list = div()
             .id(id)
             .max_h(px(260.))
@@ -1363,13 +1370,19 @@ impl Requests {
                     }
                 };
                 let pick = row.pick.clone();
-                menu_row((id, i), lead, row.name, row.end, row.on, i == n.menu_at).on_click(
-                    cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        cx.stop_propagation();
-                        this.side_pick(pick.clone());
-                        cx.notify();
-                    }),
+                menu_row(
+                    (id, i),
+                    lead,
+                    menu_name(row.name),
+                    row.end.map(quiet_end),
+                    row.on,
+                    i == n.menu_at,
                 )
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    cx.stop_propagation();
+                    this.side_pick(pick.clone());
+                    cx.notify();
+                }))
             }))
             .when(empty, |s| {
                 s.child(
@@ -1396,6 +1409,7 @@ impl Requests {
             floating(
                 menu_box().w(px(width.max(220.))).child(filter).child(list),
                 gpui::Anchor::TopLeft,
+                -2.,
             ),
         ))
     }
@@ -1448,42 +1462,85 @@ impl Requests {
         n.closed = None;
     }
 
-    /// From's (`source`) or Into's list while its field has the keyboard: hung under the field,
-    /// over the form, as wide as the field (#159).
+    /// How the branches Into offers take the source in, worked out in memory behind the list, a page of them at a time.
+    fn weigh_targets(
+        &self,
+        n: &NewRequest,
+        choices: &[(String, bool)],
+        branches: &[BranchRef],
+        cx: &mut Context<Self>,
+    ) {
+        const AT_ONCE: usize = 20;
+        let Some(source) = tip_of(branches, &n.source) else {
+            return;
+        };
+        let wanted: Vec<Oid> = {
+            let fits = n.fits.borrow();
+            if fits.reading {
+                return;
+            }
+            (choices.iter().filter(|(_, local)| !local))
+                .filter_map(|(name, _)| tip_of(branches, name))
+                .filter(|tip| !fits.known.contains_key(&(*tip, source)))
+                .take(AT_ONCE)
+                .collect()
+        };
+        if wanted.is_empty() {
+            return;
+        }
+        n.fits.borrow_mut().reading = true;
+        let (fits, root) = (n.fits.clone(), n.root.clone());
+        cx.spawn(async move |this, cx| {
+            let found = cx
+                .background_executor()
+                .spawn(async move {
+                    let repo = Repo::open(&root).ok();
+                    (wanted.into_iter())
+                        .map(|tip| {
+                            let files = repo.as_ref().and_then(|r| r.conflicts(tip, source));
+                            ((tip, source), files.map(|files| files.len()))
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .await;
+            {
+                let mut fits = fits.borrow_mut();
+                fits.known.extend(found);
+                fits.reading = false;
+            }
+            this.update(cx, |_, cx| cx.notify()).ok();
+        })
+        .detach();
+    }
+
+    /// From's (`source`) or Into's list while it has the keyboard (round 87, E1), floating from its chip: a filter, then
+    /// the branches on origin and those only here under their heads, each saying at its end how it takes the source in.
     fn render_branch_list(
         &self,
         n: &NewRequest,
         source: bool,
+        typing: bool,
         branches: &[BranchRef],
         acts: Acts,
+        cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         if self.branch_list() != Some(source) {
             return None;
         }
         let choices = self.branch_choices(branches, source);
-        if choices.is_empty() {
-            return None;
+        if !source {
+            self.weigh_targets(n, &choices, branches, cx);
         }
-        let width = n
-            .widths
-            .width(if source {
-                "create-source"
-            } else {
-                "create-target"
-            })
-            .max(260.);
+        let from = tip_of(branches, &n.source);
+        let fits = n.fits.borrow();
         let id = if source {
             "create-sources"
         } else {
             "create-targets"
         };
-        // The letters typed are marked in the names; a name already chosen marks nothing.
-        let typed = if source { &n.source } else { &n.target }.to_lowercase();
-        let typed = if choices.iter().any(|(name, _)| name.to_lowercase() == typed) {
-            String::new()
-        } else {
-            typed
-        };
+        // The letters typed are marked in the names.
+        let typed = n.filter.trim().to_lowercase();
+        let empty = choices.is_empty();
         let rows = div()
             .id(id)
             .max_h(px(260.))
@@ -1491,7 +1548,6 @@ impl Requests {
             .track_scroll(&n.list_scroll)
             // The wheel stays with the list, not the form under it.
             .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
-            .p(px(4.))
             .children(
                 choices
                     .into_iter()
@@ -1504,107 +1560,79 @@ impl Requests {
                     })
                     .map(|(i, name, local, heading)| {
                         let pick = name.clone();
+                        let chosen = name == *if source { &n.source } else { &n.target };
                         let default = !source && ["main", "master"].contains(&name.as_str());
-                        let chosen = !source && name == n.target;
-                        // At its end, in words (Design round 87, E1): the default, a branch only here; the one
-                        // chosen ticked.
-                        let fit = if default {
-                            Some("default")
-                        } else if local {
-                            Some("not on origin")
-                        } else {
-                            None
+                        let fit = (tip_of(branches, &name).zip(from))
+                            .filter(|_| !source)
+                            .and_then(|pair| fits.known.get(&pair).copied().flatten());
+                        let end = match fit {
+                            _ if default => Some(quiet_end("default".to_owned())),
+                            _ if local => Some(quiet_end("not on origin".to_owned())),
+                            Some(0) => Some(quiet_end("clean".to_owned())),
+                            Some(files) => Some(
+                                quiet_end(plural(files, "conflict")).text_color(theme::needs_you()),
+                            ),
+                            None => None,
                         };
+                        let acts = acts.clone();
                         div()
                             .flex()
                             .flex_col()
                             .children(heading.map(|local| {
                                 div()
-                                    .px(px(8.))
-                                    .h(px(24.))
+                                    .px(px(10.))
+                                    .h(px(32.))
                                     .flex()
                                     .items_center()
                                     .text_size(px(11.))
-                                    .text_color(theme::faint())
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(theme::quiet_on_card())
                                     .child(if local { "Only on this Mac" } else { "origin" })
                             }))
                             .child(
-                                div()
-                                    .id((id, i))
-                                    .px(px(8.))
-                                    .h(px(28.))
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .rounded(px(ROW_RADIUS))
-                                    .cursor_pointer()
-                                    .when(i == n.target_at, |s| s.bg(theme::selected()))
-                                    .hover(|s| s.bg(theme::hover()))
-                                    .child(
-                                        icons::icon("branch")
-                                            .size(px(14.))
-                                            .text_color(theme::faint()),
-                                    )
-                                    .child(
-                                        branch_name(("create-target-name", i), &name, &typed)
-                                            .flex_1(),
-                                    )
-                                    .children(fit.map(|fit| {
-                                        div()
-                                            .flex_none()
-                                            .text_size(px(11.))
-                                            .text_color(theme::faint())
-                                            .child(fit)
-                                    }))
-                                    .children(chosen.then(|| {
-                                        icons::icon("check")
-                                            .flex_none()
-                                            .size(px(13.))
-                                            .text_color(theme::muted())
-                                    }))
-                                    .on_click({
-                                        let acts = acts.clone();
-                                        move |_: &ClickEvent, _, cx| {
-                                            acts(
-                                                if source {
-                                                    Act::PickSource(pick.clone())
-                                                } else {
-                                                    Act::PickTarget(pick.clone())
-                                                },
-                                                cx,
-                                            )
-                                        }
-                                    }),
+                                menu_row(
+                                    (id, i),
+                                    icons::icon("branch").size(px(14.)).into_any_element(),
+                                    branch_name(("create-target-name", i), &name, &typed)
+                                        .into_any_element(),
+                                    end,
+                                    chosen,
+                                    i == n.target_at,
+                                )
+                                .on_click(
+                                    move |_: &ClickEvent, _, cx| {
+                                        acts(
+                                            if source {
+                                                Act::PickSource(pick.clone())
+                                            } else {
+                                                Act::PickTarget(pick.clone())
+                                            },
+                                            cx,
+                                        )
+                                    },
+                                ),
                             )
                     }),
-            );
-        let list = div()
-            .w(px(width))
-            .rounded(px(ROW_RADIUS))
-            .border_1()
-            .border_color(theme::island_border())
-            .bg(theme::panel())
-            .shadow_lg()
-            .text_size(px(13.))
-            // No keys at its foot: a menu's are known (the owner, 2026-11-26).
-            .child(rows);
-        Some(
-            div()
-                .absolute()
-                .left_0()
-                .bottom_0()
-                .size_0()
-                .child(
-                    gpui::deferred(
-                        gpui::anchored()
-                            .offset(gpui::point(px(0.), px(4.)))
-                            .snap_to_window_with_margin(px(8.))
-                            .child(list),
-                    )
-                    .with_priority(1),
+            )
+            .when(empty, |s| {
+                s.child(
+                    div()
+                        .h(px(28.))
+                        .px(px(8.))
+                        .flex()
+                        .items_center()
+                        .text_color(theme::faint())
+                        .child("No branch has that"),
                 )
-                .into_any_element(),
-        )
+            });
+        drop(fits);
+        let filter = menu_filter(n, typing, "Filter branches…", cx);
+        // No keys at its foot: a menu's are known (the owner, 2026-11-26).
+        Some(floating(
+            menu_box().w(px(342.)).child(filter).child(rows),
+            gpui::Anchor::TopLeft,
+            3.,
+        ))
     }
 
     /// The form in the diff's place (`pieces::create_form`, which gives it the keyboard on a press), as the request will
@@ -1626,8 +1654,8 @@ impl Requests {
             .flatten();
         let side_menu = self.render_side_menu(n, typing, cx);
         // From's and Into's lists, each under its field while it has the keyboard (#159).
-        let source_list = self.render_branch_list(n, true, look.branches, acts.clone());
-        let target_list = self.render_branch_list(n, false, look.branches, acts);
+        let source_list = self.render_branch_list(n, true, typing, look.branches, acts.clone(), cx);
+        let target_list = self.render_branch_list(n, false, typing, look.branches, acts, cx);
         let completion = (n.focus == Focus::Description && !n.preview)
             .then(|| self.completion(&n.description, n.area.caret(&n.description), n.closed))
             .flatten()
@@ -1645,56 +1673,58 @@ impl Requests {
             })
         };
 
-        // From → Into: chips a click makes fields (#159). Typed, a field scrolls with its caret; shown, a long name
-        // is whole in a hover.
+        // From → Into: chips, a click opens the branches under one with a filter over them (Design round 87, E1), a
+        // second closes them. A long name is cut in its middle past 240 px, whole in a long hover.
         let branch = |id: &'static str, focus: Focus, text: &str| {
-            let on = typing && n.focus == focus;
-            let body = if n.focus == focus {
-                // clip: a field being typed in scrolls with its caret.
-                div()
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .child(n.area.field(text, on, "branch", false, area_of, cx))
-                    .into_any_element()
-            } else {
-                // Cut in its middle past 240 px, whole in a long hover.
-                hover::name("name", text.to_owned())
-                    .max_w(px(240.))
-                    .into_any_element()
-            };
+            let open = n.focus == focus;
+            let rest = if focus == Focus::Source { 7 } else { 3 };
             div()
                 .id(id)
-                .h(px(tokens::CONTROL_HEIGHT_SM))
+                .h(px(tokens::CONTROL_HEIGHT_XS))
                 .max_w(px(300.))
                 .overflow_hidden()
-                .when(n.focus == focus, |s| s.min_w(px(160.)))
-                .pl(px(8.))
-                .pr(px(6.))
+                .px(px(8.))
                 .flex()
                 .items_center()
                 .gap(px(6.))
-                .rounded(px(tokens::RADIUS_SM))
+                .rounded(px(tokens::RADIUS_XS))
                 .border_1()
-                .border_color(if on { theme::focus() } else { theme::border() })
-                .bg(theme::overlay(2))
-                .hover(|s| s.bg(theme::overlay(4)))
+                .border_color(theme::border())
+                .bg(theme::overlay(if open { 8 } else { rest }))
+                .hover(|s| s.bg(theme::overlay(8)))
                 .cursor_pointer()
                 .font_family(theme::code_font())
                 .text_size(px(tokens::FONT_SIZE_CODE))
-                .text_color(theme::text())
+                .text_color(theme::body())
                 .child(
                     icons::icon("branch")
                         .size(px(12.))
-                        .text_color(theme::faint()),
+                        .text_color(theme::muted()),
                 )
                 // As wide as the name, up to a long one's cut.
-                .child(div().flex_none().child(body))
+                .child(
+                    div()
+                        .flex_none()
+                        .child(hover::name("name", text.to_owned()).max_w(px(240.))),
+                )
                 .child(
                     icons::icon("chevron")
                         .size(px(11.))
                         .text_color(theme::faint()),
                 )
-                .on_click(focus_on(focus))
+                .on_click(cx.listener(move |this: &mut Self, _: &ClickEvent, _, cx| {
+                    if let Some(n) = this.creating.as_mut() {
+                        n.menu = None;
+                        n.focus = if n.focus == focus {
+                            Focus::Title
+                        } else {
+                            focus
+                        };
+                        n.target_at = 0;
+                        n.reset_field();
+                        cx.notify();
+                    }
+                }))
         };
         let branches = div()
             .flex()
@@ -1704,7 +1734,6 @@ impl Requests {
                 div()
                     .relative()
                     .min_w_0()
-                    .child(n.widths.measure("create-source"))
                     .child(branch("create-source", Focus::Source, &n.source))
                     .children(source_list),
             )
@@ -1718,7 +1747,6 @@ impl Requests {
                 div()
                     .relative()
                     .min_w_0()
-                    .child(n.widths.measure("create-target"))
                     .child(branch("create-target-field", Focus::Target, &n.target))
                     .children(target_list),
             )
@@ -1730,14 +1758,20 @@ impl Requests {
             .font_weight(FontWeight::SEMIBOLD)
             .line_height(px(32.))
             .text_color(theme::text())
-            .child(n.area.field(
-                &n.title,
-                typing && n.focus == Focus::Title,
-                "Title",
-                true,
-                area_of,
-                cx,
-            ))
+            // It is the title whether it has the keyboard or not: as bright (Design).
+            .child(
+                match typing && n.focus == Focus::Title || n.title.is_empty() {
+                    true => n.area.field(
+                        &n.title,
+                        typing && n.focus == Focus::Title,
+                        "Title",
+                        true,
+                        area_of,
+                        cx,
+                    ),
+                    false => div().child(n.title.clone()),
+                },
+            )
             .on_click(focus_on(Focus::Title));
         // Under the title, a line: what Create does first, or the request this pair already has.
         let note = if n.local_only || n.unpushed {
@@ -1813,7 +1847,7 @@ impl Requests {
             div()
                 .id("create-templates")
                 .flex_none()
-                .h(px(artoo_ui_kit::height::ROW))
+                .h(px(26.))
                 .px(px(8.))
                 .flex()
                 .items_center()
@@ -1862,20 +1896,24 @@ impl Requests {
                 )
             }
         } else {
-            // Markdown's source in the code face, the placeholder in the interface's.
+            // Markdown's source in the code face, the placeholder in the interface's. Without the keyboard a template's
+            // own lines stand back, as what they are: what to write there.
             div()
                 .when(!n.description.is_empty(), |s| {
                     s.font_family(theme::code_font())
                 })
                 .line_height(px(22.))
-                .child(n.area.field(
-                    &n.description,
-                    on_description,
-                    "What it changes and why",
-                    true,
-                    area_of,
-                    cx,
-                ))
+                .child(match on_description || n.description.is_empty() {
+                    true => n.area.field(
+                        &n.description,
+                        on_description,
+                        "What it changes and why",
+                        true,
+                        area_of,
+                        cx,
+                    ),
+                    false => div().child(resting(&n.description, &n.started)),
+                })
                 .into_any_element()
         };
         let helpers = [
@@ -1906,7 +1944,7 @@ impl Requests {
             .border_color(if on_description {
                 theme::focus()
             } else {
-                theme::border()
+                theme::island_border()
             })
             .bg(theme::overlay(2))
             .child(
@@ -1918,7 +1956,7 @@ impl Requests {
                     .items_center()
                     .gap(px(8.))
                     .border_b_1()
-                    .border_color(theme::border())
+                    .border_color(theme::island_border())
                     .child(
                         artoo_ui_kit::controls::group()
                             .child(
@@ -1961,7 +1999,7 @@ impl Requests {
                     .items_center()
                     .gap(px(2.))
                     .border_t_1()
-                    .border_color(theme::border())
+                    .border_color(theme::island_border())
                     .children(helpers)
                     .child(div().flex_1())
                     .child(
@@ -1972,19 +2010,23 @@ impl Requests {
                     ),
             );
 
-        // The column: a section a head and its rows, a hairline under each but the last.
+        // The column: a section a head and its rows, a hairline under each but the last (Design's `.psec`).
         let section = |head: &'static str, rows: Vec<AnyElement>, last: bool| {
             div()
                 .flex()
                 .flex_col()
-                .gap(px(6.))
+                .gap(px(8.))
                 .py(px(14.))
                 .when(!last, |s| {
                     s.border_b_1().border_color(theme::island_border())
                 })
                 .child(
                     div()
+                        .h(px(20.))
+                        .flex()
+                        .items_center()
                         .text_size(px(tokens::FONT_SIZE_SMALL))
+                        .font_weight(FontWeight::MEDIUM)
                         .text_color(theme::muted())
                         .child(head),
                 )
@@ -2041,11 +2083,11 @@ impl Requests {
                         .track_scroll(&n.reviewer_scroll)
                         .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
                         .p(px(4.))
-                        .rounded(px(ROW_RADIUS))
+                        .rounded(px(tokens::RADIUS_MD))
                         .border_1()
-                        .border_color(theme::island_border())
-                        .bg(theme::panel())
-                        .shadow_lg()
+                        .border_color(theme::float_ring())
+                        .bg(theme::floating())
+                        .shadow(theme::shadow(4))
                         .text_size(px(tokens::FONT_SIZE_BODY))
                         .children(choices.into_iter().enumerate().map(
                             |(i, (login, name, added))| {
@@ -2126,16 +2168,15 @@ impl Requests {
         .left_0()
         .size_full();
         // A person: the face, the name with why they are likely under it, and a button that adds or removes them.
-        let person = |id: (&'static str, usize), login: &str, chosen: bool| {
+        let person = |id: (&'static str, usize), login: &str, why: Option<String>, chosen: bool| {
             let name = self.reviewer_name(login);
-            let owner = n.suggested.iter().any(|s| s == login);
             let who = login.to_owned();
             div()
                 .flex()
                 .items_center()
                 .gap(px(8.))
                 .min_h(px(34.))
-                .child(discussion::avatar(&name, false, 20.))
+                .child(discussion::avatar(&name, false, 18.))
                 .child(
                     div()
                         .flex_1()
@@ -2150,16 +2191,16 @@ impl Requests {
                             .text_color(theme::body())
                             .line_height(px(17.)),
                         )
-                        .children(owner.then(|| {
-                            div()
-                                .text_size(px(tokens::FONT_SIZE_CAPTION))
+                        .children(why.map(|why| {
+                            hover::cut(("create-person-why", id.1 * 2 + chosen as usize), why)
+                                .text_size(px(11.5))
                                 .text_color(theme::faint())
                                 .line_height(px(15.))
-                                .child("Code owner")
                         })),
                 )
                 .child(
                     components::icon_button(id, if chosen { "x" } else { "plus" }, Size::Row)
+                        .bg(theme::overlay(3))
                         .border_1()
                         .border_color(theme::border())
                         .tip(format!("{} {name}", if chosen { "Remove" } else { "Add" }))
@@ -2180,30 +2221,32 @@ impl Requests {
                 .children(member_list)
                 .into_any_element(),
         ];
+        let why = |login: &String| {
+            (n.owners.iter().find(|(owner, _)| owner == login)).map(|(_, why)| why.clone())
+        };
         reviewers.extend(
             n.reviewers
                 .iter()
                 .enumerate()
-                .map(|(i, login)| person(("create-reviewer", i), login, true)),
+                .map(|(i, login)| person(("create-reviewer", i), login, why(login), true)),
         );
-        let likely: Vec<&String> = (n.suggested.iter())
-            .filter(|s| !n.reviewers.contains(s))
-            .collect();
+        let likely = n.likely();
         if !likely.is_empty() {
             reviewers.push(
                 div()
                     .mt(px(4.))
-                    .text_size(px(tokens::FONT_SIZE_CAPTION))
+                    .mb(px(2.))
+                    .h(px(20.))
+                    .flex()
+                    .items_center()
+                    .text_size(px(11.5))
                     .text_color(theme::faint())
                     .child("Suggested")
                     .into_any_element(),
             );
-            reviewers.extend(
-                likely
-                    .into_iter()
-                    .enumerate()
-                    .map(|(i, login)| person(("create-suggested", i), login, false)),
-            );
+            reviewers.extend(likely.into_iter().enumerate().map(|(i, (login, why))| {
+                person(("create-suggested", i), &login, Some(why), false)
+            }));
         }
 
         // Labels and Milestone: a row each, its list under it.
@@ -2280,7 +2323,7 @@ impl Requests {
         let option = |id: &'static str, on: bool, said: &'static str| {
             div()
                 .id(id)
-                .h(px(artoo_ui_kit::height::ROW))
+                .h(px(26.))
                 .flex()
                 .items_center()
                 .gap(px(9.))
@@ -2363,6 +2406,7 @@ impl Requests {
             .border_l_1()
             .border_color(theme::island_border())
             .px(px(16.))
+            .pt(px(4.))
             .child(section("Reviewers", reviewers, false))
             .child(section("Labels", labels, false))
             .child(section("Milestone", milestone, false))
@@ -2391,7 +2435,7 @@ fn side_field(
     div()
         .id(id)
         .relative()
-        .h(px(artoo_ui_kit::height::ROW))
+        .h(px(30.))
         .px(px(8.))
         .mx(px(-8.))
         .flex()
@@ -2431,7 +2475,7 @@ fn capitalized(said: &str) -> String {
     })
 }
 
-/// A branch's name in the list, cut in its middle, the letters `typed` (lower case) in the accent colour.
+/// A branch's name in the list, cut in its middle, the letters `typed` (lower case) bold (Design round 87, E1).
 fn branch_name(id: (&'static str, usize), name: &str, typed: &str) -> gpui::Stateful<gpui::Div> {
     let lower = name.to_lowercase();
     let at = (lower.len() == name.len() && !typed.is_empty())
@@ -2441,7 +2485,8 @@ fn branch_name(id: (&'static str, usize), name: &str, typed: &str) -> gpui::Stat
         return hover::name(id, name.to_owned());
     };
     let mark = gpui::HighlightStyle {
-        color: Some(theme::accent().into()),
+        color: Some(theme::text().into()),
+        font_weight: Some(FontWeight::SEMIBOLD),
         ..Default::default()
     };
     let shown =
@@ -2615,13 +2660,123 @@ fn template_gist(text: &str) -> Option<String> {
     Some(gist)
 }
 
+/// What the owner of a CODEOWNERS pattern has of it, in words: `Owns docs/`.
+fn owns(pattern: &str) -> String {
+    match pattern.trim_start_matches('/') {
+        "" | "*" | "**" => "Code owner".to_owned(),
+        place => format!("Owns {place}"),
+    }
+}
+
+/// Who reviewed the last of your merged requests `past` (`LAST` at most, newest first), the most often first, and how
+/// many were looked at.
+fn reviewed(past: &[Mr], me: &str) -> (Vec<(String, usize)>, usize) {
+    let last = &past[..past.len().min(LAST)];
+    let mut counts: Vec<(String, usize)> = Vec::new();
+    for login in last.iter().flat_map(|m| &m.reviewers).filter(|l| *l != me) {
+        match counts.iter_mut().find(|(l, _)| l == login) {
+            Some((_, n)) => *n += 1,
+            None => counts.push((login.clone(), 1)),
+        }
+    }
+    counts.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+    (counts, last.len())
+}
+
+/// The tip of branch `name`: origin's, or this Mac's where origin has none.
+fn tip_of(branches: &[BranchRef], name: &str) -> Option<Oid> {
+    remote_tip(branches, name).or_else(|| {
+        (branches.iter())
+            .find(|b| b.kind == RefKind::Local && b.name == name)
+            .map(|b| b.tip)
+    })
+}
+
+/// The description while it has no keyboard: its headings quiet, the lines of its `template` still as they came faint
+/// and in the interface's face — hints, not your words —, what you wrote as it is.
+fn resting(text: &str, template: &str) -> gpui::StyledText {
+    let hints: Vec<&str> = (template.lines().map(str::trim))
+        .filter(|l| !l.is_empty())
+        .collect();
+    let runs = (text.split_inclusive('\n'))
+        .map(|line| {
+            let said = line.trim();
+            let (face, color) = match said {
+                _ if said.starts_with('#') => (theme::code_font(), theme::muted()),
+                _ if hints.contains(&said) => (theme::ui_font(), theme::faint()),
+                _ => (theme::code_font(), theme::body()),
+            };
+            gpui::TextRun {
+                len: line.len(),
+                font: gpui::font(face),
+                color: color.into(),
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            }
+        })
+        .collect();
+    gpui::StyledText::new(text.to_owned()).with_runs(runs)
+}
+
+/// The filter at the head of an open list: the words typed, a hairline under it.
+fn menu_filter(
+    n: &NewRequest,
+    typing: bool,
+    placeholder: &'static str,
+    cx: &mut Context<Requests>,
+) -> gpui::Div {
+    div()
+        .flex_none()
+        .h(px(32.))
+        .px(px(8.))
+        .mb(px(4.))
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .border_b_1()
+        .border_color(theme::island_border())
+        .child(
+            icons::icon("search")
+                .flex_none()
+                .size(px(14.))
+                .text_color(theme::muted()),
+        )
+        .child(
+            // clip: a field being typed in scrolls with its caret.
+            div()
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .child(
+                    n.area
+                        .field(&n.filter, typing, placeholder, false, area_of, cx),
+                ),
+        )
+}
+
+/// A row's name, cut where it has no room.
+fn menu_name(name: String) -> AnyElement {
+    hover::cut("label", name).into_any_element()
+}
+
+/// What a row says at its end, quiet.
+fn quiet_end(said: String) -> gpui::Div {
+    div()
+        .flex_none()
+        .text_size(px(tokens::FONT_SIZE_SMALL))
+        .text_color(theme::quiet_on_card())
+        .child(said)
+}
+
 /// A row of a menu that floats from the form (round 71): its lead, its name, what it says at its end, ✓ when chosen;
 /// `at` where the keys stand.
 fn menu_row(
     id: impl Into<gpui::ElementId>,
     lead: AnyElement,
-    label: String,
-    end: Option<String>,
+    label: AnyElement,
+    end: Option<gpui::Div>,
     on: bool,
     at: bool,
 ) -> gpui::Stateful<gpui::Div> {
@@ -2630,29 +2785,23 @@ fn menu_row(
         .h(px(artoo_ui_kit::height::ROW))
         .gap(px(8.))
         .text_size(px(tokens::FONT_SIZE_BODY))
-        .text_color(theme::text())
+        .text_color(if at { theme::text() } else { theme::body() })
         .child(
             div()
                 .flex_none()
                 .w(px(14.))
                 .flex()
                 .justify_center()
-                .text_color(theme::faint())
+                .text_color(theme::muted())
                 .child(lead),
         )
-        .child(hover::cut("label", label).flex_1().min_w_0())
-        .children(end.map(|e| {
-            div()
-                .flex_none()
-                .text_size(px(tokens::FONT_SIZE_SMALL))
-                .text_color(theme::faint())
-                .child(e)
-        }))
+        .child(div().flex_1().min_w_0().child(label))
+        .children(end)
         .children(on.then(|| {
             icons::icon("check")
                 .flex_none()
                 .size(px(14.))
-                .text_color(theme::secondary())
+                .text_color(theme::muted())
         }))
 }
 
@@ -2669,9 +2818,9 @@ fn menu_box() -> gpui::Div {
         .shadow(theme::shadow(4))
 }
 
-/// `menu` floating from the bottom of the element it is put in, by its `corner` (top left or top right), over what
+/// `menu` floating `under` the bottom of the element it is put in, by its `corner` (top left or top right), over what
 /// follows: nothing moves when it opens.
-fn floating(menu: impl IntoElement, corner: gpui::Anchor) -> AnyElement {
+fn floating(menu: impl IntoElement, corner: gpui::Anchor, under: f32) -> AnyElement {
     let at = div().absolute().bottom_0().size_0();
     match corner {
         gpui::Anchor::TopRight => at.right_0(),
@@ -2681,7 +2830,7 @@ fn floating(menu: impl IntoElement, corner: gpui::Anchor) -> AnyElement {
         gpui::deferred(
             gpui::anchored()
                 .anchor(corner)
-                .offset(gpui::point(px(0.), px(4.)))
+                .offset(gpui::point(px(0.), px(under)))
                 .snap_to_window_with_margin(px(8.))
                 .child(menu),
         )
@@ -2760,6 +2909,34 @@ mod tests {
         );
         assert!(templates(false, file, |_| Vec::new()).is_empty());
         assert_eq!(template_name("Default.md"), "Default");
+    }
+
+    #[test]
+    fn the_likely_reviewers_are_who_reviewed_your_last_requests() {
+        let past = |names: &[&[&str]]| -> Vec<Mr> {
+            (names.iter())
+                .map(|names| Mr {
+                    reviewers: names.iter().map(|n| n.to_string()).collect(),
+                    ..Default::default()
+                })
+                .collect()
+        };
+        let six = past(&[
+            &["ember"],
+            &["kestrel", "you"],
+            &["kestrel"],
+            &[],
+            &["kestrel", "ember"],
+            &["wren"],
+        ]);
+        // The last five, you left out, the most often first.
+        assert_eq!(
+            reviewed(&six, "you"),
+            (vec![("kestrel".to_owned(), 3), ("ember".to_owned(), 2)], 5)
+        );
+        assert_eq!(reviewed(&past(&[&["wren"]]), "you").1, 1);
+        assert_eq!(owns("/docs/"), "Owns docs/");
+        assert_eq!(owns("*"), "Code owner");
     }
 
     #[test]

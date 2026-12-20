@@ -3,7 +3,7 @@
 //! it). A diff under 700 px is unified, whatever the window (#186). Under 1100 the side panel
 //! folds into the same left column — this
 //! page's panels as icons under a line, a click or ⌃3 opening it as a drawer over the content,
-//! docked again when there is room — a list's preview goes, the bar's path is ‹ and the id,
+//! docked again when there is room — a list's preview goes, the bar's path is the id,
 //! secondary actions keep their icon and search its icon. The steps measure the diff too (#195), from the pages' area
 //! as it was drawn: when it would keep
 //! under 480 px the side panel folds first, and still under 480 a tool window floats over the diff; a drawer and a
@@ -33,7 +33,7 @@ impl Workspace {
     }
 
     /// Under 1100 px: the side panel in the menu's column, a list without its preview, the bar's
-    /// path as ‹ and the id, its secondary actions and search as icons.
+    /// path as the id, its secondary actions and search as icons.
     pub(super) fn compact(&self) -> bool {
         self.design_width() < SIDE
     }
