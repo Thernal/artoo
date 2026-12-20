@@ -79,7 +79,7 @@ impl Workspace {
         };
         self.undo_on_host(
             root,
-            (said, done),
+            (said, done, number),
             draft,
             move || match onto {
                 None => host.revert(iid, &landed, &target),
@@ -147,9 +147,10 @@ impl Workspace {
             ),
         };
         let here = root.clone();
+        let (said, done) = said;
         self.undo_on_host(
             root,
-            said,
+            (said, done, short.clone()),
             draft,
             move || {
                 // The host makes it from its own copy: a commit only on this Mac is pushed first.
@@ -167,17 +168,17 @@ impl Workspace {
     }
 
     /// What `make` makes on the host, in a toast while it works (`said.0`), its end then in the same toast (Design
-    /// round 68, C4): `said.1` and the branch made, which is fetched and opens with `draft`, or GitHub's request, which
+    /// round 68, C4), `said.2`, what is undone, in bold in both: `said.1` and the branch made, which is fetched and opens with `draft`, or GitHub's request, which
     /// opens; or the host's refusal. No Cancel: once asked, the host makes it.
     fn undo_on_host(
         &mut self,
         root: std::path::PathBuf,
-        (said, done): (String, String),
+        (said, done, what): (String, String, String),
         draft: RequestDraft,
         make: impl FnOnce() -> anyhow::Result<Undone> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
-        let toast = self.toast_working(said.into(), cx);
+        let toast = self.toast_working(Words::new(said).naming(&what), cx);
         let work = cx.background_executor().spawn(async move {
             let made = make().map_err(|e| e.to_string())?;
             // The branch the host made, here as its remote-tracking ref, for the form to read.
@@ -190,13 +191,15 @@ impl Workspace {
             let made = work.await;
             this.update(cx, |this, cx| match made {
                 Ok(Undone::Branch(name)) => {
-                    let words = Words::new(done).about(name.clone());
+                    let words = Words::new(done).naming(&what).about(name.clone());
                     this.toast_settle(toast, Ok(words), cx);
                     this.open_undoing(name, draft, cx);
                 }
                 Ok(Undone::Request(number)) => {
                     let request = artoo_ui_kit::words::number(number);
-                    let words = Words::new(done).about(format!("{request} opened as a draft"));
+                    let words = Words::new(done)
+                        .naming(&what)
+                        .about(format!("{request} opened as a draft"));
                     this.toast_settle(toast, Ok(words), cx);
                     this.open_request(number, cx);
                 }

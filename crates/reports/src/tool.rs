@@ -10,10 +10,12 @@ use crate::{Draft, ReportProblem, Scrub, Sent};
 use artoo_core::textedit::TextEdit;
 use artoo_core::{applog, platform};
 use artoo_shell_api::{Frame, Level, MenuItem, Parts, Toast, Tool};
-use artoo_ui_kit::controls::{bar_button, chip, group, tool_foot};
+use artoo_ui_kit::controls::{bar_button, tool_foot};
 use artoo_ui_kit::hover::Hover;
 use artoo_ui_kit::input::{self, Edit, Lines, Look};
-use artoo_ui_kit::{ROW_RADIUS, format, hover, icons, px, theme};
+use artoo_ui_kit::{
+    ROW_RADIUS, components, discussion, format, hover, icons, keys, motion, px, theme, tokens,
+};
 use gpui::{
     AnyElement, App, ClickEvent, Context, FontWeight, KeyDownEvent, MouseButton, SharedString,
     Window, div, prelude::*,
@@ -25,6 +27,9 @@ use std::time::Duration;
 
 /// The tool window's id: the layout keeps it open by it.
 const ID: &str = "report";
+
+/// The preview's fold, as its motion knows it.
+const PREVIEW: &str = "report-preview";
 
 /// How often an agent's draft is looked for (the agents' beat).
 const BEAT: Duration = Duration::from_secs(2);
@@ -73,37 +78,51 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
                 Some(Level {
                     name,
                     icon: None,
+                    place: false,
                     back: Rc::new(move |cx| back.update(cx, |r, cx| r.go(Page::List, cx))),
                 })
             })),
             // New report in the list's head (A1).
             actions: Some(Rc::new(move |cx| {
-                // A report sent that is public: ↗ where it is, in the head (A3).
+                // A report sent: ↗ where it is once it is public (A3), else its menu (A4).
                 if let Page::Sent(id) = acting.read(cx).shown() {
-                    let url = (acting.read(cx).sent.iter())
-                        .find(|s| s.id == id)
-                        .map(|s| s.url.clone())
-                        .filter(|u| !u.is_empty());
-                    return url
-                        .map(|url| {
-                            use artoo_ui_kit::components::{Size, icon_button};
-                            use artoo_ui_kit::hover::Hover as _;
-                            icon_button("report-open", "external", Size::Inner)
+                    use artoo_ui_kit::components::{Size, icon_button};
+                    let report = acting.read(cx);
+                    let Some(s) = report.sent.iter().find(|s| s.id == id) else {
+                        return Vec::new();
+                    };
+                    let url = s.url.clone();
+                    if !url.is_empty() {
+                        return vec![
+                            icon_button("report-open", "external", Size::Bar)
                                 .tip("Open where it is public")
                                 .on_click(move |_: &ClickEvent, _, cx| cx.open_url(&url))
-                                .into_any_element()
-                        })
-                        .into_iter()
-                        .collect();
+                                .into_any_element(),
+                        ];
+                    }
+                    let menu = row_menu(report.frame.clone(), acting.downgrade(), s);
+                    return vec![
+                        icon_button("report-more", "ellipsis", Size::Bar)
+                            .tip("More")
+                            .on_click(move |e: &ClickEvent, _, cx| menu(e.position(), cx))
+                            .into_any_element(),
+                    ];
                 }
                 if acting.read(cx).shown() != Page::List {
                     return Vec::new();
                 }
                 let new = acting.clone();
+                use artoo_ui_kit::components::{Kind, Size, button_with};
                 vec![
-                    bar_button("report-new", "New report", "", false)
-                        .on_click(move |_: &ClickEvent, _, cx| new.update(cx, |r, cx| r.write(cx)))
-                        .into_any_element(),
+                    button_with(
+                        "report-new",
+                        Kind::Outlined,
+                        Size::Bar,
+                        Some("plus"),
+                        "New report",
+                    )
+                    .on_click(move |_: &ClickEvent, _, cx| new.update(cx, |r, cx| r.write(cx)))
+                    .into_any_element(),
                 ]
             })),
             head: None,
@@ -160,6 +179,10 @@ pub(crate) struct Report {
     waiting: VecDeque<artoo_agents_api::ReportDraft>,
     /// The issue as it goes, the log's lines in it, unfolded: it starts folded (the owner, 2026-12-03).
     preview_open: bool,
+    /// What lets it grow in and fold away.
+    marks: motion::Marks,
+    folds: motion::Folds,
+    heights: artoo_ui_kit::room::Heights,
     page: Page,
     /// The list shows the archived ones.
     archived: bool,
@@ -170,12 +193,11 @@ pub(crate) struct Report {
     answer_failed: Option<String>,
 }
 
-/// An extra of a report: its words, whether it goes, and why not when it can't.
+/// An extra of a report: whether it goes, and its hover's words — what it is, or why it can't go.
 struct Extra {
     id: &'static str,
-    /// Its name as the report's page says it went (`Device info`).
+    /// Its name, as the report's page says it went (`Device info`).
     name: &'static str,
-    what: String,
     why: String,
     on: bool,
     fixed: bool,
@@ -209,6 +231,9 @@ impl Report {
             ready: false,
             waiting: VecDeque::new(),
             preview_open: false,
+            marks: Default::default(),
+            folds: Default::default(),
+            heights: Default::default(),
             page: Page::List,
             archived: false,
             answer: String::new(),
@@ -583,7 +608,6 @@ impl Report {
             Extra {
                 id: "system",
                 name: "Device info",
-                what: "Device info".to_owned(),
                 why: if self.system.is_empty() {
                     "the system and the machine".to_owned()
                 } else {
@@ -595,11 +619,8 @@ impl Report {
             Extra {
                 id: "log",
                 name: "The logs",
-                what: match lines {
-                    0 => "The logs (nothing in them yet)".to_owned(),
-                    _ => "The logs".to_owned(),
-                },
                 why: match lines {
+                    0 => "Nothing in them yet".to_owned(),
                     n if n < crate::LOG_LINES => {
                         format!("Its {n} lines; paths and hosts taken out")
                     }
@@ -611,12 +632,10 @@ impl Report {
             Extra {
                 id: "picture",
                 name: "The screenshot",
-                what: if self.picture.is_some() {
-                    "The screenshot".to_owned()
-                } else {
-                    "The screenshot (can't be taken here)".to_owned()
+                why: match self.picture {
+                    Some(_) => "the window only, as it was when this opened".to_owned(),
+                    None => "It can't be taken here".to_owned(),
                 },
-                why: "the window only, as it was when this opened".to_owned(),
                 on: self.draft.picture && self.picture.is_some(),
                 fixed: self.picture.is_none(),
             },
@@ -679,147 +698,152 @@ impl Report {
         let open = self.preview_open;
         let head = div()
             .id("report-preview-head")
-            .px(px(10.))
-            .py(px(6.))
+            .h(px(28.))
             .flex()
             .items_center()
             .gap(px(6.))
             .cursor_pointer()
-            .hover(|s| s.bg(theme::hover()))
-            .when(open, |s| {
-                s.border_b_1().border_color(theme::island_border())
-            })
-            .text_size(px(12.))
+            .text_size(px(tokens::FONT_SIZE_SMALL))
             .text_color(theme::muted())
+            .hover(|s| s.text_color(theme::text()))
             .child(
-                icons::icon(if open { "chevron" } else { "chevron-right" })
-                    .size(px(12.))
-                    .text_color(theme::muted()),
+                icons::icon(if open {
+                    "chevron-down"
+                } else {
+                    "chevron-right"
+                })
+                .size(px(13.))
+                .text_color(theme::muted()),
             )
             .child("Preview what is sent")
             .tip("Paths, hosts and projects are taken out")
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 this.preview_open = !this.preview_open;
+                this.marks.mark(PREVIEW);
+                motion::redraw_after(cx);
                 cx.notify();
             }));
-        let panel = div()
-            .flex()
-            .flex_col()
-            .rounded(px(ROW_RADIUS))
-            .border_1()
-            .border_color(theme::island_border())
-            .bg(theme::panel())
-            .overflow_hidden()
-            .child(head);
-        if !open {
-            return panel;
-        }
-        panel
-            .child(
+        let title = match self.title(cx) {
+            t if t.is_empty() => "(no title yet)".to_owned(),
+            t => t,
+        };
+        let sheet =
+            div().pt(px(4.)).child(
                 div()
-                    .px(px(10.))
-                    .pt(px(8.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(match self.title(cx) {
-                        t if t.is_empty() => "(no title yet)".to_owned(),
-                        t => t,
-                    }),
-            )
-            .child(
-                div()
-                    .px(px(10.))
-                    .pt(px(6.))
+                    .px(px(12.))
+                    .pt(px(9.))
                     .pb(px(10.))
-                    .font_family(theme::code_font())
-                    .text_size(px(11.))
-                    .text_color(theme::muted())
-                    .children(
-                        body.lines()
-                            .map(|l| div().min_h(px(15.)).child(SharedString::from(l.to_owned()))),
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .rounded(px(tokens::RADIUS_MD))
+                    .border_1()
+                    .border_color(theme::island_border())
+                    .bg(theme::card())
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
+                    .child(
+                        div()
+                            .font_family(theme::code_font())
+                            .text_size(px(11.))
+                            .text_color(theme::muted())
+                            .children(body.lines().map(|l| {
+                                div().min_h(px(15.)).child(SharedString::from(l.to_owned()))
+                            })),
                     ),
-            )
+            );
+        let moving = self.marks.recent(PREVIEW);
+        (div().flex().flex_col().mt(px(-2.)).child(head)).children(motion::folding(
+            &self.folds,
+            &self.heights,
+            moving,
+            PREVIEW,
+            open,
+            sheet,
+        ))
     }
 
-    /// The reports sent from here, newest first, with what became of each.
-    /// The top level (Design round 68, A1): Sent · Archived, each report a row — its title and when, then private or
+    /// The top level (Design round 68, A1): Sent and Archived, each report a row — its title and when, then private or
     /// public, its id and what became of it; a click opens it one level down, its menu archives, deletes or copies.
     fn render_list(&self, cx: &mut Context<Self>) -> AnyElement {
+        use components::{Size, icon_button};
         let archived = self.archived;
         let count = |a: bool| self.sent.iter().filter(|s| s.archived == a).count();
-        let tabs = group()
-            .child(
-                chip("reports-sent", format!("Sent {}", count(false)), !archived).on_click(
-                    cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.archived = false;
-                        cx.notify()
-                    }),
-                ),
-            )
-            .child(
-                chip(
-                    "reports-archived",
-                    format!("Archived {}", count(true)),
-                    archived,
-                )
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.archived = true;
+        let tab = |id: &'static str, word: &'static str, of: bool| {
+            components::tab(id, archived == of)
+                .child(components::tab_words(word, Some(count(of))))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.archived = of;
                     cx.notify()
-                })),
-            );
+                }))
+        };
+        let tabs = components::tabs()
+            .child(tab("reports-sent", "Sent", false))
+            .child(tab("reports-archived", "Archived", true));
         let rows = (self.sent.iter().enumerate())
             .filter(|(_, s)| s.archived == archived)
             .map(|(n, s)| {
-                let (id, open_id, menu_id) = (s.id.clone(), s.id.clone(), s.id.clone());
-                let public = !s.url.is_empty();
-                let (frame, entity) = (self.frame.clone(), cx.entity().downgrade());
-                let menu = move |at: gpui::Point<gpui::Pixels>, cx: &mut App| {
-                    let (archive, delete, copy) = (entity.clone(), entity.clone(), menu_id.clone());
-                    let (a_id, d_id) = (menu_id.clone(), menu_id.clone());
-                    frame.menu(
-                        at,
-                        vec![
-                            vec![
-                                MenuItem::new(
-                                    if archived {
-                                        "Move back to Sent"
-                                    } else {
-                                        "Archive"
-                                    },
-                                    move |_, cx| {
-                                        archive
-                                            .update(cx, |r, cx| r.archive(&a_id, !archived, cx))
-                                            .ok();
-                                    },
-                                ),
-                                // Deleted from this list at once: the team keeps theirs (A1's note).
-                                MenuItem::new("Delete", move |_, cx| {
-                                    delete.update(cx, |r, cx| r.delete(&d_id, cx)).ok();
-                                }),
-                            ],
-                            vec![MenuItem::new(format!("Copy {copy}"), {
-                                let copy = copy.clone();
-                                move |_, cx| {
-                                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(
-                                        copy.clone(),
-                                    ))
-                                }
-                            })],
-                        ],
-                        cx,
-                    );
-                };
+                let (id, open_id) = (s.id.clone(), s.id.clone());
+                let menu = row_menu(self.frame.clone(), cx.entity().downgrade(), s);
                 let right = menu.clone();
+                // Archive and ⋯ stand where the time is while the pointer is on the row; the room is theirs at rest too,
+                // so the title never moves.
+                let (glyph, tip) = match archived {
+                    true => ("undo", "Move back to Sent"),
+                    false => ("archive", "Archive"),
+                };
+                let archive = {
+                    let id = id.clone();
+                    icon_button(("report-archive", n), glyph, Size::Inner)
+                        .tip(tip)
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            cx.stop_propagation();
+                            this.archive(&id, !archived, cx)
+                        }))
+                };
+                let more = icon_button(("report-more", n), "ellipsis", Size::Inner)
+                    .tip("More")
+                    .on_click(move |e: &ClickEvent, _, cx| {
+                        cx.stop_propagation();
+                        menu(e.position(), cx)
+                    });
+                let end = div()
+                    .flex_none()
+                    .relative()
+                    .min_w(px(46.))
+                    .h(px(20.))
+                    .flex()
+                    .items_center()
+                    .justify_end()
+                    .child(
+                        div()
+                            .text_size(px(tokens::FONT_SIZE_SMALL))
+                            .text_color(theme::faint())
+                            .group_hover("report-row", |s| s.invisible())
+                            .child(format::short_ago(s.at)),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .top(px(-1.))
+                            .right_0()
+                            .flex()
+                            .gap(px(2.))
+                            .invisible()
+                            .group_hover("report-row", |s| s.visible())
+                            .child(archive)
+                            .child(more),
+                    );
                 div()
                     .id(("report-row", n))
                     .group("report-row")
                     .px(px(10.))
-                    .py(px(7.))
+                    .py(px(8.))
                     .flex()
                     .flex_col()
                     .gap(px(4.))
-                    .rounded(px(ROW_RADIUS))
+                    .rounded(px(tokens::RADIUS_MD))
                     .cursor_pointer()
-                    .hover(|s| s.bg(theme::hover()))
+                    .hover(|s| s.bg(theme::overlay(5)))
                     .child(
                         div()
                             .flex()
@@ -832,51 +856,29 @@ impl Report {
                                 )
                                 .flex_1()
                                 .min_w_0()
+                                .text_size(px(tokens::FONT_SIZE_BODY))
+                                .line_height(px(20.))
+                                .font_weight(FontWeight::MEDIUM)
                                 .text_color(theme::text()),
                             )
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .text_size(px(11.))
-                                    .text_color(theme::faint())
-                                    .child(format::short_ago(s.at)),
-                            )
-                            .child(
-                                artoo_ui_kit::components::icon_button(
-                                    ("report-more", n),
-                                    "ellipsis",
-                                    artoo_ui_kit::components::Size::Inner,
-                                )
-                                .opacity(0.)
-                                .group_hover("report-row", |s| s.opacity(1.))
-                                .tip("More")
-                                .on_click(
-                                    move |e: &ClickEvent, _, cx| {
-                                        cx.stop_propagation();
-                                        menu(e.position(), cx)
-                                    },
-                                ),
-                            ),
+                            .child(end),
                     )
                     .child(
                         div()
+                            .h(px(20.))
                             .flex()
                             .items_center()
-                            .gap(px(6.))
-                            .text_size(px(11.))
+                            .gap(px(8.))
                             .text_color(theme::faint())
-                            .child(
-                                icons::icon(if public { "globe" } else { "lock" })
-                                    .flex_none()
-                                    .size(px(12.)),
-                            )
+                            .child(reach(s))
                             .child(
                                 div()
                                     .flex_none()
                                     .font_family(theme::code_font())
-                                    .child(id.clone()),
+                                    .text_size(px(11.5))
+                                    .child(id),
                             )
-                            .child(state_chip(&s.state)),
+                            .child(state_chip(&said_state(s))),
                     )
                     .on_mouse_down(MouseButton::Right, move |e, _, cx| {
                         cx.stop_propagation();
@@ -886,6 +888,19 @@ impl Report {
                         this.go(Page::Sent(open_id.clone()), cx)
                     }))
             });
+        let rows: Vec<_> = rows.collect();
+        let none = rows.is_empty().then(|| {
+            div()
+                .px(px(10.))
+                .py(px(8.))
+                .text_size(px(tokens::FONT_SIZE_BODY))
+                .text_color(theme::faint())
+                .child(if archived {
+                    "Nothing archived"
+                } else {
+                    "Nothing sent"
+                })
+        });
         div()
             .id("report-list")
             .flex_1()
@@ -895,18 +910,18 @@ impl Report {
             .flex_col()
             .gap(px(2.))
             .p(px(12.))
-            .child(div().pb(px(8.)).flex().child(tabs))
+            .child(tabs.mb(px(6.)))
             .children(rows)
+            .children(none)
             .into_any_element()
     }
 
     /// A report sent, one level down (Design round 68, A3, A4): what became of it and when, what you wrote, what went
-    /// with it; where it is public, the way there. A private one's lock says so.
+    /// with it, and its thread; a private one's lock says so.
     fn render_one(&self, id: &str, cx: &mut Context<Self>) -> AnyElement {
         let Some(s) = self.sent.iter().find(|s| s.id == id) else {
             return div().into_any_element();
         };
-        let url = s.url.clone();
         div()
             .id("report-one")
             .flex_1()
@@ -914,24 +929,26 @@ impl Report {
             .overflow_y_scroll()
             .flex()
             .flex_col()
-            .gap(px(10.))
-            .p(px(14.))
+            .gap(px(8.))
+            .p(px(12.))
             .child(
                 div()
+                    .h(px(20.))
+                    .px(px(2.))
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .text_size(px(12.))
+                    .text_size(px(tokens::FONT_SIZE_SMALL))
                     .text_color(theme::faint())
-                    .when(url.is_empty(), |d| {
-                        d.child(icons::icon("lock").flex_none().size(px(12.)))
-                    })
+                    .when(s.url.is_empty(), |d| d.child(reach(s)))
                     .child(state_chip(&said_state(s)))
                     .child(format!("Sent {}", format::ago(s.at))),
             )
             .child(
                 div()
-                    .text_size(px(14.))
+                    .px(px(2.))
+                    .text_size(px(tokens::FONT_SIZE_LEAD))
+                    .line_height(px(20.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme::text())
                     .child(s.title.clone()),
@@ -939,37 +956,35 @@ impl Report {
             .when(!s.description.is_empty(), |d| {
                 d.child(
                     div()
-                        .text_size(px(13.))
-                        .text_color(theme::text())
+                        .px(px(2.))
+                        .text_size(px(tokens::FONT_SIZE_BODY))
+                        .line_height(px(20.))
+                        .text_color(theme::body())
                         .child(s.description.clone()),
                 )
             })
             .when(!s.with.is_empty(), |d| {
-                d.child(
+                let went = s.with.iter().map(|w| {
                     div()
+                        .h(px(22.))
+                        .px(px(7.))
                         .flex()
-                        .flex_wrap()
-                        .gap(px(6.))
-                        .children(s.with.iter().map(|w| {
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(px(4.))
-                                .px(px(8.))
-                                .h(px(22.))
-                                .rounded_full()
-                                .border_1()
-                                .border_color(theme::island_border())
-                                .text_size(px(12.))
-                                .text_color(theme::muted())
-                                .child(
-                                    icons::icon("check")
-                                        .size(px(12.))
-                                        .text_color(theme::added()),
-                                )
-                                .child(w.clone())
-                        })),
-                )
+                        .items_center()
+                        .gap(px(4.))
+                        .rounded_full()
+                        .border_1()
+                        .border_color(theme::island_border())
+                        .text_size(px(tokens::FONT_SIZE_SMALL))
+                        .text_color(theme::muted())
+                        .child(
+                            icons::icon("check")
+                                .size(px(11.))
+                                .text_color(theme::added()),
+                        )
+                        .child(w.clone())
+                });
+                let row = div().px(px(2.)).pb(px(4.)).flex().flex_wrap().gap(px(4.));
+                d.child(row.children(went))
             })
             // Its thread, the team's answers and yours, and yours to write under them (Design round 68, A3).
             .when(!s.answers.is_empty(), |d| {
@@ -978,68 +993,40 @@ impl Report {
             .into_any_element()
     }
 
-    /// A report's thread as a card: each answer with its face, who and when; then Answer… with your face.
+    /// A report's thread, a card as a discussion's: each answer with its face, who and when; then Answer… with your face.
     fn render_thread(&self, s: &Sent, cx: &mut Context<Self>) -> AnyElement {
-        let face = |letter: &str, team: bool| {
-            div()
-                .flex_none()
-                .size(px(18.))
-                .rounded_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .bg(if team {
-                    theme::info_bg()
-                } else {
-                    theme::hover()
-                })
-                .text_size(px(10.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(if team {
-                    theme::accent_text()
-                } else {
-                    theme::muted()
-                })
-                .child(letter.to_owned())
-        };
         let rows = s.answers.iter().map(|a| {
-            let team = a.from == "team";
+            let name = if a.from == "team" { TEAM } else { "You" };
             div()
                 .flex()
-                .gap(px(8.))
-                .px(px(12.))
-                .py(px(10.))
-                .child(face(if team { "A" } else { "Y" }, team))
+                .gap(px(10.))
+                .pt(px(12.))
+                .px(px(14.))
+                .pb(px(4.))
+                .text_size(px(tokens::FONT_SIZE_BODY))
+                .child(discussion::avatar(name, name != TEAM, 20.))
                 .child(
                     div()
                         .flex_1()
                         .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap(px(2.))
                         .child(
                             div()
+                                .h(px(20.))
                                 .flex()
                                 .items_center()
-                                .gap(px(6.))
-                                .text_size(px(13.))
-                                .child(
-                                    div()
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .text_color(theme::text())
-                                        .child(if team { "Artoo team" } else { "You" }),
-                                )
+                                .gap(px(8.))
+                                .child(div().font_weight(FontWeight::MEDIUM).child(name))
                                 .children((a.at > 0).then(|| {
                                     div()
-                                        .text_size(px(12.))
+                                        .text_size(px(tokens::FONT_SIZE_SMALL))
                                         .text_color(theme::faint())
-                                        .child(format::ago(a.at))
+                                        .child(format::short_ago(a.at))
                                 })),
                         )
                         .child(
                             div()
-                                .text_size(px(13.))
-                                .text_color(theme::text())
+                                .line_height(px(20.))
+                                .text_color(theme::body())
                                 .child(a.body.clone()),
                         ),
                 )
@@ -1047,27 +1034,41 @@ impl Report {
         let active = self.focus == Focus::Answer;
         let answer = div()
             .id("report-answer")
+            .mt(px(6.))
+            .pl(px(14.))
+            .pr(px(8.))
+            .py(px(6.))
             .flex()
             .items_start()
-            .gap(px(8.))
-            .px(px(12.))
-            .py(px(8.))
+            .gap(px(10.))
             .border_t_1()
             .border_color(theme::island_border())
             .cursor_text()
-            .child(face("Y", false))
+            .child(
+                div()
+                    .flex_none()
+                    .h(px(28.))
+                    .flex()
+                    .items_center()
+                    .child(discussion::avatar("You", true, 18.)),
+            )
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_size(px(13.))
+                    .py(px(4.))
+                    .text_size(px(tokens::FONT_SIZE_BODY))
+                    .line_height(px(20.))
                     .child(self.field_look(&self.answer, active, "Answer…", cx)),
             )
             .when(self.answering, |d| {
                 d.child(
                     div()
                         .flex_none()
-                        .text_size(px(12.))
+                        .h(px(28.))
+                        .flex()
+                        .items_center()
+                        .text_size(px(tokens::FONT_SIZE_SMALL))
                         .text_color(theme::faint())
                         .child("Sending…"),
                 )
@@ -1076,10 +1077,10 @@ impl Report {
         div()
             .flex()
             .flex_col()
-            .rounded(px(8.))
+            .rounded(px(tokens::RADIUS_MD))
             .border_1()
             .border_color(theme::island_border())
-            .bg(theme::panel())
+            .bg(theme::card())
             .children(rows)
             .child(answer)
             .children(self.answer_failed.clone().map(|why| {
@@ -1193,34 +1194,33 @@ impl Render for Report {
         let typing = self.frame.tool_typing(ID, cx);
         let label = |text: &'static str| {
             div()
-                .text_size(px(12.))
-                .font_weight(FontWeight::MEDIUM)
+                .h(px(20.))
+                .flex()
+                .items_center()
+                .text_size(px(tokens::FONT_SIZE_SMALL))
                 .text_color(theme::muted())
                 .child(text)
         };
+        // A field under its label, the kit's frame; the description's is taller and grows with its words.
         let field =
             |id: &'static str, focus: Focus, text: &str, placeholder: &'static str, tall: bool| {
                 let active = typing && self.focus == focus;
-                div()
-                    .id(id)
-                    .px(px(10.))
-                    .py(px(6.))
-                    .when(tall, |s| s.min_h(px(120.)))
-                    .flex()
-                    .items_start()
-                    .rounded(px(ROW_RADIUS))
-                    .border_2()
-                    .border_color(if active {
-                        theme::focus()
-                    } else {
-                        theme::island_border()
+                components::field_frame(id, active, tokens::CONTROL_HEIGHT)
+                    .when(tall, |s| {
+                        (s.h_auto().min_h(px(96.)))
+                            .items_start()
+                            .pt(px(7.))
+                            .pb(px(7.))
                     })
-                    .bg(theme::base())
-                    .cursor_text()
                     .on_click(
                         cx.listener(move |this, _: &ClickEvent, _, cx| this.set_focus(focus, cx)),
                     )
-                    .child(self.field_look(text, active, placeholder, cx))
+                    .child(div().flex_1().min_w_0().child(self.field_look(
+                        text,
+                        active,
+                        placeholder,
+                        cx,
+                    )))
             };
         let mut body: Vec<AnyElement> = Vec::new();
         if let Some(Ok(id)) = &self.said {
@@ -1266,7 +1266,7 @@ impl Render for Report {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(4.))
+                    .gap(px(6.))
                     .child(label("Title"))
                     .child(field(
                         "report-title",
@@ -1281,7 +1281,7 @@ impl Render for Report {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(4.))
+                    .gap(px(6.))
                     .child(label("What happened"))
                     .child(field(
                         "report-description",
@@ -1298,7 +1298,7 @@ impl Render for Report {
                     .flex_col()
                     .gap(px(2.))
                     // The build always goes, not shown (Design round 68, A2).
-                    .child(label("Sent with it"))
+                    .child(label("Sent with it").mb(px(4.)))
                     .children(self.extras().into_iter().map(|e| extra_row(e, cx)))
                     .into_any_element(),
             );
@@ -1315,41 +1315,28 @@ impl Render for Report {
         }
         let writing = !matches!(self.said, Some(Ok(_)));
         let relay = crate::relay().is_some();
+        // The other way at the left, Send at the right (Design round 68, A2).
         let foot = writing.then(|| {
+            let send = match (relay, self.sending) {
+                (_, true) => "Sending…",
+                (true, false) => "Send",
+                (false, false) => "Open in the browser",
+            };
             div()
                 .flex()
-                .flex_col()
-                .gap(px(8.))
-                .px(px(12.))
-                .py(px(10.))
-                .border_t_1()
-                .border_color(theme::island_border())
-                .child(
-                    div()
-                        .flex()
-                        .justify_end()
-                        .gap_2()
-                        .when(relay, |s| {
-                            s.child(
-                                bar_button("report-browser", "Open in the browser", "", false)
-                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                        this.in_browser(cx)
-                                    })),
-                            )
-                        })
-                        .child(
-                            bar_button(
-                                "report-send",
-                                match (relay, self.sending) {
-                                    (_, true) => "Sending…",
-                                    (true, false) => "Send",
-                                    (false, false) => "Open in the browser",
-                                },
-                                "⌘↵",
-                                true,
-                            )
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.send(cx))),
+                .items_center()
+                .when(relay, |s| {
+                    s.child(
+                        bar_button("report-browser", "Open in the browser", "", false).on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| this.in_browser(cx)),
                         ),
+                    )
+                })
+                .child(div().flex_1())
+                .child(
+                    bar_button("report-send", send, "", true)
+                        .tip(keys::text("Send  ⌘↵").into_owned())
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.send(cx))),
                 )
         });
         div()
@@ -1365,12 +1352,63 @@ impl Render for Report {
                     .overflow_y_scroll()
                     .flex()
                     .flex_col()
-                    .gap(px(14.))
-                    .p(px(12.))
+                    .gap(px(12.))
+                    .p(px(14.))
                     .children(body),
             )
             .children(foot.map(|foot| tool_foot().child(foot)))
     }
+}
+
+/// The team, as its answers are signed.
+const TEAM: &str = "Artoo team";
+
+/// What opens a report's menu at a point.
+type OpenMenu = Rc<dyn Fn(gpui::Point<gpui::Pixels>, &mut App)>;
+
+/// Report `s`'s menu, from its row or its page's head: Archive or back, Delete — from this list at once, the team keeps
+/// theirs —, and its id copied (Design round 68, A1).
+fn row_menu(frame: Rc<dyn Frame>, report: gpui::WeakEntity<Report>, s: &Sent) -> OpenMenu {
+    let (id, archived) = (s.id.clone(), s.archived);
+    Rc::new(move |at, cx| {
+        let (archive, delete) = (report.clone(), report.clone());
+        let (a_id, d_id, copied) = (id.clone(), id.clone(), id.clone());
+        let (glyph, word) = match archived {
+            true => ("undo", "Move back to Sent"),
+            false => ("archive", "Archive"),
+        };
+        let archive = MenuItem::new(word, move |_, cx| {
+            (archive.update(cx, |r, cx| r.archive(&a_id, !archived, cx))).ok();
+        });
+        let delete = MenuItem::new("Delete", move |_, cx| {
+            delete.update(cx, |r, cx| r.delete(&d_id, cx)).ok();
+        });
+        let copy = MenuItem::new(format!("Copy {id}"), move |_, cx| {
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(copied.clone()))
+        });
+        let groups = vec![
+            vec![archive.icon(glyph), delete.icon("trash")],
+            vec![copy.icon("copy")],
+        ];
+        frame.menu(at, groups, cx)
+    })
+}
+
+/// Whether a report is public or private, as a glyph with its words in its hover.
+fn reach(s: &Sent) -> AnyElement {
+    let (glyph, said) = match s.url.is_empty() {
+        true => ("lock", "Private: the team has it"),
+        false => ("globe", "Public: its answers show here"),
+    };
+    div()
+        .id(SharedString::from(format!("report-reach-{}", s.id)))
+        .flex_none()
+        .w(px(14.))
+        .flex()
+        .justify_center()
+        .child(icons::icon(glyph).size(px(12.)).text_color(theme::faint()))
+        .tip(said)
+        .into_any_element()
 }
 
 /// The page shown of `page`: with nothing sent yet the form is the top level; a report deleted, the list again.
@@ -1392,17 +1430,11 @@ fn state_chip(state: &str) -> gpui::Div {
         state => state.chars(),
     };
     let first = words.next().map(|c| c.to_uppercase().collect::<String>());
-    div()
-        .flex_none()
+    artoo_ui_kit::discussion::badge()
         .px(px(6.))
-        .h(px(18.))
-        .flex()
-        .items_center()
-        .rounded(px(4.))
         .border_1()
-        .border_color(theme::island_border())
-        .text_size(px(11.))
-        .text_color(theme::muted())
+        .border_color(theme::border())
+        .text_color(theme::body())
         .child(format!("{}{}", first.unwrap_or_default(), words.as_str()))
 }
 
@@ -1438,46 +1470,34 @@ fn note(icon: &'static str, tone: gpui::Rgba, text: String) -> gpui::Div {
         .px(px(10.))
         .py(px(8.))
         .rounded(px(ROW_RADIUS))
-        .border_l(px(3.))
-        .border_color(tone)
         .bg(gpui::Rgba { a: 0.12, ..tone })
         .text_size(px(12.))
         .child(icons::icon(icon).size(px(14.)).mt(px(1.)).text_color(tone))
         .child(div().flex_1().min_w_0().child(text))
 }
 
-/// One extra with its box; one that cannot go is greyed.
+/// One extra with its box; one that cannot go is greyed, its hover saying why.
 fn extra_row(e: Extra, cx: &mut Context<Report>) -> impl IntoElement + use<> {
     let id = e.id;
     div()
         .id(SharedString::from(format!("report-extra-{id}")))
-        .py(px(4.))
+        .h(px(28.))
         .flex()
-        .items_start()
+        .items_center()
         .gap(px(8.))
-        .text_size(px(12.))
+        .text_size(px(tokens::FONT_SIZE_BODY))
+        .text_color(if e.fixed {
+            theme::faint()
+        } else {
+            theme::body()
+        })
         .when(!e.fixed, |s| {
             s.cursor_pointer()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.toggle_extra(id, cx)))
         })
-        .child(
-            artoo_ui_kit::components::checkbox(e.on)
-                .mt(px(2.))
-                .when(e.fixed, artoo_ui_kit::components::off),
-        )
-        .child(
-            div().flex_1().min_w_0().flex().flex_col().child(
-                div()
-                    .text_color(if e.fixed && !e.on {
-                        theme::faint()
-                    } else {
-                        theme::text()
-                    })
-                    .child(e.what),
-            ),
-        )
-        // Why it goes, in its long hover only (the owner, 2026-12-03: less to read).
+        .child(components::checkbox(e.on).when(e.fixed, components::off))
+        .child(e.name)
         .tip(e.why)
 }
 

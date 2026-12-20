@@ -973,6 +973,7 @@ impl Workspace {
                 "Send now",
                 Act::new(move |this, _, cx| this.send_draft_now(id, cx)),
             )
+            .icon("send")
         } else {
             Entry::off("Send now: GitHub sends it with the review")
         };
@@ -1692,6 +1693,8 @@ impl artoo_requests_api::DiscussionsHost for DiscussionsHost {
                 rich: false,
                 github: false,
                 agents: Default::default(),
+                at: None,
+                base: None,
             };
         };
         let this = tab.read(cx);
@@ -1700,6 +1703,8 @@ impl artoo_requests_api::DiscussionsHost for DiscussionsHost {
             rich: this.settings.rich_comments,
             github: this.on_github(),
             agents: this.draft_agents(cx),
+            at: this.thread_at,
+            base: this.link_base().map(str::to_owned),
         }
     }
 }
@@ -1735,6 +1740,7 @@ pub(super) fn acts_of(this: WeakEntity<Workspace>) -> Acts {
             Act::NoteMenu { thread, note, at } => this.note_menu(thread, note, at, cx),
             Act::ReplyMentioning { thread, login } => this.reply_mentioning(thread, &login, cx),
             Act::ShowThread(ix) => this.show_thread(ix, cx),
+            Act::DeleteNote { thread, note } => this.ask_delete_note(thread, note, cx),
             Act::ParagraphNote(k) => this.start_paragraph_note(k, cx),
             Act::EditTitle => this.start_title_edit(cx),
             Act::EditDescription => this.start_description_edit(cx),

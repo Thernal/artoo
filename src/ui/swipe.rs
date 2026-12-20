@@ -1,5 +1,5 @@
 //! Back as a gesture (Design round 67, C1 with C1d, approved 2026-12-09; DESKTOP-GAP 17): no back button and no ‹ ›.
-//! Two fingers swipe right on a page to go back, left to go forward; ⌘[ and ⌘] and a mouse's side buttons too. The
+//! Two fingers swipe right on a page to go back, left to go forward, and right over a tool window to leave its level; ⌘[ and ⌘] and a mouse's side buttons too. The
 //! frame, its header and the menu stay; only the page's content follows the fingers, with resistance, `MOST` at most,
 //! and a light grows along the page's edge with the pull, bright at the point of no return. Let go there (or flick):
 //! the content fades out where it stands in 50 ms and the page gone to settles in from 8 px in 180 ms; short of it,
@@ -33,6 +33,14 @@ const IN: Duration = Duration::from_millis(180);
 const FROM: f32 = 8.;
 /// Short of the point: the way back.
 const BACK: Duration = Duration::from_millis(200);
+
+/// What the fingers are over: the page, or the tool window beside it, where back goes from the level open to its list
+/// (the owner, 2026-12-20: no ‹ in its head).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Over {
+    Page,
+    Tool,
+}
 
 /// One swipe and what it leaves moving.
 #[derive(Default)]
@@ -143,10 +151,23 @@ impl Swipe {
 
 impl Workspace {
     /// Whether there is somewhere to go: back (`true`) or forward. A pinned page shown for another tab goes back to it.
-    fn can_go(&self, back: bool) -> bool {
-        match back {
-            true => self.host().is_some() || self.nav.can_back(),
-            false => self.nav.can_forward(),
+    fn can_go(&self, over: Over, back: bool, cx: &App) -> bool {
+        match (over, back) {
+            (Over::Tool, back) => back && self.tool_back(cx).is_some(),
+            (Over::Page, true) => self.host().is_some() || self.nav.can_back(),
+            (Over::Page, false) => self.nav.can_forward(),
+        }
+    }
+
+    /// The fingers let go past the point, or a mouse's side button pressed, over the page or a tool window: one with no
+    /// level open leaves it to the page.
+    fn swiped(&mut self, over: Over, back: bool, cx: &mut Context<Self>) {
+        match self.tool_back(cx).filter(|_| over == Over::Tool && back) {
+            Some(up) => {
+                up(cx);
+                cx.notify()
+            }
+            None => self.swipe_go(back, cx),
         }
     }
 
@@ -159,11 +180,19 @@ impl Workspace {
         }
     }
 
-    /// The page's content, `body`, under the gesture: it follows a sideways swipe, its edge lit with the pull; a
-    /// mouse's side buttons go back and forward.
-    pub(super) fn swipe_frame(&self, body: AnyElement, cx: &mut Context<Self>) -> AnyElement {
-        let look = self.swipe.borrow_mut().look();
-        let swipe = self.swipe.clone();
+    /// The content of the page or a tool window, `body`, under the gesture: it follows a sideways swipe, its edge lit
+    /// with the pull; a mouse's side buttons go back and forward.
+    pub(super) fn swipe_frame(
+        &self,
+        over: Over,
+        body: AnyElement,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let swipe = match over {
+            Over::Page => self.swipe.clone(),
+            Over::Tool => self.tool_swipe.clone(),
+        };
+        let look = swipe.borrow_mut().look();
         let this = cx.weak_entity();
         let moving = look.moving;
         // Under the content, so its listener runs first as a scroll comes in and last as it goes out.
@@ -177,7 +206,7 @@ impl Workspace {
             move |_, hitbox, window, _| {
                 window.on_mouse_event(move |e: &ScrollWheelEvent, phase, window, cx| {
                     if hitbox.should_handle_scroll(window) {
-                        on_wheel(&swipe, &this, e, phase, window, cx);
+                        on_wheel(over, &swipe, &this, e, phase, window, cx);
                     }
                 });
             },
@@ -212,7 +241,10 @@ impl Workspace {
             }
         });
         div()
-            .id("swipe")
+            .id(match over {
+                Over::Page => "swipe",
+                Over::Tool => "swipe-tool",
+            })
             .relative()
             .flex_1()
             .min_w_0()
@@ -221,11 +253,11 @@ impl Workspace {
             .flex_col()
             .on_mouse_down(
                 MouseButton::Navigate(NavigationDirection::Back),
-                cx.listener(|this, _, _, cx| this.swipe_go(true, cx)),
+                cx.listener(move |this, _, _, cx| this.swiped(over, true, cx)),
             )
             .on_mouse_down(
                 MouseButton::Navigate(NavigationDirection::Forward),
-                cx.listener(|this, _, _, cx| this.swipe_go(false, cx)),
+                cx.listener(move |this, _, _, cx| this.swiped(over, false, cx)),
             )
             .child(hook)
             .child(
@@ -327,6 +359,7 @@ impl Swipe {
 /// A trackpad's scroll over the page. Coming in (capture): a swipe's start, and a pull's steps and its end, which
 /// nothing under it scrolls. Going out (bubble): what nothing under it took decides the swipe's way.
 fn on_wheel(
+    over: Over,
     swipe: &Rc<RefCell<Swipe>>,
     this: &WeakEntity<Workspace>,
     e: &ScrollWheelEvent,
@@ -343,7 +376,7 @@ fn on_wheel(
     if phase == DispatchPhase::Bubble {
         let claimed = artoo_ui_kit::swipe::take();
         let can = |dir: f32| {
-            this.read_with(cx, |this, _| this.can_go(dir > 0.))
+            this.read_with(cx, |this, cx| this.can_go(over, dir > 0., cx))
                 .unwrap_or(false)
         };
         if swipe.borrow_mut().going(dx, dy, claimed, can) {
@@ -362,7 +395,8 @@ fn on_wheel(
         Step::Pass => return,
         Step::Took | Step::Back => {}
         Step::Go(dir) if cx.reduce_motion() => {
-            this.update(cx, |this, cx| this.swipe_go(dir > 0., cx)).ok();
+            this.update(cx, |this, cx| this.swiped(over, dir > 0., cx))
+                .ok();
         }
         Step::Go(dir) => {
             let travel = swipe.borrow().travel;
@@ -376,7 +410,7 @@ fn on_wheel(
                         s.out = None;
                         s.settle = Some((Instant::now(), dir));
                     }
-                    this.swipe_go(dir > 0., cx);
+                    this.swiped(over, dir > 0., cx);
                     cx.notify();
                 })
                 .ok();

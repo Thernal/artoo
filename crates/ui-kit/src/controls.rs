@@ -537,7 +537,7 @@ pub fn rows_heading(text: &str) -> Div {
 pub fn tool_foot() -> Div {
     div()
         .flex_none()
-        .px(px(14.))
+        .px(px(12.))
         .py(px(10.))
         .border_t_1()
         .border_color(theme::island_border())

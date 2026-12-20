@@ -372,9 +372,11 @@ pub(crate) fn acts(requests: &Entity<Requests>, tab: artoo_requests_api::TabActs
         Act::FoldCard(id) => {
             if let Some(requests) = requests.upgrade() {
                 requests.update(cx, |rq, cx| {
+                    rq.page.folding.marks.mark(id.clone());
                     if !rq.page.folded.remove(&id) {
                         rq.page.folded.insert(id);
                     }
+                    artoo_ui_kit::motion::redraw_after(cx);
                     cx.notify();
                 });
             }

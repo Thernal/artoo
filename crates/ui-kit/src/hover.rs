@@ -277,6 +277,17 @@ pub fn cut_with(
     cut_shown(id, shown, text.clone(), text, 1, CutAt::End)
 }
 
+/// `cut_with` clamped to `lines` lines.
+pub fn cut_to_with(
+    id: impl Into<ElementId>,
+    text: impl Into<SharedString>,
+    shown: impl IntoElement,
+    lines: usize,
+) -> gpui::Stateful<gpui::Div> {
+    let text: SharedString = text.into();
+    cut_shown(id, shown, text.clone(), text, lines, CutAt::End)
+}
+
 /// A name — a branch, a file without its folders — cut in its middle to its room, so names that start
 /// alike keep the endings they differ by: `feature/AND-2041-log…ogin-state` (#184).
 pub fn name(id: impl Into<ElementId>, text: impl Into<SharedString>) -> gpui::Stateful<gpui::Div> {

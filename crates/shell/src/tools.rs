@@ -147,29 +147,28 @@ fn window(view: ToolView, place: Place, close: OnClose) -> impl IntoElement {
                 .child(
                     div()
                         .flex_none()
-                        .h(px(38.))
+                        // 44 with the frame's own edge over it: its rule in line with the page's (The Design's `.tw-h`).
+                        .h(px(43.))
                         .pl(px(14.))
                         .pr(px(8.))
                         .flex()
                         .items_center()
-                        .gap_2()
+                        .gap(px(6.))
                         .border_b_1()
                         .border_color(theme::island_border())
-                        .when(view.level.is_some() || view.head.is_some(), |s| {
-                            s.pl(px(6.))
-                        })
+                        .when(view.head.is_some(), |s| s.pl(px(6.)))
                         .child(match (view.head, view.level) {
                             // The tool's own head: the Agents window's open chat (Design round 75 D1).
                             (Some(head), _) => {
                                 div().flex_1().min_w_0().flex().items_center().child(head)
                             }
-                            // A level open: back, then its name (Design round 68, A1).
-                            (None, Some(level)) => level_head(level),
+                            // A level open: the window's title, then its name (Design round 68, A1).
+                            (None, Some(level)) => level_head(view.title, level),
                             (None, None) => div()
                                 .flex_1()
                                 .min_w_0()
                                 .flex()
-                                .items_baseline()
+                                .items_center()
                                 .gap(px(6.))
                                 // A long one (`Search in` a repository's name) is cut, its whole in its hover.
                                 .child(
@@ -178,10 +177,12 @@ fn window(view: ToolView, place: Place, close: OnClose) -> impl IntoElement {
                                         .min_w_0()
                                         .font_weight(FontWeight::SEMIBOLD),
                                 )
-                                .children(
-                                    view.count
-                                        .map(|c| hover::cut("count", c).text_color(theme::faint())),
-                                ),
+                                .children(view.count.map(|c| {
+                                    hover::cut("count", c)
+                                        .text_size(px(12.))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(theme::muted())
+                                })),
                         })
                         .children(view.actions)
                         .child(close),
@@ -206,35 +207,63 @@ fn window(view: ToolView, place: Place, close: OnClose) -> impl IntoElement {
     )
 }
 
-/// A level's head: a back chevron, ⌘[ in its tooltip, then the level's glyph and name, cut when long.
-fn level_head(level: artoo_shell_api::Level) -> gpui::Div {
+/// A level's head, a path as the page bar's: the window's title, quiet, a click back to it; then where you are, its glyph
+/// and its name, cut where the head is narrow — the name in its middle, the title last.
+fn level_head(title: gpui::SharedString, level: artoo_shell_api::Level) -> gpui::Div {
     use artoo_ui_kit::hover::Hover;
-    let back = level.back.clone();
+    let artoo_shell_api::Level {
+        name,
+        icon,
+        place,
+        back,
+    } = level;
+    let glyph = match icon {
+        Some(icon) => Some(
+            icons::icon(icon)
+                .flex_none()
+                .size(px(13.))
+                .text_color(theme::muted())
+                .into_any_element(),
+        ),
+        None if place => {
+            let file = name.rsplit_once(':').map_or(name.as_str(), |(f, _)| f);
+            Some(icons::file_icon(file, 13.))
+        }
+        None => None,
+    };
     div()
         .flex_1()
         .min_w_0()
         .flex()
         .items_center()
-        .gap(px(6.))
+        .gap(px(4.))
         .child(
-            artoo_ui_kit::components::icon_button(
-                "tool-level-back",
-                "chevron-left",
-                artoo_ui_kit::components::Size::Inner,
-            )
-            .tip(keys::text("Back  ⌘[").into_owned())
-            .on_click(move |_: &ClickEvent, _, cx| back(cx)),
-        )
-        .children(level.icon.map(|icon| {
-            icons::icon(icon)
+            div()
+                .id("tool-level-back")
                 .flex_none()
-                .size(px(14.))
                 .text_color(theme::muted())
-        }))
+                .cursor_pointer()
+                .hover(|s| s.text_color(theme::accent_text()))
+                .child(title)
+                .tip(keys::text("Back  ⌘[").into_owned())
+                .on_click(move |_: &ClickEvent, _, cx| back(cx)),
+        )
         .child(
-            hover::cut("tool-level", level.name)
+            icons::icon("chevron-right")
+                .flex_none()
+                .size(px(12.))
+                .text_color(theme::muted()),
+        )
+        .children(glyph.map(|glyph| div().flex_none().mr(px(2.)).child(glyph)))
+        .child(
+            hover::name("tool-level", name)
                 .flex_shrink(1.)
                 .min_w_0()
-                .font_weight(FontWeight::SEMIBOLD),
+                .when(!place, |s| s.font_weight(FontWeight::SEMIBOLD))
+                .when(place, |s| {
+                    s.font_family(theme::code_font())
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_size(px(12.))
+                }),
         )
 }

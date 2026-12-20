@@ -246,10 +246,16 @@ impl Review {
         let base = self.list_base();
         let rows = rows.start + base..rows.end + base;
         let height = f32::from(self.diff_list.viewport_bounds().size.height);
-        let fit = (height / f32::from(px(self.row_height()))).floor() as usize;
+        // A section just opened is not laid out yet: a third of a usual page over the rows, or the first of them went
+        // under the file's head, which stays in view.
+        let laid_out = height > 0.;
+        let fit = match laid_out {
+            true => (height / f32::from(px(self.row_height()))).floor() as usize,
+            false => 24,
+        };
         let top = self.diff_list.logical_scroll_top().item_ix;
         // The top row may be cut, and threads are taller than a code row: keep a margin.
-        if fit > 6 && rows.start > top && rows.end + 3 <= top + fit {
+        if laid_out && fit > 6 && rows.start > top && rows.end + 3 <= top + fit {
             return;
         }
         self.diff_list.scroll_to(gpui::ListOffset {

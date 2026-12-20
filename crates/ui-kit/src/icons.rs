@@ -693,6 +693,13 @@ const ICONS: &[(&str, &str)] = &[
         "circle-x",
         lucide!(r#"<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>"#),
     ),
+    // `unfold`'s way back: what it opened folds again.
+    (
+        "fold",
+        lucide!(
+            r#"<path d="M12 22v-6"/><path d="M12 8V2"/><path d="M4 12H2"/><path d="M10 12H8"/><path d="M16 12h-2"/><path d="M22 12h-2"/><path d="m15 19-3-3-3 3"/><path d="m15 5-3 3-3-3"/>"#
+        ),
+    ),
     // A run of unchanged lines folded away: a click opens it.
     (
         "unfold",

@@ -873,12 +873,16 @@ pub type OnHead = Rc<dyn Fn(&App) -> Option<AnyElement>>;
 /// A tool window's head's actions (`Tool::actions`), asked as it is drawn: it reads its own state, never the tab.
 pub type OnActions = Rc<dyn Fn(&App) -> Vec<AnyElement>>;
 
-/// A level of a tool window open under its list (Design round 68, A1): the head reads a back chevron and its name in
-/// place of the title; the chevron, or ⌘[ while the window has the keyboard, goes back.
+/// A level of a tool window open under its list (Design round 68, A1): the head reads the window's title, then its name,
+/// as the page bar's path does (no ‹ anywhere: the owner, 2026-12-20); a click on the title, two fingers swiped right
+/// over the window, or ⌘[ while it has the keyboard, goes back.
 pub struct Level {
     pub name: String,
     /// A glyph before its name (`message` for a general discussion).
     pub icon: Option<&'static str>,
+    /// Its name is a place, `LoginScreen.kt:31`: in the code face, cut in its middle, its file's icon before it where
+    /// `icon` is none.
+    pub place: bool,
     pub back: Rc<dyn Fn(&mut App)>,
 }
 

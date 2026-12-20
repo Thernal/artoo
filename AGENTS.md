@@ -98,6 +98,11 @@ formed from the app; when the owner asks for a change the design does not draw, 
   style only colours or shows (`visible`).
 - **A tool window's key runs after the tab's update** (`Workspace::tool_key`, `window.defer`): the tab is updated while
   it dispatches the key, and a tool that reads it then (`Frame::places`) aborts the app (artoo-reports #22).
+- **A tool window's head is a path** (The Design's 85–100, `artoo_shell::tools`, `Tool::level`): 44 px with the frame's
+  edge, the name with its count, then its own glyphs and ✕; one level down `Discussions › LoginState.kt:8`
+  (`Level.place` in the code face), the name before it the way back, no ‹ (the owner, 2026-12-20). ⌘[ goes up a level
+  while the window has the keyboard, two fingers while the pointer is over it (`swipe::Over::Tool`, `tool_back`). It
+  opens 340 wide; a saved 320, the old width, is read as never set.
 - **What a project lacks** (#210, `src/ui/spaces.rs`): `Workspace::missing` says what a space needs that the project
   has not (git, a remote, a token). Git and a remote are no longer a menu row's grey line: the space opens and
   `missing_page` fills its middle, the path showing its name alone (`render_bars`); a missing token keeps its line
@@ -254,7 +259,7 @@ formed from the app; when the owner asks for a change the design does not draw, 
   and the Inbox's state (`notices`, `inbox`). Its views draw
   from it, a click asking the tab a `requests::Act`: the request's bar pieces (`bar`), Overview and the line over
   Commits and Changes (`page`), the Discussions window (`discussions`: their own tool window, in a request's page, what
-  it is drawn with the tab's `DiscussionsHost`, ↑ ↓ `Act::StepThread`), Merge's card (`merging`: Merge ▾'s menu under the bar, Design round 86 C1), Submit review
+  it is drawn with the tab's `DiscussionsHost`, ↑ ↓ `Act::StepThread`; a card a discussion, its first words on two lines by `coded`, which cuts words with code in them where gpui cuts by one font; a general one and a resolved one open one level down, its middle behind a band that says how many), Merge's card (`merging`: Merge ▾'s menu under the bar, Design round 86 C1), Submit review
   (`submit`), the New merge request form (`create`), who and which emoji a token completes to (`complete`), the
   list (`list`: its groups and folds, the picked one's preview read, the rows, bands, preview, why none is listed,
   the banner while it cannot be read); a card's text keeps its own caret (`area`). The tab gives each what it
@@ -532,11 +537,13 @@ formed from the app; when the owner asks for a change the design does not draw, 
   before its time (`GitLab · 6 min ago`); new rows first, then `Read`; Filter ⌘F in the bar, as a list's.
 - **A toast reads top to bottom** (#198, `artoo_ui_kit::toast`): who raised it and what happened (`Jira · Assigned to
   you`, `Words::source` — a notice's source by its kind, the requests' named by their host), the item under it
-  (`Toast::about`), then its actions — one on the words' row, two under the words with the main one first and filled
-  (Design round 68, C1 and C2), its keys in their tooltips: its button, `⌥↵` on the newest (`OpenToast`, a field with a caret keeps the
+  (`Toast::about`), then its actions — one on the words' row, two under the words with the main one first and filled,
+  one longer than twelve letters under them too (Design round 68, C1, C2 and C4), every other one outlined (the owner,
+  2026-12-20), its keys in their tooltips: its button, `⌥↵` on the newest (`OpenToast`, a field with a caret keeps the
   key), `⌘Z` on the newest Undo instead (`UndoToast`, #191), `⋯` on a notice: `Turn off banners for <kind>`, answered `… are off` with Undo, and Notification settings… —;
-  ✕ in the corner; its time runs unseen, held while the pointer is on it. Under the page bar, clear of the right
-  stripe; the tab's menu draws over it.
+  ✕ in the corner; its time runs unseen, held while the pointer is on it. What it is about is bold (`Words::lead`,
+  `Words::naming`). At the window's bottom right, clear of the right stripe; several are a deck, their count at its
+  corner; the tab's menu draws over it.
 - **Links** (#162; what a page is on the host, or why none, its owner's — `Pages::link`, `Pages::called`: a request's
   the requests', a branch's, a commit's and a comparison's the branches', a file's and a folder's Code's, the Inbox's
   its notice picked, #171 phase 8 —; the menus and ⌥⇧⌘C the tab's, `ui/share.rs`): what has a page on the host
@@ -585,7 +592,8 @@ formed from the app; when the owner asks for a change the design does not draw, 
   `Input::Reactions`.
 - **Overview's discussions** (#241, Design round 46; `crates/requests/src/cards.rs`, `src/ui/overview.rs`): a
   section after the description — a card per open discussion and pending comment (who and when, its chevron folding
-  it to two lines, the first and the last note with `N more`, the place with `Changed`/`Line gone` and whose turn),
+  it to two lines, the first and the last note with `N more comments` between, a band that opens them in place with motion
+  (`PageFresh.folding`), the place with `Changed`/`Line gone` and whose turn),
   `N resolved`, then the line's composer, kept with `No discussions yet.` too. That composer is a `Compose` on
   `Target::Request` with no path (`Compose::overview`) — drawn idle until a press on it —, posted as a comment on
   the request, or pending (`Change::CommentDraft`, GitLab's alone: GitHub offers no Add to review there); ⇥ makes

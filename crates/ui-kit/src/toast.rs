@@ -23,7 +23,11 @@ const SHOWN: Duration = Duration::from_secs(6);
 const MOST: usize = 4;
 /// Every toast's width, and its mark's slot.
 const WIDTH: f32 = 360.;
-const MARK: f32 = 24.;
+const MARK: f32 = 20.;
+/// A line of a toast, its words' and its body's.
+const LINE: f32 = 20.;
+/// The longest action that stands on the words' row, in letters (`Undo`, `Settings`).
+const SHORT: usize = 12;
 
 /// What a toast's mark says: the tone is the glyph, never a stripe (round 40).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -97,9 +101,9 @@ pub struct Words {
     pub more_tip: Option<SharedString>,
     /// Work under way (`Reverting !412…`): a spinner in the mark, its time not running until it is settled.
     pub working: bool,
-    /// How many bytes of the text, from its start, name what it is about, in bold (The Design's `<b>!412</b> moved
-    /// to Release 2.5`).
-    pub lead: usize,
+    /// The part of the text that names what it is about, in bold (The Design's `<b>!412</b> moved to Release 2.5`,
+    /// `Pushing <b>feature/login-state</b>…`).
+    pub bold: std::ops::Range<usize>,
 }
 
 /// One fact of a toast's body: a glyph before it, or drawn as a pill.
@@ -153,7 +157,16 @@ impl Words {
     /// The first `bytes` of the text in bold: what it is about (`!412` moved to Release 2.5).
     pub fn lead(self, bytes: usize) -> Self {
         Self {
-            lead: bytes,
+            bold: 0..bytes,
+            ..self
+        }
+    }
+
+    /// `name`, where the text says it, in bold.
+    pub fn naming(self, name: &str) -> Self {
+        let at = self.text.find(name).unwrap_or(self.text.len());
+        Self {
+            bold: at..(at + name.len()).min(self.text.len()),
             ..self
         }
     }
@@ -711,14 +724,14 @@ fn facts_row(facts: &[Fact]) -> gpui::Div {
 
 fn tone_ink(tone: Tone) -> Rgba {
     match tone {
-        Tone::Info => theme::accent(),
+        Tone::Info => theme::info(),
         Tone::Success => theme::added(),
         Tone::Warning => theme::warning(),
         Tone::Error => theme::removed(),
     }
 }
 
-/// The 24 px slot every toast has at its left: a source's monogram (with a badge when a person is the cause, or a
+/// The 20 px slot every toast has at its left: a source's monogram (with a badge when a person is the cause, or a
 /// live dot for a chat that is listening), or the tone's glyph.
 fn mark_slot(words: &Words, tone: Tone, id: u64, still: bool) -> gpui::Div {
     let (ink, inside) = match (&words.mark, &words.source) {
@@ -804,9 +817,9 @@ fn mark_slot(words: &Words, tone: Tone, id: u64, still: bool) -> gpui::Div {
     .children(words.live.then(|| {
         div()
             .absolute()
-            .right(px(-3.))
-            .bottom(px(-3.))
-            .size(px(8.))
+            .right(px(-4.))
+            .bottom(px(-4.))
+            .size(px(11.))
             .rounded_full()
             .border_2()
             .border_color(theme::floating())
@@ -814,25 +827,45 @@ fn mark_slot(words: &Words, tone: Tone, id: u64, still: bool) -> gpui::Div {
     }))
 }
 
-/// A branch the toast is about, a chip (round 68, C2): its glyph and its name in the code face, a long one cut in its
-/// middle.
+/// A branch the toast is about, a chip (round 68, C2; The Design's `.bd`): its glyph and its name in the code face, quiet,
+/// in a hairline; a long one cut in its middle.
 fn branch_chip(id: (&'static str, usize), name: SharedString) -> gpui::Div {
-    div()
-        .flex()
-        .child(hover::ref_chip(id, Some("branch"), name, true))
+    div().flex().child(
+        div()
+            .min_w_0()
+            .h(px(LINE))
+            .px(px(6.))
+            .flex()
+            .items_center()
+            .gap(px(5.))
+            .rounded(px(crate::tokens::RADIUS_XS))
+            .border_1()
+            .border_color(theme::island_border())
+            .bg(theme::overlay(5))
+            .text_size(px(11.5))
+            .text_color(theme::muted())
+            .child(
+                icons::icon("branch")
+                    .flex_none()
+                    .size(px(11.))
+                    .text_color(theme::muted()),
+            )
+            .child(hover::name(id, name).font_family(theme::code_font())),
+    )
 }
 
-/// Where a toast's actions stand (Design round 68): one alone on the words' row; two under the words, the main one
-/// first.
-fn placed<T>(primary: Option<T>, secondary: Option<T>) -> (Option<T>, Vec<T>) {
+/// Where a toast's actions stand (Design round 68): one alone on the words' row, under them where it is `long`; two under
+/// the words, the main one first.
+fn placed<T>(primary: Option<T>, secondary: Option<T>, long: bool) -> (Option<T>, Vec<T>) {
     match (primary, secondary) {
         (Some(main), Some(other)) => (None, vec![main, other]),
+        (main, other) if long => (None, main.or(other).into_iter().collect()),
         (main, other) => (main.or(other), Vec::new()),
     }
 }
 
-/// A toast's button (Design round 68): filled for the main one of two, quiet words otherwise, at a row's 24; its key
-/// in its tooltip.
+/// A toast's button, a bar's 28: filled for the main one of two, outlined otherwise (words alone are no button: the
+/// owner, 2026-12-20); its key in its tooltip.
 fn action_button(
     id: gpui::ElementId,
     label: &'static str,
@@ -840,27 +873,34 @@ fn action_button(
     filled: bool,
 ) -> gpui::Stateful<gpui::Div> {
     use crate::components::{Kind, Size, button};
-    let kind = if filled { Kind::Primary } else { Kind::Quiet };
+    let kind = if filled {
+        Kind::Primary
+    } else {
+        Kind::Outlined
+    };
     let tip: SharedString = match key {
         Some(key) => format!("{label}  {}", keys::text(key)).into(),
         None => label.into(),
     };
-    button(id, kind, Size::Row)
+    button(id, kind, Size::Bar)
         .flex_none()
         .child(label)
         .tooltip_show_delay(LONG)
         .tooltip(move |_, cx| cx.new(|_| TipOwned(tip.clone())).into())
 }
 
-/// A 22 px square control (⋯, ✕), the quiet icon button inside a card, with its tooltip.
+/// A 22 px square control (⋯, ✕), its glyph 14 and faint until the pointer is on it, with its tooltip.
 fn control(
     id: gpui::ElementId,
     glyph: &'static str,
     tip: SharedString,
 ) -> gpui::Stateful<gpui::Div> {
-    use crate::components::{Size, icon_button};
-    icon_button(id, glyph, Size::Inner)
+    use crate::components::{Kind, Size, button};
+    button(id, Kind::Quiet, Size::Inner)
+        .w(px(22.))
+        .px(px(0.))
         .flex_none()
+        .child(icons::icon(glyph).size(px(14.)).text_color(theme::faint()))
         .tooltip_show_delay(LONG)
         .tooltip(move |_, cx| cx.new(|_| TipOwned(tip.clone())).into())
 }
@@ -894,15 +934,15 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
                 None => (keys::text(&words.text).into_owned(), words.about.clone()),
             };
             // `Jira · Assigned to you`, its source bold; a chat's name is bold too.
-            let (said, bold_len) = match (&words.source, &words.flat) {
-                (Some(source), _) => (format!("{source} · {title}"), source.len()),
+            let (said, named) = match (&words.source, &words.flat) {
+                (Some(source), _) => (format!("{source} · {title}"), 0..source.len()),
                 (None, Some(flat)) => {
                     let bold = flat.bold.min(title.len());
-                    (title, bold)
+                    (title, 0..bold)
                 }
                 (None, None) => {
-                    let lead = words.lead.min(title.len());
-                    (title, lead)
+                    let (from, to) = (words.bold.start, words.bold.end.min(title.len()));
+                    (title, from.min(to)..to)
                 }
             };
             let bold = gpui::HighlightStyle {
@@ -913,9 +953,10 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
                 ("toast-title", id as usize),
                 said.clone(),
                 gpui::StyledText::new(said)
-                    .with_highlights((bold_len > 0).then_some((0..bold_len, bold))),
+                    .with_highlights((!named.is_empty()).then_some((named, bold))),
             )
             .flex_1()
+            .line_height(px(LINE))
             .text_color(theme::text());
             // Its key: ⌘Z on the newest Undo (#191), else ⌥↵ on the newest button.
             let key = if undo == Some(id) {
@@ -923,9 +964,10 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
             } else {
                 (newest == Some(id)).then_some("⌥↵")
             };
-            // One action stands on the words' row, quiet words before ⋯ and ✕ (Design round 68, C1); two go under the
-            // words, the main one first and filled (C2).
+            // One action stands on the words' row, before ⋯ and ✕ (Design round 68, C1); two go under the words, the main
+            // one first and filled (C2), and one that says more than a word or two goes there too (C4).
             let two = button.is_some() && second.is_some();
+            let long = button.is_some_and(|label| label.len() > SHORT);
             let primary = button.map(|label| {
                 action_button(("toast-button", id as usize).into(), label, key, two)
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.press(id, cx)))
@@ -935,24 +977,25 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
                     cx.listener(move |this, _: &ClickEvent, _, cx| this.press_second(id, cx)),
                 )
             });
-            let (on_row, under) = placed(primary, secondary);
+            let (on_row, under) = placed(primary, secondary, long);
             let more_tip = words.more_tip.clone().unwrap_or_else(|| "More".into());
+            // The words' own line, 20 high: its buttons stand over the room around it, so a toast of one line is 42.
             let head =
                 div()
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .min_h(px(24.))
+                    .h(px(LINE))
                     .child(title)
                     .child(
                         div()
                             .flex_none()
                             .flex()
                             .items_center()
-                            .gap(px(2.))
-                            .children(on_row.map(|b| b.mr(px(2.))))
+                            .children(on_row.map(|b| b.mr(px(8.))))
                             .children(more.map(|more| {
                                 control(("toast-more", id as usize).into(), "ellipsis", more_tip)
+                                    .mr(px(2.))
                                     .on_click(move |event: &ClickEvent, window, cx| {
                                         more(event.position(), window, cx)
                                     })
@@ -974,13 +1017,13 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
                 .relative()
                 .overflow_hidden()
                 .w(px(WIDTH))
+                .min_h(px(42.))
                 .flex()
                 .items_start()
                 .gap(px(10.))
                 .pl(px(12.))
                 .pr(px(8.))
-                .pt(px(10.))
-                .pb(px(12.))
+                .py(px(10.))
                 .text_size(px(crate::tokens::FONT_SIZE_BODY))
                 .line_height(px(crate::tokens::LINE_HEIGHT_BODY))
                 .children(words.announce.clone().map(|said| announced(id, said)))
@@ -991,12 +1034,14 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
                         .min_w_0()
                         .flex()
                         .flex_col()
-                        .gap(px(4.))
                         .child(head)
-                        .children((!words.facts.is_empty()).then(|| facts_row(&words.facts)))
+                        .children(
+                            (!words.facts.is_empty()).then(|| facts_row(&words.facts).mt(px(1.))),
+                        )
                         .children(body.filter(|_| words.facts.is_empty()).map(|body| {
                             if branch {
                                 return branch_chip(("toast-body", id as usize), body)
+                                    .mt(px(4.))
                                     .into_any_element();
                             }
                             // A path or a key alone is cut in its middle, so its end stays; prose at its end.
@@ -1004,13 +1049,14 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
                                 1 => hover::name(("toast-body", id as usize), body),
                                 _ => hover::cut_to(("toast-body", id as usize), body, 2),
                             }
+                            .mt(px(1.))
                             .text_size(px(crate::tokens::FONT_SIZE_SMALL))
-                            .line_height(px(17.))
-                            .text_color(theme::secondary())
+                            .line_height(px(LINE))
+                            .text_color(theme::muted())
                             .into_any_element()
                         }))
                         .when(!under.is_empty(), |d| {
-                            d.child(div().flex().gap(px(4.)).mt(px(4.)).children(under))
+                            d.child(div().flex().gap(px(6.)).mt(px(8.)).children(under))
                         }),
                 );
             (leaving, arriving(toast, id, t.leaving))
@@ -1041,8 +1087,8 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
                 let k = k as f32;
                 crate::components::floating_card()
                     .absolute()
-                    .top(px(-12. * k))
-                    .bottom(px(12. * k))
+                    .top(px(-11. * k))
+                    .bottom(px(13. * k))
                     .left(px(WIDTH * 0.025 * k))
                     .right(px(WIDTH * 0.025 * k))
                     .bg(theme::hover_card())
@@ -1062,10 +1108,11 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
                 .child(
                     div()
                         .absolute()
-                        .right(px(-6.))
-                        .top(px(20.))
-                        .min_w(px(18.))
-                        .h(px(18.))
+                        // At the deck's top corner, over its blank ones (The Design's `.deck-n`).
+                        .right(px(-8.))
+                        .top(px(-32.))
+                        .min_w(px(22.))
+                        .h(px(22.))
                         .px(px(4.))
                         .rounded_full()
                         .bg(theme::chip())
@@ -1095,11 +1142,18 @@ mod tests {
     #[test]
     fn every_toast_is_one_width_and_one_action_stands_on_its_words_row() {
         assert_eq!(WIDTH, 360.);
-        assert_eq!(placed(Some("Undo"), None), (Some("Undo"), vec![]));
+        assert_eq!(placed(Some("Undo"), None, false), (Some("Undo"), vec![]));
         assert_eq!(
-            placed(Some("Show"), Some("Stop listening")),
+            placed(Some("Show"), Some("Stop listening"), false),
             (None, vec!["Show", "Stop listening"])
         );
+        // One that says more goes under them too.
+        assert_eq!(
+            placed(Some("Open a merge request"), None, true),
+            (None, vec!["Open a merge request"])
+        );
+        let words = Words::new("Pushing feature/login…").naming("feature/login");
+        assert_eq!(&words.text[words.bold], "feature/login");
     }
 
     #[test]

@@ -428,6 +428,11 @@ pub enum Act {
         note: u64,
         at: gpui::Point<gpui::Pixels>,
     },
+    /// Note `note` of discussion `thread`, yours, deleted from its card in the Discussions window: asked first.
+    DeleteNote {
+        thread: usize,
+        note: u64,
+    },
     /// Pending comment `id`'s right click in the Discussions window: Send now, Delete (#199).
     PendingMenu {
         id: u64,
@@ -757,6 +762,10 @@ pub struct Listing {
     pub github: bool,
     /// The agent that wrote a pending comment, by its id (#150).
     pub agents: HashMap<u64, String>,
+    /// The discussion the diff is at, by its place among the request's: its card is lit.
+    pub at: Option<usize>,
+    /// Where a comment's links start from.
+    pub base: Option<String>,
 }
 
 /// What the card is drawn with that the tab knows.

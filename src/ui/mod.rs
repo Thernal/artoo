@@ -1380,21 +1380,7 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
             });
             wait(1000).await;
         }
-        // The type's other shapes: news with one action and no body (`toast-info`: the action on the title line),
-        // and a success with a body and Undo (`toast-success`).
-        if std::env::var("ARTOO_SNAPSHOT_VIEW").is_ok_and(|v| v.contains("toast-info")) {
-            ws.update(cx, |this, cx| {
-                this.toasts.update(cx, |t, cx| {
-                    t.show_with(
-                        "Comment deleted",
-                        "Undo",
-                        std::rc::Rc::new(|_: &mut gpui::App| {}),
-                        cx,
-                    )
-                });
-            });
-            wait(1000).await;
-        }
+        // The type's other shapes: a success with a body and Undo (`toast-success`).
         if std::env::var("ARTOO_SNAPSHOT_VIEW").is_ok_and(|v| v.contains("toast-success")) {
             ws.update(cx, |this, cx| {
                 let words =
@@ -1429,6 +1415,41 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                     Some("Connected as @you\nArtoo (MacBook) · api · 30 days".into()),
                     cx,
                 );
+            });
+            wait(1000).await;
+        }
+        // News with one action and no body (`toast-info`): the action on the title's line. The last of those asked for, so
+        // it is in front where several make the deck.
+        if std::env::var("ARTOO_SNAPSHOT_VIEW").is_ok_and(|v| v.contains("toast-info")) {
+            ws.update(cx, |this, cx| {
+                this.toasts.update(cx, |t, cx| {
+                    t.show_with(
+                        "Comment deleted",
+                        "Undo",
+                        std::rc::Rc::new(|_: &mut gpui::App| {}),
+                        cx,
+                    )
+                });
+            });
+            wait(1000).await;
+        }
+        // Work under way (`toast-working`), and its end in the same toast (`toast-worked`): Design round 68, C4.
+        if std::env::var("ARTOO_SNAPSHOT_VIEW").is_ok_and(|v| v.contains("toast-work")) {
+            let done = std::env::var("ARTOO_SNAPSHOT_VIEW").is_ok_and(|v| v.contains("worked"));
+            ws.update(cx, |this, cx| {
+                use artoo_ui_kit::toast::Words;
+                let name = "feature/login-state";
+                let words = Words::new(format!("Pushing {name}…")).about("2 commits to origin");
+                this.toasts.update(cx, |t, cx| {
+                    let nothing: artoo_ui_kit::toast::OnPress = std::rc::Rc::new(|_| {});
+                    let id = t.show_working(words.naming(name), Some(nothing.clone()), cx);
+                    if done {
+                        let words = Words::new(format!("Pushed {name}"))
+                            .about("2 commits · origin is up to date")
+                            .naming(name);
+                        t.settle(id, words, true, Some(("Open a merge request", nothing)), cx);
+                    }
+                });
             });
             wait(1000).await;
         }
@@ -1701,8 +1722,9 @@ pub struct Workspace {
     /// The side panel last drawn folded for room, and when that last changed: it slides out as the tool window takes
     /// its room, and back in (the owner, 2026-12-03: it vanished in one frame).
     side_room: std::cell::Cell<(bool, Option<std::time::Instant>)>,
-    /// Back and forward as a swipe on the page (`swipe.rs`).
+    /// Back and forward as a swipe on the page, and back over a tool window (`swipe.rs`).
     swipe: std::rc::Rc<std::cell::RefCell<swipe::Swipe>>,
+    tool_swipe: std::rc::Rc<std::cell::RefCell<swipe::Swipe>>,
     /// The pending comment ⌥N / ⌥P is on.
     draft_at: Option<usize>,
     title: String,
@@ -1971,6 +1993,7 @@ impl Workspace {
             zen_one: false,
             side_room: Default::default(),
             swipe: Default::default(),
+            tool_swipe: Default::default(),
             recording: None,
             recorded: None,
             note_sel: None,
@@ -3281,11 +3304,7 @@ impl Workspace {
     fn go_back_action(&mut self, _: &GoBack, _: &mut Window, cx: &mut Context<Self>) {
         // A tool window with the keyboard and a level open: back to its list (Design round 68, A1).
         if self.zone == zones::Zone::Tool
-            && let Some(back) = (self.tool())
-                .and_then(|id| self.part_tool(id))
-                .and_then(|t| t.level.as_ref())
-                .and_then(|level| level(cx))
-                .map(|level| level.back)
+            && let Some(back) = self.tool_back(cx)
         {
             back(cx);
             return cx.notify();

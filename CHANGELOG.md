@@ -21,7 +21,7 @@ for someone using the app, not for someone reading the code; the commits follow 
   right-click menu; an issue's card says when its tracker was not reached, and as of when it was read.
 - **☺ in the composer** opens the emoji picker at the caret.
 - **Changes as The Design draws them.** Every file is a card, a single one too. A selection over several lines is drawn
-  as whole lines, with one toolbar over it: how many lines, Ask the agent, Suggest, Copy, ⋯ and Comment. A suggested change
+  as whole lines, with one toolbar over it: Ask the agent, Suggest, Copy, ⋯ and Comment. A suggested change
   reads as a small diff with Apply on it.
 - **Since you viewed shows the rest faintly.** Files that did not change since stand dimmed among the ones that did; a
   click opens one in All changes.
@@ -35,8 +35,21 @@ for someone using the app, not for someone reading the code; the commits follow 
   without the count.
 - **Buttons look like buttons.** Resolve, Compare, Discard, Cancel and a suggestion's Add to batch are outlined, the one
   that goes on (Apply, Save) is filled.
-- **The comments between in place.** A long discussion on Overview shows its first and last; one glyph opens the rest
-  there and folds them again.
+- **The comments between in place.** A long discussion on Overview shows its first and last; a line between them says how
+  many more there are, opens them there and folds them again.
+- **The Discussions window as The Design draws it.** Open, Outdated and Resolved are its tabs; a card says where it is,
+  who began it, how many comments it has and its first words, with code in the code's face, and what became of its line
+  ("Changed", "Line gone"). Yours not sent yet stand first, under Pending, in a dashed ring. Under the pointer a card has
+  Reply and Resolve, yours Delete too. A click goes to its line, and the card stays lit while the diff is there; a
+  general or a resolved one opens whole in the window. Submit review is in the page's head alone.
+- **Report a problem as The Design draws it.** Your reports are its first page, New report in its head; a report has
+  Archive and ⋯ under the pointer. What is sent with a report is a list of names, each with its why in a tooltip, and
+  the preview folds.
+- **A tool window says where you are.** One level down its head is a path ("Discussions › General"), its first part the
+  way back; ⌘[ and two fingers over the window go back too. The windows open 340 wide.
+- **Toasts as The Design draws them.** One line is 42 high; a button is outlined or filled, never words alone; a longer
+  one stands under the words. What a toast is about is bold, news has a blue glyph, and a deck's count sits at its corner.
+- **A jump to a line leaves the line in sight.** Going from Overview to a comment's line put it under the file's head.
 - **The new merge request's page as The Design draws it.** The likely reviewers stand under Reviewers with why ("Owns
   docs/", "Reviewed 3 of your last 5"), and none is added for you any more. Into opens a list of branches with a filter,
   each saying whether it takes yours cleanly or with how many conflicts. What a template says is faint until you write

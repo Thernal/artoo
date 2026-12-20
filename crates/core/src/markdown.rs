@@ -991,14 +991,29 @@ pub fn suggestion_lines(lang: &str, line: u32) -> Option<(u32, u32)> {
 
 /// The words of `source` without its markers, on one line: for the one-line previews of a comment.
 pub fn plain(source: &str) -> String {
-    fn walk(blocks: &[Block], out: &mut Vec<String>) {
+    plain_coded(source).0
+}
+
+/// `plain`, and which of its words are code, for a preview that sets them in the code face.
+pub fn plain_coded(source: &str) -> (String, Vec<Range<usize>>) {
+    /// Each character, and whether it is code; a block ends in a space.
+    type Out = Vec<(char, bool)>;
+    fn words(i: &Inline, out: &mut Out) {
+        let coded = |at: usize| (i.spans.iter()).any(|s| s.style.code && s.range.contains(&at));
+        out.extend(i.text.char_indices().map(|(at, c)| (c, coded(at))));
+        out.push((' ', false));
+    }
+    fn walk(blocks: &[Block], out: &mut Out) {
         for b in blocks {
             match b {
-                Block::Paragraph(i) | Block::Heading(_, i) => out.push(i.text.clone()),
-                Block::Code { text, .. } => out.push(text.clone()),
+                Block::Paragraph(i) | Block::Heading(_, i) => words(i, out),
+                Block::Code { text, .. } => {
+                    out.extend(text.chars().map(|c| (c, true)));
+                    out.push((' ', false));
+                }
                 Block::Quote(blocks) | Block::Centered(blocks) => walk(blocks, out),
                 Block::Details { summary, body } => {
-                    out.push(summary.text.clone());
+                    words(summary, out);
                     walk(body, out)
                 }
                 Block::List { items, .. } => {
@@ -1008,7 +1023,7 @@ pub fn plain(source: &str) -> String {
                 }
                 Block::Table { head, rows } => {
                     for cell in head.iter().chain(rows.iter().flatten()) {
-                        out.push(cell.text.clone())
+                        words(cell, out)
                     }
                 }
                 Block::Rule => {}
@@ -1017,10 +1032,31 @@ pub fn plain(source: &str) -> String {
     }
     let mut out = Vec::new();
     walk(&parse(source), &mut out);
-    out.join(" ")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
+    let (mut text, mut code): (String, Vec<Range<usize>>) = Default::default();
+    // The space since the last word, and whether it is code's own.
+    let mut gap: Option<bool> = None;
+    for (c, coded) in out {
+        if c.is_whitespace() {
+            gap = Some(gap.unwrap_or(true) && coded);
+            continue;
+        }
+        let space = gap.take().filter(|_| !text.is_empty());
+        if space.is_some() {
+            text.push(' ');
+        }
+        let at = text.len();
+        text.push(c);
+        if !coded {
+            continue;
+        }
+        match code.last_mut() {
+            Some(r) if r.end == at || (space == Some(true) && r.end + 1 == at) => {
+                r.end = text.len()
+            }
+            _ => code.push(at..text.len()),
+        }
+    }
+    (text, code)
 }
 
 // ---- the composer's helpers ------------------------------------------------------------------
@@ -1660,6 +1696,14 @@ mod tests {
         assert_eq!(hp("`<b>` in code"), "`<b>` in code");
         let b = parse("```\n<b>raw</b>\n```\n");
         assert!(matches!(&b[0], Block::Code { text, .. } if text == "<b>raw</b>"));
+    }
+
+    #[test]
+    fn a_line_of_a_comment_knows_its_code() {
+        let (text, code) = plain_coded("If  `a message`\nis **null**:\n\n- `x`\n- `y`");
+        assert_eq!(text, "If a message is null: x y");
+        let coded: Vec<&str> = code.into_iter().map(|r| &text[r]).collect();
+        assert_eq!(coded, ["a message", "x", "y"]);
     }
 
     #[test]

@@ -198,6 +198,13 @@ impl Workspace {
         ))
     }
 
+    /// What goes back from the level the tool window has open to its list; none at its list.
+    pub(super) fn tool_back(&self, cx: &gpui::App) -> Option<artoo_shell_api::Hook> {
+        let tool = self.tool().and_then(|id| self.part_tool(id))?;
+        let level = tool.level.as_ref().and_then(|level| level(cx))?;
+        Some(level.back)
+    }
+
     pub(super) fn render_tool(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         // Closed a moment ago, it is drawn on its way out (#56, 3).
         let shown = self.tool_shown(cx);
@@ -205,7 +212,7 @@ impl Workspace {
         if !shown && !leaving {
             return None;
         }
-        let view = match self.submit_tool(cx) {
+        let mut view = match self.submit_tool(cx) {
             Some(view) => view,
             None => {
                 let id = self.tool().or(self.last_tool.filter(|_| leaving))?;
@@ -215,6 +222,7 @@ impl Workspace {
                 self.part_tool_view(id, cx)?
             }
         };
+        view.body = self.swipe_frame(super::swipe::Over::Tool, view.body, cx);
         let submitting = self.submitting(cx);
         let tab = cx.weak_entity();
         let close = Rc::new(move |_: &mut gpui::Window, cx: &mut gpui::App| {

@@ -269,7 +269,7 @@ impl Default for Layout {
             // The Design's 228 with the window's 8 before it.
             menu: 220.,
             tool: String::new(),
-            tool_width: 320.,
+            tool_width: 340.,
             list: 500.,
             feature_list: 600.,
             preview: 460.,
@@ -324,6 +324,8 @@ impl Layout {
                 "sidebar" => layout.sidebar = value,
                 "branches" => layout.branches = value,
                 "menu" => layout.menu = value,
+                // 320 was the width nobody had dragged, until 2026-12-20: it is today's.
+                "tool_width" if value == 320. => {}
                 "tool_width" => layout.tool_width = value,
                 "list" => layout.list = value,
                 "feature_list" => layout.feature_list = value,

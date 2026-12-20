@@ -1773,45 +1773,23 @@ impl Requests {
                 },
             )
             .on_click(focus_on(Focus::Title));
-        // Under the title, a line: what Create does first, or the request this pair already has.
-        let note = if n.local_only || n.unpushed {
-            let said = words::say(if n.local_only {
-                "Only on this Mac: Push and create pushes it to origin first."
-            } else {
-                "Origin has not got all of it: Push and create pushes it first."
-            })
-            .into_owned();
-            Some(("cloud-off", said))
-        } else {
-            n.existing.map(|iid| {
-                let said = format!(
-                    "{} already exists for {} → {}. ⌘↵ opens it.",
-                    words::number(iid),
-                    n.source,
-                    n.target
-                );
-                ("pull-request", keys::text(&said).into_owned())
-            })
-        };
-        let note = note.map(|(icon, said)| {
-            let strong = said.find("Push and create").map(|at| {
-                (
-                    at..at + "Push and create".len(),
-                    gpui::HighlightStyle {
-                        color: Some(theme::secondary().into()),
-                        font_weight: Some(FontWeight::MEDIUM),
-                        ..Default::default()
-                    },
-                )
-            });
+        // Under the title, a line: the request this pair already has. That Create pushes first is its own name's to say
+        // (the owner, 2026-12-20).
+        let note = n.existing.map(|iid| {
+            let said = format!(
+                "{} already exists for {} → {}. ⌘↵ opens it.",
+                words::number(iid),
+                n.source,
+                n.target
+            );
             div()
                 .flex()
                 .items_center()
                 .gap(px(7.))
                 .text_size(px(tokens::FONT_SIZE_SMALL))
                 .text_color(theme::faint())
-                .child(icons::icon(icon).flex_none().size(px(13.)))
-                .child(gpui::StyledText::new(said).with_highlights(strong))
+                .child(icons::icon("pull-request").flex_none().size(px(13.)))
+                .child(keys::text(&said).into_owned())
         });
 
         // The description's editor: Write | Preview and the template at its head, the field, the helpers at its foot.
@@ -2797,12 +2775,13 @@ fn menu_row(
         )
         .child(div().flex_1().min_w_0().child(label))
         .children(end)
-        .children(on.then(|| {
+        // The tick's room is every row's, so what a row says at its end stays where it is when the tick comes to it
+        // (the owner, 2026-12-20).
+        .child(div().flex_none().size(px(14.)).children(on.then(|| {
             icons::icon("check")
-                .flex_none()
                 .size(px(14.))
                 .text_color(theme::muted())
-        }))
+        })))
 }
 
 /// A floating menu's box: the floating surface, its hairline and depth.

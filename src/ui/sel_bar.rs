@@ -1,15 +1,12 @@
-//! The floating toolbar under lines selected in a diff (Design round 70, D2, in Linear's own pieces): how many lines,
-//! Ask the agent, Suggest, Copy and ⋯, and Comment its filled button. It comes when the
-//! mouse goes up on a selection of lines, or of one line whole — a word picked shows none —, pinned under the last
+//! The floating toolbar under lines selected in a diff (Design round 70, D2, in Linear's own pieces): Ask the
+//! agent, Suggest, Copy and ⋯, and Comment its filled button. It comes when the mouse goes up on a selection of lines, or of one line whole — a word picked shows none —, pinned under the last
 //! line as the composer is, and goes with the selection or when what it does opens.
 
 use super::Workspace;
 use super::rows::{Pin, Row};
 use artoo_ui_kit::components::{self, Kind, Size};
 use artoo_ui_kit::{px, theme, tokens};
-use gpui::{
-    AnyElement, App, ClickEvent, ClipboardItem, Context, SharedString, WeakEntity, div, prelude::*,
-};
+use gpui::{AnyElement, App, ClickEvent, ClipboardItem, Context, WeakEntity, div, prelude::*};
 
 /// The row the toolbar is pinned as: apart from every decorator's, which are hashes of a path.
 pub(super) const ROW: u64 = u64::MAX;
@@ -140,11 +137,6 @@ impl Workspace {
         let quiet = |id: &'static str, icon: &'static str, label: &'static str| {
             components::button_with(id, Kind::Quiet, Size::Bar, Some(icon), label)
         };
-        let count = bar.count();
-        let lines = SharedString::from(match count {
-            1 => "1 line".to_owned(),
-            n => format!("{n} lines"),
-        });
         let rule = || {
             div()
                 .flex_none()
@@ -153,8 +145,9 @@ impl Workspace {
                 .h(px(16.))
                 .bg(theme::island_border())
         };
-        // One bar on the floating surface, its buttons the kit's: how many lines, what can be done with them, Comment
-        // the filled one at its end (the owner, 2026-12-20: a pill with a button of its own beside it was not Linear's).
+        // One bar on the floating surface, its buttons the kit's: what can be done with the lines, Comment the filled
+        // one at its end (the owner, 2026-12-20: a pill with a button of its own beside it was not Linear's); not how
+        // many lines, the selection shows them (the owner, the same day).
         let toolbar = div()
             .flex_none()
             .p(px(4.))
@@ -166,16 +159,6 @@ impl Workspace {
             .border_1()
             .border_color(theme::float_ring())
             .shadow(theme::shadow(4))
-            .child(
-                div()
-                    .flex_none()
-                    .pl(px(8.))
-                    .pr(px(4.))
-                    .text_size(px(tokens::FONT_SIZE_SMALL))
-                    .text_color(theme::muted())
-                    .child(lines),
-            )
-            .child(rule())
             .child(
                 quiet("sel-bar-agent", "bot", "Ask the agent").on_click(act(|w, _, cx| {
                     w.sel_comment(true, cx);

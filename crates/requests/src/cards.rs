@@ -28,11 +28,203 @@ struct Place {
 }
 
 /// A note as a card says it: who, whether it is yours, when, and its words.
-type Said = (String, bool, Option<i64>, String);
+pub(crate) type Said = (String, bool, Option<i64>, String);
 
 /// What `Act::FoldCard` is given to show the notes between a discussion's first and last, or fold them again.
 fn between_key(id: &str) -> String {
     format!("{id}#between")
+}
+
+/// The band between a discussion's first comment and its last (The Design's `.tfold`): how many stand between them,
+/// hairlines above and below; `open`, the same band folds them again.
+pub(crate) fn more_band(
+    id: impl Into<gpui::ElementId>,
+    count: usize,
+    open: bool,
+) -> gpui::Stateful<Div> {
+    let (glyph, said) = match open {
+        true => ("fold", format!("Fold {}", format::plural(count, "comment"))),
+        false => ("unfold", format::plural(count, "more comment")),
+    };
+    div()
+        .id(id)
+        .h(px(34.))
+        .mt(px(8.))
+        .flex()
+        .items_center()
+        .gap(px(9.))
+        .pl(px(17.))
+        .pr(px(14.))
+        .border_y_1()
+        .border_color(theme::island_border())
+        .bg(theme::overlay(2))
+        .text_size(px(12.5))
+        .text_color(theme::muted())
+        .cursor_pointer()
+        .hover(|s| s.bg(theme::overlay(4)).text_color(theme::text()))
+        .child(
+            icons::icon(glyph)
+                .size(px(14.))
+                .flex_none()
+                .text_color(theme::faint()),
+        )
+        .child(said)
+}
+
+/// A note as a discussion's card draws it, on Overview and in the Discussions window.
+pub(crate) struct NoteDraw<'a> {
+    /// Its key among the window's elements.
+    pub key: String,
+    pub said: &'a Said,
+    /// The request's author wrote it: tagged.
+    pub author: bool,
+    /// One quiet line of it, its card folded.
+    pub one_line: bool,
+    /// The ⋯ at its line's end.
+    pub more: Option<AnyElement>,
+    /// Where its links start from.
+    pub base: Option<&'a str>,
+}
+
+/// A note as Design round 86 draws it: the face at the left, the name, its role and when on a line, what was said
+/// under the name.
+pub(crate) fn note_row(n: NoteDraw, cx: &App) -> Div {
+    let (name, mine, when, body) = n.said;
+    let key = gpui::SharedString::from(n.key);
+    let part = |part: &'static str| gpui::ElementId::from((key.clone().into(), part));
+    let said = if n.one_line {
+        hover::cut(part("folded"), format::one_line(body, true))
+            .text_color(theme::muted())
+            .into_any_element()
+    } else {
+        div()
+            .text_color(theme::body())
+            .child(markdown::body(body, true, key.clone(), n.base, None, cx))
+            .into_any_element()
+    };
+    div()
+        .flex()
+        .gap(px(10.))
+        .pt(px(12.))
+        .px(px(14.))
+        .pb(px(4.))
+        .child(discussion::avatar(name, *mine, 20.))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .text_size(px(13.))
+                .child(
+                    div()
+                        .h(px(20.))
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(
+                            hover::cut(part("who"), name.clone())
+                                .min_w_0()
+                                .font_weight(FontWeight::MEDIUM),
+                        )
+                        .children(n.author.then(|| discussion::role("Author")))
+                        .children(when.map(|at| {
+                            div()
+                                .flex_none()
+                                .text_size(px(12.))
+                                .text_color(theme::faint())
+                                .child(format::short_ago(at))
+                        }))
+                        .children(
+                            (n.more).map(|more| div().flex_1().flex().justify_end().child(more)),
+                        ),
+                )
+                .child(said),
+        )
+}
+
+/// `el`, note `note` of discussion `thread`, with its right click: its menu, as in the diff.
+pub(crate) fn note_menu(el: Div, thread: usize, note: u64, acts: &Acts) -> Div {
+    let acts = acts.clone();
+    el.on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, _, cx| {
+        cx.stop_propagation();
+        let at = e.position;
+        acts(Act::NoteMenu { thread, note, at }, cx)
+    })
+}
+
+/// The discussion's ⋯, on its first note (Design's note): the menu that note's right click opens.
+pub(crate) fn note_more(
+    id: impl Into<gpui::ElementId>,
+    thread: usize,
+    note: u64,
+    acts: &Acts,
+) -> gpui::Stateful<Div> {
+    use artoo_ui_kit::components::{Size, icon_button};
+    let acts = acts.clone();
+    icon_button(id, "ellipsis", Size::Inner)
+        .tip("More")
+        .on_click(move |e: &ClickEvent, _, cx| {
+            cx.stop_propagation();
+            let at = e.position();
+            acts(Act::NoteMenu { thread, note, at }, cx)
+        })
+}
+
+/// A discussion's foot, on Overview and in the Discussions window: your face, a quiet Reply… line, and Resolve beside
+/// it (`resolved`: whether it is, none where it cannot be); a resolved one has Reopen alone (Design round 88, A6).
+pub(crate) fn reply_row(
+    id: (&'static str, usize),
+    me: &str,
+    resolved: Option<bool>,
+    reply: impl Fn(&mut App) + 'static,
+    resolve: impl Fn(&mut App) + 'static,
+) -> Div {
+    use artoo_ui_kit::components::{Kind, Size, button_with};
+    let done = resolved == Some(true);
+    let row = div()
+        .py(px(6.))
+        .pl(px(14.))
+        .pr(px(if done { 14. } else { 8. }))
+        .border_t_1()
+        .border_color(theme::island_border())
+        .flex()
+        .items_center()
+        .gap(px(10.));
+    let row = match done {
+        true => row,
+        false => row.child(discussion::avatar(me, true, 18.)).child(
+            div()
+                .id(id)
+                .flex_1()
+                .min_w_0()
+                .h(px(28.))
+                .flex()
+                .items_center()
+                .cursor_text()
+                .text_size(px(13.))
+                .text_color(theme::faint())
+                .hover(|s| s.text_color(theme::muted()))
+                .child("Reply\u{2026}")
+                .on_click(move |_: &ClickEvent, _, cx| {
+                    cx.stop_propagation();
+                    reply(cx)
+                }),
+        ),
+    };
+    row.children(resolved.map(|done| {
+        let (glyph, said) = match done {
+            true => ("undo", "Reopen"),
+            false => ("check", "Resolve"),
+        };
+        let id = gpui::ElementId::from((gpui::ElementId::from(id), "resolve"));
+        button_with(id, Kind::Outlined, Size::Bar, Some(glyph), said).on_click(
+            move |_: &ClickEvent, _, cx| {
+                cx.stop_propagation();
+                resolve(cx)
+            },
+        )
+    }))
 }
 
 /// A card to draw.
@@ -43,7 +235,7 @@ struct Card {
     last: Option<Said>,
     /// The ids of those two notes, for their right click's menu; none for a pending comment.
     ids: [Option<u64>; 2],
-    /// The notes between the two with their ids, folded into one glyph until `whole`.
+    /// The notes between the two with their ids, behind a band that says how many until `whole`.
     between: Vec<(u64, Said)>,
     whole: bool,
     place: Place,
@@ -333,112 +525,24 @@ impl Requests {
             .current
             .and_then(|iid| self.find(iid))
             .map(|m| m.author.clone());
-        // A note as Design round 86 draws it: the face at the left, the name, its role and when on a line, what was
-        // said under the name.
-        // A note's right click: its menu, as in the diff (a discussion's notes; a pending comment has none).
-        let menu_on = |el: Div, note: Option<u64>| match (thread, note) {
-            (Some(thread), Some(note)) => {
-                let acts = acts.clone();
-                el.on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, _, cx| {
-                    cx.stop_propagation();
-                    acts(
-                        Act::NoteMenu {
-                            thread,
-                            note,
-                            at: e.position,
-                        },
-                        cx,
-                    )
-                })
-            }
-            _ => el,
-        };
-        // The first note holds the discussion's ⋯ (Design's note): the menu its right click opens.
-        let more = thread.zip(ids[0]).map(|(thread, note)| {
-            let acts = acts.clone();
-            artoo_ui_kit::components::icon_button(
-                (id.0, id.1 * 2 + 1),
-                "ellipsis",
-                artoo_ui_kit::components::Size::Inner,
-            )
-            .tip("More")
-            .on_click(move |e: &ClickEvent, _, cx| {
-                cx.stop_propagation();
-                acts(
-                    Act::NoteMenu {
-                        thread,
-                        note,
-                        at: e.position(),
-                    },
-                    cx,
-                )
-            })
+        let mut more = thread.zip(ids[0]).map(|(thread, note)| {
+            note_more((id.0, id.1 * 2 + 1), thread, note, acts).into_any_element()
         });
-        let mut more = more;
-        let mut note =
-            |n: usize,
-             (name, mine, when, body): &(String, bool, Option<i64>, String),
-             one_line: bool| {
-                let more = if n == 0 { more.take() } else { None };
-                let role =
-                    (author.as_deref() == Some(name.as_str())).then(|| discussion::role("Author"));
-                let said = if one_line {
-                    hover::cut(("overview-folded", id.1), format::one_line(body, true))
-                        .text_color(theme::muted())
-                        .into_any_element()
-                } else {
-                    div()
-                        .text_color(theme::body())
-                        .child(markdown::body(
-                            body,
-                            true,
-                            format!("overview-card-{key}-{n}"),
-                            base,
-                            None,
-                            cx,
-                        ))
-                        .into_any_element()
-                };
-                div()
-                    .flex()
-                    .gap(px(10.))
-                    .pt(px(12.))
-                    .px(px(14.))
-                    .pb(px(4.))
-                    .child(discussion::avatar(name, *mine, 20.))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .text_size(px(13.))
-                            .child(
-                                div()
-                                    .h(px(20.))
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(8.))
-                                    .child(
-                                        hover::cut(("overview-who", n), name.clone())
-                                            .min_w_0()
-                                            .font_weight(FontWeight::MEDIUM),
-                                    )
-                                    .children(role)
-                                    .children(when.map(|at| {
-                                        div()
-                                            .flex_none()
-                                            .text_size(px(12.))
-                                            .text_color(theme::faint())
-                                            .child(format::short_ago(at))
-                                    }))
-                                    .children(more.map(|more| {
-                                        div().flex_1().flex().justify_end().child(more)
-                                    })),
-                            )
-                            .child(said),
-                    )
+        let menu_on = |el: Div, note: Option<u64>| match thread.zip(note) {
+            Some((thread, note)) => note_menu(el, thread, note, acts),
+            None => el,
+        };
+        let mut note = |n: usize, said: &Said, one_line: bool| {
+            let drawn = NoteDraw {
+                key: format!("overview-card-{key}-{n}"),
+                said,
+                author: author.as_deref() == Some(said.0.as_str()),
+                one_line,
+                more: if n == 0 { more.take() } else { None },
+                base,
             };
+            note_row(drawn, cx)
+        };
         let at = match &place.file {
             Some((name, line)) => div()
                 .flex()
@@ -521,44 +625,31 @@ impl Requests {
             .child(head)
             .child(menu_on(note(0, &first, folded), ids[0]));
         if !folded {
-            // Those between the two stand behind one glyph under the faces, a hairline beside it; a click shows them
-            // here, in their place, and folds them again (the owner, 2026-12-20).
+            // Those between the two stand behind a band that says how many they are; a click grows them in here, in
+            // their place, and folds them again (the owner, 2026-12-20; The Design's `.tfold`).
             if !between.is_empty() {
-                let (acts, key, n) = (acts.clone(), between_key(&key), between.len());
-                el = el.child(
-                    div()
-                        .pt(px(8.))
-                        .pl(px(13.))
-                        .pr(px(14.))
-                        .flex()
-                        .items_center()
-                        .gap(px(9.))
-                        .child(
-                            artoo_ui_kit::components::icon_button(
-                                ("overview-between", id.1),
-                                if whole {
-                                    "chevrons-down-up"
-                                } else {
-                                    "chevrons-up-down"
-                                },
-                                artoo_ui_kit::components::Size::Inner,
-                            )
-                            .tip(match whole {
-                                true => "Fold them again".to_owned(),
-                                false => {
-                                    format!("Show the {} between", format::plural(n, "comment"))
-                                }
-                            })
-                            .on_click(move |_: &ClickEvent, _, cx| {
+                let (acts, between_id) = (acts.clone(), between_key(&key));
+                let notes = div()
+                    .flex()
+                    .flex_col()
+                    .children(
+                        between
+                            .iter()
+                            .enumerate()
+                            .map(|(at, (id, said))| menu_on(note(2 + at, said, false), Some(*id))),
+                    )
+                    .pb(px(4.));
+                let notes = self.page.folding.draw(&between_id, whole, notes);
+                el = el
+                    .child(
+                        more_band(("overview-between", id.1), between.len(), whole).on_click(
+                            move |_: &ClickEvent, _, cx| {
                                 cx.stop_propagation();
-                                acts(Act::FoldCard(key.clone()), cx)
-                            }),
-                        )
-                        .child(div().flex_1().h(px(1.)).bg(theme::island_border())),
-                );
-            }
-            for (at, (id, said)) in between.iter().enumerate().filter(|_| whole) {
-                el = el.child(menu_on(note(2 + at, said, false), Some(*id)));
+                                acts(Act::FoldCard(between_id.clone()), cx)
+                            },
+                        ),
+                    )
+                    .children(notes);
             }
             if let Some(last) = &last {
                 el = el.child(menu_on(note(1, last, false), ids[1]));
@@ -570,51 +661,14 @@ impl Requests {
             // waits on you is the head's tag.
             .children(thread.map(|ix| {
                 let (reply, resolve) = (acts.clone(), acts.clone());
-                div()
-                    .py(px(6.))
-                    .pl(px(14.))
-                    .pr(px(8.))
-                    .border_t_1()
-                    .border_color(theme::island_border())
-                    .flex()
-                    .items_center()
-                    .gap(px(10.))
-                    .child(discussion::avatar(
-                        self.login.as_deref().unwrap_or("You"),
-                        true,
-                        18.,
-                    ))
-                    .child(
-                        div()
-                            .id(("overview-reply", id.1))
-                            .flex_1()
-                            .min_w_0()
-                            .h(px(28.))
-                            .flex()
-                            .items_center()
-                            .cursor_text()
-                            .text_size(px(13.))
-                            .text_color(theme::faint())
-                            .hover(|s| s.text_color(theme::muted()))
-                            .child("Reply\u{2026}")
-                            .on_click(move |_: &ClickEvent, _, cx| {
-                                cx.stop_propagation();
-                                reply(Act::OverviewReply(ix), cx)
-                            }),
-                    )
-                    .children(resolvable.then(|| {
-                        artoo_ui_kit::components::button_with(
-                            ("overview-resolve", id.1),
-                            artoo_ui_kit::components::Kind::Outlined,
-                            artoo_ui_kit::components::Size::Bar,
-                            (!resolved).then_some("check"),
-                            if resolved { "Reopen" } else { "Resolve" },
-                        )
-                        .on_click(move |_: &ClickEvent, _, cx| {
-                            cx.stop_propagation();
-                            resolve(Act::ToggleResolved(ix), cx)
-                        })
-                    }))
+                let me = self.login.as_deref().unwrap_or("You");
+                reply_row(
+                    ("overview-reply", id.1),
+                    me,
+                    resolvable.then_some(resolved),
+                    move |cx| reply(Act::OverviewReply(ix), cx),
+                    move |cx| resolve(Act::ToggleResolved(ix), cx),
+                )
             }))
             .when(thread.is_none(), |el| el.pb(px(8.)))
             .on_click(move |_: &ClickEvent, _, cx| open(cx))

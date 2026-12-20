@@ -6,6 +6,7 @@
 mod bar;
 mod card;
 mod cards;
+mod coded;
 mod complete;
 mod create;
 mod description;

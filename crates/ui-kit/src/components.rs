@@ -615,15 +615,15 @@ pub fn field_frame(id: impl Into<ElementId>, focused: bool, height: f32) -> Stat
         .text_size(px(tokens::FONT_SIZE_SMALL))
         .cursor_text();
     if focused {
-        frame
-            .border_color(theme::accent_mark())
-            .shadow(vec![gpui::BoxShadow {
-                color: theme::tint(theme::T::Accent, 24).into(),
-                offset: gpui::point(px(0.), px(0.)),
-                blur_radius: px(0.),
-                spread_radius: px(3.),
-                inset: false,
-            }])
+        // A ring of its own round the frame, not a shadow: a shadow is drawn under the fill too, and tinted the field.
+        frame.relative().border_color(theme::accent_mark()).child(
+            div()
+                .absolute()
+                .inset(px(-4.))
+                .rounded(px(tokens::RADIUS_SM + 3.))
+                .border(px(3.))
+                .border_color(theme::tint(theme::T::Accent, 24)),
+        )
     } else {
         frame
             .border_color(theme::border())

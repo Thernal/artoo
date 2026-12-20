@@ -6,7 +6,7 @@ use crate::freshness::{Freshness, frames};
 use crate::requests::{Act, Acts, Requests};
 use artoo_hosts_api::{Host, MrState, Note, Thread};
 use artoo_ui_kit::fresh::{self, Held, Slot, SlotAction, SlotFade};
-use artoo_ui_kit::{format, px};
+use artoo_ui_kit::{format, motion, px};
 use gpui::{
     AnyElement, App, Context, IntoElement, Pixels, Point, ScrollHandle, canvas, div, prelude::*,
 };
@@ -40,6 +40,8 @@ pub struct PageFresh {
     pub(crate) merged_by: Option<String>,
     /// Overview's cards folded by their chevrons, by discussion or pending comment (#241).
     pub(crate) folded: std::collections::HashSet<String>,
+    /// What lets the comments between a discussion's first and last grow in and fold away.
+    pub(crate) folding: Folding,
     /// Where the page is scrolled to, kept with it.
     pub(crate) scroll: ScrollHandle,
     pub(crate) anchor: Rc<RefCell<Anchor>>,
@@ -47,6 +49,33 @@ pub struct PageFresh {
     pub(crate) fresh: Freshness,
     /// The Overview's width as last drawn: its facts beside the page, or under its head (Design round 86).
     pub(crate) widths: artoo_ui_kit::room::Widths,
+}
+
+/// What a fold's motion needs: which were folded just now, how each was last drawn, and how tall it was.
+#[derive(Default)]
+pub(crate) struct Folding {
+    pub(crate) marks: motion::Marks,
+    folds: motion::Folds,
+    heights: artoo_ui_kit::room::Heights,
+}
+
+impl Folding {
+    /// `content` as fold `key` draws it, `open` or not.
+    pub(crate) fn draw(
+        &self,
+        key: &str,
+        open: bool,
+        content: impl IntoElement + 'static,
+    ) -> Option<AnyElement> {
+        motion::folding(
+            &self.folds,
+            &self.heights,
+            self.marks.recent(key),
+            key,
+            open,
+            content,
+        )
+    }
 }
 
 /// Where the threads of the Discussions card are, and the one that must stay where it is while the page changes.

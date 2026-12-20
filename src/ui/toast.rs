@@ -138,9 +138,9 @@ impl Workspace {
     }
 
     /// Work under way, a toast with a spinner until `toast_settle` says its end in it (Design round 68, C4).
-    pub(super) fn toast_working(&mut self, text: SharedString, cx: &mut Context<Self>) -> u64 {
+    pub(super) fn toast_working(&mut self, words: impl Into<Words>, cx: &mut Context<Self>) -> u64 {
         self.toasts
-            .update(cx, |t, cx| t.show_working(text, None, cx))
+            .update(cx, |t, cx| t.show_working(words, None, cx))
     }
 
     /// The work of toast `id` ended: it went well (`words`), or the error `Err` says, in the same toast.

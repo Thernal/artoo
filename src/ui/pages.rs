@@ -145,7 +145,7 @@ impl Workspace {
                     }),
             )
             .children(menus)
-            .child(self.swipe_frame(body.into_any_element(), cx))
+            .child(self.swipe_frame(super::swipe::Over::Page, body.into_any_element(), cx))
             // Customize bar's sheet, under the bar (Design round 67, D1).
             .children(self.render_bar_sheet(cx))
             .children(foot)

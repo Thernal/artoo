@@ -4,6 +4,8 @@
 //! comes from the tab's `DiscussionsHost`, the timeline's last version from the branches. It is the requests' tool
 //! window, in a request's page.
 
+use crate::cards;
+use crate::pagefresh::Folding;
 use crate::requests::{Act, Acts, Requests};
 use crate::waiting::{FADED, is_temp};
 use artoo_branches_api::Branches;
@@ -11,20 +13,21 @@ use artoo_hosts_api::{Draft, Thread};
 use artoo_requests_api::{DISCUSSIONS, DiscussionsHost};
 use artoo_shell_api::{Badge, Level, ListKey, Services, Tool};
 use artoo_ui_kit::controls::{edge, skeleton, tool_foot};
-use artoo_ui_kit::format::one_line;
+use artoo_ui_kit::format::{self, one_line};
 use artoo_ui_kit::hover::{self, Hover, Tip};
-use artoo_ui_kit::{ROW_RADIUS, icons, keys, px, theme, words};
+use artoo_ui_kit::{ROW_RADIUS, discussion, icons, motion, px, theme, tokens, words};
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Entity, FontWeight, MouseButton, MouseDownEvent, Window,
-    div, prelude::*,
+    AnyElement, App, ClickEvent, Context, Div, Entity, FontWeight, MouseButton, MouseDownEvent,
+    SharedString, Window, div, prelude::*,
 };
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
+use std::ops::Range;
 use std::rc::{Rc, Weak};
 
 pub use artoo_requests_api::Listing;
 
-/// The window's body (which scrolls itself) and its foot, Submit review.
+/// The window's body (which scrolls itself) and its foot, the field that comments on the request.
 pub struct DiscussionsWindow {
     pub body: AnyElement,
     pub foot: Option<AnyElement>,
@@ -47,54 +50,62 @@ pub(crate) fn tool(
         acts: acts.clone(),
         folds: folds.clone(),
     });
-    // Fold all in the head (Design round 88, A1): the groups and every discussion read whole fold; folded, it opens
-    // the groups again. Not while one is open one level down.
+    // Fold all in the head (Design round 88, A1): the groups fold; folded, it opens them again. Where there are groups:
+    // on Open, and not while a discussion is open one level down.
     let fold_all = {
         let (folds, view, requests) = (folds.clone(), view.downgrade(), requests.clone());
         Rc::new(move |cx: &App| -> Vec<gpui::AnyElement> {
             use artoo_ui_kit::components::{Size, icon_button};
             let shut = {
                 let f = folds.borrow();
-                if f.level.is_some() || requests.read(cx).threads.is_empty() {
+                let requests = requests.read(cx);
+                let none = requests.open_threads() + requests.drafts.len() == 0;
+                if f.level.is_some() || f.tab != Tab::Open || none {
                     return Vec::new();
                 }
-                f.general.is_empty() && ["Pending", "Open"].iter().all(|g| f.shut.contains(g))
+                GROUPS.iter().all(|g| f.shut.contains(g))
             };
             let (glyph, tip) = match shut {
-                true => ("chevrons-up-down", "Unfold all"),
-                false => ("chevrons-down-up", "Fold all"),
+                true => ("unfold", "Unfold all"),
+                false => ("fold", "Fold all"),
             };
             let (folds, view) = (folds.clone(), view.clone());
             vec![
-                icon_button("discussions-fold-all", glyph, Size::Inner)
+                icon_button("discussions-fold-all", glyph, Size::Bar)
                     .tip(tip)
                     .on_click(move |_: &ClickEvent, _, cx| {
                         {
                             let mut f = folds.borrow_mut();
-                            if shut {
-                                f.shut.clear();
-                            } else {
-                                f.shut.extend(["Pending", "Open"]);
-                                f.general.clear();
-                                f.middles.clear();
+                            for group in GROUPS {
+                                f.folding.marks.mark(group);
+                            }
+                            match shut {
+                                true => f.shut.clear(),
+                                false => f.shut.extend(GROUPS),
                             }
                         }
-                        view.update(cx, |_, cx| cx.notify()).ok();
+                        view.update(cx, |_, cx| {
+                            motion::redraw_after(cx);
+                            cx.notify()
+                        })
+                        .ok();
                     })
                     .into_any_element(),
             ]
         })
     };
-    // A general discussion opened one level down (Design round 88, A3): its head says General, back to the list.
+    // A discussion opened one level down (Design round 88, A3, A6): where it is, in the head's path after Discussions.
     let level = {
         let (requests, view) = (requests.clone(), view.downgrade());
         Rc::new(move |cx: &App| {
             let id = folds.borrow().level.clone()?;
-            requests.read(cx).threads.iter().find(|t| t.id == id)?;
+            let requests = requests.read(cx);
+            let t = requests.threads.iter().find(|t| t.id == id)?;
             let (folds, view) = (folds.clone(), view.clone());
             Some(Level {
-                name: "General".to_owned(),
-                icon: Some("message"),
+                name: where_of(t),
+                icon: t.path.is_none().then_some("message"),
+                place: true,
                 back: Rc::new(move |cx| {
                     folds.borrow_mut().level = None;
                     view.update(cx, |_, cx| cx.notify()).ok();
@@ -160,188 +171,372 @@ pub(crate) fn tool(
     }
 }
 
-/// A group's heading as the design draws it (`Pending 2`): the word, then its count apart and quieter, the count's
-/// tip saying both; a fold's chevron before the word.
-fn heading(word: &'static str, count: usize, chevron: Option<&'static str>) -> gpui::Div {
+/// Open's groups, as their heads say them.
+const GROUPS: [&str; 2] = ["Pending", "Open"];
+
+/// Where discussion `t` is, as its card and the head's path say it: `LoginScreen.kt:31`, or General.
+fn where_of(t: &Thread) -> String {
+    match t.path.as_deref().zip(t.new_line.or(t.old_line)) {
+        Some((p, n)) => format!("{}:{n}", p.rsplit('/').next().unwrap_or(p)),
+        None => "General".to_owned(),
+    }
+}
+
+/// A group's head (The Design's `.dz-gh`): its chevron, its word, how many.
+fn heading(word: &'static str, count: usize, shut: bool) -> gpui::Stateful<Div> {
     div()
+        .id(SharedString::from(format!("discussions-group-{word}")))
+        .h(px(32.))
+        .pt(px(2.))
+        .px(px(12.))
         .flex()
         .items_center()
         .gap(px(6.))
-        .px(px(14.))
-        .pt(px(10.))
-        .pb(px(4.))
-        .text_size(px(12.))
-        .text_color(theme::muted())
-        .children(chevron.map(|c| icons::icon(c).size(px(12.)).text_color(theme::faint())))
+        .text_size(px(12.5))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(theme::text())
+        .cursor_pointer()
+        .child(
+            icons::icon(if shut {
+                "chevron-right"
+            } else {
+                "chevron-down"
+            })
+            .flex_none()
+            .size(px(13.))
+            .text_color(theme::muted()),
+        )
         .child(word)
         .child(
             div()
-                .id(gpui::SharedString::from(format!(
-                    "discussions-count-{word}"
-                )))
-                .flex_1()
-                .text_color(theme::faint())
-                .child(count.to_string())
-                .tip(format!("{word} · {count}")),
+                .text_size(px(tokens::FONT_SIZE_SMALL))
+                .text_color(theme::muted())
+                .child(count.to_string()),
         )
 }
 
-/// One note on a discussion's card: the avatar, who and `aside` on a line (its time, or on a card the notes counted),
-/// the words under it, cut to `lines`; `quiet` (a resolved one) all of it muted (Design round 88, A5).
-fn card_note(
+/// What a card in the window's list says.
+struct Row {
     id: (&'static str, usize),
-    author: &str,
+    /// `LoginScreen.kt:31`, or General.
+    place: String,
+    general: bool,
+    /// At the place line's end, quiet: when it began, what became of its line, a resolved one's tick.
+    end: Vec<AnyElement>,
+    author: String,
     me: bool,
-    aside: Option<AnyElement>,
-    body: String,
-    lines: usize,
+    /// Yours and not sent yet: a dashed ring round your face, and the words.
+    pending: bool,
+    /// How many notes it has.
+    notes: usize,
+    /// Its first words, and which of them are code.
+    words: (String, Vec<Range<usize>>),
+    /// A resolved one is quieter.
     quiet: bool,
-) -> gpui::Div {
+    /// The diff is at it: lit.
+    at: bool,
+    /// What can be done with it, over its corner under the pointer.
+    acts: Vec<AnyElement>,
+}
+
+/// A discussion in the window's list (The Design's `.tw-disc`): a card that says where it is and since when, who began
+/// it and how many notes it has, and its first words on two lines at most.
+fn card(row: Row) -> gpui::Stateful<Div> {
+    let Row {
+        id,
+        place,
+        general,
+        end,
+        author,
+        me,
+        pending,
+        notes,
+        words: (words, code),
+        quiet,
+        at,
+        acts,
+    } = row;
+    const GROUP: &str = "discussion-card";
+    let key = |part: &'static str| gpui::ElementId::from((gpui::ElementId::from(id), part));
+    let glyph = match general {
+        true => icons::icon("message")
+            .flex_none()
+            .size(px(13.))
+            .text_color(theme::muted())
+            .into_any_element(),
+        // The file's own icon (its name before `:31`).
+        false => icons::file_icon(
+            place.rsplit_once(':').map_or(place.as_str(), |(f, _)| f),
+            13.,
+        ),
+    };
+    // Your picture is kept by your name; the letter without one is of the name shown.
+    let named = match me && artoo_ui_kit::people::picture(&author).is_none() {
+        true => "You",
+        false => author.as_str(),
+    };
+    let face = discussion::avatar(named, me, 18.);
+    let face = match pending {
+        // The ring goes outside the face, over the room around it: the name stays where every card's is.
+        true => div()
+            .flex_none()
+            .size(px(24.))
+            .m(px(-2.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_full()
+            .border(px(1.5))
+            .border_dashed()
+            .border_color(theme::link())
+            .child(face),
+        false => face,
+    };
+    let ink = |on: gpui::Rgba| if quiet { theme::muted() } else { on };
+    let text = crate::coded::coded(words.clone(), code, 2);
     div()
+        .id(id)
+        .group(GROUP)
+        .relative()
+        .overflow_hidden()
+        .px(px(12.))
+        .pt(px(9.))
+        .pb(px(10.))
         .flex()
         .flex_col()
         .gap(px(4.))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .child(artoo_ui_kit::discussion::avatar(author, me, 18.))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .text_size(px(12.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(if quiet { theme::muted() } else { theme::text() })
-                        .child(if me {
-                            "You".to_owned()
-                        } else {
-                            author.to_owned()
-                        }),
-                )
-                .children(aside),
-        )
-        .child(
-            hover::cut_to(id, body, lines)
-                .text_size(px(12.))
-                .line_height(px(18.))
-                .text_color(if quiet {
-                    theme::faint()
-                } else {
-                    theme::muted()
-                }),
-        )
-}
-
-/// A discussion as the design's card (the owner, 2026-11-26): its notes (`card_note`), framed, on a colour of its own
-/// over the window's (the owner, 2026-11-27); a pending one with the warning's line down its whole left edge, bending
-/// with its corners. `foot` is where it is and its count, drawn at its head (Design round 88, A1).
-fn card(
-    id: (&'static str, usize),
-    pending: bool,
-    notes: Vec<gpui::Div>,
-    foot: gpui::Div,
-) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
-        .mx(px(8.))
-        .mb(px(8.))
-        .px(px(10.))
-        .py(px(8.))
-        .flex()
-        .flex_col()
-        .gap(px(8.))
-        .rounded(px(8.))
+        .rounded(px(tokens::RADIUS_MD))
         .border_1()
         .border_color(theme::island_border())
-        .bg(theme::editor())
-        .overflow_hidden()
-        .relative()
-        .when(pending, |s| s.child(edge(theme::warning(), 2., 8.)))
+        .bg(if at {
+            theme::tint(theme::T::Accent, 14)
+        } else {
+            theme::card()
+        })
         .cursor_pointer()
-        .hover(|s| s.bg(theme::hover()))
-        .child(foot)
-        .children(notes)
+        .when(!at, |s| {
+            s.hover(|s| s.bg(theme::overlay(5)).border_color(theme::border()))
+        })
+        .when(at, |s| {
+            s.child(edge(theme::accent(), 2., tokens::RADIUS_MD))
+        })
+        .child(
+            div()
+                .h(px(16.))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .text_size(px(tokens::FONT_SIZE_SMALL))
+                .text_color(theme::muted())
+                .child(glyph)
+                .child(
+                    hover::name(key("place"), place)
+                        .flex_shrink(1.)
+                        .min_w_0()
+                        .font_family(theme::code_font()),
+                )
+                .child(div().flex_1())
+                .child(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        // What can be done stands over it while the pointer is on the card.
+                        .when(!acts.is_empty(), |s| {
+                            s.group_hover(GROUP, |s| s.invisible())
+                        })
+                        .children(end),
+                ),
+        )
+        .child(
+            div()
+                .h(px(20.))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .text_size(px(tokens::FONT_SIZE_BODY))
+                .child(face)
+                .child(
+                    hover::cut(key("who"), if me { "You".to_owned() } else { author })
+                        .flex_shrink(1.)
+                        .min_w_0()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(ink(theme::text())),
+                )
+                .when(pending, |s| {
+                    s.child(
+                        div()
+                            .flex_none()
+                            .text_size(px(11.5))
+                            .text_color(theme::muted())
+                            .child("Not sent"),
+                    )
+                })
+                .child(div().flex_1())
+                .children((notes > 0).then(|| {
+                    div()
+                        .id(key("count"))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(px(3.))
+                        .text_size(px(tokens::FONT_SIZE_SMALL))
+                        .text_color(theme::faint())
+                        .child(
+                            icons::icon("message")
+                                .size(px(12.))
+                                .text_color(theme::faint()),
+                        )
+                        .child(notes.to_string())
+                        .tip(format::plural(notes, "comment"))
+                })),
+        )
+        .child(
+            hover::cut_to_with(key("words"), words, text, 2)
+                .pr(px(16.))
+                .text_size(px(tokens::FONT_SIZE_BODY))
+                .line_height(px(20.))
+                .text_color(ink(theme::body())),
+        )
+        .children((!acts.is_empty()).then(|| {
+            div()
+                .absolute()
+                .top(px(4.))
+                .right(px(5.))
+                .p(px(1.))
+                .flex()
+                .gap(px(1.))
+                .rounded(px(7.))
+                .bg(theme::floating())
+                .border_1()
+                .border_color(theme::float_ring())
+                .shadow(theme::shadow(4))
+                .invisible()
+                .group_hover(GROUP, |s| s.visible())
+                .children(acts)
+        }))
 }
 
 /// A time at a line's end, faint.
 fn when(ago: String) -> AnyElement {
     div()
         .flex_none()
-        .text_size(px(11.))
+        .text_size(px(tokens::FONT_SIZE_SMALL))
         .text_color(theme::faint())
         .child(ago)
         .into_any_element()
 }
 
-/// A card's foot: the file's glyph and `LoginScreen.kt:31` (or General), then `end` at the right.
-fn card_foot(general: bool, where_: String, end: Vec<AnyElement>) -> gpui::Div {
+/// A resolved discussion's tick, on a quiet disc (The Design's `.dz-res-g`).
+fn tick() -> AnyElement {
     div()
+        .flex_none()
+        .size(px(16.))
         .flex()
         .items_center()
-        .gap(px(6.))
-        // The file's own icon (its name before `:31`), the message glyph for General.
-        .child(match general {
-            true => icons::icon("message")
-                .flex_none()
-                .size(px(12.))
-                .text_color(theme::faint())
-                .into_any_element(),
-            false => div()
-                .flex_none()
-                .child(icons::file_icon(
-                    where_.rsplit_once(':').map_or(where_.as_str(), |(f, _)| f),
-                    12.,
-                ))
-                .into_any_element(),
-        })
+        .justify_center()
+        .rounded_full()
+        .bg(theme::overlay(7))
         .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .font_family(theme::code_font())
-                .text_size(px(11.))
-                .text_color(theme::faint())
-                .child(where_),
+            icons::icon("check")
+                .size(px(10.))
+                .text_color(theme::muted()),
         )
-        .children(end)
+        .into_any_element()
 }
 
-/// The window's tabs: `Open 5`, `Outdated 3`, `Resolved 4` in one group, the one shown lit.
-fn tabs(shown: Tab, counts: [usize; 3], on_fold: &OnFold) -> gpui::Div {
+/// What became of the line a discussion was written on, as a chip (The Design's `.dz-chip`): `Changed` in the
+/// attention's colour, `Line gone` quiet.
+fn became(word: &'static str) -> Div {
+    let gone = word == "Line gone";
+    let (ink, ground) = match gone {
+        true => (theme::muted(), theme::overlay(6)),
+        false => (
+            theme::attention_text(),
+            theme::tint(theme::T::Attention, 12),
+        ),
+    };
+    div()
+        .flex_none()
+        .h(px(16.))
+        .px(px(6.))
+        .flex()
+        .items_center()
+        .rounded(px(tokens::RADIUS_XS))
+        .bg(ground)
+        .text_size(px(tokens::FONT_SIZE_CAPTION))
+        .text_color(ink)
+        .child(word)
+}
+
+/// One of a card's acts under the pointer: a glyph alone, `red` the one that deletes.
+fn act(
+    id: gpui::ElementId,
+    glyph: &'static str,
+    tip: &'static str,
+    red: bool,
+    run: impl Fn(&mut App) + 'static,
+) -> AnyElement {
+    use artoo_ui_kit::components::{Kind, Size, button};
+    let ink = if red {
+        theme::removed()
+    } else {
+        theme::muted()
+    };
+    button(id, Kind::Quiet, Size::Row)
+        .w(px(24.))
+        .px(px(0.))
+        .child(icons::icon(glyph).size(px(14.)).text_color(ink))
+        .tip(tip)
+        .on_click(move |_: &ClickEvent, _, cx| {
+            cx.stop_propagation();
+            run(cx)
+        })
+        .into_any_element()
+}
+
+/// A comment's first words on one line, and which of them are code; as written unless `rich`.
+fn said(body: &str, rich: bool) -> (String, Vec<Range<usize>>) {
+    match rich {
+        true => artoo_core::markdown::plain_coded(body),
+        false => (one_line(body, false), Vec::new()),
+    }
+}
+
+/// The window's tabs (the kit's): Open, Outdated, Resolved, each with how many it holds.
+fn tabs(shown: Tab, counts: [usize; 3], on_fold: &OnFold) -> Div {
+    use artoo_ui_kit::components;
     let tab = |id: &'static str, word: &'static str, tab: Tab, n: usize| {
         let on_fold = on_fold.clone();
-        artoo_ui_kit::controls::chip(id, format!("{word} {n}"), shown == tab)
+        components::tab(id, shown == tab)
+            .child(components::tab_words(word, Some(n)))
             .on_click(move |_: &ClickEvent, _, cx| on_fold(Fold::Tab(tab), cx))
     };
-    div().flex().px(px(8.)).pt(px(4.)).pb(px(6.)).child(
-        // At the left, each its own width (Design round 88).
-        artoo_ui_kit::controls::group()
-            .child(tab("discussions-open", "Open", Tab::Open, counts[0]))
-            .child(tab(
-                "discussions-outdated",
-                "Outdated",
-                Tab::Outdated,
-                counts[1],
-            ))
-            .child(tab(
-                "discussions-resolved",
-                "Resolved",
-                Tab::Resolved,
-                counts[2],
-            )),
-    )
+    components::tabs()
+        .child(tab("discussions-open", "Open", Tab::Open, counts[0]))
+        .child(tab(
+            "discussions-outdated",
+            "Outdated",
+            Tab::Outdated,
+            counts[1],
+        ))
+        .child(tab(
+            "discussions-resolved",
+            "Resolved",
+            Tab::Resolved,
+            counts[2],
+        ))
 }
 
-/// What the window draws: the list, and Submit review under it while comments are pending.
+/// What the window draws: the list, and under it the field that comments on the request.
 struct DiscussionsView {
     requests: Entity<Requests>,
     host: Rc<dyn DiscussionsHost>,
     /// The tab's, where the branches are.
     services: Weak<Services>,
     acts: Acts,
-    /// What is unfolded in it: the resolved ones, the general discussions read whole (#199).
+    /// What is folded in it, and the discussion open one level down.
     folds: Rc<RefCell<Folds>>,
 }
 
@@ -354,28 +549,27 @@ pub enum Tab {
     Resolved,
 }
 
-/// What the window has unfolded (#199).
+/// What the window has folded and opened (#199).
 #[derive(Default)]
 pub struct Folds {
     /// The tab shown.
     pub tab: Tab,
-    /// The general discussions read whole, by their ids.
-    pub general: HashSet<String>,
-    /// The long ones read whole whose middle is unfolded too (Design round 88, A3).
+    /// The long discussions whose middle is unfolded (Design round 88, A3).
     pub middles: HashSet<String>,
-    /// The general discussion opened one level down, the list under it (Design round 88, A3).
+    /// The discussion opened one level down, the list under it (Design round 88, A3, A6).
     pub level: Option<String>,
     /// The groups folded by their heads: Pending, Open (Design round 88, A1).
     pub shut: HashSet<&'static str>,
+    /// What lets a fold grow in and out.
+    pub(crate) folding: Folding,
 }
 
 /// One fold of the window opened or closed; a tab picked.
 pub enum Fold {
     Tab(Tab),
-    General(String),
     /// A long discussion's folded middle clicked (Design round 88, A3).
     Middle(String),
-    /// A general discussion opened one level down (Design round 88, A3).
+    /// A discussion opened one level down (Design round 88, A3, A6).
     Level(String),
     /// A group's head clicked: Pending or Open.
     Group(&'static str),
@@ -398,25 +592,26 @@ impl Render for DiscussionsView {
                 let mut folds = folds.borrow_mut();
                 match fold {
                     Fold::Tab(tab) => folds.tab = tab,
-                    Fold::General(id) => {
-                        if !folds.general.remove(&id) {
-                            folds.general.insert(id);
-                        }
-                    }
                     Fold::Middle(id) => {
+                        folds.folding.marks.mark(middle_key(&id));
                         if !folds.middles.remove(&id) {
                             folds.middles.insert(id);
                         }
                     }
                     Fold::Level(id) => folds.level = Some(id),
                     Fold::Group(word) => {
+                        folds.folding.marks.mark(word);
                         if !folds.shut.remove(word) {
                             folds.shut.insert(word);
                         }
                     }
                 }
             }
-            view.update(cx, |_, cx| cx.notify()).ok();
+            view.update(cx, |_, cx| {
+                motion::redraw_after(cx);
+                cx.notify()
+            })
+            .ok();
         });
         let folds = self.folds.borrow();
         let window = (self.requests.read(cx)).discussions_window(
@@ -428,6 +623,7 @@ impl Render for DiscussionsView {
                 on_fold,
                 composer,
             },
+            cx,
         );
         div()
             .flex_1()
@@ -485,16 +681,17 @@ impl Requests {
             .count()
     }
 
-    /// The Discussions tool window: the request's pending notes, then its discussions — `3 open`, each saying who
-    /// moves —, the resolved ones folded under `Resolved · N` (#199), the outdated ones apart; public ones only, the
-    /// agent's are the Agents window's (#76). A click shows one in the diff; a general one opens whole, with Reply…
-    /// and Resolve under it.
+    /// The Discussions tool window (Design round 88): Open — your pending comments, then the discussions still open,
+    /// each group folding by its head —, Outdated with what became of each line, and Resolved, quieter; public ones
+    /// only, the agent's are the Agents window's (#76). A click shows one in the diff, its card lit while the diff is
+    /// at it; a general one and a resolved one open one level down.
     pub fn discussions_window(
         &self,
         look: Listing,
         latest: Option<usize>,
         acts: Acts,
         unfolded: Unfolded,
+        cx: &App,
     ) -> DiscussionsWindow {
         let Unfolded {
             folds,
@@ -506,634 +703,543 @@ impl Requests {
         } else {
             (&[], &[])
         };
-        let pending = drafts.len();
-        // Written on an earlier version: listed apart, grouped by that version (#46).
-        let outdated = if look.showing {
-            self.outdated_by_version()
-        } else {
-            Vec::new()
-        };
-        let old: Vec<usize> = outdated.iter().flat_map(|(_, l)| l.clone()).collect();
-        let current: Vec<(usize, &Thread)> = (threads.iter().enumerate())
-            .filter(|(ix, _)| !old.contains(ix))
-            .collect();
-        let (resolved, open): (Vec<_>, Vec<_>) = current.into_iter().partition(|(_, t)| t.resolved);
-        let total = threads.len() + pending;
-        // A request comment's composer goes in the foot; a general discussion's under it.
+        // A request comment's composer goes in the foot; a discussion's under it, one level down.
         let (mut reply_box, mut comment_box) = (None, None);
         match composer {
             Some((Some(ix), element)) => reply_box = Some((ix, element)),
             Some((None, element)) => comment_box = Some(element),
             None => {}
         }
-        let me = self.login.as_deref();
-        // Each a card as Open's (the owner, 2026-11-27), the newest version first; the version it was written on is
-        // the card's chip, so no heading per version.
-        let outdated_items: Vec<AnyElement> = (old.iter())
-            .map(|&ix| self.outdated_item(ix, &look, latest, &acts))
-            .collect();
-        let mut row = |ix: usize, t: &Thread| -> AnyElement {
-            let target = t.path.clone().zip(t.new_line.or(t.old_line));
-            let general = target.is_none();
-            // A resolved one opens whole in its card (Design round 88, A6), a general one one level down (A3).
-            let level = folds.level.as_deref() == Some(t.id.as_str());
-            let whole = level || (t.resolved && folds.general.contains(&t.id));
-            let where_ = match &target {
-                Some((p, n)) => format!("{}:{n}", p.rsplit('/').next().unwrap_or(p)),
-                None => "General".to_owned(),
-            };
-            // Faded while a change to it waits on the host (#139).
-            let waits = self.thread_waits(&t.id).is_some()
-                || t.notes.iter().any(|n| self.note_time(n.id, n.created).1);
-            let id = t.id.clone();
-            // At the head's end: how many notes. Whose turn is no glyph here: Reply is on the card's hover (Design
-            // round 88, A1's note).
-            // The place's line: a resolved one's neutral tick, then when it began (Design round 88, A1, A5).
-            let mut end: Vec<AnyElement> = Vec::new();
-            if t.resolved && !whole {
-                end.push(
-                    icons::icon("circle-check")
-                        .flex_none()
-                        .size(px(12.))
-                        .text_color(theme::faint())
-                        .into_any_element(),
-                );
-            }
-            if !whole {
-                end.push(when(artoo_ui_kit::format::short_ago(t.notes[0].created)));
-            }
-            let mut shown = card_notes(ix, t, me, look.rich, whole, &acts);
-            // A long one read whole keeps its first two notes and its last two, its middle folded to a line that
-            // unfolds it (Design round 88, A3).
-            let folded = shown.len().saturating_sub(2 * KEPT);
-            if whole && folded > 1 && !folds.middles.contains(&t.id) {
-                let on_fold = on_fold.clone();
-                let id = t.id.clone();
-                shown.drain(KEPT..KEPT + folded);
-                shown.insert(
-                    KEPT,
-                    div().child(
-                        div()
-                            .id(("comment-mr-middle", ix))
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .h(px(artoo_ui_kit::height::ROW))
-                            .px(px(12.))
-                            .border_y_1()
-                            .border_color(theme::island_border())
-                            .cursor_pointer()
-                            .text_size(px(12.))
-                            .text_color(theme::muted())
-                            .hover(|s| s.bg(theme::hover()))
-                            .child(
-                                icons::icon("chevrons-up-down")
-                                    .flex_none()
-                                    .size(px(13.))
-                                    .text_color(theme::faint()),
-                            )
-                            .child(format!("{folded} more comments"))
-                            .on_click(move |_: &ClickEvent, _, cx| {
-                                cx.stop_propagation();
-                                on_fold(Fold::Middle(id.clone()), cx)
-                            }),
-                    ),
-                );
-            }
-            // Opened, a resolved one says first who resolved it and when, and → goes to its line (A6).
-            if whole && t.resolved {
-                let to_line = target.is_some().then(|| {
-                    let acts = acts.clone();
-                    artoo_ui_kit::components::icon_button(
-                        ("resolved-to-line", ix),
-                        "arrow-right",
-                        artoo_ui_kit::components::Size::Inner,
-                    )
-                    .tip("Show its line")
-                    .on_click(move |_: &ClickEvent, _, cx| {
-                        cx.stop_propagation();
-                        acts(Act::ShowThread(ix), cx)
-                    })
-                });
-                let by = (t.resolved_by.as_ref()).map(|(name, _)| name.clone());
-                let at =
-                    (t.resolved_at != 0).then(|| artoo_ui_kit::format::short_ago(t.resolved_at));
-                let words = match (by, at) {
-                    (Some(by), Some(at)) => format!("Resolved by {by} · {at}"),
-                    (Some(by), None) => format!("Resolved by {by}"),
-                    (None, Some(at)) => format!("Resolved · {at}"),
-                    (None, None) => "Resolved".to_owned(),
-                };
-                shown.insert(
-                    0,
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(6.))
-                        .text_size(px(12.))
-                        .text_color(theme::muted())
-                        .child(
-                            icons::icon("circle-check")
-                                .flex_none()
-                                .size(px(13.))
-                                .text_color(theme::faint()),
-                        )
-                        .child(div().flex_1().min_w_0().child(words))
-                        .children(to_line),
-                );
-            }
-            // One level down, the head says where it is: no place line on its card.
-            let foot = match level {
-                true => div(),
-                false => card_foot(general, where_, end),
-            };
-            let item = card(("comment-mr", ix), false, shown, foot)
-                .when(whole, |s| s.border_color(theme::focus()))
-                .when(waits, |s| s.opacity(FADED))
-                .on_click({
-                    let (acts, on_fold) = (acts.clone(), on_fold.clone());
-                    let resolved = t.resolved;
-                    move |_: &ClickEvent, _, cx| match target.clone() {
-                        _ if level => {}
-                        Some(_) if !resolved => acts(Act::ShowThread(ix), cx),
-                        None if !resolved => {
-                            acts(Act::PickThread(ix), cx);
-                            on_fold(Fold::Level(id.clone()), cx)
-                        }
-                        _ => {
-                            acts(Act::PickThread(ix), cx);
-                            on_fold(Fold::General(id.clone()), cx)
-                        }
-                    }
-                });
-            if !whole {
-                return item.into_any_element();
-            }
-            // A general discussion read whole: its card holds every note, a Reply field with Resolve under it, or its
-            // composer (#199, Design D2).
-            let replying = reply_box.as_ref().is_some_and(|(r, _)| *r == ix);
-            let composer = replying.then(|| reply_box.take().map(|(_, e)| e)).flatten();
-            let buttons = (!replying).then(|| {
-                let (reply, resolve) = (acts.clone(), acts.clone());
-                div()
-                    .px(px(14.))
-                    .py(px(4.))
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    // A resolved one offers Reopen alone (Design round 88, A6).
-                    .when(!t.resolved, |s| {
-                        s.child(
-                            div()
-                                .id(("general-reply", ix))
-                                .flex_1()
-                                .min_w_0()
-                                .h(px(28.))
-                                .px(px(8.))
-                                .flex()
-                                .items_center()
-                                .rounded(px(ROW_RADIUS))
-                                .border_1()
-                                .border_color(theme::island_border())
-                                .bg(theme::editor())
-                                .cursor_text()
-                                .text_size(px(12.))
-                                .text_color(theme::faint())
-                                .child("Reply…")
-                                .on_click(move |_: &ClickEvent, _, cx| reply(Act::Reply(ix), cx)),
-                        )
-                    })
-                    .children(t.resolvable.then(|| {
-                        small_button(
-                            ("general-resolve", ix),
-                            if t.resolved { "Reopen" } else { "Resolve" },
-                        )
-                        .h(px(28.))
-                        .gap(px(6.))
-                        .child(keys::caps("x", keys::On::Plain))
-                        .on_click(move |_: &ClickEvent, _, cx| resolve(Act::ToggleResolved(ix), cx))
-                    }))
-            });
-            div()
-                .flex()
-                .flex_col()
-                .pb(px(4.))
-                .child(item)
-                .children(buttons)
-                .children(composer.map(|c| div().px(px(8.)).py(px(4.)).child(c)))
-                .into_any_element()
-        };
-        let open_items: Vec<AnyElement> = open.iter().map(|(ix, t)| row(*ix, t)).collect();
-        let resolved_items: Vec<AnyElement> = resolved.iter().map(|(ix, t)| row(*ix, t)).collect();
-        let draft_items = drafts.iter().enumerate().map(|(ix, d)| {
-            let (where_, target, old) = self.draft_where(d);
-            let id = d.id;
-            let words = draft_line(d, look.rich, look.agents.get(&d.id).map(String::as_str));
-            let general = target.is_none();
-            card(
-                ("comment-draft", ix),
-                true,
-                vec![card_note(
-                    ("comment-draft-note", ix),
-                    me.unwrap_or("You"),
-                    true,
-                    Some(when("Draft".to_owned())),
-                    words,
-                    2,
-                    false,
-                )],
-                card_foot(general, where_, Vec::new()),
-            )
-            .relative()
-            .group("pending-row")
-            .when(self.draft_waits(d.id).is_some(), |s| s.opacity(FADED))
-            .children(
-                send_now_chip(d.id, "pending-row", look.github, acts.clone())
-                    .filter(|_| self.draft_waits(d.id).is_none() && !is_temp(d.id))
-                    .map(|chip| chip.absolute().top(px(3.)).right(px(6.))),
-            )
-            // Its right click: Send now, Delete (#199).
-            .on_mouse_down(MouseButton::Right, {
-                let acts = acts.clone();
-                move |e: &MouseDownEvent, _, cx| {
-                    cx.stop_propagation();
-                    acts(Act::PendingMenu { id, at: e.position }, cx)
-                }
-            })
-            .on_click({
-                let acts = acts.clone();
-                move |_: &ClickEvent, _, cx| {
-                    if let Some((path, line)) = target.clone() {
-                        acts(Act::JumpToLine { path, line, old }, cx)
-                    }
-                }
-            })
-        });
-        let submit = (pending > 0).then(|| {
-            div()
-                .id("submit-review")
-                .px_2()
-                .h(px(24.))
-                .flex()
-                .items_center()
-                .rounded(px(ROW_RADIUS))
-                .bg(theme::warning())
-                .text_color(theme::base())
-                .text_size(px(12.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .cursor_pointer()
-                .child(format!("Submit review · {pending}"))
-                .on_click({
-                    let acts = acts.clone();
-                    move |_: &ClickEvent, _, cx| acts(Act::OpenSubmit { approve: false }, cx)
-                })
-        });
-        // A comment on the request as a whole, from the foot (#199): a field saying `Comment on !398`, its key ⌘↵.
-        let comment = (look.showing && comment_box.is_none()).then(|| {
-            let acts = acts.clone();
-            let says = self.current.map_or_else(
-                || "Comment on the request".to_owned(),
-                |iid| format!("Comment on {}", words::number(iid)),
-            );
-            let field = div()
-                .id("comment-on-request")
-                .flex_1()
-                .min_w_0()
-                .h(px(artoo_ui_kit::height::ROW))
-                .px(px(10.))
-                .flex()
-                .items_center()
-                .gap_2()
-                .rounded(px(ROW_RADIUS))
-                .border_1()
-                .border_color(theme::island_border())
-                .bg(theme::editor())
-                .cursor_text()
-                .text_size(px(12.))
-                .text_color(theme::faint())
-                .child(
-                    hover::cut("comment-on-request-words", words::say(&says).into_owned()).flex_1(),
-                )
-                .child(keys::caps("⌘↵", keys::On::Plain))
-                .on_click(move |_: &ClickEvent, _, cx| acts(Act::CommentOnRequest, cx));
-            // Your face before it, as Design's window foot.
-            let me = self.login.clone().unwrap_or_else(|| "you".to_owned());
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .child(artoo_ui_kit::discussion::avatar(&me, true, 20.))
-                .child(field)
-        });
-        let foot = match (comment_box, submit, comment) {
-            (Some(composer), submit, _) => Some(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(6.))
-                    .w_full()
-                    .child(composer)
-                    .children(submit)
-                    .into_any_element(),
-            ),
-            (None, None, None) => None,
-            // The field the whole width, as the design's foot is; Submit review under it at the right.
-            (None, submit, comment) => Some(
-                div()
-                    .w_full()
-                    .flex()
-                    .flex_col()
-                    .gap(px(6.))
-                    .children(comment.map(|c| div().flex().child(c)))
-                    .children(submit.map(|s| div().flex().justify_end().child(s)))
-                    .into_any_element(),
-            ),
-        };
-        // A general discussion one level down: it alone, under how many notes and whose turn (Design round 88, A3).
+        // One level down: the discussion alone, its notes and its foot (Design round 88, A3, A6).
         let leveled = (folds.level.as_ref())
             .and_then(|id| threads.iter().enumerate().find(|(_, t)| &t.id == id));
         if let Some((ix, t)) = leveled {
-            let n = t.notes.len();
-            let mut said = format!("{n} comment{}", if n == 1 { "" } else { "s" });
-            if let Some(turn) = waiting_on(t, me) {
-                let mut turn = turn.chars();
-                let first = turn.next().map(|c| c.to_uppercase().collect::<String>());
-                said = format!("{said} · {}{}", first.unwrap_or_default(), turn.as_str());
-            }
-            return DiscussionsWindow {
-                body: div()
-                    .id("comments-level")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .py(px(6.))
-                    .child(
-                        div()
-                            .px(px(14.))
-                            .pt(px(4.))
-                            .pb(px(6.))
-                            .text_size(px(12.))
-                            .text_color(theme::muted())
-                            .child(said),
-                    )
-                    .child(row(ix, t))
-                    .into_any_element(),
-                foot: None,
-            };
-        }
-        let (resolved_count, open_count) = (resolved.len(), open.len());
-        let empty = |words: &'static str| {
-            div()
-                .px(px(14.))
-                .py(px(10.))
-                .text_size(px(12.))
-                .text_color(theme::muted())
-                .child(words)
-        };
-        DiscussionsWindow {
-            body: div()
-                .id("comments-list")
+            let composer = reply_box.filter(|(r, _)| *r == ix).map(|(_, e)| e);
+            let body = div()
+                .id("comments-level")
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
-                .py(px(6.))
-                // Open · Outdated · Resolved, as the design has them (the owner, 2026-11-26): the pending and the open
-                // under Open.
-                .children(
-                    (total > 0).then(|| {
-                        tabs(folds.tab, [open_count, old.len(), resolved_count], &on_fold)
-                    }),
-                )
-                // Each group folds by its head (Design round 88, A1).
-                .when(total > 0 && folds.tab == Tab::Open, |s| {
-                    let shut = |word: &'static str| folds.shut.contains(word);
-                    let head = |word: &'static str, count: usize| {
-                        let on_fold = on_fold.clone();
-                        heading(
-                            word,
-                            count,
-                            Some(if shut(word) {
-                                "chevron-right"
-                            } else {
-                                "chevron-down"
-                            }),
-                        )
-                        .id(gpui::SharedString::from(format!(
-                            "discussions-group-{word}"
-                        )))
-                        .cursor_pointer()
-                        .on_click(move |_: &ClickEvent, _, cx| on_fold(Fold::Group(word), cx))
-                    };
-                    s.children((pending > 0).then(|| head("Pending", pending)))
-                        .children(
-                            (!shut("Pending"))
-                                .then_some(draft_items)
-                                .into_iter()
-                                .flatten(),
-                        )
-                        .children((open_count > 0).then(|| head("Open", open_count)))
-                        .children((!shut("Open")).then_some(open_items).into_iter().flatten())
-                        .children((pending == 0 && open_count == 0).then(|| empty("Nothing open")))
-                })
-                .when(total > 0 && folds.tab == Tab::Outdated, |s| {
-                    s.children(outdated_items)
-                        .children(old.is_empty().then(|| empty("Nothing outdated")))
-                })
-                .when(total > 0 && folds.tab == Tab::Resolved, |s| {
-                    s.children(resolved_items)
-                        .children((resolved_count == 0).then(|| empty("Nothing resolved")))
-                })
-                .children((total == 0 && self.reading).then(|| {
-                    div()
-                        .px(px(14.))
-                        .py(px(12.))
-                        .child(skeleton("discussions-loading", 3))
-                }))
-                .children((total == 0 && !self.reading).then(|| {
-                    div()
-                        .px(px(14.))
-                        .py(px(10.))
-                        .text_size(px(12.))
-                        .text_color(theme::muted())
-                        .child("No comments yet")
-                }))
-                .into_any_element(),
-            foot,
+                .p(px(12.))
+                .flex()
+                .flex_col()
+                .gap(px(8.))
+                .child(self.opened_meta(ix, t, &acts))
+                .child(self.opened(ix, t, &look, folds, &on_fold, composer.is_some(), &acts, cx))
+                .children(composer);
+            return DiscussionsWindow {
+                body: body.into_any_element(),
+                foot: None,
+            };
+        }
+        // Written on an earlier version: listed apart (#46), the newest version's first.
+        let old: Vec<usize> = match look.showing {
+            true => (self.outdated_by_version().into_iter())
+                .flat_map(|(_, l)| l)
+                .collect(),
+            false => Vec::new(),
+        };
+        let (resolved, open): (Vec<_>, Vec<_>) = (threads.iter().enumerate())
+            .filter(|(ix, _)| !old.contains(ix))
+            .partition(|(_, t)| t.resolved);
+        let counts = [open.len(), old.len(), resolved.len()];
+        let (pending, total) = (drafts.len(), threads.len() + drafts.len());
+        let empty = |words: &'static str| {
+            div()
+                .px(px(12.))
+                .py(px(8.))
+                .text_size(px(tokens::FONT_SIZE_BODY))
+                .text_color(theme::faint())
+                .child(words)
+                .into_any_element()
+        };
+        let cards = || div().flex().flex_col().gap(px(6.));
+        let rows = |list: Vec<(usize, &Thread)>| {
+            let rows = list.into_iter();
+            rows.map(|(ix, t)| self.discussion_row(ix, t, &look, &acts, &on_fold))
+                .collect::<Vec<_>>()
+        };
+        let body = div()
+            .id("comments-list")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .p(px(12.))
+            .flex()
+            .flex_col()
+            .children((total > 0).then(|| tabs(folds.tab, counts, &on_fold).mb(px(8.))));
+        let body = match folds.tab {
+            _ if total == 0 && self.reading => body.child(skeleton("discussions-loading", 3)),
+            _ if total == 0 => body.child(empty("No comments yet")),
+            // Each group folds by its head (Design round 88, A1).
+            Tab::Open => {
+                let group = |word: &'static str, count: usize, rows: Vec<AnyElement>| {
+                    let (on_fold, shut) = (on_fold.clone(), folds.shut.contains(word));
+                    let rows = cards().pt(px(6.)).pb(px(12.)).children(rows);
+                    (count > 0).then(|| {
+                        div()
+                            .flex()
+                            .flex_col()
+                            .child(heading(word, count, shut).on_click(
+                                move |_: &ClickEvent, _, cx| on_fold(Fold::Group(word), cx),
+                            ))
+                            .children(folds.folding.draw(word, !shut, rows))
+                    })
+                };
+                let drafts = (drafts.iter().enumerate())
+                    .map(|(ix, d)| self.draft_row(ix, d, &look, &acts))
+                    .collect();
+                body.children(group("Pending", pending, drafts))
+                    .children(group("Open", open.len(), rows(open)))
+                    .when(pending + counts[0] == 0, |s| s.child(empty("Nothing open")))
+            }
+            Tab::Outdated if old.is_empty() => body.child(empty("Nothing outdated")),
+            Tab::Outdated => body.child(cards().children(
+                (old.iter()).map(|&ix| self.outdated_row(ix, &look, latest, &acts, &on_fold)),
+            )),
+            Tab::Resolved if resolved.is_empty() => body.child(empty("Nothing resolved")),
+            Tab::Resolved => body.child(cards().children(rows(resolved))),
+        };
+        DiscussionsWindow {
+            body: body.into_any_element(),
+            foot: match comment_box {
+                Some(composer) => Some(composer),
+                None => look.showing.then(|| self.comment_field(&acts)),
+            },
         }
     }
 
-    /// An outdated discussion in the Discussions window, as the open ones' card (the owner, 2026-11-27): its notes,
-    /// and at its foot where it is, the version it was written on as a chip and what became of its line since —
-    /// `Changed` or `Line gone` as the design's chips, nothing when unchanged —, its count. A click shows it — its
-    /// line where it is now, else the versions compared since —, and it is resolved or reopened there, where it is
-    /// read (the developer, 2026-10-23: no Show or Reopen on the card).
-    fn outdated_item(
+    /// The window's foot (Design round 88): your face and a field that comments on the request as a whole (#199), which
+    /// opens its composer. The review is submitted from the page's head, not from here.
+    fn comment_field(&self, acts: &Acts) -> AnyElement {
+        let acts = acts.clone();
+        let says = self.current.map_or_else(
+            || "Comment on the request".to_owned(),
+            |iid| format!("Comment on {}", words::number(iid)),
+        );
+        let me = self.login.as_deref().unwrap_or("You");
+        div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(discussion::avatar(me, true, 18.))
+            .child(
+                div()
+                    .id("comment-on-request")
+                    .flex_1()
+                    .min_w_0()
+                    .h(px(tokens::CONTROL_HEIGHT))
+                    .px(px(10.))
+                    .flex()
+                    .items_center()
+                    .rounded(px(tokens::RADIUS_SM))
+                    .border_1()
+                    .border_color(theme::border())
+                    .bg(theme::overlay(2))
+                    .cursor_text()
+                    .text_size(px(tokens::FONT_SIZE_SMALL))
+                    .text_color(theme::muted())
+                    .hover(|s| s.bg(theme::overlay(4)))
+                    .child(hover::cut(
+                        "comment-on-request-words",
+                        words::say(&says).into_owned(),
+                    ))
+                    .on_click(move |_: &ClickEvent, _, cx| acts(Act::CommentOnRequest, cx)),
+            )
+            .into_any_element()
+    }
+
+    /// Whether note `n` is yours.
+    fn mine(&self, n: &artoo_hosts_api::Note) -> bool {
+        self.login.as_deref() == Some(n.login.as_str())
+    }
+
+    /// What can be done with discussion `t` from its card, under the pointer (Design round 88, A1's note): Reply where it
+    /// can be written, Resolve or Reopen, and Delete on your own.
+    fn row_acts(
+        &self,
+        ix: usize,
+        t: &Thread,
+        reply: Option<OnAct>,
+        acts: &Acts,
+    ) -> Vec<AnyElement> {
+        let id = |part: &'static str| {
+            gpui::ElementId::from((gpui::ElementId::from(("comment-act", ix)), part))
+        };
+        let mut all = Vec::new();
+        if let Some(reply) = reply {
+            all.push(act(id("reply"), "reply", "Reply", false, move |cx| {
+                reply(cx)
+            }));
+        }
+        if t.resolvable {
+            let (glyph, tip) = match t.resolved {
+                true => ("undo", "Reopen"),
+                false => ("check", "Resolve"),
+            };
+            let acts = acts.clone();
+            all.push(act(id("resolve"), glyph, tip, false, move |cx| {
+                acts(Act::ToggleResolved(ix), cx)
+            }));
+        }
+        if let Some(note) = t.notes.first().filter(|n| self.mine(n) && !is_temp(n.id)) {
+            let (acts, note) = (acts.clone(), note.id);
+            all.push(act(id("delete"), "trash", "Delete…", true, move |cx| {
+                acts(Act::DeleteNote { thread: ix, note }, cx)
+            }));
+        }
+        all
+    }
+
+    /// Discussion `t` as a card that says `end` at its place's end.
+    fn thread_card(
+        &self,
+        ix: usize,
+        t: &Thread,
+        look: &Listing,
+        end: Vec<AnyElement>,
+        row_acts: Vec<AnyElement>,
+        acts: &Acts,
+    ) -> gpui::Stateful<Div> {
+        let first = &t.notes[0];
+        // Faded while a change to it waits on the host (#139).
+        let waits = self.thread_waits(&t.id).is_some()
+            || t.notes.iter().any(|n| self.note_time(n.id, n.created).1);
+        let drawn = card(Row {
+            id: ("comment-mr", ix),
+            place: where_of(t),
+            general: t.path.is_none(),
+            end,
+            author: first.author.clone(),
+            me: self.mine(first),
+            pending: false,
+            notes: t.notes.len(),
+            words: said(&first.body, look.rich),
+            quiet: t.resolved,
+            at: look.at == Some(ix) && !t.resolved,
+            acts: if waits { Vec::new() } else { row_acts },
+        });
+        let (acts, note) = (acts.clone(), first.id);
+        drawn
+            .when(waits, |s| s.opacity(FADED))
+            // Its right click: its first note's menu, as in the diff.
+            .on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, _, cx| {
+                cx.stop_propagation();
+                let at = e.position;
+                acts(
+                    Act::NoteMenu {
+                        thread: ix,
+                        note,
+                        at,
+                    },
+                    cx,
+                )
+            })
+    }
+
+    /// A discussion under Open or Resolved. A click on one whose line is in the diff shows it there; a general one and a
+    /// resolved one open one level down.
+    fn discussion_row(
+        &self,
+        ix: usize,
+        t: &Thread,
+        look: &Listing,
+        acts: &Acts,
+        on_fold: &OnFold,
+    ) -> AnyElement {
+        let mut end = vec![when(format::short_ago(t.notes[0].created))];
+        if t.resolved {
+            end.insert(0, tick());
+        }
+        let in_diff = t.path.is_some() && !t.resolved;
+        let open: OnAct = {
+            let (acts, on_fold, id) = (acts.clone(), on_fold.clone(), t.id.clone());
+            Rc::new(move |cx| match in_diff {
+                true => acts(Act::ShowThread(ix), cx),
+                false => {
+                    acts(Act::PickThread(ix), cx);
+                    on_fold(Fold::Level(id.clone()), cx)
+                }
+            })
+        };
+        let reply = (!t.resolved).then(|| -> OnAct {
+            let (acts, open) = (acts.clone(), open.clone());
+            Rc::new(move |cx| {
+                open(cx);
+                acts(Act::Reply(ix), cx)
+            })
+        });
+        let row_acts = self.row_acts(ix, t, reply, acts);
+        self.thread_card(ix, t, look, end, row_acts, acts)
+            .on_click(move |_: &ClickEvent, _, cx| open(cx))
+            .into_any_element()
+    }
+
+    /// An outdated discussion: what became of its line since — `Changed` or `Line gone`, nothing when unchanged — beside
+    /// when it began, no version (Design round 88, A4). A click shows its line where it is now, else the versions
+    /// compared since; one whose line is gone with nothing to compare opens one level down. Outdated is not done: it
+    /// is resolved here as an open one is (the owner, 2026-12-03).
+    fn outdated_row(
         &self,
         ix: usize,
         look: &Listing,
         latest: Option<usize>,
         acts: &Acts,
+        on_fold: &OnFold,
     ) -> AnyElement {
         let t = &self.threads[ix];
         let history = self.histories.get(&t.id);
         let line_now = history.and_then(|h| h.line_now);
-        let path = t.path.clone().unwrap_or_default();
-        let place = format!(
-            "{}:{}",
-            path.rsplit('/').next().unwrap_or(&path),
-            t.new_line.or(t.old_line).unwrap_or(0)
-        );
-        let written = history.map(|h| h.written);
+        let since = history.and_then(|h| match (h.changed(), h.line_now) {
+            (_, None) => Some("Line gone"),
+            (true, _) => Some("Changed"),
+            (false, _) => None,
+        });
         // What a click does: the line where it is now, or (gone) the versions compared.
         let shows = match (line_now, self.compare_label(ix, latest)) {
             (Some(_), _) => "Show its line now".to_owned(),
             (None, Some(compare)) => compare,
             (None, None) => String::new(),
         };
-        // The place's line: what became of the line as a chip, no version (Design round 88, A4), then when it began.
-        let mut end: Vec<AnyElement> = Vec::new();
-        let became = history.and_then(|h| match (h.changed(), h.line_now) {
-            (_, None) => Some(("Line gone", None)),
-            (true, _) => Some(("Changed", Some(theme::warning()))),
-            (false, _) => None,
-        });
-        if let Some((word, dot)) = became {
-            end.push(
-                artoo_ui_kit::controls::badge(("comment-old-line", ix), word.to_owned(), dot)
-                    .tip(self.since_comment(ix).unwrap_or_default())
-                    .into_any_element(),
-            );
+        let mut end = vec![when(format::short_ago(t.notes[0].created))];
+        if let Some(word) = since {
+            let chip = became(word)
+                .id(("comment-old-line", ix))
+                .tip(self.since_comment(ix).unwrap_or_default());
+            end.insert(0, chip.into_any_element());
         }
-        end.push(when(artoo_ui_kit::format::short_ago(t.notes[0].created)));
-        // Outdated is not done: it is resolved here as an open one is (the owner, 2026-12-03), from the card's hover.
-        let resolve = t.resolvable.then(|| {
-            let resolve = acts.clone();
-            small_button(
-                ("outdated-resolve", ix),
-                if t.resolved { "Reopen" } else { "Resolve" },
-            )
-            .absolute()
-            .bottom(px(6.))
-            .right(px(8.))
-            .invisible()
-            .group_hover("outdated-card", |s| s.visible())
-            .on_click(move |_: &ClickEvent, _, cx| {
-                cx.stop_propagation();
-                resolve(Act::ToggleResolved(ix), cx)
+        let row_acts = self.row_acts(ix, t, None, acts);
+        let (acts_, on_fold, id) = (acts.clone(), on_fold.clone(), t.id.clone());
+        let written = history.is_some();
+        self.thread_card(ix, t, look, end, row_acts, acts)
+            .when(!shows.is_empty(), |s| s.tip(shows))
+            .on_click(move |_: &ClickEvent, _, cx| match line_now {
+                // Its line in the diff, the card lit while the diff is at it.
+                Some(_) => acts_(Act::ShowThread(ix), cx),
+                None if written => acts_(Act::CompareSince(ix), cx),
+                None => on_fold(Fold::Level(id.clone()), cx),
+            })
+            .into_any_element()
+    }
+
+    /// A pending comment, yours and not sent yet. A click shows its line; its right click sends it alone or deletes it
+    /// (#199), as its acts under the pointer do.
+    fn draft_row(&self, ix: usize, d: &Draft, look: &Listing, acts: &Acts) -> AnyElement {
+        let (place, target, old) = self.draft_where(d);
+        let id = d.id;
+        let waits = self.draft_waits(id).is_some();
+        let agent = look.agents.get(&id);
+        let (mut words, mut code) = said(&d.body, look.rich);
+        // An agent's after its name (#150).
+        if let Some(agent) = agent {
+            let lead = format!("{agent}: ");
+            for r in &mut code {
+                *r = r.start + lead.len()..r.end + lead.len();
+            }
+            words.insert_str(0, &lead);
+        }
+        // Sent alone on GitLab; GitHub sends it with its review only (#138).
+        let send = (!waits && !look.github && !is_temp(id)).then(|| {
+            let acts = acts.clone();
+            let key = gpui::ElementId::from(("comment-draft-send", ix));
+            act(key, "send", "Send now, alone", false, move |cx| {
+                acts(Act::SendNow(id), cx)
             })
         });
-        let me = self.login.as_deref();
-        card(
-            ("comment-old", ix),
-            false,
-            card_notes(ix, t, me, look.rich, false, acts),
-            card_foot(false, place, end),
-        )
-        .group("outdated-card")
-        .children(resolve)
-        .when(!shows.is_empty(), |s| s.tip(shows))
-        .on_click({
-            let acts = acts.clone();
-            move |_: &ClickEvent, _, cx| match line_now {
-                Some(line) => acts(
-                    Act::JumpToLine {
-                        path: path.clone(),
-                        line,
-                        old: false,
-                    },
-                    cx,
-                ),
-                None if written.is_some() => acts(Act::CompareSince(ix), cx),
-                None => {}
-            }
-        })
-        .into_any_element()
-    }
-}
-
-/// The notes a long discussion read whole keeps at each end, its middle folded (Design round 88, A3).
-const KEPT: usize = 2;
-
-/// A card's notes: who began it, the notes counted at its line's end, and their words cut to two lines (Design round
-/// 88, A1); read `whole` (a general one opened), every note with its time.
-fn card_notes(
-    ix: usize,
-    t: &Thread,
-    me: Option<&str>,
-    rich: bool,
-    whole: bool,
-    acts: &Acts,
-) -> Vec<gpui::Div> {
-    let note = |k: usize, n: &artoo_hosts_api::Note, aside: Option<AnyElement>, lines: usize| {
-        let (acts, note) = (acts.clone(), n.id);
-        card_note(
-            ("comment-mr-note", ix * 1000 + k),
-            &n.author,
-            me.is_some_and(|m| m == n.login),
-            aside,
-            one_line(&n.body, rich),
-            lines,
-            t.resolved && !whole,
-        )
-        // Its right click: the note's menu, as in the diff.
-        .on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, _, cx| {
-            cx.stop_propagation();
-            acts(
-                Act::NoteMenu {
-                    thread: ix,
-                    note,
-                    at: e.position,
-                },
-                cx,
-            )
-        })
-    };
-    if whole {
-        return (t.notes.iter().enumerate())
-            .map(|(k, n)| {
-                note(
-                    k,
-                    n,
-                    Some(when(artoo_ui_kit::format::short_ago(n.created))),
-                    40,
-                )
+        let drawn = card(Row {
+            id: ("comment-draft", ix),
+            place,
+            general: target.is_none(),
+            end: Vec::new(),
+            author: self.login.clone().unwrap_or_else(|| "You".to_owned()),
+            me: true,
+            pending: true,
+            notes: 0,
+            words: (words, code),
+            quiet: false,
+            at: false,
+            acts: send.into_iter().collect(),
+        });
+        let (menu, show) = (acts.clone(), acts.clone());
+        drawn
+            .when(waits, |s| s.opacity(FADED))
+            .on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, _, cx| {
+                cx.stop_propagation();
+                menu(Act::PendingMenu { id, at: e.position }, cx)
             })
-            .collect();
+            .on_click(move |_: &ClickEvent, _, cx| {
+                if let Some((path, line)) = target.clone() {
+                    show(Act::JumpToLine { path, line, old }, cx)
+                }
+            })
+            .into_any_element()
     }
-    vec![note(0, &t.notes[0], note_count(ix, t.notes.len()), 2)]
-}
 
-/// At a card's foot: how many notes, when more than one, its words the tooltip.
-fn note_count(ix: usize, n: usize) -> Option<AnyElement> {
-    (n > 1).then(|| {
-        div()
-            .id(("comment-mr-count", ix))
-            .flex_none()
+    /// Over an opened discussion: how many comments and whose turn (Design round 88, A3), or who resolved it and when,
+    /// with the way to its line (A6).
+    fn opened_meta(&self, ix: usize, t: &Thread, acts: &Acts) -> Div {
+        use artoo_ui_kit::components::{Size, icon_button};
+        let line = div()
+            .min_h(px(20.))
+            .px(px(2.))
             .flex()
             .items_center()
-            .gap(px(3.))
-            .text_size(px(11.))
-            .text_color(theme::muted())
-            .child(
-                icons::icon("message")
-                    .size(px(13.))
-                    .text_color(theme::muted()),
+            .gap(px(8.))
+            .text_size(px(tokens::FONT_SIZE_SMALL))
+            .text_color(theme::faint());
+        if t.resolved {
+            let by = t.resolved_by.as_ref().map(|(name, login)| {
+                match self.login.as_deref() == Some(login.as_str()) {
+                    true => "you",
+                    false => name.as_str(),
+                }
+            });
+            let mut said = match by {
+                Some(by) => format!("Resolved by {by}"),
+                None => "Resolved".to_owned(),
+            };
+            if t.resolved_at != 0 {
+                said = format!("{said} · {}", format::short_ago(t.resolved_at));
+            }
+            let to_line = t.path.is_some().then(|| {
+                let acts = acts.clone();
+                icon_button(("resolved-to-line", ix), "arrow-right", Size::Bar)
+                    .my(px(-4.))
+                    .tip("Show it on the page")
+                    .on_click(move |_: &ClickEvent, _, cx| acts(Act::ShowThread(ix), cx))
+            });
+            return line
+                .child(tick())
+                .child(hover::cut("resolved-by", said).flex_1().min_w_0())
+                .children(to_line);
+        }
+        let turn = waiting_on(t, self.login.as_deref()).map(|turn| {
+            let yours = turn.ends_with("you");
+            let (ink, ground) = match yours {
+                true => (theme::accent_text(), theme::tint(theme::T::Accent, 24)),
+                false => (theme::faint(), gpui::transparent_black().into()),
+            };
+            let disc = div()
+                .flex_none()
+                .size(px(18.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_full()
+                .bg(ground)
+                .child(icons::icon("reply").size(px(12.)).text_color(ink));
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .child(disc)
+                .child(turn.replacen('w', "W", 1))
+        });
+        let count = format::plural(t.notes.len(), "comment");
+        line.child(count)
+            .when(turn.is_some(), |s| s.child("·"))
+            .children(turn)
+    }
+
+    /// Discussion `t` whole, as Overview's card without its head, which the window's says: its first two notes and its
+    /// last two, a long one's middle behind a band (Design round 88, A3), then its foot, or nothing while a reply is
+    /// written under it.
+    #[allow(clippy::too_many_arguments)]
+    fn opened(
+        &self,
+        ix: usize,
+        t: &Thread,
+        look: &Listing,
+        folds: &Folds,
+        on_fold: &OnFold,
+        replying: bool,
+        acts: &Acts,
+        cx: &App,
+    ) -> Div {
+        let author = (self.current.and_then(|iid| self.find(iid))).map(|m| m.author.as_str());
+        let note = |k: usize| {
+            let n = &t.notes[k];
+            let (_, going) = self.note_time(n.id, n.created);
+            let mine = self.mine(n);
+            let said: cards::Said = (
+                if mine {
+                    "You".to_owned()
+                } else {
+                    n.author.clone()
+                },
+                mine,
+                (!going).then_some(n.created),
+                n.body.clone(),
+            );
+            let more = (k == 0)
+                .then(|| cards::note_more(("opened-more", ix), ix, n.id, acts).into_any_element());
+            let drawn = cards::NoteDraw {
+                key: format!("opened-{}-{k}", t.id),
+                said: &said,
+                author: author == Some(n.author.as_str()),
+                one_line: false,
+                more,
+                base: look.base.as_deref(),
+            };
+            cards::note_menu(cards::note_row(drawn, cx), ix, n.id, acts)
+        };
+        let n = t.notes.len();
+        let hidden = n.saturating_sub(2 * KEPT);
+        // One note alone is not worth a band.
+        let (head, tail) = if hidden > 1 { (KEPT, n - KEPT) } else { (n, n) };
+        let band = (hidden > 1).then(|| {
+            let (open, key) = (folds.middles.contains(&t.id), middle_key(&t.id));
+            let notes = div()
+                .flex()
+                .flex_col()
+                .pb(px(4.))
+                .children((head..tail).map(note));
+            let (on_fold, id) = (on_fold.clone(), t.id.clone());
+            div()
+                .flex()
+                .flex_col()
+                .child(
+                    cards::more_band(("comment-mr-middle", ix), hidden, open).on_click(
+                        move |_: &ClickEvent, _, cx| on_fold(Fold::Middle(id.clone()), cx),
+                    ),
+                )
+                .children(folds.folding.draw(&key, open, notes))
+        });
+        let foot = (!replying).then(|| {
+            let (reply, resolve) = (acts.clone(), acts.clone());
+            cards::reply_row(
+                ("general-reply", ix),
+                self.login.as_deref().unwrap_or("You"),
+                t.resolvable.then_some(t.resolved),
+                move |cx| reply(Act::Reply(ix), cx),
+                move |cx| resolve(Act::ToggleResolved(ix), cx),
             )
-            .child(n.to_string())
-            .tip(format!("{n} notes"))
-            .into_any_element()
-    })
+            .mt(px(8.))
+        });
+        div()
+            .flex()
+            .flex_col()
+            .rounded(px(tokens::RADIUS_MD))
+            .border_1()
+            .border_color(theme::island_border())
+            .bg(theme::card())
+            .when(replying, |s| s.pb(px(8.)))
+            .children((0..head).map(note))
+            .children(band)
+            .children((tail..n).map(note))
+            .children(foot)
+    }
 }
 
-/// A small bordered button in the window: Reply…, Resolve, Comment on the request.
-pub(crate) fn small_button(
-    id: impl Into<gpui::ElementId>,
-    label: &'static str,
-) -> gpui::Stateful<gpui::Div> {
-    use artoo_ui_kit::components::{self, Kind, Size};
-    components::button_with(id, Kind::Outlined, Size::Inner, None, label)
+/// What a click on a card, or on one of its acts, does.
+type OnAct = Rc<dyn Fn(&mut App)>;
+
+/// The notes a long discussion opened keeps at each end, its middle folded (Design round 88, A3).
+const KEPT: usize = 2;
+
+/// The fold of discussion `id`'s middle, among the window's folds.
+fn middle_key(id: &str) -> String {
+    format!("{id}#middle")
 }
 
 /// A pending comment in one line, an agent's after its name (#150).
