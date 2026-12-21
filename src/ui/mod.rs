@@ -288,6 +288,16 @@ fn projects() -> storage::Projects {
 }
 
 /// Makes `settings`' window-wide choices the ones every tab draws.
+/// How many times settings.txt has changed on disk since the start, by Artoo or by anyone: your agent edits it from a
+/// comment on a line in Code, and every tab takes a saved change at once (The Design's 110).
+static SETTINGS_WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// When settings.txt was last written.
+fn settings_written() -> Option<std::time::SystemTime> {
+    let file = artoo_core::platform::data_dir()?.join("settings.txt");
+    std::fs::metadata(file).ok()?.modified().ok()
+}
+
 fn share_settings(settings: &Settings) {
     use std::sync::atomic::Ordering::Relaxed;
     artoo_ui_kit::set_flat(settings.flat);
@@ -333,6 +343,7 @@ pub fn run(path: Option<PathBuf>, install: impl FnOnce(&mut App) + 'static) {
             theme::set_system_light(system_light(cx));
             motion::set(Settings::load().animations, cx);
             // The themes folder is read again when it changes, with a repository open or not (X52).
+            let mut settings_at = settings_written();
             cx.spawn(async move |cx| {
                 loop {
                     cx.background_executor()
@@ -342,7 +353,17 @@ pub fn run(path: Option<PathBuf>, install: impl FnOnce(&mut App) + 'static) {
                     // A snapshot's look is its own: the system's is never read again (`theme:` views turn it).
                     let system =
                         !pinned && cx.update(|cx| theme::set_system_light(system_light(cx)));
-                    if theme::reload_if_changed() | crate::file_icons::reload_if_changed() | system
+                    // settings.txt written: each tab reads it again as it draws (`reload_settings`).
+                    let written = settings_written();
+                    let settings = written != settings_at;
+                    if settings {
+                        settings_at = written;
+                        SETTINGS_WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    if theme::reload_if_changed()
+                        | crate::file_icons::reload_if_changed()
+                        | system
+                        | settings
                     {
                         cx.update(|cx| cx.refresh_windows());
                     }
@@ -947,6 +968,14 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                         }
                         "settings" => {
                             this.open_settings(cx);
+                            continue;
+                        }
+                        // About's Open in Code: Artoo's own folder in a tab of its own, settings.txt open in it (The
+                        // Design's 110).
+                        "settings-file" => {
+                            if let Some(dir) = artoo_core::platform::data_dir() {
+                                this.open_settings_file(dir, cx);
+                            }
                             continue;
                         }
                         // Any section offered, by its id: `settings:requests`.
@@ -1739,6 +1768,10 @@ pub struct Workspace {
     services: Rc<artoo_shell_api::Services>,
     /// The project is a plain folder, not a git repository: Code is all it has (#75).
     plain: bool,
+    /// The file Code opens once the folder being opened is read: About's settings.txt (The Design's 110).
+    pending_file: Option<String>,
+    /// How many writes of settings.txt this tab has taken (`SETTINGS_WRITES`).
+    settings_writes: u64,
     /// The project's main working tree: where its notes for the agents are kept, whatever
     /// worktree is open (#77).
     project: Option<PathBuf>,
@@ -2030,6 +2063,8 @@ impl Workspace {
             title: String::new(),
             services: services.clone(),
             plain: false,
+            pending_file: None,
+            settings_writes: SETTINGS_WRITES.load(std::sync::atomic::Ordering::Relaxed),
             project: None,
             zone: zones::Zone::default(),
             fetch: fetch::Fetch::default(),
@@ -2334,10 +2369,16 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.error = None;
+        // Artoo's own folder, from About's settings.txt (The Design's 110): a plain folder as it is, never the
+        // repository a folder above it may be in.
+        let own = artoo_core::platform::data_dir().is_some_and(|dir| dir == path);
         self.repo_task = Some(cx.spawn(async move |this, cx| {
             let loaded = cx
                 .background_executor()
                 .spawn(async move {
+                    if own {
+                        return anyhow::Ok(Err(path));
+                    }
                     let repo = match Repo::open(&path) {
                         Ok(repo) => repo,
                         // A folder that is not a git repository opens too: Code is what it has
@@ -2449,7 +2490,10 @@ impl Workspace {
         self.plain = true;
         self.web = None;
         self.host = None;
-        self.recent = storage::remember(&root);
+        // Artoo's own folder, opened from About, is no project of the Recent list.
+        if artoo_core::platform::data_dir().as_ref() != Some(&root) {
+            self.recent = storage::remember(&root);
+        }
         self.project = Some(root.clone());
         let fresh = self.root.as_ref() != Some(&root);
         if fresh {
@@ -2482,7 +2526,9 @@ impl Workspace {
         if let Some(branches) = self.branches() {
             branches.stop_waiting(cx);
         }
-        self.show(spaces::CODE, None, cx);
+        let file = (self.pending_file.take())
+            .map(|path| artoo_core::route::Place::route(&artoo_code_api::FileRoute { path }));
+        self.show(spaces::CODE, file, cx);
     }
 
     fn clear_branch(&mut self, cx: &mut App) {

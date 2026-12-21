@@ -413,8 +413,24 @@ impl Workspace {
     /// A file's revision at the head of Code's page (Design round 89): its own last commit and when, then Read only
     /// and at which commit; the commit's title and date, and the file's lines, in their tooltips.
     fn code_revision(&self, cx: &mut Context<Self>) -> Option<gpui::Div> {
-        let read = self.rv().file_read(cx)?;
         let faint = theme::faint();
+        // Artoo's own folder (The Design's 110): where it is, nothing of a revision; a change applies as it is saved,
+        // which needs no words here (the owner, 2026-12-21).
+        if self.own_folder() {
+            let folder = (self.root.as_deref()).map(artoo_ui_kit::format::home_relative)?;
+            return Some(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .min_w_0()
+                    .text_size(px(12.))
+                    .text_color(theme::muted())
+                    .child(icons::icon("folder").size(px(13.)).text_color(faint))
+                    .child(div().font_family(theme::code_font()).child(folder)),
+            );
+        }
+        let read = self.rv().file_read(cx)?;
         let sep = || div().text_color(faint).child("\u{b7}");
         let read_only = match read.rev {
             Some(_) => format!("Read only at {}", read.at),
@@ -545,6 +561,20 @@ impl Workspace {
             // The file or the project's folder in the app it belongs to, named (#78); a binary file's is its page's
             // own button (The Design's 115).
             (CODE, Some(Page::File(_))) if matches!(self.rv().file_binary(cx), Some(Some(_))) => {}
+            // Artoo's own folder: Open Settings, the page these settings are made on (The Design's 110).
+            (CODE, _) if self.own_folder() => {
+                out.push(BarAction::new(
+                    "open-settings",
+                    artoo_ui_kit::components::button_with(
+                        "bar-open-settings",
+                        artoo_ui_kit::components::Kind::Outlined,
+                        artoo_ui_kit::components::Size::Bar,
+                        None,
+                        "Open Settings",
+                    )
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.open_settings(cx))),
+                ));
+            }
             (CODE, _) => out.extend(self.open_in_action(&tab, cx)),
             // main has nothing to propose: a quiet Compare… in place of Create merge request (#208).
             (BRANCHES, Some(Page::Branch(refname)))
@@ -931,6 +961,11 @@ impl Workspace {
                     .tip("⌃⇥")
                     .on_click(set(true)),
             )
+    }
+
+    /// The tab's project is Artoo's own folder, opened from About's settings.txt (The Design's 110).
+    pub(super) fn own_folder(&self) -> bool {
+        self.plain && self.root.is_some() && self.root == artoo_core::platform::data_dir()
     }
 
     /// Open in, and its row in `⋯`.

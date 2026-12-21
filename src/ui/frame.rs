@@ -295,6 +295,11 @@ impl title::TitleHost for TitleGlue {
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let writes = super::SETTINGS_WRITES.load(std::sync::atomic::Ordering::Relaxed);
+        if writes != self.settings_writes {
+            self.settings_writes = writes;
+            self.reload_settings(cx);
+        }
         // The link a card or a menu is open for, before the pages that draw it.
         artoo_ui_kit::marked::open(self.link_shown(cx));
         // A setting's row drawn outside Settings (Set up's Look) marks nothing and is lit by nothing (#203).

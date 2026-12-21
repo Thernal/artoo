@@ -73,6 +73,49 @@ impl Workspace {
         self.rv().set_settings(self.settings.clone(), cx);
     }
 
+    /// settings.txt written outside Settings — by your agent from a comment on one of its lines in Code, or by hand
+    /// (The Design's 110): read again and taken at once, as a change made in Settings is.
+    pub(super) fn reload_settings(&mut self, cx: &mut Context<Self>) {
+        let read = crate::storage::Settings::load();
+        if read == self.settings {
+            return;
+        }
+        self.settings = read;
+        self.rv().set_settings(self.settings.clone(), cx);
+        super::share_settings(&self.settings);
+        super::motion::set(self.settings.animations, cx);
+        cx.notify();
+    }
+
+    /// About's Open in Code: Artoo's own folder in a tab of its own, settings.txt open in Code — read it, or comment on
+    /// a line for your agent to change it (The Design's 110).
+    pub(super) fn open_settings_file(&mut self, dir: std::path::PathBuf, cx: &mut Context<Self>) {
+        // This tab is Artoo's own folder already: the file here.
+        if self.own_folder() {
+            self.settings_open = false;
+            let route = artoo_core::route::Place::route(&artoo_code_api::FileRoute {
+                path: "settings.txt".to_owned(),
+            });
+            self.show(super::spaces::CODE, Some(route), cx);
+            return;
+        }
+        let file = Some("settings.txt".to_owned());
+        let Some(shell) = self.shell.as_ref().and_then(gpui::WeakEntity::upgrade) else {
+            self.pending_file = file;
+            self.open_repo(dir, None, cx);
+            return;
+        };
+        let window = self.window;
+        cx.defer(move |cx| {
+            window
+                .update(cx, |_, window, cx| {
+                    let ws = shell.update(cx, |s, cx| s.open_tab(dir, window, cx));
+                    ws.update(cx, |ws, _| ws.pending_file = file);
+                })
+                .ok();
+        });
+    }
+
     pub(super) fn change_settings(
         &mut self,
         change: impl FnOnce(&mut Self),
@@ -930,28 +973,19 @@ impl Workspace {
         ));
         let data = artoo_core::platform::data_dir();
         let file = data.as_ref().map(|d| d.join("settings.txt"));
-        let editor = self.editor(cx);
-        let open_file = match (file.clone(), editor) {
-            (Some(file), Some(editor)) => {
-                let label = format!("Open in {}", editor.label);
-                Some(
-                    artoo_ui_kit::components::button_with(
-                        "settings-file-open",
-                        artoo_ui_kit::components::Kind::Outlined,
-                        artoo_ui_kit::components::Size::Row,
-                        Some("code"),
-                        &label,
-                    )
-                    .on_click(cx.listener(
-                        move |this, _: &ClickEvent, _, cx| {
-                            this.error = editor.open(&file, 1).err().map(Into::into);
-                            cx.notify();
-                        },
-                    )),
-                )
-            }
-            _ => None,
-        };
+        // Open in Code, as The Design's About draws it (A4): the file read in Code, a comment on a line for your agent.
+        let open_file = data.clone().filter(|_| file.is_some()).map(|dir| {
+            artoo_ui_kit::components::button_with(
+                "settings-file-open",
+                artoo_ui_kit::components::Kind::Outlined,
+                artoo_ui_kit::components::Size::Row,
+                Some("code"),
+                "Open in Code",
+            )
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.open_settings_file(dir.clone(), cx)
+            }))
+        });
         let finder = data.clone().map(|dir| {
             artoo_ui_kit::components::button_with(
                 "settings-folder",
@@ -1021,7 +1055,11 @@ impl Workspace {
                 "Settings files",
                 std::iter::once(about_row(
                     "settings.txt",
-                    None,
+                    Some(
+                        div()
+                            .child("Read it, or comment on a line for your agent to change it.")
+                            .into_any_element(),
+                    ),
                     match open_file {
                         Some(b) => b.into_any_element(),
                         None => div().into_any_element(),

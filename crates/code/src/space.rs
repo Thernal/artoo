@@ -867,6 +867,11 @@ impl CodeSpace {
         self.root.as_deref()
     }
 
+    /// The project is Artoo's own folder, its settings (The Design's 110).
+    fn own_folder(&self) -> bool {
+        self.plain && self.root.is_some() && self.root == artoo_core::platform::data_dir()
+    }
+
     /// The revision Code reads, by the name it was picked by; None the working tree.
     pub(crate) fn revision(&self) -> Option<&(String, Oid)> {
         self.code.rev.as_ref()
@@ -961,6 +966,8 @@ impl CodeSpace {
         } else {
             list.into_any_element()
         };
+        // Artoo's own folder, opened from About (The Design's 110): its files are Artoo's settings, on disk alone.
+        let own = self.own_folder();
         island()
             .w(px(width))
             .flex_none()
@@ -988,13 +995,17 @@ impl CodeSpace {
                                     .size(px(12.))
                                     .text_color(theme::faint()),
                             )
-                            .child(div().text_color(theme::muted()).child("Files"))
+                            .child(div().text_color(theme::muted()).child(if own {
+                                "Artoo's settings"
+                            } else {
+                                "Files"
+                            }))
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 this.files_shut = !this.files_shut;
                                 cx.notify();
                             })),
                     )
-                    .child(self.render_revision_chip(chip, cx)),
+                    .when(!own, |d| d.child(self.render_revision_chip(chip, cx))),
             )
             .when(!shut, |d| {
                 d.child(

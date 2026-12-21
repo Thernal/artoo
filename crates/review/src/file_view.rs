@@ -918,6 +918,8 @@ impl Review {
                 .filter(|s| s.note == note && s.anchor == s.head && s.head.0 == n)
                 .map(|s| s.head.1);
             let caret_layout = layout.clone();
+            // The hit stepped to, ringed as The Design's 111 draws it: a warning line round its tint.
+            let ring = strong.clone().map(|r| (r, layout.clone()));
             let plus = host.clone();
             // In the code's font and size on each row: the list's own reach none of its rows.
             div()
@@ -1022,6 +1024,36 @@ impl Review {
                                             theme::accent(),
                                         ));
                                     }
+                                },
+                            )
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .size_full()
+                        }))
+                        .children(ring.map(|(range, layout)| {
+                            gpui::canvas(
+                                |_, _, _| (),
+                                move |_, _, window, _| {
+                                    let (Some(a), Some(b)) = (
+                                        layout.position_for_index(range.start),
+                                        layout.position_for_index(range.end),
+                                    ) else {
+                                        return;
+                                    };
+                                    let h = layout.line_height();
+                                    let bounds = Bounds::from_corners(
+                                        gpui::point(a.x - px(2.), a.y),
+                                        gpui::point(b.x + px(2.), a.y + h),
+                                    );
+                                    window.paint_quad(
+                                        gpui::outline(
+                                            bounds,
+                                            theme::warning(),
+                                            gpui::BorderStyle::Solid,
+                                        )
+                                        .corner_radii(px(3.)),
+                                    );
                                 },
                             )
                             .absolute()
