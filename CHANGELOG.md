@@ -6,6 +6,7 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **The Plugins page's rows on the card's fill**, a step over the page, as The Design draws them; they were on the page's own.
 - **A page's ⋯ menu hangs under its button**, its right edge on the button's; it opened where the click was.
 - **The Agents window's word buttons are outlined**: Done all, Reply, Show the change, Archive quiet ones, Archived, and
   a note's Reply and Hide in the diff. Words are never a bare button.

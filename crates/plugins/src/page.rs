@@ -1030,7 +1030,8 @@ impl Page {
             .child(
                 div()
                     .id(("plugin-row", n))
-                    // Each a card of its own, as Design's (round 74 B1, `.plrow`): its edge, the panel's fill.
+                    // Each a card of its own, as Design's (round 74 B1, `.plrow`): its edge, the card's fill a step
+                    // over the page (The Design's 204).
                     .pl(px(14.))
                     .pr(px(12.))
                     .py(px(9.))
@@ -1040,7 +1041,7 @@ impl Page {
                     .rounded(px(8.))
                     .border_1()
                     .border_color(theme::island_border())
-                    .bg(theme::panel())
+                    .bg(theme::card())
                     .cursor_pointer()
                     .when(picked, |s| {
                         s.bg(theme::selected()).border_color(theme::border())
