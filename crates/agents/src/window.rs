@@ -1154,7 +1154,8 @@ impl AgentsWindow {
                     let n = quiet.len();
                     artoo_ui_kit::components::button_with(
                         "agents-archive-quiet",
-                        artoo_ui_kit::components::Kind::Quiet,
+                        // Words are outlined, never bare (the owner, 2026-12-20).
+                        artoo_ui_kit::components::Kind::Outlined,
                         artoo_ui_kit::components::Size::Row,
                         Some("archive"),
                         "Archive quiet ones",
@@ -1171,7 +1172,7 @@ impl AgentsWindow {
                 .children((kept > 0 || self.show_archived).then(|| {
                     artoo_ui_kit::components::button_with(
                         "agents-archived",
-                        artoo_ui_kit::components::Kind::Quiet,
+                        artoo_ui_kit::components::Kind::Outlined,
                         artoo_ui_kit::components::Size::Row,
                         None,
                         &archived_label,

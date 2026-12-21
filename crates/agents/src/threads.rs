@@ -211,7 +211,8 @@ fn heading(group: Group, list: &[&Comment], open: bool, look: &Rc<Look>) -> AnyE
         .children((group == Group::NeedsYou && !did.is_empty()).then(|| {
             artoo_ui_kit::components::button_with(
                 "agents-done-all",
-                artoo_ui_kit::components::Kind::Quiet,
+                // Words are outlined, never bare (the owner, 2026-12-20).
+                artoo_ui_kit::components::Kind::Outlined,
                 artoo_ui_kit::components::Size::Inner,
                 Some("check-check"),
                 "Done all",
@@ -577,7 +578,7 @@ fn foot(c: &Comment, group: Group, look: &Rc<Look>, keyed: bool) -> Option<AnyEl
                     .child(
                         artoo_ui_kit::components::button_with(
                             ("agent-thread-reopen", id as usize),
-                            artoo_ui_kit::components::Kind::Quiet,
+                            artoo_ui_kit::components::Kind::Outlined,
                             artoo_ui_kit::components::Size::Row,
                             None,
                             "Reply",
@@ -589,7 +590,7 @@ fn foot(c: &Comment, group: Group, look: &Rc<Look>, keyed: bool) -> Option<AnyEl
                     .child(
                         artoo_ui_kit::components::button_with(
                             ("agent-thread-show", id as usize),
-                            artoo_ui_kit::components::Kind::Quiet,
+                            artoo_ui_kit::components::Kind::Outlined,
                             artoo_ui_kit::components::Size::Row,
                             Some("eye"),
                             "Show the change",

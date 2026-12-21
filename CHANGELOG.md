@@ -6,6 +6,8 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **The Agents window's word buttons are outlined**: Done all, Reply, Show the change, Archive quiet ones, Archived, and
+  a note's Reply and Hide in the diff. Words are never a bare button.
 - **Under lines you selected, one Comment button.** The toolbar of Suggest, ⋯ and Comment is gone; the right click
   keeps the line's menu.
 - **Suggest is the comment box's first tool.** It puts the lines the comment is on into a suggestion, ready to be edited

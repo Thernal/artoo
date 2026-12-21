@@ -81,7 +81,7 @@ pub fn note_card(
                 gpui::SharedString::from(format!("note-answer-{id}")),
                 "Reply",
                 None,
-                Kind::Quiet,
+                Kind::Plain,
             )
             .h(px(24.))
             .px(px(8.))
@@ -100,7 +100,7 @@ pub fn note_card(
                 gpui::SharedString::from(format!("note-hide-{id}")),
                 "Hide",
                 None,
-                Kind::Quiet,
+                Kind::Plain,
             )
             .h(px(24.))
             .px(px(8.))
