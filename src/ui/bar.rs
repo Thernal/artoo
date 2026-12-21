@@ -1243,7 +1243,10 @@ impl bar::BarHost for BarGlue {
     }
 
     fn menu(&self, at: Point<Pixels>, groups: Vec<Vec<MenuItem>>, _: &mut Window, cx: &mut App) {
-        // The frame's menu, asked once the tab is read: it opens on the tab.
+        // The frame's menu, asked once the tab is read: it opens on the tab. `at` is ⋯'s bottom right corner: the menu
+        // hangs from it leftward, its right edge on the button's, as The Design's 199 (the owner, 2026-12-21).
+        let titled: Vec<_> = groups.iter().map(|g| (None, g.clone())).collect();
+        let at = gpui::point(at.x - px(super::parts::menu_width(&titled)), at.y);
         if let Some(frame) = (self.tab.upgrade()).map(|tab| tab.read(cx).frame.clone()) {
             frame.menu(at, groups, cx);
         }

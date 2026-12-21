@@ -6,6 +6,7 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **A page's ⋯ menu hangs under its button**, its right edge on the button's; it opened where the click was.
 - **The Agents window's word buttons are outlined**: Done all, Reply, Show the change, Archive quiet ones, Archived, and
   a note's Reply and Hide in the diff. Words are never a bare button.
 - **Lines you selected have no toolbar over them.** What a range needs is in its right-click menu: Copy the lines,

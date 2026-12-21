@@ -456,8 +456,12 @@ fn page_bar(bar: PageBar, host: Rc<dyn BarHost>) -> AnyElement {
             .into_iter()
             .filter(|g| !g.is_empty())
             .collect();
+        // Where it stands, so its menu hangs under it, its right edge on the button's (The Design's 199).
+        let placed: Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>> = Rc::default();
+        let place = placed.clone();
         div()
             .id("bar-more")
+            .relative()
             .flex_none()
             .size(px(MORE))
             .flex()
@@ -475,8 +479,17 @@ fn page_bar(bar: PageBar, host: Rc<dyn BarHost>) -> AnyElement {
             )
             .tooltip_show_delay(hover::LONG)
             .tooltip(|_, cx| cx.new(|_| Tip("More actions")).into())
+            .child(
+                canvas(move |bounds, _, _| place.set(Some(bounds)), |_, _, _, _| {})
+                    .absolute()
+                    .size_full(),
+            )
+            // Its bottom right corner, 4 under it: the host opens the menu leftward from there.
             .on_click(move |e: &ClickEvent, window, cx| {
-                more.menu(e.position(), groups.clone(), window, cx)
+                let at = placed.get().map_or(e.position(), |b| {
+                    gpui::point(b.right(), b.bottom() + px(4.))
+                });
+                more.menu(at, groups.clone(), window, cx)
             })
     });
     let (whole, view) = (room.clone(), room.clone());

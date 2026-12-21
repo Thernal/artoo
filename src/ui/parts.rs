@@ -770,7 +770,7 @@ impl Workspace {
 
 /// A part's menu as wide as its widest row needs, from the kit's 260 to 420: a name with a command beside it
 /// (Terminal's New terminal ▾, The Design's 193) is not cut to `lo…`.
-fn menu_width(groups: &[(Option<&'static str>, Vec<MenuItem>)]) -> f32 {
+pub(super) fn menu_width(groups: &[(Option<&'static str>, Vec<MenuItem>)]) -> f32 {
     let need = (groups.iter())
         .flat_map(|(_, g)| g)
         .map(|i| {
