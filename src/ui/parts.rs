@@ -125,11 +125,14 @@ impl Frame for TabFrame {
         groups: Vec<(Option<&'static str>, Vec<MenuItem>)>,
         cx: &mut App,
     ) {
+        let width = menu_width(&groups);
         let groups = groups
             .into_iter()
             .map(|(title, group)| (title, group.into_iter().map(entry_of).collect()))
             .collect();
-        self.later(cx, move |this, cx| this.open_titled(at, groups, cx));
+        self.later(cx, move |this, cx| {
+            this.open_titled_wide(at, groups, width, cx)
+        });
     }
 
     fn close_drawer(&self, cx: &mut App) {
@@ -763,6 +766,28 @@ impl Workspace {
         }
         open.is_some()
     }
+}
+
+/// A part's menu as wide as its widest row needs, from the kit's 260 to 420: a name with a command beside it
+/// (Terminal's New terminal ▾, The Design's 193) is not cut to `lo…`.
+fn menu_width(groups: &[(Option<&'static str>, Vec<MenuItem>)]) -> f32 {
+    let need = (groups.iter())
+        .flat_map(|(_, g)| g)
+        .map(|i| {
+            let label = i.label.chars().count() as f32 * 7.2;
+            let quiet = (i.quiet.as_ref()).map_or(0., |q| q.chars().count() as f32 * 6.6 + 16.);
+            let icon = if i.icon.is_some() { 24. } else { 0. };
+            let more = if i.subs.is_empty() { 0. } else { 20. };
+            let marks = if i.checked.is_some() || i.note.is_some() {
+                20.
+            } else {
+                0.
+            };
+            let key = i.key.chars().count() as f32 * 8.;
+            label + quiet + icon + more + marks + key + 36.
+        })
+        .fold(0., f32::max);
+    need.clamp(artoo_ui_kit::menu::WIDTH, 420.)
 }
 
 /// A part's menu item as the kit's entry: every part of the row it carries, its second menu too — one drawing of a

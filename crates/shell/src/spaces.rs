@@ -1411,6 +1411,10 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                     // pinned page's mark. Under the pointer its × comes over them in their place, and they hide where
                     // they stand: nothing moves (td-027); a row with nothing there cuts its words for the ×.
                     .when(!editing, |s| {
+                        // A command that ended away keeps its colour and its words under the pointer: the × takes
+                        // them (The Design's 192).
+                        let ended =
+                            (open.end.as_ref()).map(|(_, c, t, l)| (*c, t.clone(), l.clone()));
                         let mut ends: Vec<AnyElement> = Vec::new();
                         if let Some((badge, waiting)) = open.agent {
                             ends.push(
@@ -1525,36 +1529,48 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                                             .bottom_0()
                                             .flex()
                                             .items_center()
-                                            .child(
-                                                div()
+                                            .child({
+                                                let button = div()
                                                     .id(SharedString::from(format!("{row}-close")))
                                                     .size(px(side))
                                                     .flex()
                                                     .items_center()
                                                     .justify_center()
-                                                    .rounded(px(4.))
-                                                    .hover(|s| s.bg(theme::hover()))
-                                                    .child(
-                                                        icons::icon("x")
-                                                            .size(px(12.))
-                                                            .text_color(theme::faint()),
-                                                    )
-                                                    .tooltip_show_delay(hover::LONG)
-                                                    .tooltip(move |_, cx| {
-                                                        let tip = if marked {
-                                                            "Close in every project  ⌘W"
-                                                        } else {
-                                                            "Close  ⌘W"
-                                                        };
-                                                        cx.new(|_| Tip(tip)).into()
-                                                    })
+                                                    .rounded(px(4.));
+                                                let button = match ended {
+                                                    Some((color, title, line)) => button
+                                                        .bg(gpui::Rgba { a: 0.16, ..color })
+                                                        .child(
+                                                            icons::icon("x")
+                                                                .size(px(12.))
+                                                                .text_color(color),
+                                                        )
+                                                        .tip_two(title, line),
+                                                    None => button
+                                                        .hover(|s| s.bg(theme::hover()))
+                                                        .child(
+                                                            icons::icon("x")
+                                                                .size(px(12.))
+                                                                .text_color(theme::faint()),
+                                                        )
+                                                        .tooltip_show_delay(hover::LONG)
+                                                        .tooltip(move |_, cx| {
+                                                            let tip = if marked {
+                                                                "Close in every project  ⌘W"
+                                                            } else {
+                                                                "Close  ⌘W"
+                                                            };
+                                                            cx.new(|_| Tip(tip)).into()
+                                                        }),
+                                                };
+                                                button
                                                     .on_mouse_down(MouseButton::Left, |_, _, cx| {
                                                         cx.stop_propagation()
                                                     })
                                                     .on_click(move |_: &ClickEvent, window, cx| {
                                                         close.close(space, n, window, cx)
-                                                    }),
-                                            ),
+                                                    })
+                                            }),
                                     )
                                 }),
                         )

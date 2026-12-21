@@ -372,6 +372,19 @@ impl Workspace {
             .into_any_element()
     }
 
+    /// A filter opened by ⌘F as its glyph, The Design's `filter`: a click opens it as ⌘F does.
+    pub(super) fn filter_glyph(&self, placeholder: &'static str, cx: &Context<Self>) -> AnyElement {
+        use super::hover::Hover;
+        artoo_ui_kit::components::icon_button(
+            "list-filter-glyph",
+            "list-filter",
+            artoo_ui_kit::components::Size::Bar,
+        )
+        .tip(format!("{placeholder}  ⌘F"))
+        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.start_field(Field::Branches, cx)))
+        .into_any_element()
+    }
+
     pub(super) fn bar_filter(&self, placeholder: &'static str, cx: &Context<Self>) -> AnyElement {
         // Narrow, the field is its icon until it is used (#80).
         if self.compact() && self.field != Some(Field::Branches) && self.bfilter.is_empty() {

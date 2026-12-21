@@ -1030,6 +1030,14 @@ pub(crate) fn sample() -> Market {
     const README: &str = "## What it does\n\nShows an issue's status, assignee and sprint beside the request that \
                           closes it. Signs in the first time it needs to.\n\n## Setting it up\n\n- Sign in the first \
                           time it asks. The token is kept in your system's keychain.\n";
+    const TERMINAL_README: &str = "## What it does\n\nTerminals in each project, as many as you want, each a tab \
+                                   of the Terminal page. A path and line in the output opens in Code.\n\n## Setting \
+                                   it up\n\nNothing to set up. A terminal opens your own shell, as Terminal.app \
+                                   does.\n\n## When a program asks for you\n\nA terminal's tab gets the orange dot \
+                                   when its program rings the bell or sends a notification. Agents send it if they \
+                                   are told to:\n\n- Claude Code: `\"preferredNotifChannel\": \"iterm2\"` in \
+                                   `~/.claude/settings.json`\n- Codex: `notifications = true` under `[tui]` in \
+                                   `~/.codex/config.toml`\n\nArtoo writes neither.\n";
     Market {
         found: Found::Got(vec![
             offer(
@@ -1088,6 +1096,14 @@ pub(crate) fn sample() -> Market {
                 "BSD-3-Clause",
                 5,
             ),
+            // Artoo's own Terminal, its page saying how each agent sends its signal (The Design's 204).
+            offer(
+                "artoo/terminal",
+                "Terminals in your projects, each a tab of its own",
+                214,
+                "MIT",
+                0,
+            ),
             offer(
                 "frost/artoo-nord-theme",
                 "Nord's frost and snow, dark and light",
@@ -1111,6 +1127,10 @@ pub(crate) fn sample() -> Market {
             (
                 "kim/artoo-sprint-board".to_owned(),
                 got(ready("sprint", "2.1.3"), 1980, 7, README),
+            ),
+            (
+                "artoo/terminal".to_owned(),
+                got(ready("terminal", "0.7.0"), 693, 0, TERMINAL_README),
             ),
             (
                 "someone/artoo-confluence".to_owned(),

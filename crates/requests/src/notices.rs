@@ -512,12 +512,15 @@ impl Notices {
         list.retain(|n| !self.is_pending(n));
         let read = list.clone();
         self.take(list);
-        // Everything read: only then may read keys no longer listed be forgotten.
+        // Everything read: only then may read keys no longer listed be forgotten — the notices' own. An agent's answer
+        // or a plugin's row (a tracker's news) is read by a key of its own, listed elsewhere: it stays read while it is
+        // listed there, not unread again after this read.
         if arrived.complete {
             let before = self.read.len();
             let (shown, pending) = (&self.list, &self.pending_done);
-            self.read
-                .retain(|k| pending.contains(k) || read.iter().chain(shown).any(|n| &n.key == k));
+            self.read.retain(|k| {
+                !own_key(k) || pending.contains(k) || read.iter().chain(shown).any(|n| &n.key == k)
+            });
             if self.read.len() != before {
                 self.save_read();
             }
@@ -726,6 +729,13 @@ impl Notices {
 const TOLD_MOST: usize = 3000;
 
 /// The read notice keys of project `base` in `text`: lines `base<TAB>key`.
+/// A key of the notices' own (`todo:<id>`, `note:<id>`, `resolved:<…>`), not an agent's answer's or a plugin row's.
+fn own_key(key: &str) -> bool {
+    ["todo:", "note:", "resolved:"]
+        .iter()
+        .any(|p| key.starts_with(p))
+}
+
 pub(crate) fn read_of(text: &str, base: &str) -> HashSet<String> {
     text.lines()
         .filter_map(|l| l.split_once('\t'))
@@ -1378,6 +1388,40 @@ pub(super) mod tests {
         let list = [notice("todo:1"), notice("todo:2"), notice("todo:3")];
         assert_eq!(keys(notices.news(&list, false)), ["todo:2"]);
         assert!(notices.news(&list, false).is_empty());
+    }
+
+    #[test]
+    fn a_full_read_forgets_its_own_read_keys_alone() {
+        let notice = |key: &str| Notice {
+            key: key.into(),
+            kind: Kind::Review,
+            iid: 1,
+            title: String::new(),
+            who: String::new(),
+            text: String::new(),
+            created: 0,
+            note: None,
+            todo: None,
+            resolved: None,
+        };
+        let mut notices = Notices::default();
+        for key in [
+            "todo:1",
+            "todo:9",
+            "agent:4:1",
+            "acme.atlassian.net:PAY-412:Assigned:1",
+        ] {
+            notices.read.insert(key.into());
+        }
+        notices.put(Arrived {
+            news: Vec::new(),
+            list: vec![notice("todo:1")],
+            complete: true,
+        });
+        // A to-do no longer listed is forgotten; an agent's answer and a tracker's news stay read.
+        assert!(notices.is_read("todo:1") && !notices.is_read("todo:9"));
+        assert!(notices.is_read("agent:4:1"));
+        assert!(notices.is_read("acme.atlassian.net:PAY-412:Assigned:1"));
     }
 
     #[test]

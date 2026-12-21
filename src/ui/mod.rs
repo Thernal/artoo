@@ -72,7 +72,6 @@ mod requests;
 mod reviewed;
 mod roots;
 mod routes;
-mod sel_bar;
 mod select;
 mod settings;
 mod setup;
@@ -929,13 +928,7 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                                 head: artoo_core::select::Pos { line: 68, byte: 12 },
                             };
                             this.rv().set_sel(Some(sel), cx);
-                            this.line_context(
-                                false,
-                                67,
-                                Point::new(px(900.), px(520.)),
-                                true,
-                                cx,
-                            );
+                            this.line_context(false, 67, Point::new(px(900.), px(520.)), cx);
                             continue;
                         }
                         "menu" => {
@@ -1957,8 +1950,6 @@ pub struct Workspace {
     /// request it was opened on and the state whose bar it edits.
     bars: bar_custom::Bars,
     customizing: Option<(u64, bar_custom::BarState)>,
-    /// The floating toolbar under the lines selected in the diff, while they are (Design round 70, D2).
-    sel_bar: Option<sel_bar::SelBar>,
     /// The page bar's widths as last drawn: which of its actions fold into `⋯` (#186).
     bar_room: Rc<artoo_shell_api::bar::BarRoom>,
     /// Where the page's panel began, from the window's left edge, as last drawn: the path in the window's header
@@ -2145,7 +2136,6 @@ impl Workspace {
             peek: Default::default(),
             bars: bar_custom::Bars::load(),
             customizing: None,
-            sel_bar: None,
             bar_room: Default::default(),
             page_left: Default::default(),
             list_head: Default::default(),
@@ -2978,19 +2968,27 @@ impl Workspace {
 
     // ---- selecting and context menus ---------------------------------------------------
 
-    /// A right click on a diff line: copy it (or the selection), comment on it, open it. `comments`: not from the
-    /// selection's toolbar, whose own button comments.
+    /// The lines selected on side `old` when they are more than one and hold `line`: what the gutter's + and a right
+    /// click there act on, first and last (the owner, 2026-12-21: the selection's own toolbar is gone).
+    pub(super) fn range_at(&self, old: bool, line: u32, cx: &App) -> Option<(u32, u32)> {
+        let (side, first, last) = self.rv().selected_lines(cx)?;
+        (side == old && last > first && (first..=last).contains(&line)).then_some((first, last))
+    }
+
+    /// A right click on a diff line: copy it (or the selection), comment on it, open it, share where it is. On lines
+    /// selected, each acts on them all: Comment on lines 3–5, Suggest a change, the link and `path:3-5` to them, the
+    /// editor at the first (Design's 57; the owner, 2026-12-21: what a reviewer needs on a range, in its menu).
     fn line_context(
         &mut self,
         old: bool,
         line: u32,
         at: Point<gpui::Pixels>,
-        comments: bool,
         cx: &mut Context<Self>,
     ) {
         let Some(data) = &self.diff_data(cx) else {
             return;
         };
+        let range = self.range_at(old, line, cx);
         let in_selection = self.rv().sel(cx).is_some_and(|s| {
             let (start, end) = s.ends();
             !s.is_empty() && s.old == old && (start.line..=end.line).contains(&line)
@@ -3002,35 +3000,62 @@ impl Workspace {
                 Act::copy(data.side(old).line(line).0.to_owned()),
             ),
         };
-        let mut second = Vec::new();
-        if comments {
+        let (first, last) = range.unwrap_or((line, line));
+        let lines = match range {
+            Some(_) => format!("lines {first}–{last}"),
+            None => format!("line {line}"),
+        };
+        let mut second = vec![Entry::new(
+            format!("Comment on {lines}"),
+            Act::new(move |this, _, cx| {
+                this.zone = zones::Zone::Diff;
+                this.start_comment_on(old, Some(first), last, cx);
+            }),
+        )];
+        // A change to them, suggested to the request's author: on its new side, for everyone on it.
+        if !old && self.request_target(cx).is_some() {
             second.push(Entry::new(
-                "Comment on this line",
-                Act::new(move |this, _, cx| this.start_comment(old, line, cx)),
+                "Suggest a change",
+                Act::new(move |this, _, cx| {
+                    this.zone = zones::Zone::Diff;
+                    this.start_comment_on(old, Some(first), last, cx);
+                    this.suggest_lines(cx);
+                }),
             ));
         }
         if let (false, Some(path), Some(editor)) = (old, self.current_path(cx), self.editor(cx)) {
             second.push(Entry::new(
-                format!("Open in {} at line {line}", editor.label),
-                Act::new(move |this, _, cx| this.open_in_editor(&path, line, cx)),
+                format!("Open in {} at line {first}", editor.label),
+                Act::new(move |this, _, cx| this.open_in_editor(&path, first, cx)),
             ));
         }
-        // What a reviewer pastes into a chat: a link to the line, its place, the command.
+        // What a reviewer pastes into a chat: a link to the lines, their place, the command.
         let mut share = Vec::new();
         if let (Some(path), Some(rev)) = (self.current_path(cx), self.rv().viewed_rev(cx)) {
             if let (false, Some(web)) = (old, &self.web) {
+                let one = web.blob(&rev.to_string(), &path, first);
+                let link = match (range.is_some(), web.github) {
+                    (false, _) => one,
+                    (true, true) => format!("{one}-L{last}"),
+                    (true, false) => format!("{one}-{last}"),
+                };
                 share.push(
                     Entry::new(
-                        format!("Copy link to line · {}", web.name()),
-                        Act::copy(web.blob(&rev.to_string(), &path, line)),
+                        format!("Copy link to {lines} · {}", web.name()),
+                        Act::copy(link),
                     )
                     .key("↗"),
                 );
             }
-            share.push(Entry::new(
-                "Copy path:line",
-                Act::copy(format!("{path}:{line}")),
-            ));
+            let place = match range {
+                Some(_) => format!("{path}:{first}-{last}"),
+                None => format!("{path}:{line}"),
+            };
+            let words = match range {
+                Some(_) => "Copy path:lines",
+                None => "Copy path:line",
+            };
+            share.push(Entry::new(words, Act::copy(place)));
             if matches!(
                 self.branches().map(|b| b.selection(cx)),
                 Some(Selection::Commit(_))
@@ -3793,7 +3818,6 @@ impl artoo_review_api::Host for TabHost {
             Row::Request(ix) => workspace.render_request_thread(ix, indent, this, cx),
             Row::Draft(ix) => workspace.render_draft(ix, indent, this, cx),
             Row::Note(id) => workspace.render_agent_note(id, indent, this, cx),
-            Row::Decoration(sel_bar::ROW) => workspace.render_sel_bar(indent, this),
             Row::Decoration(id) => match workspace.decorated.borrow().get(&id) {
                 Some((_, under)) => (under.draw)(indent, cx),
                 None => div().into_any_element(),
@@ -3831,7 +3855,10 @@ impl artoo_review_api::Host for TabHost {
                     this.activate_file(file, cx);
                 }
                 match event {
-                    LineEvent::Comment { old, line } => this.start_comment(old, line, cx),
+                    LineEvent::Comment { old, line } => match this.range_at(old, line, cx) {
+                        Some((first, last)) => this.start_comment_on(old, Some(first), last, cx),
+                        None => this.start_comment(old, line, cx),
+                    },
                     LineEvent::Toggle { old, line } => this.toggle_notes_at(old, line, cx),
                     LineEvent::Annotation { line } => this.open_annotated_commit(line, cx),
                     LineEvent::Press {
@@ -3842,9 +3869,7 @@ impl artoo_review_api::Host for TabHost {
                         shift,
                     } => this.select_press(old, line, byte, clicks, shift, cx),
                     LineEvent::Drag { old, line, byte } => this.select_drag(old, line, byte, cx),
-                    LineEvent::Context { old, line, at } => {
-                        this.line_context(old, line, at, true, cx)
-                    }
+                    LineEvent::Context { old, line, at } => this.line_context(old, line, at, cx),
                     LineEvent::Number { old, line, at } => {
                         this.hover_line_number(file, old, line, at, cx)
                     }

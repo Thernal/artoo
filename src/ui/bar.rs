@@ -128,12 +128,19 @@ impl Workspace {
             Vec::new()
         } else {
             let mut actions = self.actions_of(space, page.as_ref(), cx);
-            if let Some(placeholder) = parts.filter
-                && (!parts.filter_on_keys
+            if let Some(placeholder) = parts.filter {
+                if !parts.filter_on_keys
                     || self.field == Some(super::Field::Branches)
-                    || !self.bfilter.is_empty())
-            {
-                actions.push(self.filter_action(placeholder, cx));
+                    || !self.bfilter.is_empty()
+                {
+                    actions.push(self.filter_action(placeholder, cx));
+                } else {
+                    // Its glyph standing for it until ⌘F or a click opens it (The Design's board bar, 165).
+                    actions.push(artoo_shell_api::bar::BarAction::new(
+                        "filter",
+                        self.filter_glyph(placeholder, cx),
+                    ));
+                }
             }
             actions.append(&mut parts.actions);
             actions

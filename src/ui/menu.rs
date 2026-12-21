@@ -155,6 +155,20 @@ impl Workspace {
             .update(cx, |m, cx| m.open(at, groups, WIDTH, cx));
     }
 
+    /// `open_titled`, `width` wide (a part's menu sized to its rows).
+    pub(super) fn open_titled_wide(
+        &mut self,
+        at: Point<Pixels>,
+        groups: Vec<(Option<&'static str>, Vec<Entry>)>,
+        width: f32,
+        cx: &mut Context<Self>,
+    ) {
+        self.menu_link = None;
+        self.mention_hover = None;
+        self.ctx_menu
+            .update(cx, |m, cx| m.open(at, groups, width, cx));
+    }
+
     /// A project's menu (The Design's `.wsmenu`): `head` over its first group, made as it opens.
     pub(super) fn open_headed(
         &mut self,

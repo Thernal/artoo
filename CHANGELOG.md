@@ -8,8 +8,16 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 - **The Agents window's word buttons are outlined**: Done all, Reply, Show the change, Archive quiet ones, Archived, and
   a note's Reply and Hide in the diff. Words are never a bare button.
-- **Under lines you selected, one Comment button.** The toolbar of Suggest, ⋯ and Comment is gone; the right click
-  keeps the line's menu.
+- **Lines you selected have no toolbar over them.** What a range needs is in its right-click menu: Copy the lines,
+  Comment on lines, Suggest a change, Open in the editor at them, Copy link, Copy path:lines and Copy `git show`; the
+  comment and the gutter take the whole range.
+- **A plugin's Inbox row you read stays read.** A tracker's news (and an agent's answer) came back unread after the
+  next read of the merge requests' notices.
+- **A plugin page's filter waits as its glyph** in the page bar until ⌘F or a click opens it, as on The Design's board.
+- **A plugin's menus are as wide as their words**, up to 420 points: a long path or command is no longer cut short.
+- **An open page whose long command ended while you were elsewhere says so on its ×**, in the command's colour, its
+  tooltip what ended and when.
+- **Terminal is in Plugins' Discover**, with its page: what it does, setting it up, and how each agent asks for you.
 - **Suggest is the comment box's first tool.** It puts the lines the comment is on into a suggestion, ready to be edited
   into what they should be. Preview is a tool of its own after the others, and the tools fold into ⋯ only when the box is
   narrower than 360 points. The "On …" words over the box are gone.

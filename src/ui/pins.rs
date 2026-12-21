@@ -215,7 +215,6 @@ impl Workspace {
                 row: Row::Composer,
             });
         }
-        fixed.extend(self.sel_bar_pin(path));
         let mut marks: Vec<(bool, u32, NoteTone)> = self
             .bookmarks_in(path, cx)
             .into_iter()

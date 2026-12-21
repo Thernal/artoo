@@ -520,11 +520,6 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &NextDraft, _, cx| this.step_draft(true, cx)))
             .on_action(cx.listener(|this, _: &PreviousDraft, _, cx| this.step_draft(false, cx)))
             .on_action(cx.listener(|this, _: &CreateRequest, _, cx| this.open_create(None, cx)))
-            // A selection in the diff ends with the mouse going up, wherever it is: the lines' toolbar comes or goes
-            // (Design round 70, D2).
-            .capture_any_mouse_up(
-                cx.listener(|this, _: &gpui::MouseUpEvent, _, cx| this.settle_selection(cx)),
-            )
             // Every draft to its route; with no chat listening, the card asks (#77).
             .on_action(cx.listener(|this, _: &SendToAgent, _, cx| {
                 let ids = this.agent_drafts(cx);
