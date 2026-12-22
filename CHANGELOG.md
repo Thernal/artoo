@@ -15,6 +15,9 @@ for someone using the app, not for someone reading the code; the commits follow 
   title ▾ shows the chats over the chat instead of in its place. A question's form: Done filled, "Up to you" on one
   line, the note and Send answer in one row, no count of the picks; once the answer is sent, its choices stay
   dimmed and take no click or key.
+- **Settings → Notifications while macOS has them off:** its warning, on a quiet tint, stands where the System
+  notifications switch was (it would turn nothing then), and a plugin's group has its plug before its name.
+- **An agent's notes on a page fill the Agents window alone,** with no "No agent session yet" under them.
 
 ## 2.4.0 — 2026-12-22
 

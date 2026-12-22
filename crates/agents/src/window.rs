@@ -1822,9 +1822,10 @@ impl Render for AgentsWindow {
         let changes = list.is_empty().then(|| self.agent_changes(cx)).flatten();
         let body = if list.is_empty() {
             // Drafts written with no session to take them are listed, not hidden behind the stripe's count (the
-            // owner, 2026-12-03: "2 drafts" could not be found).
-            match self.unsent(cx) {
-                Some(unsent) => div()
+            // owner, 2026-12-03: "2 drafts" could not be found). An agent's notes on the page fill the window alone,
+            // no word of sessions under them (The Design's 217).
+            match (self.unsent(cx), &changes) {
+                (Some(unsent), _) => div()
                     .flex_1()
                     .min_h_0()
                     .flex()
@@ -1832,7 +1833,8 @@ impl Render for AgentsWindow {
                     .child(unsent)
                     .child(self.empty(cx))
                     .into_any_element(),
-                None => self.empty(cx),
+                (None, Some(_)) => div().into_any_element(),
+                (None, None) => self.empty(cx),
             }
         } else if let Some(open) = self.open_session(&list) {
             let view = self.session_view(open, cx);

@@ -92,9 +92,12 @@ impl Workspace {
             .flex_col()
             .gap(px(28.))
             .children(refused.then(macos_refuses))
-            .child(artoo_ui_kit::controls::settings_card([
-                self.notice_system_row(cx)
-            ]))
+            // While macOS refuses, its banner stands in the switch's place: the switch would turn nothing (The
+            // Design's 214).
+            .children(
+                (!refused)
+                    .then(|| artoo_ui_kit::controls::settings_card([self.notice_system_row(cx)])),
+            )
             .child(self.notice_table(cx))
             .children(
                 self.dock_row(cx)
@@ -194,31 +197,32 @@ impl Workspace {
     }
 }
 
-/// macOS's refusal (Design round 90, A2): said apart, in the warning's colours, its sentence the tooltip, Open System
-/// Settings beside it.
+/// macOS's refusal (Design round 90, A2, `.ix-off`): said apart on the warning's faint tint and edge, its words the
+/// warning's, its sentence the tooltip, Open System Settings beside it.
 fn macos_refuses() -> AnyElement {
     div()
         .flex()
         .items_center()
-        .gap(px(8.))
+        .gap(px(10.))
         .min_h(px(36.))
         .pl(px(12.))
-        .pr(px(6.))
+        .pr(px(8.))
+        .py(px(8.))
         .rounded(px(artoo_ui_kit::tokens::RADIUS_MD))
         .border_1()
-        .border_color(theme::warning())
-        .bg(theme::warning_bg())
+        .border_color(theme::tint(theme::T::Warning, 22))
+        .bg(theme::tint(theme::T::Warning, 8))
         .child(
             div()
                 .id("macos-refuses")
                 .flex()
                 .items_center()
                 .gap(px(6.))
-                .text_color(theme::warning())
+                .text_color(theme::attention_text())
                 .child(
                     icons::icon("triangle-alert")
                         .size(px(14.))
-                        .text_color(theme::warning()),
+                        .text_color(theme::attention_text()),
                 )
                 .child("Off in macOS")
                 .tip("macOS has notifications off for Artoo: the Inbox still fills, a banner shows only while Artoo is in front"),
@@ -262,9 +266,10 @@ fn head() -> AnyElement {
 /// A source's head over its card: its name, a plugin's with a plug.
 fn group_head(source: &Source) -> AnyElement {
     artoo_ui_kit::controls::settings_head(source.name)
-        // A plugin's group wears a plug, its sentence the tooltip.
+        // A plugin's group wears a plug before its name (The Design's 214), its sentence the tooltip: the kit's head
+        // puts what it is given after the name, so the row runs the other way, from the start.
         .when(source.guest, |s| {
-            s.child(
+            s.flex_row_reverse().justify_start().child(
                 div()
                     .id(SharedString::from(format!("notices-plug-{}", source.name)))
                     .flex_none()
