@@ -1049,7 +1049,7 @@ impl Render for Accounts {
                     .rounded(px(tokens::RADIUS_MD))
                     .border_1()
                     .border_color(theme::island_border())
-                    .bg(theme::panel())
+                    .bg(theme::card())
                     .children(rows.into_iter().enumerate().map(|(i, row)| {
                         div()
                             .when(i < last, |d| {

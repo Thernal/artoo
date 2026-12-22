@@ -73,7 +73,7 @@ pub fn render_done_card(look: DoneLook, on: OnDone) -> AnyElement {
         .rounded(px(ISLAND_RADIUS))
         .border_2()
         .border_color(theme::added())
-        .bg(theme::panel())
+        .bg(theme::floating())
         .shadow_lg()
         .font_family(theme::ui_font())
         .text_size(px(12.))

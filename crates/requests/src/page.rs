@@ -799,7 +799,7 @@ fn card(title: &str, count: Option<usize>, body: impl IntoElement) -> Div {
                 .rounded_t(px(6.))
                 .border_b_1()
                 .border_color(theme::island_border())
-                .bg(theme::panel())
+                .bg(theme::card())
                 .text_size(px(13.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(title.to_owned())

@@ -234,8 +234,8 @@ impl Workspace {
                                 .gap(px(14.))
                                 .rounded(px(super::ISLAND_RADIUS))
                                 .border_1()
-                                .border_color(theme::island_border())
-                                .bg(theme::panel())
+                                .border_color(theme::float_ring())
+                                .bg(theme::floating())
                                 .shadow_lg()
                                 .child(
                                     div()

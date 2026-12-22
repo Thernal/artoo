@@ -1903,7 +1903,7 @@ impl CodeSpace {
                             .rounded(px(artoo_ui_kit::ROW_RADIUS))
                             .border_1()
                             .border_color(theme::island_border())
-                            .bg(theme::panel())
+                            .bg(theme::card())
                             .text_color(theme::faint())
                             .cursor_pointer()
                             .hover(|s| s.border_color(theme::border()))

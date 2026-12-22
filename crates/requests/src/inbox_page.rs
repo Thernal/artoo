@@ -256,8 +256,10 @@ impl InboxPage {
             )
             .into_any_element(),
             deferred(
+                // Its right end under the button's, over the list, as The Design's 215 opens it.
                 anchored()
-                    .position(point(at.left(), at.bottom() + px(4.)))
+                    .anchor(gpui::Anchor::TopRight)
+                    .position(point(at.right(), at.bottom() + px(4.)))
                     .snap_to_window_with_margin(px(8.))
                     .child(artoo_shell_api::input_box(
                         div().occlude().child(card),

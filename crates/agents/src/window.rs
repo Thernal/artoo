@@ -5,7 +5,6 @@
 //! them, `threads`): what needs you first, your drafts with an additional message and Send all at the foot. Its
 //! level and what is folded are its own; what a click does to a comment is the tab's (`AgentsHost`).
 
-use crate::agents::Chat;
 use crate::chats::Chats;
 use crate::comments::AgentComments;
 use crate::drafts as drafts_view;
@@ -192,9 +191,9 @@ pub fn tool(
         tip: "Agents  ⇧⌘A",
         title: "Agents",
         heading: None,
-        // Every space but the Inbox: a plugin's writes notes for agents too (Tasks).
+        // Every space, a plugin's too (Tasks), and the Inbox as The Design's 211 draws its stripe.
         spaces: &[],
-        not_in: &["inbox"],
+        not_in: &[],
         on_pages: false,
         stripe: true,
         // After what is about the page, before Report a problem.
@@ -495,24 +494,28 @@ impl AgentsWindow {
         cx.notify();
     }
 
-    /// The time a session's last message is shown at: the clock today, else the date.
-    fn when(time: i64) -> String {
-        if format::date(time) == format::date(format::now()) {
-            format::clock(time)
-        } else {
-            format::date(time)
-        }
+    /// A chat's agent as The Design marks it in the chats' list and its head (`h.agent`, `.chl-g`; the owner,
+    /// 2026-12-22: "the Claude boxes are not like this in the design"): the bot on a square in the hue of the agent's
+    /// name — Claude Code's, Codex's —, a green dot at its corner while the session lives.
+    fn agent_mark(agent: &str, live: bool, size: f32) -> gpui::Div {
+        let (hue, _) = theme::identity(agent);
+        artoo_ui_kit::monogram::monogram_glyph("bot", hue, size)
+            .relative()
+            .children(live.then(|| {
+                div()
+                    .absolute()
+                    .right(px(-2.))
+                    .bottom(px(-2.))
+                    .size(px(7.))
+                    .rounded_full()
+                    .bg(theme::added())
+                    .border_2()
+                    .border_color(theme::floating())
+            }))
     }
 
-    /// A session's mark, hollow once it ended.
-    fn avatar(&self, chat: &Chat, ended: bool, size: f32, cx: &App) -> gpui::Div {
-        let (letter, hue) = self.chats.read(cx).mark(&chat.session);
-        chat_badge(letter, hue, ended)
-            .size(px(size))
-            .text_size(px(size * 0.5))
-    }
-
-    /// A row of the list: the avatar, the name and the time of its last message, under it what it is doing.
+    /// A row of the list, as The Design's `.chl-row` (208): the agent's mark, the chat's name and under it who, its
+    /// branch and what needs you in its colour, the short time at the end, where a hover puts Archive and Delete….
     fn row(&self, ix: usize, s: &Session, cx: &mut Context<Self>) -> AnyElement {
         let chat = &s.chat;
         let on = self.row.as_deref() == Some(chat.session.as_str());
@@ -565,16 +568,17 @@ impl AgentsWindow {
                 }),
             )
             .relative()
-            .mx(px(6.))
+            .when(!self.pop, |d| d.mx(px(6.)))
+            .flex_none()
+            .h(px(44.))
             .px(px(8.))
-            .py(px(6.))
             .flex()
             .items_center()
             .gap(px(10.))
-            .rounded(px(ROW_RADIUS))
+            .rounded(px(7.))
             .cursor_pointer()
-            .when(on, |d| d.bg(theme::selected()))
-            .when(!on, |d| d.hover(|d| d.bg(theme::hover())))
+            .when(on, |d| d.bg(theme::overlay(5)))
+            .when(!on, |d| d.hover(|d| d.bg(theme::overlay(4))))
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 this.level = Level::Chat(session.clone());
                 this.row = Some(session.clone());
@@ -583,43 +587,29 @@ impl AgentsWindow {
             }))
             .tooltip_show_delay(hover::LONG)
             .tooltip(move |_, cx| cx.new(|_| hover::TipOwned(said.clone())).into())
-            .child(self.avatar(chat, s.ended(), 28., cx))
+            .child(Self::agent_mark(&chat.agent, !s.ended(), 26.))
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .gap(px(2.))
                     .child(
                         div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .cut_in_tip()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .when(s.ended(), |d| d.text_color(theme::faint()))
-                                    .child(sessions::name(chat)),
-                            )
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .text_size(px(11.))
-                                    .text_color(theme::faint())
-                                    .child(Self::when(s.last)),
-                            ),
+                            .min_w_0()
+                            .cut_in_tip()
+                            .text_size(px(artoo_ui_kit::tokens::FONT_SIZE_BODY))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(theme::text())
+                            .child(sessions::name(chat)),
                     )
                     .child(
                         div()
                             .flex()
                             .items_center()
                             .gap(px(4.))
-                            .text_size(px(12.))
-                            .text_color(theme::faint())
+                            .text_size(px(11.5))
+                            .text_color(theme::quiet())
                             .child(hover::cut(("session-who", ix), who).min_w_0())
                             .children(state.map(|(word, colour)| {
                                 div()
@@ -629,20 +619,20 @@ impl AgentsWindow {
                             })),
                     ),
             )
+            // Its short time, where a hover puts Archive and Delete… (`.when`, as wide as those two).
+            .child(
+                div()
+                    .flex_none()
+                    .min_w(px(50.))
+                    .flex()
+                    .justify_end()
+                    .text_size(px(11.5))
+                    .text_color(theme::quiet())
+                    .group_hover(group.clone(), |d| d.invisible())
+                    .child(format::short_ago(s.last)),
+            )
             // A way in: its chevron at the far end (the owner, 2026-11-27); under the pointer, Archive and Delete…
             // in its place (Design round 75 D1). Over a chat, a pick in a list, as The Design's 208: no chevron.
-            .when(!self.pop, |d| {
-                d.child(
-                    div()
-                        .flex_none()
-                        .group_hover(group.clone(), |d| d.invisible())
-                        .child(
-                            icons::icon("chevron-right")
-                                .size(px(14.))
-                                .text_color(theme::faint()),
-                        ),
-                )
-            })
             .child(
                 div()
                     .absolute()
@@ -731,7 +721,7 @@ impl AgentsWindow {
                 .rounded(px(artoo_ui_kit::tokens::RADIUS_MD))
                 .border_1()
                 .border_color(theme::island_border())
-                .bg(theme::panel())
+                .bg(theme::card())
                 .cursor_pointer()
                 .hover(|s| s.bg(theme::hover()))
                 .child(artoo_ui_kit::controls::edge(
@@ -879,7 +869,7 @@ impl AgentsWindow {
                     .rounded(px(10.))
                     .border_1()
                     .border_color(theme::island_border())
-                    .bg(theme::panel())
+                    .bg(theme::card())
                     .text_size(px(13.))
                     .child(
                         div()
@@ -1282,17 +1272,18 @@ impl AgentsWindow {
         div()
             .id("agents-chats-pop")
             .absolute()
-            .top(px(2.))
+            // Close under the head, as `.chl-pop`'s 40 from the window's top.
+            .top(px(-6.))
             .left(px(8.))
             .right(px(8.))
             .p(px(6.))
             .flex()
             .flex_col()
             .gap(px(2.))
-            .rounded(px(10.))
+            .rounded(px(artoo_ui_kit::tokens::RADIUS_LG))
             .bg(theme::floating())
             .border_1()
-            .border_color(theme::border())
+            .border_color(theme::float_ring())
             .shadow_lg()
             .occlude()
             .on_mouse_down_out(cx.listener(|this, _, _, cx| {
@@ -1428,7 +1419,7 @@ impl AgentsWindow {
             .iter()
             .filter(|o| o.waits() && o.chat.session != s.chat.session)
             .count();
-        Some(self.chat_head(s, total, others_wait, this, cx))
+        Some(self.chat_head(s, total, others_wait, this))
     }
 
     fn chat_head(
@@ -1437,7 +1428,6 @@ impl AgentsWindow {
         total: usize,
         others_wait: usize,
         this: WeakEntity<Self>,
-        cx: &App,
     ) -> AnyElement {
         // What it is doing, then the chats it leads to.
         let back_tip: gpui::SharedString = if others_wait > 0 {
@@ -1451,25 +1441,30 @@ impl AgentsWindow {
         .into();
         // The chat you are in, a way to the chats' list (Design round 75 D1): its face, the agent, its title, ▾; the
         // other chats waiting for you counted after it.
+        // As The Design's `.chatp` (208): as wide as what it says, 30 high, lit while its chats are open.
         let pick = div()
             .id("agents-back")
-            .flex_1()
+            .flex_shrink(1.)
             .min_w_0()
-            .h(px(artoo_ui_kit::height::ROW))
-            .px(px(6.))
+            .h(px(30.))
+            .ml(px(-6.))
+            .pl(px(4.))
+            .pr(px(8.))
             .flex()
             .items_center()
             .gap(px(8.))
-            .rounded(px(ROW_RADIUS))
+            .rounded(px(7.))
             .cursor_pointer()
-            .hover(|d| d.bg(theme::hover()))
+            .when(self.pop, |d| d.bg(theme::overlay(6)))
+            .hover(|d| d.bg(theme::overlay(6)))
             .tooltip_show_delay(hover::LONG)
             .tooltip(move |_, cx| cx.new(|_| hover::TipOwned(back_tip.clone())).into())
-            .child(self.avatar(&s.chat, s.ended(), 20., cx))
+            .child(Self::agent_mark(&s.chat.agent, false, 20.))
             .child(
                 div()
                     .flex_none()
                     .font_weight(FontWeight::MEDIUM)
+                    .text_color(theme::text())
                     .child(s.chat.agent.clone()),
             )
             .child(
@@ -1485,8 +1480,8 @@ impl AgentsWindow {
             .child(
                 icons::icon("chevron-down")
                     .flex_none()
-                    .size(px(14.))
-                    .text_color(theme::muted()),
+                    .size(px(12.))
+                    .text_color(theme::quiet()),
             )
             .children((others_wait > 0).then(|| {
                 div()
@@ -1567,6 +1562,7 @@ impl AgentsWindow {
             .items_center()
             .gap(px(4.))
             .child(pick)
+            .child(div().flex_1())
             .child(more)
             .into_any_element()
     }

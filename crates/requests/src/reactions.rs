@@ -283,7 +283,7 @@ impl Requests {
                 .rounded(px(ROW_RADIUS))
                 .border_1()
                 .border_color(theme::island_border())
-                .bg(theme::panel())
+                .bg(theme::hover_card())
                 .children(five.into_iter().enumerate().map(|(i, name)| {
                     let acts = acts.clone();
                     cell(

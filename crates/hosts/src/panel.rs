@@ -830,7 +830,7 @@ impl Panel {
             .flex()
             .flex_col()
             .rounded(px(10.))
-            .bg(theme::panel())
+            .bg(theme::card())
             .border_1()
             .border_color(theme::island_border())
             .overflow_hidden();
@@ -1091,7 +1091,7 @@ impl Panel {
             .flex()
             .flex_col()
             .rounded(px(10.))
-            .bg(theme::panel())
+            .bg(theme::card())
             .border_1()
             .border_color(theme::island_border())
             .overflow_hidden();

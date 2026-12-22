@@ -285,8 +285,8 @@ impl Workspace {
                             .gap(px(8.))
                             .rounded(px(6.))
                             .border_1()
-                            .border_color(theme::island_border())
-                            .bg(theme::panel())
+                            .border_color(theme::float_ring())
+                            .bg(theme::floating())
                             .shadow_lg()
                             .child(
                                 artoo_ui_kit::icons::icon("external")

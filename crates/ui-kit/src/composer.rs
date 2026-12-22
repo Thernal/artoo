@@ -931,8 +931,9 @@ impl Compose {
     }
 
     /// Its attachments under the text (#214), each a row as wide as the text (The Design's `.iz-up`, 160): its mark —
-    /// a picture's or the file's —, its name, the upload's bar and how far it is, ✕ to remove it. A failed one amber,
-    /// why after its name, with `Try again`; a done one its size. `pad` is the text's own inset, which the rows keep.
+    /// a picture's or the file's —, its name and under it the upload's bar and how far it is, ✕ at the row's end to
+    /// remove it (the owner, 2026-12-22). A failed one amber, why under its name, with `Try again`; a done one its size
+    /// there. `pad` is the text's own inset, which the rows keep.
     fn tiles(&self, act: ComposeActs, pad: f32) -> Option<Div> {
         if self.attachments.is_empty() {
             return None;
@@ -941,7 +942,7 @@ impl Compose {
             let failed = matches!(a.state, Upload::Failed(_));
             let id = a.id;
             let mark = div()
-                .size(px(28.))
+                .size(px(32.))
                 .flex()
                 .flex_none()
                 .items_center()
@@ -973,12 +974,12 @@ impl Compose {
             let state = match &a.state {
                 Upload::Going(p) => div()
                     .flex()
-                    .flex_none()
                     .items_center()
                     .gap(px(10.))
                     .child(
                         div()
-                            .w(px(120.))
+                            .flex_1()
+                            .max_w(px(240.))
                             .h(px(4.))
                             .rounded(px(2.))
                             .bg(theme::overlay(10))
@@ -1036,8 +1037,16 @@ impl Compose {
                     theme::overlay(3)
                 })
                 .child(mark)
-                .child(name)
-                .child(state)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.))
+                        .child(name)
+                        .child(state),
+                )
                 .children(failed.then(|| {
                     button(
                         "compose-retry",

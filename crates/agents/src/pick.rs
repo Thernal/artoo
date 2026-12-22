@@ -340,7 +340,7 @@ impl Render for CardView {
                     .rounded(px(ISLAND_RADIUS))
                     .border_1()
                     .border_color(theme::island_border())
-                    .bg(theme::panel())
+                    .bg(theme::dialog())
                     .shadow_lg()
                     .text_size(px(13.))
                     .child(

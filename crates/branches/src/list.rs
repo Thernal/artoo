@@ -843,7 +843,7 @@ fn tree_preview(h: &History, changes: usize, editor: Option<&str>, acts: &Acts) 
             .rounded(px(8.))
             .border_1()
             .border_color(theme::island_border())
-            .bg(theme::panel())
+            .bg(theme::card())
             .children(files.into_iter().take(40).map(|f| {
                 let (letter, color) = change_letter(f.change);
                 div()

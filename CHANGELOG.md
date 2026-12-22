@@ -18,6 +18,17 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **Settings → Notifications while macOS has them off:** its warning, on a quiet tint, stands where the System
   notifications switch was (it would turn nothing then), and a plugin's group has its plug before its name.
 - **An agent's notes on a page fill the Agents window alone,** with no "No agent session yet" under them.
+- **Cards, menus and dialogs stand on their own fills everywhere.** Settings' groups, the Inbox's and a request's
+  cards sit on the card fill, menus on the floating one with its ring, dialogs on theirs; before, many were drawn on
+  the page's own fill and barely showed.
+- **The chats' list as The Design draws it:** each agent's square mark in its name's colour, a green dot while the
+  chat is live, the short time at the row's end (where a hover puts Archive and Delete), what needs you after the
+  branch; the chat's title is as wide as its words and lit while the list is open.
+- **A thread an agent works on says so with its mark:** "Claude Code ⟳ working" in place of "Claude is working on it".
+- **The Inbox keeps the right stripe,** with the Agents window in it; an agent's row in the Inbox has its box like
+  every other row, and the sources menu opens over the list.
+- **A question's form says Send.** An upload's bar runs under its name, with its × at the row's far end. A menu's
+  tick lines up with the star under it. A comment on a Markdown page shown side by side spans the whole page.
 
 ## 2.4.0 — 2026-12-22
 

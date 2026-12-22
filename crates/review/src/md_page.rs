@@ -473,6 +473,7 @@ impl Review {
             notes: Rc::new(notes),
             under: RefCell::new(under),
             lit,
+            across: !self.options.unified,
         };
         if self.options.unified {
             self.unified(&rows, &path, &ctx, &old_pics, &new_pics, cx)
@@ -644,10 +645,24 @@ fn split(
             .into_any_element(),
         false => hatch().flex_1().min_h(px(24.)).into_any_element(),
     };
+    // The keys of what may go under row `r`'s blocks, the old side's and the new's.
+    let keys = |r: &Row| {
+        [
+            r.old.as_ref().map(|(_, (first, _))| (true, *first)),
+            r.new.as_ref().map(|(_, (first, _))| (false, *first)),
+        ]
+        .into_iter()
+        .flatten()
+    };
+    let has_under = |r: &Row| keys(r).any(|key| ctx.under.borrow().contains_key(&key));
     let mut out = vec![(pair(12., head(before), head(now)), false)];
     let mut k = 0;
     while k < rows.len() {
-        let (change, end) = (rows[k].change, run_end(rows, k));
+        let change = rows[k].change;
+        // A run ends after a block with something under it, so that goes right under its block.
+        let end = (k..run_end(rows, k))
+            .find(|&j| has_under(&rows[j]))
+            .map_or(run_end(rows, k), |j| j + 1);
         let old = || ctx.run(rows, k..end, true, false, old_pics, cx);
         let new = || ctx.run(rows, k..end, false, false, new_pics, cx);
         let (left, right) = match change {
@@ -659,6 +674,24 @@ fn split(
             pair(space_over(rows, k), left, right),
             change != Change::Same,
         ));
+        // What goes under the run's blocks, across both columns: a thread as wide as the split diff's.
+        let under: Vec<AnyElement> = (rows[k..end].iter())
+            .flat_map(|r| keys(r).collect::<Vec<_>>())
+            .flat_map(|key| ctx.under.borrow_mut().remove(&key).unwrap_or_default())
+            .collect();
+        if !under.is_empty() {
+            out.push((
+                div()
+                    .px(px(SIDE))
+                    .pt(px(10.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .children(under)
+                    .into_any_element(),
+                false,
+            ));
+        }
         k = end;
     }
     let none = || div().into_any_element();
@@ -677,6 +710,9 @@ struct BlockCtx {
     under: RefCell<HashMap<(bool, u32), Vec<AnyElement>>>,
     /// The block being written on, in its composer's colour.
     lit: Option<((bool, u32), Rgba)>,
+    /// Split: what goes under a block is drawn across both columns, under the row (`split`), as a thread in the
+    /// code's split diff (the owner, 2026-12-22); a block leaves it in `under`.
+    across: bool,
 }
 
 impl BlockCtx {
@@ -797,11 +833,12 @@ impl BlockCtx {
             .map(|n| n.count)
             .sum();
         let (ix, show, write) = (self.ix, self.on.clone(), self.on.clone());
-        let under = self
-            .under
-            .borrow_mut()
-            .remove(&(old, first))
-            .unwrap_or_default();
+        let under = match self.across {
+            true => Vec::new(),
+            false => (self.under.borrow_mut())
+                .remove(&(old, first))
+                .unwrap_or_default(),
+        };
         let lit = (self.lit.as_ref())
             .filter(|(at, _)| *at == (old, first))
             .map(|(_, c)| *c);

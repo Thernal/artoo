@@ -329,29 +329,35 @@ fn end<A>(entry: &Entry<A>) -> impl IntoElement {
                 .switch
                 .map(|on| crate::controls::switch("menu-switch", on)),
         )
-        .child(match entry.note.clone() {
+        // Nothing at all when there is neither a note nor a key showing: an empty child would take the row's gap and
+        // push the tick before it off the others' end (the owner, 2026-12-22, on The Design's 191).
+        .children(match entry.note.clone() {
             // A bin is red: the row removes what it names (a source, Design round 91 C2: "a red bin in the switch's place").
-            Some((icon, tip)) => div()
-                .id("note")
-                .flex_none()
-                .child(
-                    crate::icons::icon(icon)
-                        .size(px(14.))
-                        .text_color(if icon == "trash" {
-                            theme::removed()
-                        } else {
-                            theme::faint()
-                        }),
+            Some((icon, tip)) => {
+                Some(
+                    div()
+                        .id("note")
+                        .flex_none()
+                        .child(crate::icons::icon(icon).size(px(14.)).text_color(
+                            if icon == "trash" {
+                                theme::removed()
+                            } else {
+                                theme::faint()
+                            },
+                        ))
+                        .tip(tip)
+                        .into_any_element(),
                 )
-                .tip(tip)
-                .into_any_element(),
+            }
             // No key on the resting screen, a menu's row neither (Design round 76, A1): its words while ⌘ is held.
-            None if entry.key.is_empty() || !keys::showing() => div().into_any_element(),
-            None => div()
-                .text_size(px(11.))
-                .text_color(theme::faint())
-                .child(keys::text(entry.key).into_owned())
-                .into_any_element(),
+            None if entry.key.is_empty() || !keys::showing() => None,
+            None => Some(
+                div()
+                    .text_size(px(11.))
+                    .text_color(theme::faint())
+                    .child(keys::text(entry.key).into_owned())
+                    .into_any_element(),
+            ),
         })
         .children(entry.go.clone().map(|tip| {
             let chevron = div().id("go").flex_none().size(px(14.));

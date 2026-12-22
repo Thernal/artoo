@@ -104,7 +104,7 @@ pub fn excerpt_view(path: &str, line: u32, ex: Option<Option<&Excerpt>>) -> Div 
         .overflow_hidden()
         .border_1()
         .border_color(theme::island_border())
-        .bg(theme::panel())
+        .bg(theme::card())
         .child(head)
         .child(body)
 }

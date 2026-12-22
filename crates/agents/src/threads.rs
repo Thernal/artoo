@@ -418,7 +418,7 @@ fn card(c: &Comment, group: Group, look: &Rc<Look>, keyed: bool, cx: &App) -> An
         .rounded(px(8.))
         .border_1()
         .border_color(theme::island_border())
-        .bg(theme::panel())
+        .bg(theme::card())
         .relative()
         .when(group == Group::Done, |d| d.opacity(0.75))
         .children(rail.map(|r| edge(r, 2., 8.)))
@@ -464,7 +464,7 @@ fn card(c: &Comment, group: Group, look: &Rc<Look>, keyed: bool, cx: &App) -> An
         )
         .children(notes)
         .children(answer)
-        .children(foot(c, group, look, keyed))
+        .children(foot(c, group, look, keyed, cx.reduce_motion()))
         .into_any_element()
 }
 
@@ -522,7 +522,50 @@ fn glyph(
 
 /// A card's foot by its group: a draft's Edit, Delete and a send of its own; Close or Reopen what the agent did; take
 /// back what it has not taken, send again what a gone chat never took; what the agent is at, said.
-fn foot(c: &Comment, group: Group, look: &Rc<Look>, keyed: bool) -> Option<AnyElement> {
+/// An agent at work on a thread (The Design's 210): its mark — the bot on a square in its name's hue —, its name, a
+/// ring turning once a second (`still` where motion is reduced, a snapshot's too), `working`.
+fn working(agent: &str, id: u64, still: bool) -> gpui::Div {
+    let (hue, _) = theme::identity(agent);
+    let ring = icons::icon("loader")
+        .size(px(12.))
+        .text_color(theme::accent());
+    let ring = match still {
+        true => ring.into_any_element(),
+        false => gpui::AnimationExt::with_animation(
+            ring,
+            ("agent-thread-spin", id as usize),
+            gpui::Animation::new(std::time::Duration::from_secs(1)).repeat(),
+            |ring, t| {
+                ring.with_transformation(gpui::Transformation::rotate(gpui::radians(
+                    t * std::f32::consts::TAU,
+                )))
+            },
+        )
+        .into_any_element(),
+    };
+    div()
+        .flex()
+        .items_center()
+        .gap(px(7.))
+        .text_size(px(12.5))
+        .child(artoo_ui_kit::monogram::monogram_glyph("bot", hue, 20.))
+        .child(
+            div()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme::text())
+                .child(agent.to_owned()),
+        )
+        .child(ring)
+        .child(div().text_color(theme::quiet()).child("working"))
+}
+
+fn foot(
+    c: &Comment,
+    group: Group,
+    look: &Rc<Look>,
+    keyed: bool,
+    still: bool,
+) -> Option<AnyElement> {
     let id = c.id;
     let row = || div().flex().items_center().gap(px(6.));
     let alive = c.sent.as_ref().is_some_and(|s| s.delivered);
@@ -606,22 +649,20 @@ fn foot(c: &Comment, group: Group, look: &Rc<Look>, keyed: bool) -> Option<AnyEl
                 && c.sent
                     .as_ref()
                     .is_some_and(|s| !s.session.is_empty() && s.session != look.session);
-            let said = if alive {
-                format!("{} is working on it", look.short())
-            } else {
-                format!("Not taken by {} yet", look.short())
-            };
             let (back, again) = (look.own.clone(), look.clone());
+            // At work, as The Design's 210 says it: the agent's mark and name, a turning ring, `working`; not taken
+            // yet, in words.
+            let said = match alive {
+                true => working(&look.agent, id, still).into_any_element(),
+                false => div()
+                    .text_size(px(12.))
+                    .text_color(theme::muted())
+                    .child(format!("Not taken by {} yet", look.short()))
+                    .into_any_element(),
+            };
             Some(
                 row()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .text_size(px(12.))
-                            .text_color(theme::muted())
-                            .child(said),
-                    )
+                    .child(div().flex_1().min_w_0().child(said))
                     .children((!alive).then(|| {
                         small(("agent-thread-back", id), "undo", "Take back")
                             .tip("Back to your drafts")

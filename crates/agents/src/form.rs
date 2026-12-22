@@ -114,11 +114,6 @@ fn form_at(
     // The answer went to the agent: its choices stand as they were sent, dimmed and taking no click, until it says
     // more (the owner, 2026-12-22: "whatever comes before it, in any kind of message").
     let gone = answered && answer_sent(c);
-    // A choice made, or left to the agent: else what goes is the note alone.
-    let chose = c
-        .answer
-        .as_ref()
-        .is_none_or(|a| a.your_call || !a.picks.is_empty() || !a.value.is_empty());
     let order: Vec<usize> = match form {
         Some(f) if f.kind == FormKind::Order => {
             if answer.picks.len() == f.choices().len() {
@@ -274,7 +269,9 @@ fn form_at(
                                 }),
                         )
                         .child({
-                            let words = if chose { "Send answer" } else { "Send" };
+                            // Send alone, whatever was picked: the row is narrow, the form says what it sends (the owner,
+                            // 2026-12-22, on The Design's 209).
+                            let words = "Send";
                             let key = ("form-all", id as usize);
                             match answered || ticked > 0 {
                                 true => button(key, Kind::Primary, Size::Bar)

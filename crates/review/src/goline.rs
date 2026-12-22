@@ -233,8 +233,8 @@ impl Review {
                         // the keys do there — their words always, the keys while ⌘ is held.
                         .rounded(px(ROW_RADIUS))
                         .border_1()
-                        .border_color(theme::island_border())
-                        .bg(theme::panel())
+                        .border_color(theme::float_ring())
+                        .bg(theme::floating())
                         .shadow_md()
                         .font_family(theme::ui_font())
                         .text_size(px(12.))
@@ -310,7 +310,7 @@ impl Review {
                 .rounded(px(ROW_RADIUS))
                 .border_2()
                 .border_color(theme::focus())
-                .bg(theme::panel())
+                .bg(theme::floating())
                 .shadow_lg()
                 .child(
                     div()

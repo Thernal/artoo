@@ -1148,8 +1148,8 @@ impl Page {
             .gap(px(10.))
             .rounded(px(8.))
             .border_1()
-            .border_color(theme::island_border())
-            .bg(theme::panel())
+            .border_color(theme::float_ring())
+            .bg(theme::floating())
             .shadow_lg()
             .child(
                 div()

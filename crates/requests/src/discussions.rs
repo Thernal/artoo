@@ -1264,7 +1264,7 @@ pub fn send_now_chip(
             .rounded(px(ROW_RADIUS))
             .border_1()
             .border_color(theme::island_border())
-            .bg(theme::panel())
+            .bg(theme::card())
             .text_size(px(11.))
             .text_color(theme::text())
             .cursor_pointer()

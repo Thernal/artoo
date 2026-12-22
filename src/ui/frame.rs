@@ -899,7 +899,8 @@ impl Render for Workspace {
                             let foot = self.render_link_foot(window, cx);
                             self.render_page_row(page_bar, foot, cx)
                         },
-                        stripe_gap: self.stripe_gap().map(IntoElement::into_any_element),
+                        // Every page has its stripe now, the Inbox's too (The Design's 211): no gap stands in for it.
+                        stripe_gap: None,
                         stripe: self.render_stripe(cx).map(IntoElement::into_any_element),
                         zen: self.zen.is_some(),
                         zen_moving: self.motion.recent("zen"),

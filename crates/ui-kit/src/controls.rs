@@ -145,7 +145,7 @@ pub fn settings_card(rows: impl IntoIterator<Item = gpui::AnyElement>) -> Div {
         .rounded(px(crate::tokens::RADIUS_MD))
         .border_1()
         .border_color(theme::island_border())
-        .bg(theme::panel())
+        .bg(theme::card())
 }
 
 /// A card's rows without its frame, a hairline between them: what a card holds when it is itself a row of another

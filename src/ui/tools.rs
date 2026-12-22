@@ -6,9 +6,9 @@
 //! and its width are kept in `layout.txt`, by its id. No stripe until a repository is open, none in zen.
 
 use super::zones::Zone;
-use super::{Split, Workspace, px};
+use super::{Split, Workspace};
 use artoo_shell_api::tools;
-use gpui::{Context, Rgba, div, prelude::*};
+use gpui::{Context, Rgba, prelude::*};
 use std::rc::Rc;
 
 pub use artoo_shell_api::tools::ToolView;
@@ -137,10 +137,11 @@ impl Workspace {
     }
 
     /// The icon stripe on the right edge.
-    /// Whether the tool stripe is drawn: the Inbox has none, the page takes its width (#195).
+    /// Whether the tool stripe is drawn: on every page, the Inbox's too, as The Design's 211 has it (the owner,
+    /// 2026-12-22: "why does it go in the Inbox?"; it had none since #195).
     pub(super) fn has_stripe(&self) -> bool {
         let zen = self.zen.is_some() && !self.motion.recent("zen");
-        self.root.is_some() && !zen && !self.settings_open && !self.at_inbox()
+        self.root.is_some() && !zen && !self.settings_open
     }
 
     pub(super) fn render_stripe(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
@@ -255,12 +256,5 @@ impl Workspace {
             close,
             cx,
         ))
-    }
-
-    /// The gap at the page's right where no stripe is (the Inbox's, #195): the stripe is the page's edge to the
-    /// window's (The Design's), a tool window open or not, so opening one moves nothing outside it (#68).
-    pub(super) fn stripe_gap(&self) -> Option<impl IntoElement + use<>> {
-        (self.root.is_some() && self.zen.is_none() && !self.settings_open && self.at_inbox())
-            .then(|| div().flex_none().w(px(super::gap())))
     }
 }

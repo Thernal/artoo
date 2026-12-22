@@ -90,8 +90,8 @@ pub fn render_list(choices: &[Choice], pick: usize) -> Div {
         .p(px(4.))
         .rounded(px(ROW_RADIUS))
         .border_1()
-        .border_color(theme::island_border())
-        .bg(theme::panel())
+        .border_color(theme::float_ring())
+        .bg(theme::floating())
         .flex()
         .flex_col()
         .children(choices.iter().enumerate().map(|(i, c)| {

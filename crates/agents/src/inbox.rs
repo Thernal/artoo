@@ -7,7 +7,7 @@ use artoo_core::git::LineKind;
 use artoo_core::markdown::plain;
 use artoo_ui_kit::excerpt::{Excerpt, ExcerptLine, excerpt_view};
 use artoo_ui_kit::hover::{self, CutInTip, Hover as _, RowTip};
-use artoo_ui_kit::{ROW_RADIUS, components, discussion, format, icons, motion, px, theme, words};
+use artoo_ui_kit::{components, discussion, format, icons, motion, px, theme, words};
 use gpui::{AnyElement, ClickEvent, Div, FontWeight, Stateful, div, prelude::*};
 
 /// What an answer is drawn with and a click on it asks, the contract's.
@@ -65,89 +65,89 @@ pub fn answer_row(c: &Comment, from: From, look: AnswerLook, on: &OnAnswer) -> S
         tip.push(said.trim().to_owned());
     }
     let on = on.clone();
-    // The Inbox's own row (`artoo_requests::inbox_view`): a face, the title and the short time, the gist.
-    div()
-        .id(("inbox-agent", id as usize))
-        .mx(px(6.))
-        .px(px(10.))
-        .py(px(10.))
-        .flex()
-        .items_center()
-        .gap(px(10.))
-        .rounded(px(ROW_RADIUS))
-        .cursor_pointer()
-        .when(picked, |s| s.bg(theme::selected()))
-        .hover(|s| s.bg(theme::hover()))
-        // Read where it is, as the requests' rows (round 41).
-        .child(motion::toward(
-            div()
-                .flex_none()
-                .size(px(7.))
-                .rounded_full()
-                .bg(theme::agent()),
-            ("inbox-agent-dot", id as usize),
-            fresh,
-            false,
-            motion::FAST,
-            |dot, v| dot.opacity(v),
-        ))
-        // Claude's mark: the bot in the agent's colour, as big as the requests' rows' faces (`ROW_FACE`); no source
-        // mark at the row's end (the owner, 2026-11-27: a row clean of small marks).
-        .child(
-            div()
-                .flex_none()
-                .size(px(32.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded_full()
-                .bg(gpui::Rgba {
-                    a: 0.22,
-                    ..theme::agent()
-                })
-                .child(icons::icon("bot").size(px(16.)).text_color(theme::agent())),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .gap(px(2.))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .line_height(px(20.))
-                        .child(motion::toward(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .child(div().cut_in_tip().child(title)),
-                            ("inbox-agent-title", id as usize),
-                            fresh,
-                            false,
-                            motion::FAST,
-                            discussion::unread_title,
-                        ))
-                        .child(
-                            format::time_cell(at)
-                                .text_size(px(11.))
-                                .text_color(theme::faint()),
-                        ),
-                )
-                .children(wide.then(|| {
-                    div()
-                        .cut_in_tip()
-                        .text_size(px(12.))
-                        .line_height(px(16.))
-                        .text_color(theme::muted())
-                        .child(line)
-                })),
-        )
-        .row_tip(picked, tip.join("\n"))
-        .on_click(move |_: &ClickEvent, _, cx| on(AnswerEvent::Pick(id), cx))
+    // The Inbox's own row (`artoo_requests::inbox_view`): the same box, edge and insets as every other row (the
+    // owner, 2026-12-22, on The Design's 213), a face, the title and the short time, the gist.
+    components::list_item(
+        div()
+            .id(("inbox-agent", id as usize))
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .cursor_pointer(),
+        picked,
+    )
+    .mx(px(components::LIST_SIDE))
+    .mb(px(components::LIST_ITEM_GAP))
+    // Read where it is, as the requests' rows (round 41).
+    .child(motion::toward(
+        div()
+            .flex_none()
+            .size(px(7.))
+            .rounded_full()
+            .bg(theme::agent()),
+        ("inbox-agent-dot", id as usize),
+        fresh,
+        false,
+        motion::FAST,
+        |dot, v| dot.opacity(v),
+    ))
+    // Claude's mark: the bot in the agent's colour, as big as the requests' rows' faces (`ROW_FACE`); no source
+    // mark at the row's end (the owner, 2026-11-27: a row clean of small marks).
+    .child(
+        div()
+            .flex_none()
+            .size(px(32.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_full()
+            .bg(gpui::Rgba {
+                a: 0.22,
+                ..theme::agent()
+            })
+            .child(icons::icon("bot").size(px(16.)).text_color(theme::agent())),
+    )
+    .child(
+        div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .line_height(px(20.))
+                    .child(motion::toward(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(div().cut_in_tip().child(title)),
+                        ("inbox-agent-title", id as usize),
+                        fresh,
+                        false,
+                        motion::FAST,
+                        discussion::unread_title,
+                    ))
+                    .child(
+                        format::time_cell(at)
+                            .text_size(px(11.))
+                            .text_color(theme::faint()),
+                    ),
+            )
+            .children(wide.then(|| {
+                div()
+                    .cut_in_tip()
+                    .text_size(px(12.))
+                    .line_height(px(16.))
+                    .text_color(theme::muted())
+                    .child(line)
+            })),
+    )
+    .row_tip(picked, tip.join("\n"))
+    .on_click(move |_: &ClickEvent, _, cx| on(AnswerEvent::Pick(id), cx))
 }
 
 /// The answer to note `c` selected (Design round 90, A1 and A5): its pane's head — the agent's face, the request by

@@ -301,7 +301,7 @@ fn card(card: Card, frame: &Rc<dyn Frame>) -> AnyElement {
         .rounded(px(ISLAND_RADIUS))
         .border_1()
         .border_color(theme::island_border())
-        .bg(theme::panel())
+        .bg(theme::card())
         .child(
             div()
                 .flex()
