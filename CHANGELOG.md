@@ -24,6 +24,8 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **Folded, pages stand together.** A place's heading under Open takes no room while the menu is folded, so no gap
   shows where its icon would be; ⌘B and the hover grow the headings back in, and the pages no longer vanish and come
   back as the menu opens.
+- **Code's folders open and shut in one motion.** A folder's files come in and go behind an edge that moves, and the
+  files under them move with it, so the tree's size changes all the way rather than jumping when the motion ends.
 - **An agent's comment in the Inbox looks like a merge request's.** Who wrote it and where on one line, then one card
   with the place, the notes and a line to reply on, all on the same edge.
 - **A hover on the folded menu opens it** over the page, as the default (Settings → Appearance can still make it name

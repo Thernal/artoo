@@ -198,6 +198,9 @@ fn with_pins(text: &str, repo: &str, pins: &[String]) -> String {
 #[derive(Clone)]
 pub struct DragCodeTab(pub String);
 
+/// A row of the tree and the gap under it: The Design's 109, rows of 28 every 30.
+const TREE_PITCH: f32 = artoo_ui_kit::height::ROW + 2.;
+
 /// The tab of folder `path`: its path and a slash.
 pub fn folder_tab(path: &str) -> String {
     format!("{path}/")
@@ -513,7 +516,8 @@ impl CodeSpace {
 
     /// Folder `path` folded or unfolded now: its rows drawn on their way in or out.
     fn mark_moved(&mut self, path: &str, open: bool, cx: &mut Context<Self>) {
-        if cx.reduce_motion() {
+        // A check's snapshot that holds motion shows it, though it asks for none otherwise.
+        if cx.reduce_motion() && artoo_ui_kit::motion::held().is_none() {
             return;
         }
         let n = self.code.moved.as_ref().map_or(0, |m| m.3 + 1);
@@ -521,10 +525,23 @@ impl CodeSpace {
         artoo_ui_kit::motion::redraw_after(cx);
     }
 
-    /// The folder on its way open or shut, while it moves.
-    fn moving(&self) -> Option<(&str, bool, u64)> {
-        let (path, open, at, n) = self.code.moved.as_ref()?;
-        (at.elapsed() < artoo_ui_kit::motion::BASE).then_some((path.as_str(), *open, *n))
+    /// The folder on its way open or shut, while it moves, and how far along it is (0…1, on the motion's curve): one
+    /// clock for every row, so a row scrolled into view on the way agrees with the others.
+    fn moving(&self) -> Option<(&str, bool, f32)> {
+        use artoo_ui_kit::motion;
+        let (path, open, at, _) = self.code.moved.as_ref()?;
+        let share = match motion::held() {
+            // A check's snapshot holds it where it says.
+            Some(share) => share,
+            None => {
+                let share = at.elapsed().as_secs_f32() / motion::BASE.as_secs_f32();
+                if share >= 1. {
+                    return None;
+                }
+                share
+            }
+        };
+        Some((path.as_str(), *open, motion::ease_curve(share)))
     }
 
     /// Folder `path` and those above it read from disk where they were listed unread (`files::unread`): what git
@@ -923,36 +940,87 @@ impl CodeSpace {
             _ => None,
         };
         let chip = self.revision_label();
+        // A folder opening or shutting: its rows, a block under it, show as far as an edge moving down or up, and the
+        // rows under them move with that edge, so the tree's size changes all the way, not at the end (the owner,
+        // 2026-12-23). The list gives every row the same slot, so the rows under the block are moved by what of it is
+        // hidden, and the last row drawn brings those that move up into view with it.
+        let fold = self.moving().map(|(folder, open, v)| {
+            let prefix = format!("{folder}/");
+            let first = (rows.iter().position(|r| r.path.starts_with(&prefix))).unwrap_or(rows.len());
+            let count = (rows[first..].iter())
+                .take_while(|r| r.path.starts_with(&prefix))
+                .count();
+            (first, count, open, if open { v } else { 1. - v })
+        });
         let list = uniform_list(
             "code-tree",
             rows.len(),
-            cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
-                range
-                    .filter_map(|ix| rows.get(ix).cloned())
-                    .enumerate()
-                    .map(|(n, row)| {
-                        let path = row.path.clone();
-                        let drawn = this.render_tree_row(row, shown.as_deref(), n, cx);
-                        let drawn = match this.moving() {
-                            Some((folder, open, k)) if path.starts_with(&format!("{folder}/")) => {
-                                artoo_ui_kit::motion::appear(
-                                    div().child(drawn),
-                                    SharedString::from(format!("tree-move-{k}-{path}")),
-                                    artoo_ui_kit::motion::BASE,
-                                    move |d, v| {
-                                        let v = if open { v } else { 1. - v };
-                                        d.opacity(v).mt(px(-6. * (1. - v)))
-                                    },
+            cx.processor(move |this, range: std::ops::Range<usize>, window, cx| {
+                // Inside the panel by 8, 2 apart (The Design's 109: rows of 28 every 30).
+                let slot = |this: &mut Self, row: files::Row, n: usize, cx: &mut Context<Self>| {
+                    let path = row.path.clone();
+                    let drawn = this.render_tree_row(row, shown.as_deref(), n, cx);
+                    div()
+                        .flex_none()
+                        .h(px(TREE_PITCH))
+                        .px(px(8.))
+                        .pb(px(2.))
+                        .child(this.host.tree_row(&path, drawn, cx))
+                };
+                let Some((first, count, opening, shown_share)) = fold else {
+                    return (range.filter_map(|ix| rows.get(ix).cloned()).enumerate())
+                        .map(|(n, row)| slot(this, row, n, cx).into_any_element())
+                        .collect::<Vec<_>>();
+                };
+                window.request_animation_frame();
+                let (end, last) = (range.end, range.end.saturating_sub(1));
+                // What of the block is hidden: the rows under it are that much higher.
+                let hidden = count as f32 * TREE_PITCH * (1. - shown_share);
+                // The list lays each row out as a root of its own size, its slot fixed: what moves or is cut is a box
+                // inside it.
+                (range.filter_map(|ix| rows.get(ix).cloned().map(|row| (ix, row))).enumerate())
+                    .map(|(n, (ix, row))| {
+                        let drawn = slot(this, row, n, cx);
+                        let drawn = if ix < first {
+                            drawn.into_any_element()
+                        } else if ix < first + count {
+                            // Inside the block: in its place, as much of it as the edge shows; shutting, it fades too
+                            // (opening, the tab fades a folder's rows in itself).
+                            let k = (ix - first) as f32;
+                            let open =
+                                (count as f32 * TREE_PITCH * shown_share - k * TREE_PITCH).clamp(0., TREE_PITCH);
+                            div()
+                                .child(
+                                    div()
+                                        .h(px(open))
+                                        .overflow_hidden()
+                                        .when(!opening, |d| d.opacity(shown_share))
+                                        .child(drawn),
                                 )
                                 .into_any_element()
-                            }
-                            _ => drawn,
+                        } else {
+                            div()
+                                .child(div().relative().top(px(-hidden)).child(drawn))
+                                .into_any_element()
                         };
-                        // Inside the panel by 8, 2 apart (The Design's 109: rows of 28 every 30).
-                        div()
-                            .px(px(8.))
-                            .pb(px(2.))
-                            .child(this.host.tree_row(&path, drawn, cx))
+                        if ix != last || hidden <= 0. {
+                            return drawn;
+                        }
+                        // The last row drawn brings the rows the list would not draw yet, moving up into view.
+                        let more = (hidden / TREE_PITCH).ceil() as usize;
+                        let ghosts = (end..(end + more).min(rows.len()))
+                            .filter(|m| *m >= first + count)
+                            .map(|m| {
+                                let top = (m - last) as f32 * TREE_PITCH - hidden;
+                                div()
+                                    .absolute()
+                                    .left_0()
+                                    .right_0()
+                                    .top(px(top))
+                                    .child(slot(this, rows[m].clone(), n + m - last, cx))
+                            })
+                            .collect::<Vec<_>>();
+                        div().relative().child(drawn).children(ghosts).into_any_element()
                     })
                     .collect::<Vec<_>>()
             }),
