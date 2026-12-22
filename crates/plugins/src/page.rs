@@ -378,6 +378,8 @@ pub(crate) struct Page {
     text: String,
     area: Area,
     picked: Option<Key>,
+    /// Where Sources' and the order's buttons were drawn last: their menus hang under them (The Design's 246).
+    tools_at: Rc<std::cell::Cell<[Option<gpui::Bounds<gpui::Pixels>>; 2]>>,
     /// Shown once this run: the tab was chosen.
     shown: Rc<std::cell::Cell<bool>>,
     /// The search asked for, by a press in its field or ⌘F: only then is it open and takes the keyboard (Design
@@ -401,6 +403,7 @@ impl Page {
             text: String::new(),
             area: Area::default(),
             picked: None,
+            tools_at: Rc::default(),
             shown: Rc::default(),
             armed: Rc::default(),
             from_row: false,
@@ -819,7 +822,18 @@ fn word(text: &'static str, color: Rgba) -> gpui::Div {
     div().text_size(px(11.)).text_color(color).child(text)
 }
 
-/// A row's state as a glyph in a button's place: its sentence the tooltip, a second line when it has one.
+/// This machine as a build is made for it, in words (The Design's 234): `macOS, Apple silicon`.
+fn machine() -> &'static str {
+    match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("macos", "aarch64") => "macOS, Apple silicon",
+        ("macos", _) => "macOS, Intel",
+        ("windows", "aarch64") => "Windows, Arm",
+        ("windows", _) => "Windows, x64",
+        ("linux", "aarch64") => "Linux, Arm",
+        _ => "Linux, x64",
+    }
+}
+
 /// An Artoo release (`2.1`, `2.10.3`) as numbers, to find the newest.
 fn release_key(release: &str) -> Vec<u64> {
     release
@@ -1786,7 +1800,10 @@ impl Page {
                             .size(px(13.))
                             .text_color(theme::added()),
                     )
-                    .tip(format!("Has a build for this Artoo: {ARTOO}"))
+                    .tip(format!(
+                        "Has a build for this Artoo: {ARTOO}, {}",
+                        machine()
+                    ))
                     .into_any_element(),
             ),
             Some(build) => {
@@ -2080,9 +2097,32 @@ fn bar(page: &Entity<Page>, cx: &mut App) -> BarParts {
         };
         // How many sources are searched, a badge on the glyph's corner (Design round 74 B1, `.tb-n`); amber when one
         // could not be.
+        // Where a button was drawn, kept for its menu (`under`).
+        let kept = page.read(cx).tools_at.clone();
+        let mark = |ix: usize| {
+            let kept = kept.clone();
+            gpui::canvas(
+                move |bounds, _, _| {
+                    let mut all = kept.get();
+                    all[ix] = Some(bounds);
+                    kept.set(all);
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+        };
+        let held = kept.clone();
+        let under = move |ix: usize, click: gpui::Point<gpui::Pixels>| {
+            held.get()[ix].map_or(click, |b| gpui::point(b.left(), b.bottom() + px(4.)))
+        };
+        let (under_sources, under_order) = (under.clone(), under);
         let sources =
             components::icon_button("plugins-sources", "list-filter", components::Size::Bar)
                 .relative()
+                .child(mark(0))
                 .child(
                     div()
                         .absolute()
@@ -2111,7 +2151,7 @@ fn bar(page: &Entity<Page>, cx: &mut App) -> BarParts {
                     format!("Sources: {searched} of {all}")
                 })
                 .on_click(move |e: &ClickEvent, _, cx| {
-                    let position = e.position();
+                    let position = under_sources(0, e.position());
                     sources_page.update(cx, |p, cx| p.sources_menu(position, cx))
                 });
         let at = page.clone();
@@ -2121,8 +2161,10 @@ fn bar(page: &Entity<Page>, cx: &mut App) -> BarParts {
             components::Size::Bar,
         )
         .tip(format!("Order: {}", sort.label()))
+        .relative()
+        .child(mark(1))
         .on_click(move |e: &ClickEvent, _, cx| {
-            let position = e.position();
+            let position = under_order(1, e.position());
             at.update(cx, |p, cx| p.sort_menu(position, cx))
         });
         div()

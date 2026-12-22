@@ -1,6 +1,6 @@
 //! Set up's parts the tab offers (#143 B; the page is the shell's, `artoo_shell_api::setup`): Keys — the keymaps to
-//! start from, then the keys that matter by group — and Look — Appearance's rows' short form (the themes' cards and
-//! Code colours), Panes, the faces and the sizes. Each is its Settings section at its shortest, drawn by the same code (`key_presets`, `panes_chips`,
+//! start from, then the keys that matter by group — and Look — Appearance's rows' short form (the window themes'
+//! cards across the row), Panes, the faces and the sizes. Each is its Settings section at its shortest, drawn by the same code (`key_presets`, `panes_chips`,
 //! `font_rows`, `settings::Rows::short`): what is set here is set there. Agents is the agents' part.
 
 use super::keymap::Keymap;
@@ -173,7 +173,7 @@ impl Workspace {
             || theme::faces() != theme::Faces::default()
             || self.settings.ui_zoom != 100
             || self.settings.zoom != 100
-            || self.settings.flat
+            || self.settings.flat != artoo_core::storage::Settings::default().flat
     }
 
     /// Keys: the keymaps to start from, then the keys that matter by group — a mark and
@@ -277,8 +277,8 @@ impl Workspace {
             .into_any_element()
     }
 
-    /// Look: what Appearance's owner draws of it (the window themes as cards, then Code colours), then
-    /// Panes, the faces and the sizes.
+    /// Look: what Appearance's owner draws of it (the window themes as cards across the row), then Panes — Flat for
+    /// someone new —, the faces and the sizes.
     fn render_setup_look(&self, cx: &mut Context<Self>) -> AnyElement {
         div()
             .flex()

@@ -574,6 +574,12 @@ impl Workspace {
             return;
         }
         let offered = spaces::known(cx).iter().any(|s| s.space == space);
+        // With no repository open, a row of the menu's foot opens beside the welcome's menu (Plugins).
+        if self.root.is_none() && spaces::feet(cx).iter().any(|f| f.info.space == space) {
+            self.welcome_foot = Some(space);
+            self.show(space, None, cx);
+            return;
+        }
         match self.missing(space, cx) {
             _ if self.root.is_none() || !offered => {}
             Some(Missing::Token) => self.show(REQUESTS, None, cx),

@@ -561,7 +561,9 @@ impl Default for Settings {
             open_in: OpenIn::Ask,
             last_new_tab: false,
             projects: Projects::Menu,
-            flat: false,
+            // Flat panes for someone new (the owner, 2026-12-22); a snapshot keeps The Design's islands, so its
+            // pictures compare with The Design's — a scene of someone new asks for theirs (`ARTOO_SNAPSHOT_FLAT`).
+            flat: !snapshot_run() || std::env::var_os("ARTOO_SNAPSHOT_FLAT").is_some(),
             animations: true,
             check_updates: true,
             system_notifications: false,

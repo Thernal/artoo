@@ -8,7 +8,8 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 - **The welcome in the app's own frame.** With no repository open, the menu heads Artoo with its mark, then the
   repositories opened lately (where each is and its day on a hover) and Settings; the page says "No repository open"
-  with Open, Clone and Connect, and a way's card opens where the buttons stood. The window's title bar says Artoo.
+  with Open, Clone and Connect, and a way's card opens where the buttons stood. Plugins is in that menu too, its page
+  beside it, so plugins are found and installed before any repository is open.
 - **Set up has no Later.** It comes up at every start until its last step's Done; esc puts it off to the next start.
   Its Keys say the words The Design gives them (Comment on a line, Mark viewed, Fold the menu, Side panel, Every key),
   and an agent already connected shows no command to run, Codex saying "Connected in ~/.codex".
@@ -35,11 +36,23 @@ for someone using the app, not for someone reading the code; the commits follow 
   cards sit on the card fill, menus on the floating one with its ring, dialogs on theirs; before, many were drawn on
   the page's own fill and barely showed.
 - **The chats' list as The Design draws it:** each agent's square mark in its name's colour, a green dot while the
-  chat is live, the short time at the row's end (where a hover puts Archive and Delete), what needs you after the
-  branch; the chat's title is as wide as its words and lit while the list is open.
+  chat is live, the short time at the row's end (where a hover puts Archive and Delete); under the title the agent
+  alone, and "needs you" when it does. The Agents window's head names the chat, and a double click renames it.
 - **A thread an agent works on says so with its mark:** "Claude Code ⟳ working" in place of "Claude is working on it".
 - **The Inbox keeps the right stripe,** with the Agents window in it; an agent's row in the Inbox has its box like
   every other row, and the sources menu opens over the list.
+- **Set up's Look:** the window's themes side by side across the row, no code colours (they are in Settings), and
+  panes Flat for someone new; the boxes on Set up's card are brighter than the card.
+- **Connecting a host, as The Design draws it:** the host in a tile with its name, each way in on one line (its
+  account, scope and days as pills), "Open" to make a token on the host, "Copy" for the one an IDE keeps, and Paste
+  a token on its own row.
+- **Settings, closer to The Design.** Review's preview shows the line side by side with its number, Default mode
+  says what each mode does on a hover, and "Mark viewed as I scroll past" says when. Keyboard's actions are in a
+  card a group (Move, Comment, Find …), the row in hand lit. Agents puts each profile's state before its folder.
+  The interface's faces open under their button, the system's first ("System (SF Pro)"). A plugin's fit names
+  this Mac ("macOS, Apple silicon"), and Plugins' Sources and order menus hang under their buttons.
+- **The Inbox's sources menu shows no count on the chosen source** (the tab says it), and a general comment's reply
+  row has a little more room above it.
 - **A question's form says Send.** An upload's bar runs under its name, with its × at the row's far end. A menu's
   tick lines up with the star under it. A comment on a Markdown page shown side by side spans the whole page.
 

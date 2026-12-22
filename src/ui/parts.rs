@@ -184,7 +184,11 @@ impl Frame for TabFrame {
                 .iter()
                 .any(|s| s.space == space)
             {
-                this.show(space, None, cx);
+                // No repository open: a row of the menu's foot beside the welcome's menu (`go_space`).
+                match this.root {
+                    None => this.go_space(space, cx),
+                    Some(_) => this.show(space, None, cx),
+                }
             }
         });
     }

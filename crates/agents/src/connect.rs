@@ -464,7 +464,8 @@ impl Render for AgentsSettings {
             card.push(
                 row(format!("agents-row-{word}"), name.to_owned(), facts, end).into_any_element(),
             );
-            // One row a profile: its folder, its glyph, Connect again on the one that failed and its reason under it.
+            // One row a profile: its glyph, its folder (The Design's 239), Connect again on the one that failed and its
+            // reason under it.
             for (ix, p) in profiles.iter().enumerate() {
                 let (glyph, tip) = profile_state(&p.path, p.parts);
                 let failure_here = failed_in.as_ref().filter(|(at, _)| *at == ix);
@@ -474,25 +475,18 @@ impl Render for AgentsSettings {
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(12.))
+                        .gap(px(8.))
                         .min_h(px(36.))
                         .pl(px(32.))
                         .pr(px(16.))
                         .py(px(2.))
+                        .child(state(format!("agents-state-claude-{ix}"), glyph, tip))
                         .child(
                             hover::name(("agents-profile-path", ix), p.path.clone())
                                 .flex_1()
                                 .min_w_0()
                                 .font_family(theme::code_font())
                                 .text_size(px(12.)),
-                        )
-                        .child(
-                            div()
-                                .w(px(32.))
-                                .flex_none()
-                                .flex()
-                                .justify_center()
-                                .child(state(format!("agents-state-claude-{ix}"), glyph, tip)),
                         )
                         .child(div().w(px(104.)).flex_none().flex().justify_end().children(
                             failure_here.map(|_| {

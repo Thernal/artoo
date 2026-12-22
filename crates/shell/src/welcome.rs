@@ -5,7 +5,7 @@
 //! owner's, the card's frame drawn here.
 
 use artoo_shell_api::Frame;
-use artoo_shell_api::welcome::{Card, Page, Tone, WelcomeHost, WelcomeRenderer};
+use artoo_shell_api::welcome::{Card, Foot, Page, Tone, WelcomeHost, WelcomeRenderer};
 use artoo_ui_kit::components::{Kind, Size, button_with};
 use artoo_ui_kit::hover::Hover;
 use artoo_ui_kit::{GAP, ISLAND_RADIUS, ROW_RADIUS, icons, monogram, px, theme, tokens};
@@ -19,6 +19,10 @@ impl WelcomeRenderer for Renderer {
     fn page(&self, page: Page, host: Rc<dyn WelcomeHost>, frame: Rc<dyn Frame>) -> AnyElement {
         self::page(page, host, frame)
     }
+
+    fn menu(&self, page: Page, host: Rc<dyn WelcomeHost>) -> AnyElement {
+        side(page.head, page.menu, page.recent, page.feet, host).into_any_element()
+    }
 }
 
 /// The menu beside the page, the page an empty state with the ways or the card one of them opened.
@@ -29,6 +33,7 @@ fn page(page: Page, host: Rc<dyn WelcomeHost>, frame: Rc<dyn Frame>) -> AnyEleme
         recent,
         head,
         menu,
+        feet,
     } = page;
     let open = host.clone();
     // Open, then each way, its title's first word (Clone, Connect); a card in their place while one is open.
@@ -94,7 +99,7 @@ fn page(page: Page, host: Rc<dyn WelcomeHost>, frame: Rc<dyn Frame>) -> AnyEleme
         .flex_1()
         .min_h_0()
         .flex()
-        .child(side(head, menu, recent, host))
+        .child(side(head, menu, recent, feet, host))
         .child(
             div()
                 .flex_1()
@@ -115,14 +120,15 @@ fn page(page: Page, host: Rc<dyn WelcomeHost>, frame: Rc<dyn Frame>) -> AnyEleme
         .into_any_element()
 }
 
-/// The menu with no repository: Artoo heading it, Recent, and Settings at its foot, as the menu's own rows.
+/// The menu with no repository: Artoo heading it, Recent, and the foot's rows (Plugins, Settings), as the menu's own
+/// rows.
 fn side(
     head: Option<AnyElement>,
     menu: f32,
     recent: Vec<(std::path::PathBuf, Option<i64>)>,
+    feet: Vec<Foot>,
     host: Rc<dyn WelcomeHost>,
 ) -> Div {
-    let settings = host.clone();
     let row = |id: gpui::ElementId| {
         div()
             .id(id)
@@ -190,16 +196,28 @@ fn side(
         )
         // The foot as the menu's.
         .child(
-            div().flex_none().pl(px(2.)).pr(px(8.)).py(px(4.)).child(
-                row("welcome-settings".into())
-                    .child(
-                        icons::icon("settings")
-                            .size(px(15.))
-                            .text_color(theme::muted()),
-                    )
-                    .child("Settings")
-                    .on_click(move |_: &ClickEvent, window, cx| settings.settings(window, cx)),
-            ),
+            div()
+                .flex_none()
+                .flex()
+                .flex_col()
+                .gap(px(1.))
+                .pl(px(2.))
+                .pr(px(8.))
+                .py(px(4.))
+                .children(feet.into_iter().map(|foot| {
+                    let go = foot.go.clone();
+                    row(foot.id.into())
+                        .when(foot.on, |r| {
+                            r.bg(theme::selected()).text_color(theme::text())
+                        })
+                        .child(icons::icon(foot.icon).size(px(15.)).text_color(if foot.on {
+                            theme::text()
+                        } else {
+                            theme::muted()
+                        }))
+                        .child(foot.label)
+                        .on_click(move |_: &ClickEvent, window, cx| go(window, cx))
+                })),
         )
 }
 

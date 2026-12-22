@@ -563,18 +563,34 @@ impl Workspace {
                 d.mark_style.label(),
             ),
             Own::part(REVIEW, 5, div().px(px(16.)).py(px(12.)).child(preview)),
-            Own::row_to(
+            // What the mode chosen does, its tooltip (The Design's 238).
+            Own::named(
                 DEFAULT_MODE,
                 20,
-                modes,
-                (s.default_mode != d.default_mode).then(|| {
-                    reset(cx, |this, _, cx| {
-                        let mode = DiffMode::default();
-                        this.change_settings(|this| this.settings.default_mode = mode, cx);
-                        this.set_mode(mode, cx);
-                    })
-                }),
-                d.default_mode.label(),
+                artoo_ui_kit::controls::setting_row_to(
+                    DEFAULT_MODE.label,
+                    DEFAULT_MODE.label,
+                    DEFAULT_MODE.detail,
+                    modes,
+                    (s.default_mode != d.default_mode).then(|| {
+                        reset(cx, |this, _, cx| {
+                            let mode = DiffMode::default();
+                            this.change_settings(|this| this.settings.default_mode = mode, cx);
+                            this.set_mode(mode, cx);
+                        })
+                    }),
+                    Some(d.default_mode.label().into()),
+                )
+                .tip(match s.default_mode {
+                    DiffMode::Lines => "How a file opens: Lines compares it line by line.",
+                    DiffMode::Words => {
+                        "How a file opens: Words marks the words that changed inside a line."
+                    }
+                    DiffMode::Structural => {
+                        "How a file opens: Structural compares the code's shape, not its lines."
+                    }
+                })
+                .into_any_element(),
             ),
             Own::row_to(
                 MARK_REVIEWED,
@@ -1355,7 +1371,7 @@ const CHANGED_WORDS: Named = Named::new(REVIEW, "Changed words")
     .words("diff highlight mark tinted underlined");
 const DEFAULT_MODE: Named =
     Named::new(REVIEW, "Default mode").words("diff view lines words structural");
-const MARK_REVIEWED: Named = Named::new(REVIEW, "Mark reviewed as I scroll past")
+const MARK_REVIEWED: Named = Named::new(REVIEW, "Mark viewed as I scroll past")
     .detail("With all files in one scroll.")
     .words("diff viewed");
 const INTERFACE_FONT: Named = Named::new(APPEARANCE, "Interface")
@@ -1750,20 +1766,9 @@ impl Workspace {
                 })),
             );
         let count = entries.len();
-        let mut last_heading = None;
         let rows = entries.into_iter().enumerate().map(|(ix, e)| {
             let name = e.name;
             let under = heading(name, &named);
-            let head = (last_heading != Some(under)).then(|| {
-                last_heading = Some(under);
-                div()
-                    .pt(px(14.))
-                    .pb(px(4.))
-                    .text_size(px(12.))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .text_color(theme::muted())
-                    .child(under.words())
-            });
             let was = e
                 .was
                 .iter()
@@ -1820,17 +1825,23 @@ impl Workspace {
             });
             let group = gpui::SharedString::from(format!("key-row-{name}"));
             let picked = sel == Some(name);
+            // A row of its group's card, as Settings' rows are (The Design's 231): the one the keyboard is on lit, an
+            // accent bar at its start.
             let row = div()
                 .id(group.clone())
                 .group(group.clone())
                 .flex()
                 .items_center()
                 .gap_3()
-                .min_h(px(32.))
-                .px(px(10.))
-                .rounded(px(6.))
-                .when(waiting, |s| s.border_1().border_color(theme::focus()))
-                .when(picked, |s| s.bg(theme::selected()))
+                .min_h(px(40.))
+                .pr(px(12.))
+                .pl(px(if picked { 14. } else { 16. }))
+                .when(waiting, |s| s.bg(theme::hover()))
+                .when(picked, |s| {
+                    s.bg(theme::selected())
+                        .border_l_2()
+                        .border_color(theme::accent())
+                })
                 .when(!picked, |s| s.hover(|s| s.bg(theme::hover())))
                 // A double click records in place (round 74 A3).
                 .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
@@ -1958,7 +1969,18 @@ impl Workspace {
                             )
                         }),
                 );
-            div().children(head).child(row)
+            (under, row.into_any_element())
+        });
+        // Each heading's rows a card under it (Move · Comment · Find · View · Requests · App).
+        let mut groups: Vec<(artoo_shell_api::Heading, Vec<gpui::AnyElement>)> = Vec::new();
+        for (under, row) in rows {
+            match groups.last_mut() {
+                Some((at, rows)) if *at == under => rows.push(row),
+                _ => groups.push((under, vec![row])),
+            }
+        }
+        let rows = groups.into_iter().map(|(under, rows)| {
+            artoo_ui_kit::controls::settings_group(Some(under.words().into()), rows).mt(px(18.))
         });
         div()
             .flex()

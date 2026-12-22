@@ -1533,13 +1533,6 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
             });
             wait(600).await;
         }
-        // The interface's face menu, on Settings → Appearance (#24).
-        if std::env::var("ARTOO_SNAPSHOT_MENU").as_deref() == Ok("faces") {
-            ws.update(cx, |this, cx| {
-                this.open_faces(false, gpui::point(gpui::px(760.), gpui::px(200.)), cx)
-            });
-            wait(600).await;
-        }
         // A row's menu in the menu of open pages (#246): `request:<number>`, `group:<name>`.
         if let Ok(row) = std::env::var("ARTOO_SNAPSHOT_MENU")
             && (row.starts_with("request:") || row.starts_with("group:"))
@@ -1864,6 +1857,9 @@ pub struct Workspace {
     model_cell: Rc<std::cell::RefCell<shell::TabModel>>,
     settings: Settings,
     settings_open: bool,
+    /// A row of the menu's foot shown from the welcome (Plugins): its page beside the welcome's menu, no repository
+    /// open (the owner, 2026-12-22). Gone as a repository opens or Artoo at the menu's head is clicked.
+    welcome_foot: Option<spaces::Space>,
     /// What macOS says of Artoo's notifications (#196): `Some(false)` refused, `None` not known.
     notices_allowed: Option<bool>,
     watch: watch::Watch,
@@ -2089,6 +2085,7 @@ impl Workspace {
             model_cell: Default::default(),
             settings,
             settings_open: false,
+            welcome_foot: None,
             notices_allowed: None,
             watch: watch::Watch::default(),
             compose: None,
@@ -2489,6 +2486,7 @@ impl Workspace {
             branches.opened(root.clone(), Vec::new(), None, fresh, cx);
         }
         self.root = Some(root);
+        self.welcome_foot = None;
         self.clear_branch(cx);
         self.nav = nav::Nav::default();
         if let Some(branches) = self.branches() {
@@ -2828,7 +2826,7 @@ impl Workspace {
                     )
                     .checked(o.fold_reviewed),
                     Entry::new(
-                        "Mark reviewed as I scroll past",
+                        "Mark viewed as I scroll past",
                         Act::new(|this, _, cx| {
                             this.settings.auto_reviewed = !this.settings.auto_reviewed;
                             this.save_settings(cx);

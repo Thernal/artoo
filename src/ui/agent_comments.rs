@@ -729,6 +729,8 @@ impl Workspace {
             let start = editing.clone();
             div()
                 .id(("agent-add-to", id))
+                // A little room between the words and the line over it (the owner, 2026-12-22).
+                .mt(px(6.))
                 .h(px(41.))
                 .pl(px(14.))
                 .pr(px(8.))

@@ -193,22 +193,34 @@ impl Workspace {
         self.open_titled(at, vec![(None, entries)], cx);
     }
 
-    /// The face in use, drawn in itself; a click opens the face's menu.
+    /// The face in use, drawn in itself; a click opens the face's menu under it, their right edges lined up (The
+    /// Design's 241).
     fn face_picker(
         &self,
         code: bool,
         face: Option<&str>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
+        let drawn = std::rc::Rc::new(std::cell::Cell::new(None::<gpui::Bounds<Pixels>>));
+        let at = drawn.clone();
         artoo_ui_kit::controls::select_frame(if code { "face-code" } else { "face-ui" })
+            .relative()
             .child(
                 div()
                     .font_family(face_family(code, face))
                     .child(face_label(code, face)),
             )
             .child(artoo_ui_kit::controls::select_chevron())
+            .child(
+                gpui::canvas(move |bounds, _, _| drawn.set(Some(bounds)), |_, _, _, _| {})
+                    .absolute()
+                    .size_full(),
+            )
             .on_click(cx.listener(move |this, ev: &ClickEvent, _, cx| {
-                this.open_faces(code, ev.position(), cx)
+                let under = at.get().map_or(ev.position(), |b| {
+                    gpui::point(b.right() - px(super::menu::WIDTH), b.bottom() + px(4.))
+                });
+                this.open_faces(code, under, cx)
             }))
     }
 

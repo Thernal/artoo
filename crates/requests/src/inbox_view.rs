@@ -282,7 +282,8 @@ pub fn source_picker(
                     .into_any_element(),
             })
             .child(div().flex_1().min_w_0().cut_in_tip().child(name))
-            .children((new > 0).then(|| {
+            // Its count; the one chosen has its tick alone, the tab bar's count saying it (the owner, 2026-12-22).
+            .children((new > 0 && shown.source != id).then(|| {
                 div()
                     .flex_none()
                     .text_size(px(12.))

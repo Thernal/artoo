@@ -1,7 +1,7 @@
 //! The connect panel, a host without a token (#142, #156, `crate::connect`): the ways in this computer offers, easiest
 //! first, each with the account it signs in as and a button named for what it does — Use (the
 //! CLI's token, git's), Make a token (the SSH key; read-only under ▾), Copy… (a JetBrains IDE's:
-//! macOS asks first), Open ↗ (made by hand, then pasted). ↑↓ move the focus between them, ↵
+//! macOS asks first), Open (made by hand, then pasted). ↑↓ move the focus between them, ↵
 //! presses the focused one's button, ⌘V pastes a token. The way picked is remembered per host and
 //! the next run goes straight to it; Settings → Accounts (`crate::accounts`) lists the same ways to change it.
 //! A token Artoo made is renewed a few days before its end. A tab's panel, its service (`Connect`) and its
@@ -699,11 +699,11 @@ impl Panel {
                 } else {
                     "copies its token once · asks for your Mac’s password"
                 };
-                ("app", account.product.clone(), who, what.to_owned())
+                ("code", account.product.clone(), who, what.to_owned())
             }
             Via::Hand => (
-                "external",
-                format!("Make one on {host}"),
+                "globe",
+                "Make one on the host".to_owned(),
                 None,
                 if remote.github {
                     "opens the page with repo ticked; paste the token below".to_owned()
@@ -727,7 +727,8 @@ impl Panel {
             (None, Via::Ssh) => Some(format!("{} days", connect::DAYS)),
             _ => None,
         };
-        let scope = scope.or_else(|| (way.via == Via::Ssh).then(|| "api".to_owned()));
+        let scope = scope
+            .or_else(|| (way.via == Via::Ssh || way.via == Via::Hand).then(|| "api".to_owned()));
         (scope, span)
     }
 
@@ -774,17 +775,22 @@ impl Panel {
                 self.connecting.making.is_some(),
             ),
             Via::Ide(a) => (
-                "Copy…",
+                "Copy",
                 self.connecting.copying.as_deref() == Some(a.id.as_str()),
             ),
-            Via::Hand => ("Open ↗", false),
+            Via::Hand => ("Open", false),
         };
         let kind = if on && !busy {
             Kind::Primary(theme::accent())
         } else {
             Kind::Plain
         };
-        let button = discussion::button(id, label, (on && keyed && !busy).then_some("↵"), kind);
+        let key = (on && keyed && !busy).then_some("↵");
+        // Open goes to the host's page: its glyph before it, as The Design's 226 draws it.
+        let button = match way.via {
+            Via::Hand => discussion::icon_button(id, "external", label, key, None, kind, false),
+            _ => discussion::button(id, label, key, kind),
+        };
         if busy {
             return button.opacity(0.5);
         }
@@ -806,10 +812,9 @@ impl Panel {
         };
         let host = web_host.host();
         let looking = self.connecting.looking || found_for(&web_host.api_host()).here.is_none();
+        // The host alone once looked: the rows say what there is (the owner, 2026-12-22, of a line saying none).
         let line = if looking {
             format!("{host} · looking for the ways in…")
-        } else if rows.len() == 1 {
-            format!("{host} · nothing on this computer connects it yet")
         } else {
             host.to_string()
         };
@@ -826,7 +831,7 @@ impl Panel {
         };
         let mut card = div()
             .w_full()
-            .max_w(px(640.))
+            .max_w(px(CARD))
             .flex()
             .flex_col()
             .rounded(px(10.))
@@ -935,22 +940,23 @@ impl Panel {
                         ),
                     );
                 }
+                // Paste a token: a row of its own under the host's page (The Design's 226).
                 if way.via == Via::Hand {
                     let field = self.token_field(cx);
-                    card = card.child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(6.))
-                            .pl(px(44.))
-                            .pr(px(14.))
-                            .pb(px(12.))
-                            .when(on, |d| d.bg(theme::hover()))
-                            .child(field)
-                            .children(note.clone().map(|(text, color)| {
-                                div().text_size(px(12.)).text_color(color).child(text)
-                            })),
-                    );
+                    card = card
+                        .child(div().h(px(1.)).bg(theme::island_border()))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(6.))
+                                .px(px(16.))
+                                .py(px(12.))
+                                .child(field)
+                                .children(note.clone().map(|(text, color)| {
+                                    div().text_size(px(12.)).text_color(color).child(text)
+                                })),
+                        );
                 }
             }
         }
@@ -975,23 +981,36 @@ impl Panel {
             .justify_center()
             .gap(px(10.))
             .px(px(24.))
+            // The Design's 226: the glyph on its tile, the title, the host in mono under it.
             .child(
-                icons::icon("pull-request")
-                    .size(px(24.))
-                    .text_color(theme::muted()),
+                div()
+                    .size(px(40.))
+                    .mb(px(6.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(10.))
+                    .bg(theme::overlay(6))
+                    .child(
+                        icons::icon("pull-request")
+                            .size(px(20.))
+                            .text_color(theme::muted()),
+                    ),
             )
             .child(
                 div()
-                    .text_size(px(15.))
+                    .text_size(px(16.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    // The host is said under it (The Design's 226).
                     .child(words::say("Connect to see merge requests").into_owned()),
             )
             .child(
                 div()
-                    .text_size(px(12.))
+                    .mt(px(-6.))
+                    .mb(px(10.))
+                    .text_size(px(13.))
+                    .font_family(theme::code_font())
                     .text_color(theme::muted())
-                    .max_w(px(640.))
+                    .max_w(px(CARD))
                     .w_full()
                     .flex()
                     .justify_center()
@@ -1012,7 +1031,7 @@ impl Panel {
             )
             .children(self.connecting.error.clone().map(|e| {
                 div()
-                    .max_w(px(640.))
+                    .max_w(px(CARD))
                     .text_size(px(12.))
                     .text_color(theme::removed())
                     .child(e)
@@ -1346,7 +1365,7 @@ fn not_here(not: &[NotHere], remote: &WebRemote) -> Option<AnyElement> {
         let (cli, _) = connect::cli_name(remote.github);
         div()
             .w_full()
-            .max_w(px(640.))
+            .max_w(px(CARD))
             .flex()
             .flex_col()
             .gap(px(4.))
@@ -1356,7 +1375,7 @@ fn not_here(not: &[NotHere], remote: &WebRemote) -> Option<AnyElement> {
                     Via::Cli => ("terminal", cli.to_owned()),
                     Via::Git(from) => ("branch", capital(from)),
                     Via::Ssh => ("key", "Your SSH key".to_owned()),
-                    Via::Ide(account) => ("app", account.product.clone()),
+                    Via::Ide(account) => ("code", account.product.clone()),
                     Via::Hand => ("external", String::new()),
                 };
                 div()
@@ -1388,11 +1407,18 @@ fn cloning_only(why: &str) -> Option<&str> {
 fn scope_pill(scope: impl Into<SharedString>) -> gpui::Div {
     div()
         .flex_none()
-        .px(px(5.))
+        .px(px(6.))
+        .py(px(1.))
         .rounded(px(4.))
-        .bg(theme::hover())
+        .bg(theme::overlay(6))
+        .font_family(theme::code_font())
+        .text_size(px(11.))
+        .text_color(theme::muted())
         .child(scope.into())
 }
+
+/// The connect card's width (The Design's 226).
+const CARD: f32 = 600.;
 
 /// "git's credential helper" → "Git's credential helper", for a name that starts a row.
 pub(crate) fn capital(text: &str) -> String {
@@ -1419,34 +1445,34 @@ fn way_row(
     on: bool,
     dim: bool,
 ) -> Stateful<Div> {
-    let pair = div()
-        .flex()
-        .items_center()
-        .gap(px(6.))
-        .text_size(px(11.))
-        .text_color(theme::muted())
-        .children(scope.map(scope_pill))
-        .children(span);
     let tip = SharedString::from(what.clone());
+    // The Design's 226: one line — the name, whose it is, its scope and how long it lasts as pills —; the one picked
+    // lit, an accent bar at its start.
     let row = div()
         .id(id)
         .flex()
         .items_center()
-        .gap(px(12.))
-        .px(px(14.))
-        .py(px(10.))
-        .when(on, |r| r.bg(theme::hover()))
+        .gap(px(10.))
+        .min_h(px(48.))
+        .pr(px(16.))
+        .pl(px(if on { 14. } else { 16. }))
+        .py(px(8.))
+        .when(on, |r| {
+            r.bg(theme::hover())
+                .border_l_2()
+                .border_color(theme::accent())
+        })
         .when(dim, |r| r.opacity(0.6))
         .child(
             div()
                 .flex_none()
-                .size(px(28.))
+                .size(px(26.))
                 .flex()
                 .items_center()
                 .justify_center()
                 .rounded(px(6.))
-                .bg(theme::hover())
-                .child(icons::icon(icon).size(px(16.)).text_color(theme::muted())),
+                .bg(theme::overlay(6))
+                .child(icons::icon(icon).size(px(14.)).text_color(theme::muted())),
         )
         .child(
             div()
@@ -1461,26 +1487,26 @@ fn way_row(
                         .items_center()
                         .gap(px(6.))
                         .min_w_0()
-                        .child(
-                            hover::name("name", name)
-                                .text_size(px(13.))
-                                .font_weight(FontWeight::SEMIBOLD),
-                        )
+                        .text_size(px(13.))
+                        // The way's name whole; whose it is gives way first.
+                        .child(div().flex_none().text_color(theme::text()).child(name))
                         .children(who.map(|w| {
-                            div()
-                                .flex_none()
-                                .text_size(px(12.))
+                            hover::cut("who", w)
+                                .min_w_0()
+                                .flex_shrink(1.)
                                 .text_color(theme::muted())
-                                .child(w)
-                        })),
+                        }))
+                        .when(is_way, |line| {
+                            line.children(scope.map(scope_pill))
+                                .children(span.map(scope_pill))
+                        }),
                 )
-                .child(if is_way {
-                    pair.into_any_element()
-                } else {
-                    hover::cut("what", what)
-                        .text_size(px(12.))
-                        .text_color(theme::muted())
-                        .into_any_element()
+                .when(!is_way, |d| {
+                    d.child(
+                        hover::cut("what", what)
+                            .text_size(px(12.))
+                            .text_color(theme::muted()),
+                    )
                 }),
         );
     if is_way {
@@ -1622,24 +1648,22 @@ impl Panel {
             .px_2()
             .h(px(artoo_ui_kit::height::FIELD))
             .rounded(px(artoo_ui_kit::ROW_RADIUS))
-            .border_2()
-            .border_color(if active {
+            // A hairline as The Design's 226 has it; the ring while words are in it (the panel's field has the
+            // keyboard from the start, for ⌘V, and ↑ ↓ walk the ways from it).
+            .border_1()
+            .border_color(if active && (self.in_settings || !self.token.is_empty()) {
                 theme::focus()
             } else {
                 theme::island_border()
             })
-            .bg(theme::base())
+            .bg(theme::overlay(2))
             .cursor_text()
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.take_field(cx)))
-            .child(
-                icons::icon("search")
-                    .size(px(14.))
-                    .text_color(theme::faint()),
-            )
+            .child(icons::icon("key").size(px(14.)).text_color(theme::faint()))
             .child(self.area.field_look_of(
                 &self.token,
                 active,
-                "Paste the token here",
+                "Paste a token",
                 look,
                 |p: &mut Panel| Some(&mut p.area),
                 cx.entity().downgrade(),

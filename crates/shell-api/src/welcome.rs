@@ -88,6 +88,19 @@ pub struct Page {
     pub head: Option<AnyElement>,
     /// The menu's width, as the window keeps it.
     pub menu: f32,
+    /// The menu's foot, as the menu's: Plugins, its page beside the menu with no repository open, then Settings.
+    pub feet: Vec<Foot>,
+}
+
+/// A row of the welcome's menu's foot (`Page::feet`).
+pub struct Foot {
+    /// The element's id.
+    pub id: &'static str,
+    pub label: &'static str,
+    pub icon: &'static str,
+    /// Its page is the one beside the menu: lit (a click on it again: the welcome).
+    pub on: bool,
+    pub go: Press,
 }
 
 /// What a click on it does that is the tab's.
@@ -96,19 +109,27 @@ pub trait WelcomeHost {
     fn open(&self, window: &mut Window, cx: &mut App);
     /// A repository opened lately.
     fn recent(&self, path: PathBuf, window: &mut Window, cx: &mut App);
-    /// Settings, the menu's foot.
-    fn settings(&self, window: &mut Window, cx: &mut App);
 }
 
 /// Draws the page: the frame's.
 pub trait WelcomeRenderer {
     fn page(&self, page: Page, host: Rc<dyn WelcomeHost>, frame: Rc<dyn Frame>) -> AnyElement;
+    /// The menu alone, beside a foot's page (Plugins) the tab draws.
+    fn menu(&self, page: Page, host: Rc<dyn WelcomeHost>) -> AnyElement;
 }
 
 /// The page, drawn by the frame installed.
 pub fn page(page: Page, host: Rc<dyn WelcomeHost>, frame: Rc<dyn Frame>, cx: &App) -> AnyElement {
     match render::renderer::<dyn WelcomeRenderer>(cx) {
         Some(renderer) => renderer.page(page, host, frame),
+        None => div().into_any_element(),
+    }
+}
+
+/// The welcome's menu alone, beside a foot's page, drawn by the frame installed.
+pub fn menu(page: Page, host: Rc<dyn WelcomeHost>, cx: &App) -> AnyElement {
+    match render::renderer::<dyn WelcomeRenderer>(cx) {
+        Some(renderer) => renderer.menu(page, host),
         None => div().into_any_element(),
     }
 }

@@ -362,15 +362,14 @@ impl Render for Workspace {
         // actions; Settings' path is Settings and its section (A4).
         let (path, page_bar) = match self.root {
             _ if self.settings_open => (Some(self.settings_path(cx)), None),
-            None => (Some(self.welcome_path(cx)), None),
+            // A foot's page from the welcome: its bar as the tab's.
+            None if self.welcome_foot.is_some() => self.render_bars(cx),
+            // The welcome's title bar says nothing: Artoo heads its menu (the owner, 2026-12-22).
+            None => (None, None),
             Some(_) => self.render_bars(cx),
         };
-        // The path starts 12 px into the page's panel, as the page's own header does; the welcome's Artoo right after
-        // the window's buttons.
-        let path_at = match self.root {
-            None if !self.settings_open => artoo_core::platform::TITLEBAR_INSET + 12.,
-            _ => self.page_left.get() + 12.,
-        };
+        // The path starts 12 px into the page's panel, as the page's own header does.
+        let path_at = self.page_left.get() + 12.;
         let title = match (&host, &self.root) {
             (Some(host), _) => host.read(cx).title.clone(),
             (None, Some(root)) => format!(
@@ -871,6 +870,19 @@ impl Render for Workspace {
             .children(self.render_toasts(cx))
             .child(match self.root {
                 _ if self.settings_open => self.render_settings(cx).into_any_element(),
+                // A foot's page (Plugins) beside the welcome's menu, as a project's beside its menu.
+                None if self.welcome_foot.is_some() => frame::body(
+                    frame::Body {
+                        rail: None,
+                        spaces: Some(self.render_welcome_menu(cx)),
+                        page: self.render_page_row(page_bar, None, cx),
+                        stripe_gap: None,
+                        stripe: None,
+                        zen: false,
+                        zen_moving: false,
+                    },
+                    cx,
+                ),
                 None => self.render_welcome(cx).into_any_element(),
                 Some(_) => frame::body(
                     frame::Body {

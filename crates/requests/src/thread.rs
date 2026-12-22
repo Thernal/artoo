@@ -312,8 +312,10 @@ pub fn render_thread(
         }),
         None => can_act.then(|| {
             let (reply, resolve) = (on.clone(), on.clone());
-            // Design's `.reply`: under a rule across the card, your face, a quiet Reply…, Resolve as a plain button.
+            // Design's `.reply`: under a rule across the card, your face, a quiet Reply…, Resolve as a plain button; a
+            // little room between the words and the rule (the owner, 2026-12-22).
             div()
+                .mt(px(6.))
                 .pl(px(PAD))
                 .pr(px(8.))
                 .py(px(6.))

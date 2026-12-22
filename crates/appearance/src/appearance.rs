@@ -32,9 +32,6 @@ fn swatch(t: &Theme) -> Div {
     artoo_ui_kit::controls::swatch([t.get(T::Bg3), t.get(T::Code1), t.get(T::Code2)], false)
 }
 
-/// Set up's word for a code theme that is the window's.
-const FOLLOW: &str = "Follow the window";
-
 /// The hex field's id as the tab's input.
 pub(crate) const INPUT: &str = "appearance.value";
 
@@ -397,11 +394,12 @@ impl Appearance {
         artoo_ui_kit::controls::settings_rows(rows).into_any_element()
     }
 
-    /// What Set up's Look draws of it: the window's themes as cards, three to a line — a click puts one on the
-    /// whole window —, then Code colours, which opens the code themes' list.
+    /// What Set up's Look draws of it: the window's themes as cards, sharing a line across the whole width, four at
+    /// most to a line — a click puts one on the whole window. No Code colours: the code themes are the window's
+    /// unless one is added in Settings (the owner, 2026-12-22).
     pub(crate) fn render_short(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        const ACROSS: usize = 3;
-        let (window, code) = in_force();
+        const ACROSS: usize = 4;
+        let (window, _) = in_force();
         let themes: Vec<Theme> = theme::all().iter().filter(|t| t.window).cloned().collect();
         let mut lines = Vec::new();
         for (line, some) in themes.chunks(ACROSS).enumerate() {
@@ -418,27 +416,14 @@ impl Appearance {
                 div()
                     .flex()
                     .gap(px(12.))
-                    .children(cards.collect::<Vec<_>>())
-                    // A short last line keeps its cards as wide as the others.
-                    .children((some.len()..ACROSS).map(|_| div().flex_1().min_w_0())),
+                    .children(cards.collect::<Vec<_>>()),
             );
         }
-        let colours = self.theme_picker(
-            "setup-code-colours",
-            None,
-            code.as_ref().map_or(FOLLOW.to_owned(), |t| t.label.clone()),
-            (lists::CODE_THEMES, 1),
-            cx,
-        );
         div()
             .flex()
             .flex_col()
-            .child(div().flex().flex_col().gap(px(12.)).children(lines))
-            .child(div().mt(px(14.)).child(setting(
-                "Code colours",
-                "Syntax and the diff’s tints",
-                colours,
-            )))
+            .gap(px(12.))
+            .children(lines)
             .into_any_element()
     }
 

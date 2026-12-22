@@ -494,9 +494,10 @@ impl AgentsWindow {
             .children(live.then(|| {
                 div()
                     .absolute()
-                    .right(px(-2.))
-                    .bottom(px(-2.))
-                    .size(px(7.))
+                    .right(px(-3.))
+                    .bottom(px(-3.))
+                    // Its ring in the menu's fill around a dot as big as The Design's (the owner: too small).
+                    .size(px(11.))
                     .rounded_full()
                     .bg(theme::added())
                     .border_2()
@@ -504,8 +505,9 @@ impl AgentsWindow {
             }))
     }
 
-    /// A row of the list, as The Design's `.chl-row` (208): the agent's mark, the chat's name and under it who, its
-    /// branch and what needs you in its colour, the short time at the end, where a hover puts Archive and Delete….
+    /// A row of the list, as The Design's `.chl-row` (208): the agent's mark, the chat's name and under it the agent
+    /// and, when it does, that it needs you in its colour (no branch: the owner, 2026-12-22), the short time at the
+    /// end, where a hover puts Archive and Delete….
     fn row(&self, ix: usize, s: &Session, cx: &mut Context<Self>) -> AnyElement {
         let chat = &s.chat;
         let on = self.row.as_deref() == Some(chat.session.as_str());
@@ -513,21 +515,9 @@ impl AgentsWindow {
         let named = (session.clone(), agent);
         // What it is doing, in words, in its tooltip.
         let said: gpui::SharedString = format!("{}\n{}", s.tip(), s.line()).into();
-        // Its second line as Design's (round 75 D1): who · its branch, then what needs you in its colour.
-        let state = if s.waits() {
-            Some(("needs you", theme::warning()))
-        } else if matches!(s.doing, sessions::Doing::Working(_)) {
-            Some(("working", theme::agent()))
-        } else if matches!(s.doing, sessions::Doing::Asleep(_)) {
-            Some(("asleep", theme::faint()))
-        } else {
-            None
-        };
-        let who = if chat.branch.is_empty() {
-            chat.agent.clone()
-        } else {
-            format!("{} · {}", chat.agent, chat.branch)
-        };
+        // Its second line: the agent, then that it needs you in its colour; what it does is said by its tooltip.
+        let state = s.waits().then_some(("needs you", theme::warning()));
+        let who = chat.agent.clone();
         let group: gpui::SharedString = format!("session-row-{ix}").into();
         let (archive_id, delete_id) = (chat.session.clone(), chat.session.clone());
         let archived = self.show_archived;
@@ -1158,14 +1148,19 @@ impl AgentsWindow {
         others_wait: usize,
         this: WeakEntity<Self>,
     ) -> AnyElement {
-        // What it is doing, then the chats it leads to.
+        // Its agent and what it is doing, then the chats it leads to; a double click renames it.
         let back_tip: gpui::SharedString = if others_wait > 0 {
             format!(
-                "{}\nThe chats \u{b7} {total} \u{b7} {others_wait} wait for you",
+                "{} \u{b7} {}\nThe chats \u{b7} {total} \u{b7} {others_wait} wait for you \u{b7} double-click to rename",
+                s.chat.agent,
                 s.head_line()
             )
         } else {
-            format!("{}\nThe chats \u{b7} {total}", s.head_line())
+            format!(
+                "{} \u{b7} {}\nThe chats \u{b7} {total} \u{b7} double-click to rename",
+                s.chat.agent,
+                s.head_line()
+            )
         }
         .into();
         // The chat you are in, a way to the chats' list (Design round 75 D1): its face, the agent, its title, ▾; the
@@ -1176,8 +1171,7 @@ impl AgentsWindow {
             .flex_shrink(1.)
             .min_w_0()
             .h(px(30.))
-            .ml(px(-6.))
-            .pl(px(4.))
+            .pl(px(6.))
             .pr(px(8.))
             .flex()
             .items_center()
@@ -1189,20 +1183,14 @@ impl AgentsWindow {
             .tooltip_show_delay(hover::LONG)
             .tooltip(move |_, cx| cx.new(|_| hover::TipOwned(back_tip.clone())).into())
             .child(Self::agent_mark(&s.chat.agent, false, 20.))
-            .child(
-                div()
-                    .flex_none()
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(theme::text())
-                    .child(s.chat.agent.clone()),
-            )
+            // The chat's title, its agent said by the mark and the tooltip (the owner, 2026-12-22); a double click
+            // renames it.
             .child(
                 div()
                     .min_w_0()
                     .cut_in_tip()
-                    .font_family(theme::code_font())
-                    .text_size(px(12.))
-                    .text_color(theme::faint())
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(theme::text())
                     .child(sessions::name(&s.chat)),
             )
             // An svg draws in its own colour only: without one the chevron is not seen (#243).
@@ -1221,7 +1209,28 @@ impl AgentsWindow {
             }))
             .on_click({
                 let this = this.clone();
-                move |_: &ClickEvent, _, cx| {
+                let (session, agent, host) =
+                    (s.chat.session.clone(), s.chat.agent.clone(), self.host());
+                move |e: &ClickEvent, _, cx| {
+                    // A double click renames the chat, the list its first click opened shut again.
+                    if e.click_count() >= 2 {
+                        this.update(cx, |w, cx| {
+                            w.pop = false;
+                            w.find = None;
+                            cx.notify();
+                        })
+                        .ok();
+                        if let Some(host) = &host {
+                            host.act(
+                                Act::NameChat {
+                                    session: session.clone(),
+                                    agent: agent.clone(),
+                                },
+                                cx,
+                            );
+                        }
+                        return;
+                    }
                     this.update(cx, |w, cx| {
                         // The chats over this one (The Design's 208), not in its place.
                         if w.pop {

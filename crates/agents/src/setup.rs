@@ -219,7 +219,8 @@ fn body(
             .flex()
             .flex_col()
             .rounded(px(10.))
-            .bg(theme::card())
+            // Brighter than the dialog it stands on (the owner, 2026-12-22), its command's row the darker.
+            .bg(theme::floating())
             .border_1()
             .border_color(theme::island_border())
             .child(
@@ -228,8 +229,8 @@ fn body(
                     .items_center()
                     .gap(px(12.))
                     .px(px(14.))
-                    .pt(px(10.))
-                    .pb(px(8.))
+                    .pt(px(12.))
+                    .pb(px(10.))
                     .child(
                         // The agent's glyph on its tile.
                         div()
@@ -265,7 +266,8 @@ fn body(
                 div()
                     .mx(px(14.))
                     .mb(px(12.))
-                    .h(px(artoo_ui_kit::height::ROW))
+                    // As tall as The Design's command line (225).
+                    .h(px(artoo_ui_kit::tokens::CONTROL_HEIGHT_LG))
                     .pl(px(10.))
                     .pr(px(4.))
                     .flex()

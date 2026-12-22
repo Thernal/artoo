@@ -552,30 +552,53 @@ fn word_mark(marks: MarkStyle, removed: bool) -> HighlightStyle {
 
 /// Two sample lines, for the Settings page: what a changed word looks like in `marks`.
 pub fn mark_preview(marks: MarkStyle) -> impl IntoElement {
-    let line = |text: &'static str, removed: bool, changed: &'static str| {
+    // One changed line side by side, as The Design's 238 shows it: each side its line's number on its gutter's tint,
+    // then the line with the word that changed marked.
+    let side = |text: &'static str, removed: bool, changed: &'static str| {
         let at = text.find(changed).unwrap_or(0);
-        let (line_bg, _) = tints(if removed {
+        let (line_bg, gutter_bg) = tints(if removed {
             LineKind::Removed
         } else {
             LineKind::Added
         });
         div()
-            .w_full()
+            .flex_1()
+            .min_w_0()
             .h(px(DIFF_ROW))
-            .px_3()
-            .when_some(line_bg, |s, bg| s.bg(bg))
+            .flex()
+            .overflow_hidden()
             .font_family(theme::code_font())
             .text_size(px(CODE_SIZE))
             .line_height(px(DIFF_ROW))
             .child(
-                StyledText::new(text)
-                    .with_highlights([(at..at + changed.len(), word_mark(marks, removed))]),
+                div()
+                    .flex_none()
+                    .w(px(36.))
+                    .pr(px(8.))
+                    .flex()
+                    .justify_end()
+                    .when_some(gutter_bg, |s, bg| s.bg(bg))
+                    .text_color(theme::faint())
+                    .child("42"),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .pl(px(8.))
+                    .overflow_hidden()
+                    .when_some(line_bg, |s, bg| s.bg(bg))
+                    .child(
+                        StyledText::new(text)
+                            .with_highlights([(at..at + changed.len(), word_mark(marks, removed))]),
+                    ),
             )
     };
     div()
-        .py(px(4.))
-        .child(line("    if commits.len() > MAX_COMMITS {", true, ">"))
-        .child(line("    if commits.len() >= MAX_COMMITS {", false, ">="))
+        .flex()
+        .child(side("    if commits.len() > MAX_COMMITS {", true, ">"))
+        .child(div().flex_none().w(px(1.)).bg(theme::island_border()))
+        .child(side("    if commits.len() >= MAX_COMMITS {", false, ">="))
 }
 
 fn tints(kind: LineKind) -> (Option<Rgba>, Option<Rgba>) {

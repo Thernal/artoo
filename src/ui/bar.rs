@@ -271,27 +271,6 @@ impl Workspace {
         )
     }
 
-    /// The welcome's path: Artoo, after the window's buttons (The Design's 224).
-    pub(super) fn welcome_path(&self, cx: &mut Context<Self>) -> AnyElement {
-        bar::page_path(
-            bar::BarPath {
-                mark: None,
-                project: None,
-                crumbs: Vec::new(),
-                title: div()
-                    .flex_none()
-                    .text_color(theme::text())
-                    .child("Artoo")
-                    .into_any_element(),
-                title_text: "Artoo".to_owned(),
-                count: None,
-                room: self.bar_room.clone(),
-            },
-            Rc::new(Still),
-            cx,
-        )
-    }
-
     /// What a space's pages put in the bar for the page on screen (`Pages::bar`): a plugin's, the tab's own having none.
     fn pages_bar(&self, space: Space, cx: &mut Context<Self>) -> Option<artoo_shell_api::BarParts> {
         let route = self.nav_page().cloned();

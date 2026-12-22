@@ -6,13 +6,9 @@ use artoo_ui_kit::theme;
 
 /// Faces a face's menu offers when they are installed; Other… lists every one. The defaults, Inter and JetBrains
 /// Mono, are bundled (`BUNDLED`) and stand first as each list's default.
-pub const UI_FACES: [&str; 5] = [
-    "Helvetica Neue",
-    "Avenir Next",
-    ".SystemUIFont",
-    "Georgia",
-    "Verdana",
-];
+/// The interface's faces a menu offers, in The Design's 241 order: the system's, then a few installed; any other
+/// is under Other….
+pub const UI_FACES: [&str; 4] = [".SystemUIFont", "Helvetica Neue", "Avenir Next", "Georgia"];
 pub const CODE_FACES: [&str; 5] = ["SF Mono", "Monaco", "Menlo", "Fira Code", "Courier New"];
 
 /// Inter and JetBrains Mono, the interface's and the code's faces (Design's Linear foundation, #276), under the SIL
@@ -103,9 +99,10 @@ pub fn installed(cx: &gpui::App) -> Vec<String> {
         .collect()
 }
 
-/// A face's name as a list says it: the system's face by that word.
+/// A face's name as a list says it: the system's face by that word, on a Mac the face it is (The Design's 241).
 pub fn face_label(code: bool, face: Option<&str>) -> String {
     match (face, code) {
+        (Some(".SystemUIFont"), _) if cfg!(target_os = "macos") => "System (SF Pro)".to_owned(),
         (Some(".SystemUIFont"), _) => "System".to_owned(),
         (Some(face), _) => face.to_owned(),
         (None, false) => theme::UI_FONT.to_owned(),
@@ -154,6 +151,6 @@ mod tests {
         );
         assert_eq!(short_list(&UI_FACES, &installed, Some("Georgia")).len(), 3);
         assert_eq!(face_label(false, None), "Inter");
-        assert_eq!(face_label(false, Some(".SystemUIFont")), "System");
+        assert!(face_label(false, Some(".SystemUIFont")).starts_with("System"));
     }
 }
