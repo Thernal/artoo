@@ -988,9 +988,11 @@ impl Workspace {
                             panel
                                 .w(px(super::motion::mix(shut, open, v)))
                                 .bg(ground)
-                                .border_color(gpui::Rgba { a: ring.a * v, ..ring })
-                                .shadow(vec![
-                                gpui::BoxShadow {
+                                .border_color(gpui::Rgba {
+                                    a: ring.a * v,
+                                    ..ring
+                                })
+                                .shadow(vec![gpui::BoxShadow {
                                     color: gpui::Hsla {
                                         a: gpui::Hsla::from(theme::scrim()).a * v,
                                         ..theme::scrim().into()
@@ -999,8 +1001,7 @@ impl Workspace {
                                     blur_radius: px(44.),
                                     spread_radius: px(0.),
                                     inset: false,
-                                },
-                            ])
+                                }])
                         },
                     ))
                     .with_priority(1)

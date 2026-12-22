@@ -946,7 +946,8 @@ impl CodeSpace {
         // hidden, and the last row drawn brings those that move up into view with it.
         let fold = self.moving().map(|(folder, open, v)| {
             let prefix = format!("{folder}/");
-            let first = (rows.iter().position(|r| r.path.starts_with(&prefix))).unwrap_or(rows.len());
+            let first =
+                (rows.iter().position(|r| r.path.starts_with(&prefix))).unwrap_or(rows.len());
             let count = (rows[first..].iter())
                 .take_while(|r| r.path.starts_with(&prefix))
                 .count();
@@ -978,51 +979,57 @@ impl CodeSpace {
                 let hidden = count as f32 * TREE_PITCH * (1. - shown_share);
                 // The list lays each row out as a root of its own size, its slot fixed: what moves or is cut is a box
                 // inside it.
-                (range.filter_map(|ix| rows.get(ix).cloned().map(|row| (ix, row))).enumerate())
-                    .map(|(n, (ix, row))| {
-                        let drawn = slot(this, row, n, cx);
-                        let drawn = if ix < first {
-                            drawn.into_any_element()
-                        } else if ix < first + count {
-                            // Inside the block: in its place, as much of it as the edge shows; shutting, it fades too
-                            // (opening, the tab fades a folder's rows in itself).
-                            let k = (ix - first) as f32;
-                            let open =
-                                (count as f32 * TREE_PITCH * shown_share - k * TREE_PITCH).clamp(0., TREE_PITCH);
-                            div()
-                                .child(
-                                    div()
-                                        .h(px(open))
-                                        .overflow_hidden()
-                                        .when(!opening, |d| d.opacity(shown_share))
-                                        .child(drawn),
-                                )
-                                .into_any_element()
-                        } else {
-                            div()
-                                .child(div().relative().top(px(-hidden)).child(drawn))
-                                .into_any_element()
-                        };
-                        if ix != last || hidden <= 0. {
-                            return drawn;
-                        }
-                        // The last row drawn brings the rows the list would not draw yet, moving up into view.
-                        let more = (hidden / TREE_PITCH).ceil() as usize;
-                        let ghosts = (end..(end + more).min(rows.len()))
-                            .filter(|m| *m >= first + count)
-                            .map(|m| {
-                                let top = (m - last) as f32 * TREE_PITCH - hidden;
+                (range
+                    .filter_map(|ix| rows.get(ix).cloned().map(|row| (ix, row)))
+                    .enumerate())
+                .map(|(n, (ix, row))| {
+                    let drawn = slot(this, row, n, cx);
+                    let drawn = if ix < first {
+                        drawn.into_any_element()
+                    } else if ix < first + count {
+                        // Inside the block: in its place, as much of it as the edge shows; shutting, it fades too
+                        // (opening, the tab fades a folder's rows in itself).
+                        let k = (ix - first) as f32;
+                        let open = (count as f32 * TREE_PITCH * shown_share - k * TREE_PITCH)
+                            .clamp(0., TREE_PITCH);
+                        div()
+                            .child(
                                 div()
-                                    .absolute()
-                                    .left_0()
-                                    .right_0()
-                                    .top(px(top))
-                                    .child(slot(this, rows[m].clone(), n + m - last, cx))
-                            })
-                            .collect::<Vec<_>>();
-                        div().relative().child(drawn).children(ghosts).into_any_element()
-                    })
-                    .collect::<Vec<_>>()
+                                    .h(px(open))
+                                    .overflow_hidden()
+                                    .when(!opening, |d| d.opacity(shown_share))
+                                    .child(drawn),
+                            )
+                            .into_any_element()
+                    } else {
+                        div()
+                            .child(div().relative().top(px(-hidden)).child(drawn))
+                            .into_any_element()
+                    };
+                    if ix != last || hidden <= 0. {
+                        return drawn;
+                    }
+                    // The last row drawn brings the rows the list would not draw yet, moving up into view.
+                    let more = (hidden / TREE_PITCH).ceil() as usize;
+                    let ghosts = (end..(end + more).min(rows.len()))
+                        .filter(|m| *m >= first + count)
+                        .map(|m| {
+                            let top = (m - last) as f32 * TREE_PITCH - hidden;
+                            div().absolute().left_0().right_0().top(px(top)).child(slot(
+                                this,
+                                rows[m].clone(),
+                                n + m - last,
+                                cx,
+                            ))
+                        })
+                        .collect::<Vec<_>>();
+                    div()
+                        .relative()
+                        .child(drawn)
+                        .children(ghosts)
+                        .into_any_element()
+                })
+                .collect::<Vec<_>>()
             }),
         )
         .track_scroll(&self.code.scroll)
