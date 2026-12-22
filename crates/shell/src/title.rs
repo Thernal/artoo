@@ -1,15 +1,15 @@
-//! The title bar, the window's header and never the page's (#70; Design round 66, A1): the menu's fold, the project
-//! (or the tabs, in Tabs mode), where you are, and on its right the items features put there, search, then Settings.
+//! The title bar, the window's header and never the page's (#70; Design round 66, A1): where you are, and on its right
+//! the items features put there, search, then Settings; and the project heading the menu.
 //! What a click does is the tab's (`TitleHost`; the contract `artoo_shell_api::title`).
 
 use artoo_shell_api::tabs::TabInfo;
 use artoo_shell_api::title::{TitleBar, TitleHost, TitleRenderer};
-use artoo_ui_kit::hover::{self, Tip};
+use artoo_ui_kit::hover::{self, CutInTip, Tip};
 use artoo_ui_kit::monogram::{initials, monogram};
-use artoo_ui_kit::{GAP, ROW_RADIUS, icons, keys, px, theme};
+use artoo_ui_kit::{GAP, ROW_RADIUS, icons, keys, motion, px, theme};
 use gpui::{
-    AnyElement, Bounds, FontWeight, MouseButton, MouseDownEvent, Pixels, ScrollWheelEvent, canvas,
-    deferred, div, prelude::*,
+    AnyElement, Bounds, FontWeight, MouseButton, MouseDownEvent, Pixels, ScrollWheelEvent,
+    SharedString, canvas, deferred, div, prelude::*,
 };
 use std::rc::Rc;
 
@@ -41,11 +41,14 @@ pub(crate) fn head_menu_at() -> Option<gpui::Point<gpui::Pixels>> {
 /// The project: its mark, its name and ▾ (Design round 66). A click lists the window's projects under it (B2),
 /// ⌘-clicked the folders it lives in (round 67, D2), its right click is the rail's menu; ⌃ + scroll over it steps
 /// from project to project, and while ⌃ is held its neighbours show as whole rows below it, with the way said (B1).
+#[allow(clippy::too_many_arguments)]
 fn project_row(
     repo: String,
     projects: Vec<TabInfo>,
     host: Rc<dyn TitleHost>,
     menu: Rc<dyn TitleHost>,
+    folded: bool,
+    moving: bool,
     lit: bool,
 ) -> gpui::AnyElement {
     let at = projects.iter().position(|p| p.active);
@@ -73,10 +76,28 @@ fn project_row(
     };
     let n = projects.len();
     let wheel = host.clone();
-    let near = (OVER.with(std::cell::Cell::get) && keys::control() && n > 1)
+    let near = (OVER.with(std::cell::Cell::get) && keys::control() && n > 1 && !folded)
         .then_some(at)
         .flatten()
         .map(|at| neighbours(&projects, at));
+    // Folded, its name goes and its mark stays where it is: ⌘B moves nothing in the head (the owner, 2026-12-22).
+    let name = (!folded || moving).then(|| {
+        motion::toward(
+            div()
+                .flex_1()
+                .min_w_0()
+                .map(|d| match moving {
+                    true => d.overflow_hidden().whitespace_nowrap(), // clip: the moving edge
+                    false => d.cut_in_tip(),
+                })
+                .child(repo.clone()),
+            "repo-name",
+            !folded,
+            moving,
+            motion::FAST,
+            |name, v| name.opacity(v),
+        )
+    });
     div()
         .id("repo-menu")
         .relative()
@@ -86,11 +107,12 @@ fn project_row(
         })
         .flex()
         .items_center()
-        // The Design's `.ws`: 30 high, the mark (18) 6 in, the name semibold. No chevron (the owner, 2026-12-19: at
-        // the row's end it looked stuck there); the row lights under the pointer and while its list is open.
+        // The Design's `.ws`, a folded row's height and its mark (20) 6 in, the name semibold, folded or open. No chevron
+        // (the owner, 2026-12-19: at the row's end it looked stuck there); the row lights under the pointer and while
+        // its list is open.
         .w_full()
         .gap(px(8.))
-        .h(px(30.))
+        .h(px(32.))
         .pl(px(6.))
         .pr(px(4.))
         .rounded(px(ROW_RADIUS))
@@ -98,8 +120,13 @@ fn project_row(
         .cursor_pointer()
         .when(lit, |s| s.bg(theme::hover()))
         .hover(|s| s.bg(theme::hover()))
-        .child(monogram(&mark, hue, 18.))
-        .child(div().flex_1().min_w_0().child(repo))
+        .child(monogram(&mark, hue, 20.))
+        .children(name)
+        .when(folded, |s| {
+            let tip: SharedString = format!("{repo} · ⌃ + scroll to switch").into();
+            s.tooltip_show_delay(hover::LONG)
+                .tooltip(move |_, cx| cx.new(|_| hover::TipOwned(tip.clone())).into())
+        })
         .child(
             // At the row's own corner, not after its padding: the list opens under the row's edge (The Design's 10).
             canvas(
@@ -140,60 +167,18 @@ fn project_row(
         .into_any_element()
 }
 
-/// The project heading the menu of spaces (Design's `.ws`: the projects not a rail nor tabs): the same row as the title
-/// bar's — its mark, its name and ▾, a click listing the window's projects, ⌃ + scroll stepping through them. The menu
-/// folded to its glyphs, the mark alone tops them (Design's rail: `.ri.proj`).
+/// The project heading the menu of spaces (Design's `.ws`): its mark and its name, a click listing the window's projects,
+/// ⌃ + scroll stepping through them. The menu folded to its glyphs, the same row with its mark alone (Design's rail:
+/// `.ri.proj`), where it stood.
 pub fn project_head(
     repo: String,
     projects: Vec<TabInfo>,
     host: Rc<dyn TitleHost>,
     folded: bool,
+    moving: bool,
     lit: bool,
 ) -> AnyElement {
-    if !folded {
-        return project_row(repo, projects, host.clone(), host, lit);
-    }
-    let (at, n) = (projects.iter().position(|p| p.active), projects.len());
-    let here = at.map(|ix| &projects[ix]);
-    let (mark, hue) = match here {
-        Some(p) => (
-            initials(&p.title),
-            crate::rail::project_hue(p.root.as_deref(), &p.title),
-        ),
-        None => (initials(&repo), crate::rail::project_hue(None, &repo)),
-    };
-    let (list, menu, wheel) = (host.clone(), host.clone(), host);
-    div()
-        .id("repo-mark")
-        // Folded, the Design's: a 32 px square, the mark 20.
-        .size(px(32.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(ROW_RADIUS))
-        .cursor_pointer()
-        .hover(|s| s.bg(theme::hover()))
-        .child(monogram(&mark, hue, 20.))
-        .tooltip_show_delay(hover::LONG)
-        .tooltip(move |_, cx| {
-            cx.new(|_| hover::TipOwned(format!("{repo} · ⌃ + scroll to switch").into()))
-                .into()
-        })
-        .on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, window, cx| {
-            menu.project_menu(e.position, window, cx)
-        })
-        .on_scroll_wheel(move |e: &ScrollWheelEvent, window, cx| {
-            let Some(at) = at.filter(|_| e.modifiers.control) else {
-                return;
-            };
-            cx.stop_propagation();
-            let dy = f32::from(e.delta.pixel_delta(px(16.)).y);
-            if let Some(to) = crate::rail::scroll_step(dy).and_then(|d| step(at, d, n)) {
-                wheel.switch_project(to, window, cx);
-            }
-        })
-        .on_click(move |e, window, cx| list.project_list(e.position(), window, cx))
-        .into_any_element()
+    project_row(repo, projects, host.clone(), host, folded, moving, lit)
 }
 
 /// Artoo's mark, `size` square: the accent's tile darkening downwards, the compare glyph on it.
@@ -326,9 +311,8 @@ fn neighbours(projects: &[TabInfo], at: usize) -> impl IntoElement + use<> {
 /// over the page's panel —, then the fetch and the refresh status, and search at its end; Settings is the menu's last
 /// row (round 67). With Settings open it says where you are and nothing else (A4).
 fn title_bar(bar: TitleBar, host: Rc<dyn TitleHost>) -> impl IntoElement {
-    let tabbed = bar.tabs.is_some();
     let controls = !bar.settings;
-    let (fold, menu, projects, search) = (host.clone(), host.clone(), host.clone(), host.clone());
+    let search = host.clone();
     let inset = artoo_core::platform::TITLEBAR_INSET;
     // The path starts over the page's panel when the left has room for it: the fold and the project as wide as the
     // menu under them, less the gap after them.
@@ -353,43 +337,7 @@ fn title_bar(bar: TitleBar, host: Rc<dyn TitleHost>) -> impl IntoElement {
                 .flex()
                 .items_center()
                 .gap_3()
-                .when(controls && bar.path.is_some(), |s| s.min_w(px(left_at)))
-                .child(
-                    div()
-                        .flex()
-                        .gap(px(2.))
-                        // Design's header has no fold: ⌘B folds the menu, the project heading it (`project_head`)
-                        // when neither a rail nor tabs show the projects.
-                        .children(
-                            (controls && bar.open && (bar.project.is_some() || tabbed)).then(
-                                || {
-                                    // What a click does, its tooltip's words and the hint's after it (#193).
-                                    let folding = if bar.folded {
-                                        "Expand the menu"
-                                    } else {
-                                        "Collapse the menu"
-                                    };
-                                    nav_button(
-                                        "fold-places",
-                                        "sidebar",
-                                        format!("{folding}  ⌘B").into(),
-                                        true,
-                                    )
-                                    .on_click(move |_, window, cx| {
-                                        fold.fold(window, cx);
-                                        keys::teach(folding, "⌘B", window, cx)
-                                    })
-                                    .relative()
-                                    .children(keys::held_cap("⌘B"))
-                                },
-                            ),
-                        ),
-                )
-                .children(bar.tabs.filter(|_| controls))
-                .children(
-                    (bar.project.filter(|_| controls))
-                        .map(|repo| project_row(repo, bar.projects, projects, menu, false)),
-                ),
+                .when(controls && bar.path.is_some(), |s| s.min_w(px(left_at))),
         )
         .child(
             // Where you are, then the empty part of the bar: a double click zooms the window, as in other apps. The
@@ -440,7 +388,7 @@ fn title_bar(bar: TitleBar, host: Rc<dyn TitleHost>) -> impl IntoElement {
                             .id("title-search")
                             .flex_shrink(1.)
                             .min_w(px(40.))
-                            .w(px(if tabbed { 220. } else { 280. }))
+                            .w(px(280.))
                             .h(px(artoo_ui_kit::height::ROW))
                             .flex()
                             .items_center()
@@ -493,43 +441,6 @@ fn icon_button(
         )
         .tooltip_show_delay(hover::LONG)
         .tooltip(move |_, cx| cx.new(|_| Tip(tip)).into())
-}
-
-/// Back / forward: dim when there is nowhere to go (the handlers check again).
-fn nav_button(
-    id: &'static str,
-    icon: &'static str,
-    tip: gpui::SharedString,
-    enabled: bool,
-) -> gpui::Stateful<gpui::Div> {
-    let button = div()
-        .id(id)
-        .size(px(30.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(ROW_RADIUS))
-        .group(id)
-        .child(
-            icons::icon(icon)
-                .text_color(if enabled {
-                    theme::muted()
-                } else {
-                    theme::faint()
-                })
-                .when(enabled, |s| {
-                    s.group_hover(id, |s| s.text_color(theme::text()))
-                }),
-        );
-    if enabled {
-        button
-            .cursor_pointer()
-            .hover(|s| s.bg(theme::hover()))
-            .tooltip_show_delay(hover::LONG)
-            .tooltip(move |_, cx| cx.new(|_| hover::TipOwned(tip.clone())).into())
-    } else {
-        button.opacity(0.45)
-    }
 }
 
 #[cfg(test)]

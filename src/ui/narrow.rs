@@ -41,7 +41,37 @@ impl Workspace {
     /// The menu folded to icons: the setting, or under 1280 px folded unless opened here.
     pub(super) fn menu_folded(&self) -> bool {
         self.narrowed
-            .menu_folded(self.design_width(), self.layout.fold_places)
+            .menu_folded(self.design_width(), self.fold_places())
+    }
+
+    /// The menu's setting, folded or open: one for every tab, so a project switched to keeps what ⌘B chose (the
+    /// owner, 2026-12-22); this tab's `layout.txt` as read gives the first.
+    pub(super) fn fold_places(&self) -> bool {
+        FOLD.with(|f| f.get().0).unwrap_or(self.layout.fold_places)
+    }
+
+    /// The menu about to fold or open, from `was` folded: the pages' area it will leave is aimed at at once, so what
+    /// folds for room (the side panel) moves with it from the start, straight to where it ends (the owner,
+    /// 2026-12-22: no going and coming back).
+    pub(super) fn aim_pages(&mut self, was: bool) {
+        let now = self.menu_folded();
+        let measured = self.pages_width.get();
+        if now == was || measured <= 0. {
+            return;
+        }
+        let width = |folded: bool| if folded { MENU_ICONS } else { self.layout.menu };
+        let base = self
+            .pages_aim
+            .filter(|_| self.motion.recent("places-fold"))
+            .unwrap_or(measured);
+        self.pages_aim = Some(base + width(was) - width(now));
+    }
+
+    /// The menu's setting changed, for every tab: kept in `layout.txt`.
+    pub(super) fn set_fold_places(&mut self, on: bool) {
+        FOLD.with(|f| f.set((Some(on), f.get().1)));
+        self.layout.fold_places = on;
+        self.save_layout();
     }
 
     /// The pointer on the folded menu's glyphs (`rail`) or on the menu it opened over the page: it opens after a
@@ -56,7 +86,7 @@ impl Workspace {
             self.peek.wait = None;
             if self.peek.open {
                 self.peek.open = false;
-                self.mark_motion("places-fold", cx);
+                self.mark_motion("peek", cx);
                 cx.notify();
             }
             return;
@@ -70,7 +100,7 @@ impl Workspace {
                 this.peek.wait = None;
                 if this.peek.rail || this.peek.panel {
                     this.peek.open = true;
-                    this.mark_motion("places-fold", cx);
+                    this.mark_motion("peek", cx);
                     cx.notify();
                 }
             })
@@ -82,14 +112,16 @@ impl Workspace {
     /// narrow.
     pub(super) fn toggle_menu(&mut self, cx: &mut Context<Self>) {
         // Its names fade while it folds or unfolds; its icons stay put (#56, 2).
-        self.mark_motion("places-fold", cx);
+        let was = self.menu_folded();
+        // A peek open goes with it: the menu folds or opens in its column.
+        self.peek = Default::default();
         if self.menu_narrow() {
-            let folded = self.menu_folded();
-            self.narrowed.fold_menu(!folded);
+            self.narrowed.fold_menu(!was);
         } else {
-            self.layout.fold_places = !self.layout.fold_places;
-            self.save_layout();
+            self.set_fold_places(!self.fold_places());
         }
+        self.aim_pages(was);
+        self.mark_motion("places-fold", cx);
         cx.notify();
     }
 
@@ -109,7 +141,9 @@ impl Workspace {
         } else {
             0.
         };
-        let pages = match self.pages_width.get() {
+        // While the menu moves, the area it will leave, not the one it leaves at this frame.
+        let aim = self.pages_aim.filter(|_| self.motion.recent("places-fold"));
+        let pages = match aim.unwrap_or(self.pages_width.get()) {
             measured if measured > 0. => measured,
             _ => {
                 let menu = if self.menu_folded() {
@@ -342,11 +376,16 @@ pub struct Peek {
 /// How long the pointer rests on the folded menu before it opens: crossing it opens nothing.
 const PEEK_WAIT: std::time::Duration = std::time::Duration::from_millis(250);
 
-/// What a narrow window keeps for the session: the menu's fold chosen while it is narrow, and
-/// whether the side panel is open as a drawer.
+thread_local! {
+    /// The menu's fold, the same in every tab: the setting once a tab has changed it (`layout.txt` keeps it), and the
+    /// one chosen while the window is narrow, for the session (the owner, 2026-12-22: a project switched to keeps it).
+    static FOLD: std::cell::Cell<(Option<bool>, Option<bool>)> = const { std::cell::Cell::new((None, None)) };
+}
+
+/// What a narrow window keeps for the session: whether the side panel is open as a drawer; the menu's fold chosen
+/// while it is narrow is every tab's (`FOLD`).
 #[derive(Default)]
 pub struct Narrowed {
-    menu: Option<bool>,
     pub drawer: bool,
 }
 
@@ -354,7 +393,7 @@ impl Narrowed {
     /// The window, `width` design pixels wide, has crossed a step: what it folded comes back as it was.
     pub fn follow(&mut self, width: f32) {
         if width >= MENU {
-            self.menu = None;
+            FOLD.with(|f| f.set((f.get().0, None)));
         }
         if width >= SIDE {
             self.drawer = false;
@@ -364,12 +403,12 @@ impl Narrowed {
     /// The menu folded to icons in a window `width` wide: `set` (the setting), or under 1280 px folded unless
     /// opened there.
     pub fn menu_folded(&self, width: f32, set: bool) -> bool {
-        menu_fold(width, set, self.menu)
+        menu_fold(width, set, FOLD.with(|f| f.get().1))
     }
 
-    /// The menu folded (or opened) while the window is narrow.
+    /// The menu folded (or opened) while the window is narrow, in every tab.
     pub fn fold_menu(&mut self, folded: bool) {
-        self.menu = Some(folded);
+        FOLD.with(|f| f.set((f.get().0, Some(folded))));
     }
 }
 

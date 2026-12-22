@@ -236,7 +236,8 @@ pub struct Layout {
     /// The menu's Open lists its pages in the order they were opened, not under their places (Design round 67, A2):
     /// Design's way, so the first; kept as `opens_as_opened`, the older `opens_flat` (false by default) forgotten.
     pub opens_flat: bool,
-    /// A hover on the folded menu opens it whole over the page, rather than naming the glyph (Design round 67, B2).
+    /// A hover on the folded menu opens it whole over the page, rather than naming the glyph (Design round 67, B2):
+    /// the first since the owner's notes of 2026-12-22, kept as `menu_peeks`; the older `peek_menu` (off) forgotten.
     pub peek_menu: bool,
     /// Its width open, its edge dragged (#186).
     pub menu: f32,
@@ -265,7 +266,7 @@ impl Default for Layout {
             side: Default::default(),
             fold_places: false,
             opens_flat: true,
-            peek_menu: false,
+            peek_menu: true,
             // The Design's 228 with the window's 8 before it.
             menu: 220.,
             tool: String::new(),
@@ -310,7 +311,7 @@ impl Layout {
                 }
                 "fold_places" => layout.fold_places = value == "true",
                 "opens_as_opened" => layout.opens_flat = value != "false",
-                "peek_menu" => layout.peek_menu = value == "true",
+                "menu_peeks" => layout.peek_menu = value != "false",
                 "tool" => layout.tool = value.to_owned(),
                 "spaces" => layout.spaces = value.to_owned(),
                 // Before the tool windows: the comments drawer, now Discussions.
@@ -348,7 +349,7 @@ impl std::fmt::Display for Layout {
         writeln!(f, "side={}", side.join(","))?;
         writeln!(f, "fold_places={}", self.fold_places)?;
         writeln!(f, "opens_as_opened={}", self.opens_flat)?;
-        writeln!(f, "peek_menu={}", self.peek_menu)?;
+        writeln!(f, "menu_peeks={}", self.peek_menu)?;
         writeln!(f, "menu={}", self.menu)?;
         writeln!(f, "tool={}", self.tool)?;
         writeln!(f, "tool_width={}", self.tool_width)?;
@@ -434,42 +435,6 @@ impl MarkStyle {
     }
 }
 
-/// How several open repositories are shown: Design's, the project at the menu's head (its mark, its name and ▾, a click
-/// listing the window's projects, ⌃ + scroll stepping through them), the window's header its path; or a rail of
-/// projects on the left (redesign round 2); or tabs in the title bar. Kept as `projects_shown`: the older `projects`
-/// (the rail by default) is forgotten, Design's head being first.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Projects {
-    #[default]
-    Menu,
-    Rail,
-    Tabs,
-}
-
-impl Projects {
-    pub const ALL: [Projects; 3] = [Projects::Menu, Projects::Rail, Projects::Tabs];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Projects::Menu => "In the menu",
-            Projects::Rail => "Rail",
-            Projects::Tabs => "Tabs",
-        }
-    }
-
-    fn key(self) -> &'static str {
-        match self {
-            Projects::Menu => "menu",
-            Projects::Rail => "rail",
-            Projects::Tabs => "tabs",
-        }
-    }
-
-    fn from_key(key: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|p| p.key() == key)
-    }
-}
-
 /// Where a repository opened while another is open goes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum OpenIn {
@@ -529,10 +494,6 @@ pub struct Settings {
     pub open_in: OpenIn,
     /// What the "this tab / new tab" question offers first: the last answer.
     pub last_new_tab: bool,
-    /// How several open repositories are shown.
-    pub projects: Projects,
-    /// Flat panes (hairlines, no gaps) instead of islands.
-    pub flat: bool,
     /// Panels, menus and folds move instead of jumping (#56).
     pub animations: bool,
     /// Ask GitHub whether a newer Artoo is out (#135).
@@ -560,10 +521,6 @@ impl Default for Settings {
             keys_seen: false,
             open_in: OpenIn::Ask,
             last_new_tab: false,
-            projects: Projects::Menu,
-            // Flat panes for someone new (the owner, 2026-12-22); a snapshot keeps The Design's islands, so its
-            // pictures compare with The Design's — a scene of someone new asks for theirs (`ARTOO_SNAPSHOT_FLAT`).
-            flat: !snapshot_run() || std::env::var_os("ARTOO_SNAPSHOT_FLAT").is_some(),
             animations: true,
             check_updates: true,
             system_notifications: false,
@@ -602,10 +559,6 @@ impl Settings {
                 "keys_seen" => settings.keys_seen = value == "true",
                 "open_in" => settings.open_in = OpenIn::from_key(value).unwrap_or_default(),
                 "last_new_tab" => settings.last_new_tab = value == "true",
-                "projects_shown" => {
-                    settings.projects = Projects::from_key(value).unwrap_or_default()
-                }
-                "flat" => settings.flat = value == "true",
                 "animations" => settings.animations = value != "false",
                 "check_updates" => settings.check_updates = value != "false",
                 "system_notifications" => settings.system_notifications = value == "true",
@@ -647,8 +600,6 @@ impl std::fmt::Display for Settings {
         writeln!(f, "keys_seen={}", self.keys_seen)?;
         writeln!(f, "open_in={}", self.open_in.key())?;
         writeln!(f, "last_new_tab={}", self.last_new_tab)?;
-        writeln!(f, "projects_shown={}", self.projects.key())?;
-        writeln!(f, "flat={}", self.flat)?;
         writeln!(f, "animations={}", self.animations)?;
         writeln!(f, "check_updates={}", self.check_updates)?;
         writeln!(f, "system_notifications={}", self.system_notifications)?;
@@ -788,8 +739,6 @@ mod tests {
             keys_seen: true,
             open_in: OpenIn::NewTab,
             last_new_tab: true,
-            projects: Projects::Tabs,
-            flat: true,
             animations: false,
             check_updates: false,
             system_notifications: true,
@@ -800,14 +749,14 @@ mod tests {
     }
 
     #[test]
-    fn the_older_projects_choice_and_a_fold_option_are_forgotten() {
-        let settings = Settings::parse("projects=rail\nfold_generated=false\n");
-        assert_eq!(settings.projects, Projects::Menu);
-        assert!(!settings.to_string().contains("fold_generated"));
-        assert_eq!(
-            Settings::parse("projects_shown=rail\n").projects,
-            Projects::Rail
-        );
+    fn the_projects_choice_flat_panes_and_a_fold_option_are_forgotten() {
+        // The projects show only at the menu's head, panes are always islands (the owner, 2026-12-22).
+        let old = "projects=rail\nprojects_shown=tabs\nflat=true\nfold_generated=false\n";
+        let settings = Settings::parse(old);
+        assert_eq!(settings, Settings::default());
+        for gone in ["projects", "flat", "fold_generated"] {
+            assert!(!settings.to_string().contains(gone));
+        }
     }
 
     #[test]
@@ -825,7 +774,7 @@ mod tests {
             side: [("code".to_owned(), true), ("inbox".to_owned(), false)].into(),
             fold_places: true,
             opens_flat: true,
-            peek_menu: true,
+            peek_menu: false,
             menu: 300.,
             tool: "agents".into(),
             tool_width: 300.,

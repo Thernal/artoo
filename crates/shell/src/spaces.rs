@@ -29,8 +29,9 @@ const EDGE_END: f32 = 8.;
 const FOLDED_ROW: f32 = 32.;
 /// A folded row's glyph (The Design's `.ri > .icon`: 16 px); the slot an open row's sits in.
 const GLYPH: f32 = 16.;
-/// An open row's glyph, a place's or a page's (The Design's `.s-d .ni .icon`: 15 px), 10 before its words.
-const ROW_GLYPH: f32 = 15.;
+/// An open row's glyph, a place's or a page's, 10 before its words: the folded row's, so ⌘B sizes nothing again (the
+/// owner, 2026-12-22; The Design's open one is 15).
+const ROW_GLYPH: f32 = GLYPH;
 /// A space's icon from its row's start: centred in the folded row, as far in open — ⌘B moves no icon sideways (the
 /// owner, 2026-12-05: a pixel's shift was felt) —, and further under a project.
 const CENTRED: f32 = (FOLDED_ROW - GLYPH) / 2.;
@@ -580,110 +581,8 @@ struct Drawn {
     /// Its pages open, those in folded groups too.
     pages: usize,
     shut: bool,
-    /// Folded, each of its pages open as its glyph (`rail_opens`).
-    rail: Vec<AnyElement>,
     /// Open in the order opened: each of its pages with its place in that order (`SpacesMenu::flat`).
     flat: Vec<(usize, AnyElement)>,
-}
-
-/// Folded, a page open is its glyph under the places, lit while it is on screen; a hover names it, its place over
-/// its whole name; a click opens it (Design round 67, B1).
-fn rail_opens(
-    host: &Rc<dyn SpacesHost>,
-    space: Space,
-    id: &SharedString,
-    place: (&'static str, &'static str),
-    opens: Vec<Open>,
-) -> Vec<AnyElement> {
-    (opens.into_iter().enumerate())
-        .filter(|(_, open)| open.head.is_none())
-        .map(|(n, open)| {
-            let host = host.clone();
-            let tip = RailTip {
-                place,
-                hue: space_hue(space.name()),
-                name: match open.tip.is_empty() {
-                    true => open.label.clone().into(),
-                    false => open.tip.clone().into(),
-                },
-            };
-            div()
-                .id(SharedString::from(format!("{id}-rail-{n}")))
-                .relative()
-                .flex_none()
-                .h(px(32.))
-                .flex()
-                .items_center()
-                .pl(px(CENTRED + 0.5))
-                .rounded(px(ROW_RADIUS))
-                .cursor_pointer()
-                .map(|s| match open.on {
-                    true => s.bg(theme::selected()),
-                    false => s.hover(|s| s.bg(theme::hover())),
-                })
-                .child(
-                    div()
-                        .flex_none()
-                        .size(px(16.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(open.icon),
-                )
-                // Not read yet: the dot on its glyph's corner, cut out of it by a ring of the menu's ground (The
-                // Design's `.ri .rb`).
-                .when(open.news, |s| {
-                    s.child(
-                        div()
-                            .absolute()
-                            .top(px(5.))
-                            .left(px(CENTRED + 11.))
-                            .size(px(10.))
-                            .rounded_full()
-                            .border_2()
-                            .border_color(theme::base())
-                            .bg(theme::accent()),
-                    )
-                })
-                .tooltip_show_delay(hover::LONG)
-                .tooltip(move |_, cx| cx.new(|_| tip.clone()).into())
-                .on_click(move |e: &ClickEvent, window, cx| {
-                    host.open(space, n, e.modifiers().shift, window, cx)
-                })
-                .into_any_element()
-        })
-        .collect()
-}
-
-/// A folded page's hover (Design round 67, B1): its place's glyph and name, then its whole name.
-#[derive(Clone)]
-struct RailTip {
-    place: (&'static str, &'static str),
-    hue: gpui::Rgba,
-    name: SharedString,
-}
-
-impl Render for RailTip {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let tip = artoo_ui_kit::components::tooltip_box()
-            .mt(px(6.))
-            .max_w(px(320.))
-            .flex()
-            .flex_col()
-            .gap(px(2.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(4.))
-                    .text_size(px(11.))
-                    .text_color(theme::secondary())
-                    .child(icons::icon(self.place.1).size(px(11.)).text_color(self.hue))
-                    .child(words::say(self.place.0).into_owned()),
-            )
-            .child(self.name.clone());
-        motion::appear(tip, "tip-in", motion::FAST, |tip, v| tip.opacity(v))
-    }
 }
 
 /// Where Open's ⋯ opens its menu: beside it, its first row level with it (The Design's).
@@ -699,10 +598,14 @@ thread_local! {
 /// The menu in its sections (Design round 77): the places, each a row; Pinned after them, before Open, while it holds a
 /// page; Open, what is open in each place under a head of its own — its glyph in its hue, its name, its count — which
 /// folds it; Groups last, while it holds a group, lit with the line at its end while `groups_lit`. Folded to its icons,
-/// the places, then a rule and every page open as its glyph (Design round 67, B1).
+/// the same rows where they stand, their words gone (`named` while they show or fade) and a rule in Open's title's
+/// place: ⌘B moves nothing up or down (the owner, 2026-12-22: the folded and the open menu one list).
+#[allow(clippy::too_many_arguments)]
 fn sections(
     drawn: Vec<Drawn>,
     named: bool,
+    folded: bool,
+    moving: bool,
     flat: bool,
     menu_at: Option<gpui::Point<gpui::Pixels>>,
     groups_lit: bool,
@@ -712,12 +615,58 @@ fn sections(
         artoo_shell_api::spaces::PINNED,
         artoo_shell_api::spaces::GROUPS,
     );
+    // A section's title: its words fade as the menu folds, a rule in their place folded (The Design's rail).
     let section =
         |id: &'static str,
          title: &'static str,
          shut: Option<(bool, Rc<dyn SpacesHost>, artoo_shell_api::spaces::Space)>| {
+            let words = named.then(|| {
+                motion::toward(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .whitespace_nowrap()
+                        .child(title)
+                        .when_some(shut.as_ref(), |s, (shut, _, _)| {
+                            // Its chevron while it is folded, or under the pointer.
+                            s.child(
+                                icons::icon(if *shut {
+                                    "chevron-right"
+                                } else {
+                                    "chevron-down"
+                                })
+                                .size(px(12.))
+                                .text_color(theme::faint())
+                                .when(!shut, |s| s.opacity(0.).group_hover(id, |s| s.opacity(1.))),
+                            )
+                        }),
+                    (id, 1usize),
+                    !folded,
+                    moving,
+                    motion::FAST,
+                    |words, v| words.opacity(v),
+                )
+            });
+            let rule = (folded || moving).then(|| {
+                motion::toward(
+                    div()
+                        .absolute()
+                        .left(px(8.))
+                        .w(px(FOLDED_ROW - 16.))
+                        .top(px(13.5))
+                        .h(px(1.))
+                        .bg(theme::island_border()),
+                    (id, 2usize),
+                    folded,
+                    moving,
+                    motion::FAST,
+                    |rule, v| rule.opacity(v),
+                )
+            });
             div()
                 .id(id)
+                .relative()
                 .flex_none()
                 .h(px(28.))
                 .mt(px(13.))
@@ -730,22 +679,12 @@ fn sections(
                 .text_size(px(12.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme::muted())
-                .child(title)
-                .when_some(shut, |s, (shut, host, space)| {
-                    // Its chevron while it is folded, or under the pointer.
+                .children(words)
+                .children(rule)
+                .when_some(shut.filter(|_| !folded), |s, (_, host, space)| {
                     s.cursor_pointer()
                         .group(id)
                         .hover(|s| s.text_color(theme::muted()))
-                        .child(
-                            icons::icon(if shut {
-                                "chevron-right"
-                            } else {
-                                "chevron-down"
-                            })
-                            .size(px(12.))
-                            .text_color(theme::faint())
-                            .when(!shut, |s| s.opacity(0.).group_hover(id, |s| s.opacity(1.))),
-                        )
                         .on_click(move |_: &ClickEvent, window, cx| host.toggle(space, window, cx))
                 })
         };
@@ -753,45 +692,74 @@ fn sections(
     let mut pinned_part = Vec::new();
     let mut open_part = Vec::new();
     let mut groups_part = Vec::new();
-    let mut rail = Vec::new();
     let mut flat_rows = Vec::new();
     for d in drawn {
         // Pinned and Groups are sections of the menu, their titles folding them.
         if d.space == pinned || d.space == grouped {
-            if named {
-                let (part, id, title) = match d.space == pinned {
-                    true => (&mut pinned_part, "menu-section-pinned", "Pinned"),
-                    false => (&mut groups_part, "menu-section-groups", "Groups"),
-                };
-                // Each head at its box's top, the room above it the box's own (it lights on a drag); Groups' 10
-                // further down (`.gsec`).
-                part.push(
-                    section(id, title, Some((d.shut, host.clone(), d.space)))
-                        .mt(px(0.))
-                        .into_any_element(),
-                );
-                part.extend(d.opens);
-            }
+            let (part, id, title) = match d.space == pinned {
+                true => (&mut pinned_part, "menu-section-pinned", "Pinned"),
+                false => (&mut groups_part, "menu-section-groups", "Groups"),
+            };
+            // Each head at its box's top, the room above it the box's own (it lights on a drag); Groups' 10
+            // further down (`.gsec`).
+            part.push(
+                section(id, title, Some((d.shut, host.clone(), d.space)))
+                    .mt(px(0.))
+                    .into_any_element(),
+            );
+            part.extend(d.opens);
             continue;
         }
         places.push(d.head);
-        // Folded by space, The Design's rail: 8 more between one place's pages and the next's.
-        if !flat && !rail.is_empty() && !d.rail.is_empty() {
-            rail.push(div().flex_none().h(px(8.)).into_any_element());
-        }
-        rail.extend(d.rail);
         // In the order opened: no place's head, its pages among the others (Design round 67, A2).
-        if named && flat {
+        if flat {
             flat_rows.extend(d.flat);
             continue;
         }
-        if !named || d.opens.is_none() && d.pages == 0 {
+        if d.opens.is_none() && d.pages == 0 {
             continue;
         }
         let (toggle, space) = (host.clone(), d.space);
         let id = space.id();
         // The Design's `.og`: its `.ogh` with its pages right under it, 6 under the place before it (`.og + .og`).
         let first = open_part.is_empty();
+        // Folded, its room stays and its words go: its pages stand where they stood open.
+        let words = named.then(|| {
+            motion::toward(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .whitespace_nowrap()
+                    .overflow_hidden() // clip: the menu's edge, while it folds; it fits open
+                    .child(
+                        icons::icon(d.icon)
+                            .flex_none()
+                            .size(px(13.))
+                            .text_color(space_hue(space.name())),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(words::say(d.label).into_owned()),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(d.pages.to_string()),
+                    ),
+                (id.clone(), 41usize),
+                !folded,
+                moving,
+                motion::FAST,
+                |words, v| words.opacity(v),
+            )
+        });
         let head = div()
             .id((id.clone(), 40usize))
             .flex_none()
@@ -801,32 +769,17 @@ fn sections(
             .pr(px(8.))
             .flex()
             .items_center()
-            .gap(px(8.))
             .rounded(px(ROW_RADIUS))
-            .cursor_pointer()
             .text_size(px(12.))
             .text_color(theme::quiet())
-            .hover(|s| s.bg(theme::hover()).text_color(theme::muted()))
-            .child(
-                icons::icon(d.icon)
-                    .size(px(13.))
-                    .text_color(space_hue(space.name())),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(words::say(d.label).into_owned()),
-            )
-            .child(
-                div()
-                    .text_size(px(11.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(d.pages.to_string()),
-            )
-            .tooltip_show_delay(hover::LONG)
-            .tooltip(move |_, cx| cx.new(|_| Tip("Show or hide what is open here")).into())
-            .on_click(move |_: &ClickEvent, window, cx| toggle.toggle(space, window, cx));
+            .children(words)
+            .when(!folded, |s| {
+                s.cursor_pointer()
+                    .hover(|s| s.bg(theme::hover()).text_color(theme::muted()))
+                    .tooltip_show_delay(hover::LONG)
+                    .tooltip(move |_, cx| cx.new(|_| Tip("Show or hide what is open here")).into())
+                    .on_click(move |_: &ClickEvent, window, cx| toggle.toggle(space, window, cx))
+            });
         open_part.push(
             div()
                 .flex_none()
@@ -839,18 +792,6 @@ fn sections(
         );
     }
     let mut out = places;
-    if !rail.is_empty() {
-        out.push(
-            div()
-                .flex_none()
-                .h(px(1.))
-                .mx(px(8.))
-                .my(px(6.))
-                .bg(theme::island_border())
-                .into_any_element(),
-        );
-        out.extend(rail);
-    }
     // A page from elsewhere over Pinned lights the whole section (The Design's 17, `.pinsec.drop`): the accent faint,
     // ringed. Its own rows reordered light none.
     if !pinned_part.is_empty() {
@@ -891,35 +832,37 @@ fn sections(
             section("menu-section-open", "Open", None)
                 .group("menu-section-open")
                 .child(div().flex_1())
-                .child(
-                    artoo_ui_kit::components::icon_button(
-                        "menu-open-more",
-                        "ellipsis",
-                        artoo_ui_kit::components::Size::Inner,
-                    )
-                    // On the pointer's hover, and while its menu is open (the owner, 2026-12-19).
-                    .opacity(if its_menu { 1. } else { 0. })
-                    .group_hover("menu-section-open", |s| s.opacity(1.))
-                    .tooltip_show_delay(hover::LONG)
-                    .tooltip(|_, cx| cx.new(|_| Tip("Open pages: grouping, closing")).into())
-                    .child(
-                        canvas(
-                            |bounds, _, _| MORE_AT.with(|a| a.set(Some(bounds))),
-                            |_, _, _, _| {},
+                .when(!folded, |s| {
+                    s.child(
+                        artoo_ui_kit::components::icon_button(
+                            "menu-open-more",
+                            "ellipsis",
+                            artoo_ui_kit::components::Size::Inner,
                         )
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .size_full(),
+                        // On the pointer's hover, and while its menu is open (the owner, 2026-12-19).
+                        .opacity(if its_menu { 1. } else { 0. })
+                        .group_hover("menu-section-open", |s| s.opacity(1.))
+                        .tooltip_show_delay(hover::LONG)
+                        .tooltip(|_, cx| cx.new(|_| Tip("Open pages: grouping, closing")).into())
+                        .child(
+                            canvas(
+                                |bounds, _, _| MORE_AT.with(|a| a.set(Some(bounds))),
+                                |_, _, _, _| {},
+                            )
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .size_full(),
+                        )
+                        // The Design's: its menu beside it, its first row level with it.
+                        .on_click(move |e: &ClickEvent, window, cx| {
+                            let at = MORE_AT
+                                .with(std::cell::Cell::get)
+                                .map_or(e.position(), more_menu_at);
+                            more.opens_menu(at, window, cx)
+                        }),
                     )
-                    // The Design's: its menu beside it, its first row level with it.
-                    .on_click(move |e: &ClickEvent, window, cx| {
-                        let at = MORE_AT
-                            .with(std::cell::Cell::get)
-                            .map_or(e.position(), more_menu_at);
-                        more.opens_menu(at, window, cx)
-                    }),
-                )
+                })
                 .into_any_element(),
         );
         out.extend(open_part);
@@ -969,8 +912,8 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
     });
     let folded = menu.folded;
     let (open, edge) = (menu.width, menu.edge);
-    // Folding or unfolding: the names fade while the menu narrows or widens, and the icons
-    // stay where they are (#56, 2).
+    // Folding or unfolding: the names fade while the menu narrows or widens, and every row stays where it is, the
+    // same row folded and open (#56, 2; the owner, 2026-12-22). `named`: the words drawn, open or on their way.
     let moving = menu.moving;
     let named = !folded || moving;
     let here = menu.here;
@@ -1054,11 +997,11 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
         let line = div()
             .id(id.clone())
             .relative()
-            .h(px(if folded { 32. } else { 28. }))
+            .h(px(FOLDED_ROW))
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(if folded { 9. } else { 10. }))
+            .gap(px(10.))
             .pr(px(8.))
             .rounded(px(ROW_RADIUS))
             .text_size(px(13.))
@@ -1086,7 +1029,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
             .child({
                 let hue = (!foot).then(|| space_hue(space.name()));
                 icons::icon(row.icon)
-                    .size(px(if folded { GLYPH } else { ROW_GLYPH }))
+                    .size(px(GLYPH))
                     .text_color(match hue {
                         Some(hue) => hue,
                         None if within => theme::text(),
@@ -1116,19 +1059,33 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                     motion::FAST,
                     |label, v| label.opacity(v),
                 ))
-                // What an agent put under it, folded away: the dot on the space (#160).
-                .children(call.filter(|_| !folded).map(|what| {
-                    artoo_ui_kit::components::dot_in(theme::warning())
-                        .id((id.clone(), 7usize))
-                        .tip(what)
+                // What an agent put under it, folded away: the dot on the space (#160). Both fade with the words.
+                .children(call.map(|what| {
+                    motion::toward(
+                        artoo_ui_kit::components::dot_in(theme::warning())
+                            .id((id.clone(), 11usize))
+                            .tip(what),
+                        (id.clone(), 12usize),
+                        !folded,
+                        moving,
+                        motion::FAST,
+                        |dot, v| dot.opacity(v),
+                    )
                 }))
                 // The count is the badge's once the menu folds.
-                .children(n.filter(|_| !folded).map(|n| {
-                    div()
-                        .flex_none()
-                        .text_size(px(12.))
-                        .text_color(theme::muted())
-                        .child(n.to_string())
+                .children(n.map(|n| {
+                    motion::toward(
+                        div()
+                            .flex_none()
+                            .text_size(px(12.))
+                            .text_color(theme::muted())
+                            .child(n.to_string()),
+                        (id.clone(), 13usize),
+                        !folded,
+                        moving,
+                        motion::FAST,
+                        |count, v| count.opacity(v),
+                    )
                 }))
                 .children(disclose)
             })
@@ -1227,16 +1184,9 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                 .text_color(theme::faint())
                 .child(words::say(m).into_owned())
         });
-        let shows = !folded && !shut && !opens.is_empty();
+        // Folded, its pages stay rows where they stood, their glyphs alone (the owner, 2026-12-22).
+        let shows = !shut && !opens.is_empty();
         let pages = row.pages;
-        // Folded, its pages are glyphs under the places instead (Design round 67, B1).
-        let (opens, rail) = match named {
-            true => (opens, Vec::new()),
-            false => (
-                Vec::new(),
-                rail_opens(&host, space, &id, (label, row.icon), opens),
-            ),
-        };
         // Open in the order opened (Design round 67, A2): its pages alone, out of their groups, to be put in that
         // order among every place's.
         // Pinned and Groups keep their rows, and Groups its groups: only Open is one list.
@@ -1245,7 +1195,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
             artoo_shell_api::spaces::GROUPS,
         ]
         .contains(&space);
-        let flat = menu.flat && named && !foot && !section;
+        let flat = menu.flat && !foot && !section;
         // A page or a group a step in under its place's head in Open (`.og .ni.pg`), none in Pinned and Groups.
         let step = if flat || section { 0. } else { 6. };
         let mut flat_rows = Vec::new();
@@ -1318,11 +1268,10 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                         }
                     })
                     .flex_none()
-                    .min_h(px(28.))
+                    .min_h(px(FOLDED_ROW))
                     // The Design: a page as a place's row, its glyph where the places' are; under its place's head
-                    // (by space) a step in (`step`).
+                    // (by space) a step in (`step`), folded under the places' (`at`, below).
                     .when(nested, |s| s.ml(px(UNDER + NESTED)))
-                    .pl(px(CENTRED + step + indent(depth)))
                     .pr(px(6.))
                     .relative()
                     .flex()
@@ -1394,23 +1343,63 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                                 ),
                         )
                     })
-                    .child(open.icon)
-                    // The row's long hover holds the whole of it; renamed, the field takes its place.
-                    .child(match open.editing {
-                        Some(field) => field,
-                        None => div()
-                            .flex_1()
-                            .min_w_0()
-                            .cut_in_tip()
-                            .when(open.mono, |s| s.font_family(theme::code_font()))
-                            .when(open.preview, |s| s.italic())
-                            .child(open.label)
-                            .into_any_element(),
+                    .child(
+                        div()
+                            .flex_none()
+                            .size(px(GLYPH))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(open.icon),
+                    )
+                    // Folded, what is new on it is a dot on its glyph's corner, cut out of it by a ring of the menu's
+                    // ground (The Design's `.ri .rb`).
+                    .when((folded || moving) && open.news && !marked, |s| {
+                        s.child(motion::toward(
+                            div()
+                                .absolute()
+                                .top(px(6.))
+                                .left(px(CENTRED + 11.))
+                                .size(px(10.))
+                                .rounded_full()
+                                .border_2()
+                                .border_color(theme::base())
+                                .bg(theme::accent()),
+                            (row.clone(), 21usize),
+                            folded,
+                            moving,
+                            motion::FAST,
+                            |dot, v| dot.opacity(v),
+                        ))
+                    })
+                    // The row's long hover holds the whole of it; renamed, the field takes its place. Folded, its
+                    // words go; on their way they are clipped, not cut again at every frame.
+                    .children(match open.editing {
+                        Some(field) => Some(field),
+                        None => named.then(|| {
+                            motion::toward(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .map(|d| match moving {
+                                        true => d.overflow_hidden().whitespace_nowrap(), // clip: the moving edge
+                                        false => d.cut_in_tip(),
+                                    })
+                                    .when(open.mono, |s| s.font_family(theme::code_font()))
+                                    .when(open.preview, |s| s.italic())
+                                    .child(open.label),
+                                (row.clone(), 22usize),
+                                !folded,
+                                moving,
+                                motion::FAST,
+                                |label, v| label.opacity(v),
+                            )
+                        }),
                     })
                     // What the row says at its end: an agent, a call, a command that ended, a count, its dots, a
                     // pinned page's mark. Under the pointer its × comes over them in their place, and they hide where
                     // they stand: nothing moves (td-027); a row with nothing there cuts its words for the ×.
-                    .when(!editing, |s| {
+                    .when(!editing && named, |s| {
                         // A command that ended away keeps its colour and its words under the pointer: the × takes
                         // them (The Design's 192).
                         let ended =
@@ -1504,7 +1493,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                             return s;
                         }
                         let side = if marked { 16. } else { 18. };
-                        s.child(
+                        s.child(motion::toward(
                             div()
                                 .relative()
                                 .flex_none()
@@ -1573,7 +1562,12 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                                             }),
                                     )
                                 }),
-                        )
+                            (row.clone(), 23usize),
+                            !folded,
+                            moving,
+                            motion::FAST,
+                            |ends, v| ends.opacity(v),
+                        ))
                     })
                     .tooltip_show_delay(hover::LONG)
                     .tooltip({
@@ -1604,8 +1598,17 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                     .when(drops.is_some(), |s| {
                         s.on_drag(drag, |drag: &DragRow, _, _, cx| ghost(drag, cx))
                     })
-                    .children(drops.into_iter().flatten())
-                    .into_any_element();
+                    .children(drops.into_iter().flatten());
+                // Its glyph under the places' folded, a step in open: it moves with the menu alone.
+                let open_at = CENTRED + step + indent(depth);
+                let drawn = motion::toward(
+                    drawn,
+                    (row.clone(), 24usize),
+                    !folded,
+                    moving,
+                    motion::BASE,
+                    move |row, v| row.pl(px(motion::mix(CENTRED, open_at, v))),
+                );
                 if flat {
                     flat_rows.push((order, drawn));
                     return div().into_any_element();
@@ -1646,7 +1649,6 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
             icon: row.icon,
             pages,
             shut,
-            rail,
             flat: flat_rows,
         }
     };
@@ -1673,6 +1675,8 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
     let under = Some(sections(
         drawn,
         named,
+        folded,
+        moving,
         menu.flat,
         menu.menu_at,
         groups_lit,
@@ -1738,14 +1742,9 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
         .min_h_0()
         .flex()
         .flex_col()
-        // The Design's pitch: 29 open (28 + 1), 34 folded (32 + 2).
-        .gap(px(if folded { 2. } else { 1. }))
+        // The Design's folded pitch, 34 (32 + 2), open too: rows stand where they stood (the owner, 2026-12-22).
+        .gap(px(2.))
         .pl(px(EDGE))
-        .pr(px(if folded {
-            ICONS - EDGE - FOLDED_ROW
-        } else {
-            EDGE_END
-        }))
         .pt(px(4.))
         .pb(px(4.))
         // Taller than the window, it scrolls (#146).
@@ -1846,34 +1845,39 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
         .children(top)
         // A narrow window's side panel, folded into this column (#80).
         .children(menu.panel_icons);
+    // Its end: a folded row's square left beside the rows folded, The Design's 8 open; it moves with the menu.
+    let end_room = move |d: gpui::Stateful<gpui::Div>, v: f32| {
+        d.pr(px(motion::mix(ICONS - EDGE - FOLDED_ROW, EDGE_END, v)))
+    };
+    let list = motion::toward(list, "places-end", !folded, moving, motion::BASE, end_room);
     // The foot's rows, under the list and apart from it: they stay when the list scrolls (#176).
     let foot = (!foot.is_empty()).then(|| {
-        div()
-            .flex_none()
-            .flex()
-            .flex_col()
-            .gap(px(1.))
-            .pl(px(EDGE))
-            .pr(px(if folded {
-                ICONS - EDGE - FOLDED_ROW
-            } else {
-                EDGE_END
-            }))
-            .py(px(4.))
-            .border_t_1()
-            .border_color(theme::island_border())
-            .children(foot)
+        motion::toward(
+            div()
+                .id("places-foot")
+                .flex_none()
+                .flex()
+                .flex_col()
+                .gap(px(2.))
+                .pl(px(EDGE))
+                .py(px(4.))
+                .border_t_1()
+                .border_color(theme::island_border())
+                .children(foot),
+            "places-foot-end",
+            !folded,
+            moving,
+            motion::BASE,
+            end_room,
+        )
     });
-    // While it folds or unfolds, what is in it keeps the open width and the menu's edge clips it: nothing in it is
-    // laid out again at every frame (the owner, 2026-12-03: the fold shook).
+    // While it folds or unfolds its rows narrow with it, their words clipped by their own edge rather than cut again
+    // at every frame (the owner, 2026-12-03: the fold shook).
     let list = div()
         .flex_none()
         .flex()
         .flex_col()
-        .map(|d| match moving {
-            true => d.w(px(open)),
-            false => d.w_full(),
-        })
+        .w_full()
         .child(list)
         .children(foot);
     // Folding to icons narrows it (#56, 2); zen slides it away (16).

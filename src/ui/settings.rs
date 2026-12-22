@@ -82,7 +82,6 @@ impl Workspace {
         }
         self.settings = read;
         self.rv().set_settings(self.settings.clone(), cx);
-        super::share_settings(&self.settings);
         super::motion::set(self.settings.animations, cx);
         cx.notify();
     }
@@ -123,7 +122,6 @@ impl Workspace {
     ) {
         change(self);
         self.save_settings(cx);
-        super::share_settings(&self.settings);
         cx.notify();
     }
 
@@ -235,30 +233,19 @@ impl Workspace {
             .filter(|e| e.installed())
             .collect();
         let current = self.editor(cx);
-        // One editor found is a fact, not a switch of one (#203).
-        let editors: gpui::AnyElement = match installed.as_slice() {
-            [] => div()
-                .text_size(px(12.))
-                .text_color(theme::faint())
-                .child("Android Studio, Zed or VS Code not found")
-                .into_any_element(),
-            [one] => div()
-                .text_color(theme::muted())
-                .child(one.label)
-                .into_any_element(),
-            _ => group()
-                .children(installed.iter().map(|&e| {
-                    chip(e.key, e.label, current == Some(e)).on_click(cx.listener(
-                        move |this, _: &ClickEvent, _, cx| {
-                            this.change_settings(
-                                |this| this.settings.editor = Some(e.key.to_owned()),
-                                cx,
-                            )
-                        },
-                    ))
-                }))
-                .into_any_element(),
-        };
+        // Shown only where there is a choice: none or one editor found changes nothing (the owner, 2026-12-22).
+        let editors = (installed.len() > 1).then(|| {
+            group().children(installed.iter().map(|&e| {
+                chip(e.key, e.label, current == Some(e)).on_click(cx.listener(
+                    move |this, _: &ClickEvent, _, cx| {
+                        this.change_settings(
+                            |this| this.settings.editor = Some(e.key.to_owned()),
+                            cx,
+                        )
+                    },
+                ))
+            }))
+        });
         let open_in = group().children(crate::storage::OpenIn::ALL.map(|o| {
             chip(o.label(), o.label(), s.open_in == o).on_click(cx.listener(
                 move |this, _: &ClickEvent, _, cx| {
@@ -266,20 +253,13 @@ impl Workspace {
                 },
             ))
         }));
-        let projects = group().children(crate::storage::Projects::ALL.map(|p| {
-            chip(p.label(), p.label(), super::projects() == p).on_click(cx.listener(
-                move |this, _: &ClickEvent, _, cx| {
-                    this.change_settings(|this| this.settings.projects = p, cx)
-                },
-            ))
-        }));
-        let panes = self.panes_chips(cx);
         let animations = switch("animations", s.animations).on_click(cx.listener(
             |this, _: &ClickEvent, _, cx| this.set_animations(!this.settings.animations, cx),
         ));
-        let menu_folded = switch("menu-folded", self.layout.fold_places).on_click(cx.listener(
-            |this, _: &ClickEvent, _, cx| this.set_menu_folded(!this.layout.fold_places, cx),
-        ));
+        let menu_folded =
+            switch("menu-folded", self.fold_places()).on_click(cx.listener(
+                |this, _: &ClickEvent, _, cx| this.set_menu_folded(!this.fold_places(), cx),
+            ));
         let peek = self.layout.peek_menu;
         let menu_hover =
             group()
@@ -426,14 +406,8 @@ impl Workspace {
         );
         row_keys(
             cx,
-            PANES,
-            None,
-            Some(|this, right, _, cx| this.change_settings(|this| this.settings.flat = right, cx)),
-        );
-        row_keys(
-            cx,
             FOLDED_MENU,
-            Some(|this, _, cx| this.set_menu_folded(!this.layout.fold_places, cx)),
+            Some(|this, _, cx| this.set_menu_folded(!this.fold_places(), cx)),
             None,
         );
         row_keys(
@@ -483,15 +457,6 @@ impl Workspace {
             Some(|this, right, _, cx| {
                 let o = stepped(&crate::storage::OpenIn::ALL, this.settings.open_in, right);
                 this.change_settings(|this| this.settings.open_in = o, cx);
-            }),
-        );
-        row_keys(
-            cx,
-            SHOW_PROJECTS,
-            None,
-            Some(|this, right, _, cx| {
-                let p = stepped(&crate::storage::Projects::ALL, super::projects(), right);
-                this.change_settings(|this| this.settings.projects = p, cx);
             }),
         );
         row_keys(
@@ -609,8 +574,7 @@ impl Workspace {
                 FOLDED_MENU,
                 31,
                 menu_folded,
-                self.layout
-                    .fold_places
+                self.fold_places()
                     .then(|| reset(cx, |this, _, cx| this.set_menu_folded(false, cx))),
                 "Off",
             ),
@@ -618,8 +582,8 @@ impl Workspace {
                 MENU_HOVER,
                 32,
                 menu_hover,
-                peek.then(|| reset(cx, |this, _, cx| this.set_peek_menu(false, cx))),
-                "Names the glyph",
+                (!peek).then(|| reset(cx, |this, _, cx| this.set_peek_menu(true, cx))),
+                "Opens the menu",
             ),
             Own::row_to(
                 OPEN_PAGES,
@@ -633,17 +597,6 @@ impl Workspace {
             Own::named(CODE_FONT, 42, code_face),
             Own::named(INTERFACE_SIZE, 43, ui_size),
             Own::row_to(
-                PANES,
-                60,
-                panes,
-                (s.flat != d.flat).then(|| {
-                    reset(cx, |this, _, cx| {
-                        this.change_settings(|this| this.settings.flat = false, cx)
-                    })
-                }),
-                "Islands",
-            ),
-            Own::row_to(
                 ANIMATIONS,
                 70,
                 animations,
@@ -655,20 +608,22 @@ impl Workspace {
         .into_iter()
         .chain(hidden_row.map(|row| Own::row(HIDDEN_BAR, 75, row, None)))
         .chain(self.dock_row(cx).map(|row| Own::named(DOCK, 20, row)))
-        .chain(vec![
+        .chain(editors.map(|editors| {
             Own::row(
                 OPEN_FILES,
-                10,
+                110,
                 editors,
                 s.editor.is_some().then(|| {
                     reset(cx, |this, _, cx| {
                         this.change_settings(|this| this.settings.editor = None, cx)
                     })
                 }),
-            ),
+            )
+        }))
+        .chain(vec![
             Own::row(
                 OPEN_REPO,
-                20,
+                120,
                 open_in,
                 (s.open_in != d.open_in).then(|| {
                     reset(cx, |this, _, cx| {
@@ -676,20 +631,12 @@ impl Workspace {
                     })
                 }),
             ),
-            Own::row(
-                SHOW_PROJECTS,
-                30,
-                projects,
-                (s.projects != d.projects).then(|| {
-                    reset(cx, |this, _, cx| {
-                        this.change_settings(|this| this.settings.projects = Default::default(), cx)
-                    })
-                }),
-            ),
-            Own::head(PROJECTS, 40, repo),
+            // The repository's own after the review's, in one section (the owner, 2026-12-22).
+            Own::head(PROJECTS, 100, "Repositories"),
+            Own::head(PROJECTS, 140, repo),
             Own::row_to(
                 REFRESH,
-                41,
+                141,
                 refresh,
                 (s.auto_refresh != d.auto_refresh).then(|| {
                     reset(cx, |this, _, cx| {
@@ -700,7 +647,7 @@ impl Workspace {
             ),
             Own::row(
                 FETCH,
-                42,
+                142,
                 fetch,
                 (!self.fetch.enabled)
                     .then(|| reset(cx, |this, _, cx| this.set_fetch_enabled(true, cx))),
@@ -734,10 +681,11 @@ impl Workspace {
 
     /// The menu folded to its glyphs, or open, as Settings sets it: kept in `layout.txt` (⌘B does the same).
     fn set_menu_folded(&mut self, on: bool, cx: &mut Context<Self>) {
-        if self.layout.fold_places != on {
+        if self.fold_places() != on {
+            let was = self.menu_folded();
+            self.set_fold_places(on);
+            self.aim_pages(was);
             self.mark_motion("places-fold", cx);
-            self.layout.fold_places = on;
-            self.save_layout();
             cx.notify();
         }
     }
@@ -1354,14 +1302,15 @@ impl settings::SettingsHost for Glue {
 use artoo_shell_api::settings::{self, Named, Section};
 use artoo_ui_kit::controls::Reset;
 
-/// Appearance's section (`artoo-appearance`'s, order 20): the window root's rows go into it.
+/// Appearance's section (`artoo-appearance`'s, order 5, the first): the window root's rows go into it.
 pub(super) const APPEARANCE: &str = "appearance";
 
 /// The window root's sections of Settings, by id (#203: what each holds is in its name): the tab draws them
 /// (`render_settings`). A feature's section holds its parts' rows: Accounts the hosts' (50), Agents (60), Plugins
 /// (80).
 pub(super) const REVIEW: &str = "review";
-pub(super) const PROJECTS: &str = "projects";
+/// The repositories' rows: under General with the review's (the owner, 2026-12-22: one page for both).
+pub(super) const PROJECTS: &str = REVIEW;
 pub(super) const ABOUT: &str = artoo_shell_api::settings::ABOUT;
 pub(super) const REQUESTS: &str = artoo_hosts_api::connect::SETTINGS;
 pub(super) const KEYBOARD: &str = "keyboard";
@@ -1387,7 +1336,6 @@ const INTERFACE_SIZE: Named = Named::new(APPEARANCE, "Interface size")
     .detail("⌘+ and ⌘− change it from anywhere; ⌘0 back to 100 %")
     .words("zoom scale bigger smaller")
     .value(|| format!("{:.0} %", artoo_ui_kit::ui_zoom() * 100.));
-const PANES: Named = Named::new(APPEARANCE, "Panes").words("islands flat borders gaps layout");
 const ANIMATIONS: Named = Named::new(APPEARANCE, "Animations")
     .detail("Springs when panes open, fold and move.")
     .words("motion reduce");
@@ -1403,8 +1351,6 @@ const OPEN_PAGES: Named = Named::new(APPEARANCE, "Open pages")
 const OPEN_FILES: Named = Named::new(PROJECTS, "Open files in").words("general editor program");
 const OPEN_REPO: Named =
     Named::new(PROJECTS, "Open a repository in").words("general window tab ask");
-const SHOW_PROJECTS: Named =
-    Named::new(PROJECTS, "Show projects as").words("several rail tabs menu layout");
 const REFRESH: Named =
     Named::new(PROJECTS, "Refresh when the repository changes").words("repository watch files");
 const FETCH: Named = Named::new(PROJECTS, "Fetch in the background")
@@ -1445,7 +1391,7 @@ const DRAWN: [Named; 4] = [
 /// Offers the window root's sections, in their places in the left column, and its settings by their words.
 pub(super) fn install(cx: &mut App) {
     for (id, title, icon, order) in [
-        (REVIEW, "Review", "eye", 10),
+        (REVIEW, "General", "sliders", 10),
         (KEYBOARD, "Keyboard", "keyboard", 30),
         (
             super::notice_settings::NOTIFICATIONS,
@@ -1453,7 +1399,6 @@ pub(super) fn install(cx: &mut App) {
             "bell",
             35,
         ),
-        (PROJECTS, "Projects", "folders", 40),
         (ABOUT, "About", "info", 90),
     ] {
         artoo_shell_api::add_settings_section(
@@ -1476,11 +1421,9 @@ pub(super) fn install(cx: &mut App) {
         FOLDED_MENU,
         MENU_HOVER,
         OPEN_PAGES,
-        PANES,
         ANIMATIONS,
         OPEN_FILES,
         OPEN_REPO,
-        SHOW_PROJECTS,
         REFRESH,
         FETCH,
         UPDATES,
@@ -1514,28 +1457,6 @@ fn mode_id(mode: DiffMode) -> &'static str {
 pub(super) use artoo_ui_kit::controls::setting as item;
 
 impl Workspace {
-    /// Settings → Keyboard: every action with its keys, filtered by name or key. Change waits for
-    /// the next key, Reset takes the shipped ones back; a changed action has a dot, and a key two
-    /// actions share is outlined in red, the other one named in its tooltip.
-    /// Islands | Flat (Settings → Appearance, and Set up's Look).
-    pub(super) fn panes_chips(&self, cx: &mut Context<Self>) -> gpui::Div {
-        group()
-            .child(
-                chip("panes-islands", "Islands", !super::flat()).on_click(cx.listener(
-                    |this, _: &ClickEvent, _, cx| {
-                        this.change_settings(|this| this.settings.flat = false, cx)
-                    },
-                )),
-            )
-            .child(
-                chip("panes-flat", "Flat", super::flat()).on_click(cx.listener(
-                    |this, _: &ClickEvent, _, cx| {
-                        this.change_settings(|this| this.settings.flat = true, cx)
-                    },
-                )),
-            )
-    }
-
     /// A 28 px icon button of the keyboard's tools; `on`: a toggle that is lit. Its words are its tooltip.
     fn tool_icon(
         id: &'static str,
@@ -1614,7 +1535,7 @@ impl Workspace {
             .child(self.key_presets_group(cx))
     }
 
-    /// Settings → Keyboard's rows as listed: the filter's and Changed only's, under their headings (Move · Comment ·
+    /// Settings → Keyboard's rows as listed: the filter's, under their headings (Move · Comment ·
     /// Find · View · Requests · App), by name within each; the names they are said by.
     fn keyboard_rows(
         &self,
@@ -1641,7 +1562,6 @@ impl Workspace {
                 e
             })
             .filter(|e| matches_keys(e, &query, self.keys_exact))
-            .filter(|e| !self.keys_changed_only || e.changed)
             .collect();
         entries.sort_by(|a, b| {
             (heading(a.name, &named), &a.label).cmp(&(heading(b.name, &named), &b.label))
@@ -1681,11 +1601,13 @@ impl Workspace {
         }
     }
 
+    /// Settings → Keyboard: every action with its keys, filtered by name or key. Change waits for
+    /// the next key, Reset takes the shipped ones back (its glyph before a changed action's keys), and a key two
+    /// actions share is outlined in red, the other one named in its tooltip.
     fn render_keyboard_settings(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         use super::discussion::{Kind, button};
         use super::keymap::{self, Keymap};
         use super::keys;
-        let changed_only = self.keys_changed_only;
         let map = cx.global::<Keymap>();
         let (preset, changed_count) = (map.preset(), map.changed_count());
         let (entries, named) = self.keyboard_rows(cx);
@@ -1741,18 +1663,6 @@ impl Workspace {
                 }))
                 .into_any_element()
             })
-            .child(
-                Self::tool_icon(
-                    "keys-changed-only",
-                    "dot",
-                    "Changed only: the keys you changed",
-                    changed_only,
-                )
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.keys_changed_only = !this.keys_changed_only;
-                    cx.notify();
-                })),
-            )
             .child(
                 Self::tool_icon(
                     "keys-export",
@@ -1872,14 +1782,7 @@ impl Workspace {
                         .child(super::hover::cut(
                             gpui::SharedString::from(format!("key-label-{}", e.name)),
                             e.label,
-                        ))
-                        .children(e.changed.then(|| {
-                            div()
-                                .flex_none()
-                                .size(px(6.))
-                                .rounded_full()
-                                .bg(theme::accent())
-                        })),
+                        )),
                 )
                 .child(
                     div()

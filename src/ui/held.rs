@@ -1,13 +1,28 @@
-//! The keyboard helpers (#193), always on: ⌘ held a moment, alone or with ⌃, shows every key of what is on screen over
-//! its control, whether it has ⌘ or not — the repositories' ⌘1…, the title bar's ⌘B ⌘[ ⌘] and ⌘,, Open ⌘T, the
-//! spaces' ⌃⌘1… and Plugins' ⌃⌘0, the pages ⌥⌘→ ⌥⌘← step to, a request's sections' ⌥1…, the tool windows'. The state
-//! is the kit's (`artoo_ui_kit::keys::held`), read as things are drawn.
+//! The keyboard helpers (#193): ⌥ tapped twice shows every key of what is on screen over its control — the
+//! repositories' ⌘1…, the title bar's ⌘[ ⌘] and ⌘,, Open ⌘T, the spaces' ⌃⌘1… and Plugins' ⌃⌘0, the pages ⌥⌘→ ⌥⌘←
+//! step to, a request's sections' ⌥1…, the tool windows' — until the next key, or ⌥ tapped twice again. Not a held ⌘
+//! any more: ⌘ starts most keys, and ⌘B held a moment long showed them (the owner, 2026-12-22). The state is the kit's
+//! (`artoo_ui_kit::keys::held`), read as things are drawn.
 
 use super::Workspace;
 use gpui::Context;
+use std::time::{Duration, Instant};
+
+/// A tap of ⌥: pressed and let go within this, no key between.
+const TAP: Duration = Duration::from_millis(300);
+/// The second tap within this of the first.
+const TWICE: Duration = Duration::from_millis(450);
+
+/// Where ⌥ tapped twice stands: when ⌥ alone went down, and when the last tap ended.
+#[derive(Default)]
+pub(super) struct Taps {
+    down: Option<Instant>,
+    tapped: Option<Instant>,
+}
 
 impl Workspace {
-    /// ⌘ (or ⌃⌘) held alone for a moment: the keys of what is on screen show over it, until it is let go (#193).
+    /// The modifiers changed: ⌃ alone over the project's mark, ⌘ over a link or a name, and ⌥ tapped twice showing or
+    /// hiding the keys of what is on screen (#193).
     pub(super) fn modifiers_changed(
         &mut self,
         event: &gpui::ModifiersChangedEvent,
@@ -24,30 +39,31 @@ impl Workspace {
         artoo_ui_kit::marked::held(m.secondary(), window);
         // A name under the pointer in Code's file is underlined while ⌘ is held (#207).
         self.rv().cmd_held(m.platform, cx);
-        let want = match (m.platform, m.control, m.alt || m.shift || m.function) {
-            (true, false, false) => Some(Held::Cmd),
-            (true, true, false) => Some(Held::CtrlCmd),
-            _ => None,
-        };
-        self.held_gen += 1;
-        let Some(held) = want else {
-            if keys::set_held(None) {
-                window.refresh();
-            }
-            return;
-        };
-        let generation = self.held_gen;
-        cx.spawn_in(window, async move |this, cx| {
-            cx.background_executor()
-                .timer(std::time::Duration::from_millis(350))
-                .await;
-            this.update_in(cx, |this, window, _| {
-                if this.held_gen == generation && keys::set_held(Some(held)) {
-                    window.refresh();
+        let alt_alone = m.alt && !(m.platform || m.control || m.shift || m.function);
+        let now = Instant::now();
+        match (alt_alone, self.taps.down.take()) {
+            (true, _) => self.taps.down = Some(now),
+            // Let go soon enough: a tap; the second one soon after the first shows the keys, or hides them.
+            (false, Some(down)) if m.number_of_modifiers() == 0 && now - down < TAP => {
+                match self.taps.tapped.take() {
+                    Some(first) if now - first < TWICE => {
+                        let shown = keys::held().is_some();
+                        if keys::set_held((!shown).then_some(Held::Cmd)) {
+                            window.refresh();
+                        }
+                    }
+                    _ => self.taps.tapped = Some(now),
                 }
-            })
-            .ok();
-        })
-        .detach();
+            }
+            _ => self.taps.tapped = None,
+        }
+    }
+
+    /// A key pressed: no tap of ⌥ goes on across it, and the keys shown go (#193).
+    pub(super) fn key_ends_taps(&mut self, window: &mut gpui::Window) {
+        self.taps = Taps::default();
+        if artoo_ui_kit::keys::set_held(None) {
+            window.refresh();
+        }
     }
 }

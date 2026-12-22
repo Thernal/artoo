@@ -11,7 +11,7 @@ use artoo_core::git::{DiffSettings, FileDiff};
 use artoo_core::rows::{self, FileData, Row};
 use artoo_core::storage::{DiffMode, Settings, ViewOptions};
 use artoo_review_api::Source;
-use artoo_ui_kit::{ISLAND_RADIUS, flat, motion, px, theme};
+use artoo_ui_kit::{ISLAND_RADIUS, motion, px, theme};
 use gpui::{
     App, Context, ListAlignment, ListState, ScrollStrategy, ScrollWheelEvent, Task,
     UniformListScrollHandle, canvas, div, list, prelude::*,
@@ -547,7 +547,7 @@ impl Review {
         let max = self.max_offset();
         let thumb = (!self.options.wrap && max > 0.).then(|| {
             // Its track keeps clear of the island's round bottom corners.
-            let inset = if flat() { 0. } else { ISLAND_RADIUS };
+            let inset = ISLAND_RADIUS;
             let track = (self.body_width.get() - 2. * inset).max(0.);
             let share = track / (track + max);
             let thumb = (track * share).max(32.).min(track);

@@ -1,13 +1,12 @@
-//! The project rail on the window's left edge and the title bar's tabs, the tab's side: drawn by the shell
-//! (`artoo_shell_api::tabs`); a click goes to the window's tabs, a right click opens the project's menu here.
+//! The window's projects, the tab's side (`artoo_shell_api::tabs`): what the project heading the menu lists and steps
+//! through with ⌃ + scroll; a click goes to the window's tabs, a right click opens the project's menu here.
 
 use super::Workspace;
 use super::menu::{Act, Entry};
 use super::shell::TabInfo;
-use crate::storage::Projects;
-use artoo_shell_api::tabs::{self as rail, TabsHost};
+use artoo_shell_api::tabs::TabsHost;
 pub(super) use artoo_ui_kit::monogram::{hue, hue_at, initials, monogram};
-use gpui::{App, Context, IntoElement, Pixels, Point, WeakEntity, Window};
+use gpui::{App, Context, Pixels, Point, WeakEntity, Window};
 use std::rc::Rc;
 
 /// A project's menus' width (The Design's `.wsmenu`).
@@ -66,22 +65,8 @@ impl TabsHost for Host {
 }
 
 impl Workspace {
-    /// The rail; None unless Settings chose it, and in zen.
-    pub(super) fn render_project_rail(
-        &self,
-        cx: &mut Context<Self>,
-    ) -> Option<impl IntoElement + use<>> {
-        // Zen just began: it is drawn on its way out (#56, 16).
-        if super::projects() != Projects::Rail || (self.zen.is_some() && !self.motion.recent("zen"))
-        {
-            return None;
-        }
-        let host = self.tabs_host(cx);
-        Some(rail::rail(self.rail_tabs(cx), host, cx))
-    }
-
-    /// The window's tabs as the rail and the title bar draw them: this one lit while it shows another project's
-    /// pinned page, whose tab is the one on screen (Design round 49).
+    /// The window's tabs as the project's head lists them: this one lit while it shows another project's pinned page,
+    /// whose tab is the one on screen (Design round 49).
     pub(super) fn rail_tabs(&self, cx: &Context<Self>) -> Vec<TabInfo> {
         let mut tabs = self.tabs.borrow().clone();
         if self.visiting.is_some() {
@@ -91,15 +76,6 @@ impl Workspace {
             }
         }
         tabs
-    }
-
-    /// The tabs in the title bar; None unless Settings → Appearance chose Tabs.
-    pub(super) fn render_title_tabs(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
-        if super::projects() != Projects::Tabs {
-            return None;
-        }
-        let host = self.tabs_host(cx);
-        Some(rail::title_tabs(self.rail_tabs(cx), host, cx))
     }
 
     pub(super) fn tabs_host(&self, cx: &mut Context<Self>) -> Rc<dyn TabsHost> {

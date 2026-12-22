@@ -380,13 +380,14 @@ pub(crate) struct TeamSource {
     pub who: String,
     /// What searching it reaches: `Private repositories`.
     pub holds: String,
-    /// Searched; the person can switch it off.
+    /// Searched: added to Sources by the person. An account is not a source by itself (the owner, 2026-12-22).
     pub on: bool,
     pub found: Found,
 }
 
-/// The file of the hosts switched off in Sources: a host a line.
-const SOURCES_OFF: &str = "plugin-sources-off.txt";
+/// The file of the hosts added to Sources, searched for plugins: a host a line. A host signed in to in Accounts is
+/// not searched until it is added here (the owner, 2026-12-22: Accounts and Plugins' hosts are apart).
+const SOURCES_ON: &str = "plugin-sources.txt";
 
 /// Every repository offering a plugin, as the search says them (off the window's thread).
 fn find() -> Result<Vec<Offer>, String> {
@@ -713,13 +714,13 @@ fn may_ask_team() -> bool {
         || std::env::var_os("ARTOO_MR_FIXTURE").is_some()
 }
 
-/// Reads which hosts hold a token (nothing is asked of a host), then searches each that is on, off the window's
+/// Reads which hosts hold a token (nothing is asked of a host), then searches each added to Sources, off the window's
 /// thread. Reads only.
 pub(crate) fn ask_team(cx: &mut App) {
     let Some(team) = artoo_hosts_api::team::get(cx).filter(|_| may_ask_team()) else {
         return;
     };
-    let off: BTreeSet<String> = storage::read(SOURCES_OFF)
+    let on: BTreeSet<String> = storage::read(SOURCES_ON)
         .lines()
         .map(|l| l.trim().to_owned())
         .collect();
@@ -729,15 +730,15 @@ pub(crate) fn ask_team(cx: &mut App) {
             host: h.host.clone(),
             who: h.who.clone(),
             holds: h.holds.clone(),
-            on: !off.contains(&h.host),
-            found: if off.contains(&h.host) {
-                Found::NotAsked
-            } else {
+            on: on.contains(&h.host),
+            found: if on.contains(&h.host) {
                 Found::Asking
+            } else {
+                Found::NotAsked
             },
         })
         .collect();
-    for h in held.into_iter().filter(|h| !off.contains(&h.host)) {
+    for h in held.into_iter().filter(|h| on.contains(&h.host)) {
         search_team(team.clone(), h.host, cx);
     }
 }
@@ -762,7 +763,7 @@ fn search_team(team: std::sync::Arc<dyn artoo_hosts_api::team::Team>, host: Stri
     .detach();
 }
 
-/// A host switched on or off in Sources: kept, and searched when it comes on.
+/// A host added to Sources or taken out: kept, and searched once added.
 pub(crate) fn set_team(host: &str, on: bool, cx: &mut App) {
     let market = cx.global_mut::<Market>();
     let Some(source) = market.team.iter_mut().find(|s| s.host == host) else {
@@ -770,11 +771,11 @@ pub(crate) fn set_team(host: &str, on: bool, cx: &mut App) {
     };
     source.on = on;
     source.found = if on { Found::Asking } else { Found::NotAsked };
-    let off: String = (market.team.iter())
-        .filter(|s| !s.on)
+    let added: String = (market.team.iter())
+        .filter(|s| s.on)
         .map(|s| format!("{}\n", s.host))
         .collect();
-    storage::save(SOURCES_OFF, off);
+    storage::save(SOURCES_ON, added);
     if on && let Some(team) = artoo_hosts_api::team::get(cx).filter(|_| may_ask_team()) {
         search_team(team, host.to_owned(), cx);
     }

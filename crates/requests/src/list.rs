@@ -19,7 +19,7 @@ use artoo_ui_kit::format::{self, plural};
 use artoo_ui_kit::hover::{self, Hover, RowTip};
 use artoo_ui_kit::marked::{self, Marked};
 use artoo_ui_kit::room::Widths;
-use artoo_ui_kit::{ISLAND_RADIUS, discussion, flat, icons, motion, px, theme, words};
+use artoo_ui_kit::{ISLAND_RADIUS, discussion, icons, motion, px, theme, words};
 use gpui::{AnyElement, ClickEvent, Context, Div, FontWeight, SharedString, Task, div, prelude::*};
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -1196,7 +1196,7 @@ fn band(
     acts: &Acts,
 ) -> impl IntoElement + use<> {
     // At the list's top its fill follows the island's round corners.
-    let corner = if flat() { 0. } else { ISLAND_RADIUS - 1. };
+    let corner = ISLAND_RADIUS - 1.;
     let foldable = !look.filtering();
     let acts = acts.clone();
     // Design's approved list (round 66): a chevron, down open and right shut, the name and its count faint — no band.

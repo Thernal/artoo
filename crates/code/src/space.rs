@@ -1385,11 +1385,7 @@ impl CodeSpace {
         // GPUI clips to a rectangle, not to the island's round corners: the strip rounds its own
         // top inside the island's border, the first tab rounds its own corner, and ▾ rounds the other (the
         // developer, 2026-10-23; the owner, 2026-11-26: the first one's colour was cut square).
-        let corner = if artoo_ui_kit::flat() {
-            0.
-        } else {
-            (artoo_ui_kit::ISLAND_RADIUS - 1.).max(0.)
-        };
+        let corner = (artoo_ui_kit::ISLAND_RADIUS - 1.).max(0.);
         let strip = div()
             .id("code-tabs")
             .flex_1()

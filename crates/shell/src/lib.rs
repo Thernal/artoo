@@ -27,9 +27,10 @@ pub fn project_head(
     projects: Vec<artoo_shell_api::tabs::TabInfo>,
     host: std::rc::Rc<dyn artoo_shell_api::title::TitleHost>,
     folded: bool,
+    moving: bool,
     lit: bool,
 ) -> gpui::AnyElement {
-    title::project_head(repo, projects, host, folded, lit)
+    title::project_head(repo, projects, host, folded, moving, lit)
 }
 
 /// Where the project's head opens its menus (under its edge): while the window's menu was opened there, the head is
@@ -48,7 +49,6 @@ pub fn install(cx: &mut gpui::App) {
     }
     provide::<dyn artoo_shell_api::bar::BarRenderer>(Rc::new(bar::Renderer), cx);
     provide::<dyn artoo_shell_api::title::TitleRenderer>(Rc::new(title::Renderer), cx);
-    provide::<dyn artoo_shell_api::tabs::TabsRenderer>(Rc::new(rail::Renderer), cx);
     provide::<dyn artoo_shell_api::tools::ToolsRenderer>(Rc::new(tools::Renderer), cx);
     provide::<dyn artoo_shell_api::spaces::SpacesRenderer>(Rc::new(spaces::Renderer), cx);
     provide::<dyn artoo_shell_api::palette::PaletteRenderer>(Rc::new(palette::Renderer), cx);

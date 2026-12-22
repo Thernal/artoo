@@ -176,8 +176,9 @@ pub fn setting(
 /// What a click on a row's Reset does (`setting_row`).
 pub type Reset = Box<dyn Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static>;
 
-/// A row of Settings (`setting`) with its words as given; one off its default carries a dot before its name and
-/// an undo arrow (`Back to default`) on hover, `reset` what that does (#203). While Settings searches, what was typed is marked in its words and
+/// A row of Settings (`setting`) with its words as given; one off its default shows an undo arrow (`Back to default`)
+/// on hover, `reset` what that does (#203), and no other mark: the row looks the same changed or not (the owner,
+/// 2026-12-22). While Settings searches, what was typed is marked in its words and
 /// a word it answers to beyond them is said under them; a row a door led to is lit, the keyboard's has a ring
 /// (`settings_look`).
 pub fn setting_row(
@@ -219,13 +220,6 @@ pub fn setting_row_to(
         .gap_3()
         .min_h(px(52.))
         .py(px(8.))
-        .children(reset.is_some().then(|| {
-            div()
-                .flex_none()
-                .size(px(6.))
-                .rounded_full()
-                .bg(theme::accent())
-        }))
         .child(
             div()
                 .flex_1()

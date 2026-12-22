@@ -820,10 +820,10 @@ fn read_raw(text: &str, fallback: &str) -> Raw {
     for key in obj.keys() {
         match key.as_str() {
             "name" | "extends" | "colors" | "window" | "code" | "shadows" | "identity" => {}
-            // Islands | Flat is the setting alone (D12).
+            // The panes are always islands: a theme does not change them.
             "islands" => raw
                 .problems
-                .push("“islands” is a setting: Settings → Appearance → Panes".into()),
+                .push("“islands” is not a theme's: the panes are always islands".into()),
             _ => raw.problems.push(format!("Unknown field “{key}”")),
         }
     }
@@ -1291,10 +1291,10 @@ mod tests {
             mine.to_json(false)
                 .contains("\"code.parameter\": \"#d19a66\"")
         );
-        // `islands` is a setting now (D12): the file is told so.
+        // `islands` is no theme's: the panes are always islands, and the file is told so.
         let read = mine.problems.iter().filter(|p| !p.contains(":1 on"));
         assert_eq!(read.count(), 3, "{:?}", mine.problems);
-        assert!(mine.problems.iter().any(|p| p.contains("Settings")));
+        assert!(mine.problems.iter().any(|p| p.contains("always islands")));
         let json = mine.to_json(false);
         assert!(json.contains("\"extends\": \"linear-light\""));
         assert!(!json.contains("islands") && !json.contains("shadows"));

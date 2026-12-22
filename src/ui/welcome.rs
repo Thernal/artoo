@@ -43,11 +43,11 @@ impl Workspace {
         let card = ways
             .iter()
             .find_map(|w| (w.card)(typing, cx).map(|card| (w.icon, card)));
-        // Artoo heads the menu as a project does, where the projects are shown there; alone (no other tab's list to
-        // open), a click on it from a foot's page is the welcome again.
+        // Artoo heads the menu as a project does; alone (no other tab's list to open), a click on it from a foot's page
+        // is the welcome again.
         let tab = cx.weak_entity();
         let alone = self.rail_tabs(cx).len() <= 1;
-        let head = self.project_in_menu().then(|| {
+        let head = {
             let head = self.project_head(false, cx);
             match self.welcome_foot.is_some() && alone {
                 true => {
@@ -63,7 +63,7 @@ impl Workspace {
                 }
                 false => head,
             }
-        });
+        };
         // The menu's foot as a project's: its rows (Plugins), each its page beside the menu (a click on the one lit:
         // the welcome again), then Settings.
         let mut feet: Vec<welcome::Foot> = artoo_shell_api::spaces::feet(cx)
@@ -100,7 +100,7 @@ impl Workspace {
             ways,
             card,
             recent: self.recent.clone(),
-            head,
+            head: Some(head),
             menu: self.layout.menu,
             feet,
         }

@@ -162,8 +162,8 @@ fn page(page: Page, host: Rc<dyn SettingsHost>) -> AnyElement {
         .into_any_element()
 }
 
-/// The column the rows are drawn in (#203).
-const COLUMN: f32 = 640.;
+/// The column the rows are drawn in (#203): a little wider than The Design's 640 (the owner, 2026-12-22).
+const COLUMN: f32 = 720.;
 
 /// The section's title, The Design's `.shead h1`: the display size, semibold, its line 20 high.
 fn heading(text: impl Into<SharedString>) -> impl IntoElement {

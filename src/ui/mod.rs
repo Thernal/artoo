@@ -1,7 +1,7 @@
 //! The Artoo window: branches, versions and commits on the left, the diff on the right.
 
 use artoo_ui_kit::hover::TipOwned;
-pub(crate) use artoo_ui_kit::{apply_ui_zoom, flat, px, ui_zoom};
+pub(crate) use artoo_ui_kit::{apply_ui_zoom, px, ui_zoom};
 mod hover;
 use artoo_ui_kit::format::plural;
 use artoo_ui_kit::{
@@ -276,16 +276,6 @@ actions!(
     ]
 );
 
-/// How several projects show: `storage::Projects::ALL[n]`. With flat panes (`artoo_ui_kit::flat`), the
-/// window-wide part of the settings: every tab and window reads it, set when settings load or change.
-static PROJECTS: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
-
-fn projects() -> storage::Projects {
-    let n = PROJECTS.load(std::sync::atomic::Ordering::Relaxed) as usize;
-    storage::Projects::ALL[n.min(storage::Projects::ALL.len() - 1)]
-}
-
-/// Makes `settings`' window-wide choices the ones every tab draws.
 /// How many times settings.txt has changed on disk since the start, by Artoo or by anyone: your agent edits it from a
 /// comment on a line in Code, and every tab takes a saved change at once (The Design's 110).
 static SETTINGS_WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -294,16 +284,6 @@ static SETTINGS_WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::Atomic
 fn settings_written() -> Option<std::time::SystemTime> {
     let file = artoo_core::platform::data_dir()?.join("settings.txt");
     std::fs::metadata(file).ok()?.modified().ok()
-}
-
-fn share_settings(settings: &Settings) {
-    use std::sync::atomic::Ordering::Relaxed;
-    artoo_ui_kit::set_flat(settings.flat);
-    let n = storage::Projects::ALL
-        .iter()
-        .position(|p| *p == settings.projects)
-        .unwrap_or(0);
-    PROJECTS.store(n as u8, Relaxed);
 }
 
 /// The window root's own commands and Settings' sections, offered before the features': theirs come after them in
@@ -1034,7 +1014,7 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                             continue;
                         }
                         "fold-places" => {
-                            this.layout.fold_places = true;
+                            this.set_fold_places(true);
                             continue;
                         }
                         // Merge requests' root narrowed to the ones you wrote (#72).
@@ -1051,18 +1031,6 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                                 requests.set_scope(requests::Scope::ReviewMe, cx);
                             }
                             this.go_space(spaces::REQUESTS, cx);
-                            continue;
-                        }
-                        "rail-tabs" => {
-                            this.settings.projects = crate::storage::Projects::Tabs;
-                            share_settings(&this.settings);
-                            this.rv().set_settings(this.settings.clone(), cx);
-                            continue;
-                        }
-                        "flat" => {
-                            this.settings.flat = true;
-                            share_settings(&this.settings);
-                            this.rv().set_settings(this.settings.clone(), cx);
                             continue;
                         }
                         "appearance" => {
@@ -1713,8 +1681,6 @@ pub struct Workspace {
     settings_focus: Option<gpui::SharedString>,
     /// The filter is a key pressed (By keys): rows with exactly that key.
     keys_exact: bool,
-    /// Settings → Keyboard lists only the keys the user changed.
-    keys_changed_only: bool,
     /// The part of Settings shown.
     /// The section of Settings on, by its id.
     settings_section: &'static str,
@@ -1822,14 +1788,17 @@ pub struct Workspace {
     /// The pages' area as last drawn, in the design's pixels: what the side panel, the page and a docked tool window
     /// share (#195). 0 before it is drawn.
     pages_width: Rc<std::cell::Cell<f32>>,
+    /// The pages' area once the menu has folded or opened, while it moves: what the side panel's room is measured
+    /// against, so it folds as the menu starts and not half-way (the owner, 2026-12-22).
+    pages_aim: Option<f32>,
     /// Discussions whose open or folded state differs from the default (a resolved one is folded).
     toggled_mr: HashSet<usize>,
     /// Agent comments the reader folded.
     toggled_agent: HashSet<u64>,
     /// The discussion `r`, `x` and ⇧n / ⇧p act on (an index into the request's threads).
     thread_at: Option<usize>,
-    /// The modifiers' changes counted: a held ⌘ shows its keys only if nothing changed for a moment (#193).
-    held_gen: u64,
+    /// ⌥ tapped twice shows the keys of what is on screen (#193): where its taps stand.
+    taps: held::Taps,
     /// A notification opened on a comment: once its line's history is in, an outdated one opens
     /// on the diff since it (request, note).
     since_on_open: Option<(u64, u64)>,
@@ -1976,7 +1945,6 @@ impl Workspace {
         window.focus(&focus, cx);
         let recent = storage::recent_opened();
         let mut settings = Settings::load();
-        share_settings(&settings);
         // The keyboard card greets the very first launch, once (never a check's snapshot).
         let greet = !settings.keys_seen
             && std::env::var_os("ARTOO_SNAPSHOT").is_none()
@@ -2026,7 +1994,6 @@ impl Workspace {
             settings_lit: None,
             settings_focus: None,
             keys_exact: false,
-            keys_changed_only: false,
             pending_link: None,
             visiting: None,
             host_tab: None,
@@ -2069,10 +2036,11 @@ impl Workspace {
             last_tool: None,
             win_width: 1480.,
             pages_width: Rc::default(),
+            pages_aim: None,
             toggled_mr: HashSet::new(),
             toggled_agent: HashSet::new(),
             thread_at: None,
-            held_gen: 0,
+            taps: Default::default(),
             since_on_open: None,
             since_keep: None,
             still_wanted: None,
@@ -2289,8 +2257,8 @@ impl Workspace {
         cx.observe_global::<pinned::Pinned>(|this, cx| this.pinned_changed(cx))
             .detach();
         cx.observe_window_activation(window, |this, window, cx| {
-            // A ⌘ held into ⌘⇥ is let go elsewhere: the helpers leave with the window (#193).
-            this.held_gen += 1;
+            // The window left (⌘⇥): the keys shown and a tap of ⌥ under way go with it (#193).
+            this.taps = Default::default();
             artoo_ui_kit::marked::held(false, window);
             if artoo_ui_kit::keys::set_held(None) {
                 window.refresh();
@@ -2298,6 +2266,11 @@ impl Workspace {
             if window.is_window_active() {
                 this.window_activated(cx);
                 Self::read_keyboard_navigation(window, cx);
+                // Back from System Settings: what macOS now says of Artoo's notifications, so its warning goes once
+                // they are allowed there (the owner, 2026-12-22).
+                if this.settings.system_notifications {
+                    this.read_notices_allowed(cx);
+                }
             } else {
                 this.window_deactivated();
             }
@@ -2310,6 +2283,7 @@ impl Workspace {
         cx.intercept_keystrokes(move |event, window, cx| {
             let press = tab
                 .update(cx, |this, cx| {
+                    this.key_ends_taps(window);
                     this.whole_key(&event.keystroke, cx);
                     this.settings_key(&event.keystroke, window, cx)
                 })
@@ -3417,7 +3391,10 @@ impl Workspace {
     /// folds Changes, which the review keeps) only for a while, and saving that started the next
     /// launch with them hidden when the app was quit in zen (the developer, 2026-10-23).
     pub(super) fn save_layout(&self) {
-        self.layout.save();
+        // The menu's fold as every tab has it, not this tab's copy as it was read.
+        let mut layout = self.layout.clone();
+        layout.fold_places = self.fold_places();
+        layout.save();
     }
 
     /// The side panel is shown on this space (⌘J, kept per space); never in zen.
@@ -4191,11 +4168,10 @@ mod tests {
         assert_eq!(
             titles,
             [
-                "Review",
                 "Appearance",
+                "General",
                 "Keyboard",
                 "Notifications",
-                "Projects",
                 "Accounts",
                 "Agents",
                 "About"

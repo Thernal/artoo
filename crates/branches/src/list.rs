@@ -1003,18 +1003,22 @@ fn branch_preview(
                 .child(crate::key::title("branch-preview-name", b.name.clone())),
         );
     // Its facts as labelled rows, a hairline under each.
+    // A value of several lines keeps its label by its first (a commit's whole message).
     let fact_row = |label: &'static str, value: AnyElement| {
         div()
             .min_h(px(40.))
             .py(px(8.))
             .flex()
-            .items_center()
+            .items_start()
             .border_b_1()
             .border_color(theme::island_border())
             .child(
                 div()
                     .w(px(120.))
+                    .h(px(24.))
                     .flex_none()
+                    .flex()
+                    .items_center()
                     .text_size(px(tokens::FONT_SIZE_BODY))
                     .text_color(theme::faint())
                     .child(label),
@@ -1023,6 +1027,7 @@ fn branch_preview(
                 div()
                     .flex_1()
                     .min_w_0()
+                    .min_h(px(24.))
                     .flex()
                     .items_center()
                     .gap(px(8.))
@@ -1057,30 +1062,53 @@ fn branch_preview(
                 .into_any_element(),
         ));
     }
+    // The tip's code, who and when on its first line, then its whole message on the lines under it: a fact that
+    // seldom changes, read whole, never cut (the owner, 2026-12-22).
     if let Some(f) = fact {
+        let message = match f.message.is_empty() {
+            true => f.summary.clone(),
+            false => f.message.clone(),
+        };
         rows.push(fact_row(
             "Last commit",
             div()
+                .flex_1()
                 .min_w_0()
                 .flex()
-                .items_center()
-                .gap(px(8.))
-                .child(discussion::avatar(&f.author, false, 18.))
-                .child(div().min_w_0().cut_in_tip().child(f.summary.clone()))
+                .flex_col()
+                .gap(px(4.))
                 .child(
                     div()
-                        .flex_none()
-                        .font_family(theme::code_font())
-                        .text_size(px(12.))
-                        .text_color(theme::faint())
-                        .child(format::short(b.tip)),
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(
+                            div()
+                                .flex_none()
+                                .font_family(theme::code_font())
+                                .text_size(px(12.))
+                                .text_color(theme::muted())
+                                .child(format::short(b.tip)),
+                        )
+                        .child(discussion::avatar(&f.author, false, 18.))
+                        .child(
+                            div()
+                                .flex_none()
+                                .text_size(px(12.))
+                                .text_color(theme::faint())
+                                .child(format::short_ago(f.time)),
+                        ),
                 )
                 .child(
                     div()
-                        .flex_none()
-                        .text_size(px(12.))
-                        .text_color(theme::faint())
-                        .child(format::short_ago(f.time)),
+                        .min_w_0()
+                        .whitespace_normal()
+                        .line_height(px(19.))
+                        .children(
+                            message
+                                .lines()
+                                .map(|l| div().min_h(px(19.)).child(l.to_owned())),
+                        ),
                 )
                 .into_any_element(),
         ));

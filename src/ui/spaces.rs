@@ -884,7 +884,7 @@ impl Workspace {
                 width: self.layout.menu,
                 edge: (!self.menu_folded())
                     .then(|| self.handle(super::Split::Menu, cx).into_any_element()),
-                moving: self.motion.recent("places-fold"),
+                moving: self.motion.recent("places-fold") || self.motion.recent("peek"),
                 here: self.space().filter(|_| self.visiting.is_none()),
                 rows,
                 foot,
@@ -907,62 +907,70 @@ impl Workspace {
             host,
             cx,
         );
-        if !peeks {
-            return Some(menu);
-        }
-        // Over the page while open, and while it folds back.
-        let over = peeking || self.motion.recent("places-fold");
-        // The Design's peek is the whole menu, its project's head open at its top, over the folded mark too: 4 higher
-        // than the open menu's, its places where the open menu's are.
-        let head = (over && self.project_in_menu() && self.zen.is_none()).then(|| {
-            div()
-                .mt(px(-4.))
-                .mb(px(4.))
-                .child(self.project_head(false, cx))
-                .into_any_element()
-        });
+        // Over the page while open, and while it folds back; ⌘B folds it in its column, not over the page. The column
+        // is the same element either way, so the menu's own motion goes on across a fold (the owner, 2026-12-22).
+        let over = peeks && (peeking || self.motion.recent("peek"));
+        // The Design's peek is the whole menu, its project's head open at its top, over the folded mark too. It grows
+        // out of the folded column and folds back into it: each glyph and the head's mark stay where they stand, the
+        // words fade, its ground widens with its shadow (the owner, 2026-12-22: simple, and nothing jumps).
+        let head = (over && self.zen.is_none()).then(|| self.project_head(false, cx));
         let raised = head.is_some();
+        let open = (PEEK_IN + self.layout.menu + 1.).max(PEEK_WIDE);
+        let shut = PEEK_IN + super::narrow::MENU_ICONS;
         Some(
             div()
                 .id("menu-peek")
                 .relative()
                 .flex_none()
                 .flex()
-                .w(px(super::narrow::MENU_ICONS))
-                .on_hover(cx.listener(|this, over: &bool, _, cx| this.peek_hover(true, *over, cx)))
+                .when(over, |s| s.w(px(super::narrow::MENU_ICONS)))
+                .when(peeks, |s| {
+                    s.on_hover(
+                        cx.listener(|this, over: &bool, _, cx| this.peek_hover(true, *over, cx)),
+                    )
+                })
                 .child(match over {
-                    true => gpui::deferred(
+                    true => gpui::deferred(super::motion::toward(
                         div()
                             .id("menu-peek-panel")
                             .absolute()
-                            // The Design's `.peek`: 6 from the window's left, 42 from its top, 236 wide, on the
-                            // raised ground with the floating ring and a shadow to its right; its rows 10 in (the
-                            // owner, 2026-12-19). The ring is inside the box here, a pixel out there.
-                            .top(px(if raised { -39. } else { 0. }))
+                            // Its ring a pixel out of the folded column's rows, which stand where they stood; its
+                            // top over the head, the head's row where the folded one is.
+                            .top(px(if raised { -PEEK_HEAD } else { -1. }))
                             .bottom_0()
-                            .left(px(-3.))
-                            .w(px(238.))
-                            .pl(px(8.))
+                            .left(px(-PEEK_IN))
+                            .pl(px(PEEK_IN - 1.))
                             .flex()
                             .flex_col()
                             .bg(theme::panel())
                             .rounded(px(10.))
                             .border_1()
                             .border_color(theme::float_ring())
-                            .shadow(vec![gpui::BoxShadow {
-                                color: theme::scrim().into(),
-                                offset: gpui::point(px(16.), px(0.)),
-                                blur_radius: px(44.),
-                                spread_radius: px(0.),
-                                inset: false,
-                            }])
                             .overflow_hidden()
                             .on_hover(cx.listener(|this, over: &bool, _, cx| {
                                 this.peek_hover(false, *over, cx)
                             }))
                             .children(head)
                             .child(div().flex_1().min_h_0().flex().child(menu)),
-                    )
+                        "menu-peek-panel",
+                        peeking,
+                        true,
+                        super::motion::BASE,
+                        move |panel, v| {
+                            panel.w(px(super::motion::mix(shut, open, v))).shadow(vec![
+                                gpui::BoxShadow {
+                                    color: gpui::Hsla {
+                                        a: gpui::Hsla::from(theme::scrim()).a * v,
+                                        ..theme::scrim().into()
+                                    },
+                                    offset: gpui::point(px(16.), px(0.)),
+                                    blur_radius: px(44.),
+                                    spread_radius: px(0.),
+                                    inset: false,
+                                },
+                            ])
+                        },
+                    ))
                     .with_priority(1)
                     .into_any_element(),
                     false => menu,
@@ -971,6 +979,14 @@ impl Workspace {
         )
     }
 }
+
+/// How far left of the folded column the peek's ground starts (its ring included): its rows 8 in from its edge.
+const PEEK_IN: f32 = 6.;
+/// How far over the menu's column the peek's top goes: to the project's head, the head's row where the folded one is
+/// (its room 52, the ring 1).
+const PEEK_HEAD: f32 = 53.;
+/// The peek's width open, at least (The Design's `.peek`, 236 and its ring).
+const PEEK_WIDE: f32 = 238.;
 
 /// What a row under a space is.
 #[derive(Clone)]

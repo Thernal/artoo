@@ -124,6 +124,10 @@ const GROUPS: &[Group] = &[
             ("⇧⌘M", "new merge request"),
             ("⌥⌘O ⌥⌘R", "the file or folder in its app · in Finder"),
             ("?", "this card"),
+            (
+                "⌥ ⌥",
+                "tapped twice: the keys of what is on screen, until the next key",
+            ),
         ],
     ),
 ];

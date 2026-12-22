@@ -14,9 +14,10 @@ pub use artoo_branches_api::BranchRow;
 /// A branch, as its row and preview say it.
 #[derive(Clone)]
 pub struct Fact {
-    /// When its tip was committed, its subject and who wrote it.
+    /// When its tip was committed, its subject, its whole message and who wrote it.
     pub time: i64,
     pub summary: String,
+    pub message: String,
     pub author: String,
     /// The main line and how far from it: (name, ahead, behind); none for the main line itself.
     pub against: Option<(String, usize, usize)>,
@@ -162,6 +163,7 @@ impl History {
                             let fact = Fact {
                                 time: commit.time,
                                 summary: commit.summary,
+                                message: commit.message.trim().to_owned(),
                                 author: commit.author,
                                 against,
                                 tracks: (b.kind == RefKind::Local)

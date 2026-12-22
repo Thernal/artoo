@@ -1401,8 +1401,9 @@ impl Page {
             format!("{start}…{end}")
         }
         let market = cx.global::<Market>();
-        // Design round 91 C2: one line a source; GitHub's public repositories always, ticked; a host you signed in to
-        // with a red bin in its switch's place, which takes it out of Sources (kept off; Search it again brings it back).
+        // Design round 91 C2: one line a source; GitHub's public repositories always, ticked; a host added with a red
+        // bin, which takes it out of Sources. A host signed in to is offered under them, not searched until added
+        // (the owner, 2026-12-22: Accounts and Plugins' hosts are apart).
         let mut items = vec![
             MenuItem::new("Public on GitHub", |_, _| {})
                 .icon("globe")
@@ -1428,7 +1429,7 @@ impl Page {
         let gone: Vec<MenuItem> = (market.team.iter().filter(|s| !s.on))
             .map(|s| {
                 let host = s.host.clone();
-                MenuItem::new(format!("Search {} again", s.host), move |_, cx| {
+                MenuItem::new(format!("Search {}", middle(&s.host, 26)), move |_, cx| {
                     market::set_team(&host, true, cx)
                 })
                 .icon("plus")

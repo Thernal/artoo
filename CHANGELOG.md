@@ -6,6 +6,29 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **One way to show projects.** The project heads the menu, a click lists the others and ⌃ + scroll steps through
+  them; the project rail, the title bar's tabs and Settings' "Show projects as" are gone, and so is Panes: the window's
+  panes are always islands.
+- **⌘B keeps its choice across projects.** The menu folded or open is the same in every tab, so switching to another
+  project no longer folds it.
+- **⌘B morphs.** Folded, the menu is the open one narrowed: every row, glyph and the project's mark stay where they
+  stand, at the same size, and only the words fade; the rows are as far apart folded and open. The side panel that
+  folds for room as the menu opens now folds as it starts, so the page goes straight to where it ends.
+- **A hover on the folded menu opens it** over the page, as the default (Settings → Appearance can still make it name
+  the glyph): the menu grows out of its folded column, its glyphs in place, and folds back into it.
+- **The keys on screen come up on ⌥ tapped twice,** not on a held ⌘, so a slow ⌘B no longer shows them; they stay
+  until the next key.
+- **Settings.** Appearance comes first; Review and Projects are one page, General; the page is a little wider; a
+  changed setting shows no dot (its undo arrow is still there on a hover), and Keyboard has no "Changed only". "Open
+  files in" shows only when more than one editor is found. System notifications' warning goes as soon as macOS allows
+  them and you come back to Artoo.
+- **Create theme** is a row of Appearance's Theme card again: the theme in force opens in the editor, as a copy of
+  your own for a built-in one.
+- **Plugins' hosts are apart from Accounts.** A host you sign in to is no longer searched for plugins by itself: add it
+  under Plugins' Sources ("Search gitlab.example.com").
+- **A branch's last commit** says its code first, then who and when, then its whole message on the lines under it,
+  never cut.
+
 - **The welcome in the app's own frame.** With no repository open, the menu heads Artoo with its mark, then the
   repositories opened lately (where each is and its day on a hover) and Settings; the page says "No repository open"
   with Open, Clone and Connect, and a way's card opens where the buttons stood. Plugins is in that menu too, its page

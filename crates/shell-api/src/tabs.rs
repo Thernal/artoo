@@ -1,9 +1,7 @@
-//! The window's tabs' contract (Design flow 02, #49): what a window's tabs show of each tab, and how the frame draws
-//! them — the project rail on the window's left edge, or the tabs in the title bar (D12, X10). What a click does is
-//! the tab's (`TabsHost`).
+//! The window's tabs' contract (Design flow 02, #49): what the project heading the menu knows of each tab (its list,
+//! ⌃ + scroll), and what a click on one does, the tab's (`TabsHost`). A tab is a project open in the window.
 
-use crate::render;
-use gpui::{AnyElement, App, Pixels, Point, Window, div, prelude::*};
+use gpui::{App, Pixels, Point, Window};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -18,7 +16,7 @@ pub struct TabInfo {
     pub active: bool,
     /// The repository, for Reveal in Finder and a new window.
     pub root: Option<PathBuf>,
-    /// Its unread notifications, counted on the rail.
+    /// Its unread notifications.
     pub unread: usize,
     /// The host its repository is kept on (`gitlab.example.com`): the projects' menu says it under the name.
     pub host: Option<String>,
@@ -36,26 +34,4 @@ pub trait TabsHost {
     fn menu(&self, ix: usize, at: Point<Pixels>, window: &mut Window, cx: &mut App);
     /// +: a repository to open.
     fn add(&self, window: &mut Window, cx: &mut App);
-}
-
-/// Draws the window's tabs: the frame's.
-pub trait TabsRenderer {
-    fn rail(&self, tabs: Vec<TabInfo>, host: Rc<dyn TabsHost>) -> AnyElement;
-    fn title_tabs(&self, tabs: Vec<TabInfo>, host: Rc<dyn TabsHost>) -> AnyElement;
-}
-
-/// The project rail, drawn by the frame installed.
-pub fn rail(tabs: Vec<TabInfo>, host: Rc<dyn TabsHost>, cx: &App) -> AnyElement {
-    match render::renderer::<dyn TabsRenderer>(cx) {
-        Some(renderer) => renderer.rail(tabs, host),
-        None => div().into_any_element(),
-    }
-}
-
-/// The tabs in the title bar, drawn by the frame installed.
-pub fn title_tabs(tabs: Vec<TabInfo>, host: Rc<dyn TabsHost>, cx: &App) -> AnyElement {
-    match render::renderer::<dyn TabsRenderer>(cx) {
-        Some(renderer) => renderer.title_tabs(tabs, host),
-        None => div().into_any_element(),
-    }
 }

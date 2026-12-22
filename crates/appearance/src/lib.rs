@@ -28,7 +28,7 @@ pub fn install(cx: &mut App) {
             id: SECTION,
             title: "Appearance",
             icon: "palette",
-            order: 20,
+            order: 5,
         },
     );
     // What Settings' search and ⌘K find here (#203).

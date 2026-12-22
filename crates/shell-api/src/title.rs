@@ -11,12 +11,6 @@ use std::rc::Rc;
 pub struct TitleBar {
     /// A repository is open: the menu's fold and search are drawn.
     pub open: bool,
-    /// The project's name, after its mark; None in Tabs mode, where the tabs take its place (D21).
-    pub project: Option<String>,
-    /// The window's projects in the rail's order, the one on screen `active`: ⌃ + scroll over the mark steps through
-    /// them, ⌃ held shows its neighbours, a click lists them (Design round 66 B1, B2). Empty in Tabs mode.
-    pub projects: Vec<crate::tabs::TabInfo>,
-    pub tabs: Option<AnyElement>,
     /// The menu of spaces is folded to icons.
     pub folded: bool,
     /// Narrow: search is its icon (#80).

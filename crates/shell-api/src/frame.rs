@@ -3,7 +3,7 @@
 //! What fills them, and where a pane's width is kept, are the tab's; the frame draws them.
 
 use crate::render;
-use artoo_ui_kit::{GAP, flat};
+use artoo_ui_kit::GAP;
 use gpui::{AnyElement, App, CursorStyle, MouseDownEvent, Pixels, Point, Window, div, prelude::*};
 use std::rc::Rc;
 
@@ -102,21 +102,14 @@ impl Drag {
 }
 
 /// How wide a split's handle is: inside the page's panel (`Split::inside`) the rule between two panes; between
-/// panels the gap between them, a thin line when flat. A pane that slides in and out is its width and its
-/// handle, so nothing of it stays at the end.
+/// panels the gap between them. A pane that slides in and out is its width and its handle, so nothing of it stays at
+/// the end.
 pub fn handle_width(split: Split) -> f32 {
-    if split.inside() {
-        1.
-    } else if flat() {
-        3.
-    } else {
-        GAP
-    }
+    if split.inside() { 1. } else { GAP }
 }
 
 /// The row under the title bar, a repository open.
 pub struct Body {
-    pub rail: Option<AnyElement>,
     pub spaces: Option<AnyElement>,
     /// The page of the space on screen (#71).
     pub page: AnyElement,

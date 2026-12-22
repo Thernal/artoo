@@ -115,10 +115,9 @@ impl Workspace {
 
     // ---- rendering -----------------------------------------------------------------------
 
-    /// The project heading the page's path, in Design's Menu mode (the project at the menu's head): its name, a click
-    /// its list of projects.
+    /// The project heading the page's path, as it heads the menu: its name, a click its list of projects.
     pub(super) fn project_crumb(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
-        let root = self.root.as_deref().filter(|_| self.project_in_menu())?;
+        let root = self.root.as_deref()?;
         let name = crate::labels::project_name(root);
         let list = cx.weak_entity();
         Some(
@@ -144,29 +143,13 @@ impl Workspace {
         path_at: f32,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        // In Tabs mode the tabs take the project's place (D21).
-        let tabs = self.render_title_tabs(cx);
         // Design's: the project heads the menu (`render_menu_column`), the header's path starting with its name.
-        let in_menu = self.project_in_menu();
-        // The window's projects for the mark's ⌃ + scroll and its list; the tabs are them in Tabs mode.
-        let projects = match tabs {
-            None if !in_menu => self.rail_tabs(cx),
-            _ => Vec::new(),
-        };
-        let project = (tabs.is_none() && !in_menu).then(|| {
-            self.root
-                .as_deref()
-                .map_or_else(|| "Artoo".to_owned(), crate::labels::project_name)
-        });
         let mut items: Vec<gpui::AnyElement> = self.bar_items(cx);
         items.extend(self.render_fetch(cx));
         items.extend(self.render_status(cx).map(IntoElement::into_any_element));
         title::title_bar(
             title::TitleBar {
                 open: self.root.is_some(),
-                project,
-                projects,
-                tabs,
                 folded: self.menu_folded(),
                 compact: self.compact(),
                 items,
@@ -182,11 +165,6 @@ impl Workspace {
 }
 
 impl Workspace {
-    /// The projects are shown as Design draws them: the project heading the menu, neither a rail nor tabs.
-    pub(super) fn project_in_menu(&self) -> bool {
-        super::projects() == crate::storage::Projects::Menu
-    }
-
     /// The menu of spaces, the project heading it when it is shown there (Design's `.ws`; folded, its mark alone).
     pub(super) fn render_menu_column(
         &self,
@@ -194,7 +172,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Option<gpui::AnyElement> {
         let spaces = spaces?;
-        if !self.project_in_menu() || self.zen.is_some() {
+        if self.zen.is_some() {
             return Some(spaces);
         }
         let folded = self.menu_folded();
@@ -212,8 +190,8 @@ impl Workspace {
 }
 
 impl Workspace {
-    /// The project heading the menu, in its room: open, The Design's head 12 under the title bar and the first place 14
-    /// under it (the list's own 4 in); folded, its mark.
+    /// The project heading the menu, in its room: The Design's head under the title bar and the first place 14 under it
+    /// (the list's own 4 in), folded or open; folded, its mark alone where it stood, its row a folded row's square.
     pub(super) fn project_head(&self, folded: bool, cx: &mut Context<Self>) -> gpui::AnyElement {
         let repo = self
             .root
@@ -221,21 +199,30 @@ impl Workspace {
             .map_or_else(|| "Artoo".to_owned(), crate::labels::project_name);
         let lit = (self.ctx_menu.read(cx).opened_at())
             .is_some_and(|at| Some(at) == artoo_shell::head_menu_at());
+        let moving = self.motion.recent("places-fold") || self.motion.recent("peek");
         let head = artoo_shell::project_head(
             repo,
             self.rail_tabs(cx),
             Rc::new(TitleGlue(cx.weak_entity())),
             folded,
+            moving,
             lit,
         );
-        div()
-            .flex_none()
-            .flex()
-            .pl(px(2.))
-            .pt(px(if folded { 2. } else { 12. }))
-            .pb(px(if folded { 6. } else { 10. }))
-            .child(head)
-            .into_any_element()
+        // Its end moves with the menu's: the folded row's square (44 = 2 + 32 + 10), the column's edge open.
+        super::motion::toward(
+            div()
+                .flex_none()
+                .flex()
+                .pl(px(2.))
+                .pt(px(11.))
+                .pb(px(9.))
+                .child(head),
+            "menu-head-end",
+            !folded,
+            moving,
+            super::motion::BASE,
+            |head, v| head.pr(px(super::motion::mix(10., 0., v))),
+        )
     }
 }
 
@@ -873,7 +860,6 @@ impl Render for Workspace {
                 // A foot's page (Plugins) beside the welcome's menu, as a project's beside its menu.
                 None if self.welcome_foot.is_some() => frame::body(
                     frame::Body {
-                        rail: None,
                         spaces: Some(self.render_welcome_menu(cx)),
                         page: self.render_page_row(page_bar, None, cx),
                         stripe_gap: None,
@@ -886,15 +872,6 @@ impl Render for Workspace {
                 None => self.render_welcome(cx).into_any_element(),
                 Some(_) => frame::body(
                     frame::Body {
-                        rail: match &host {
-                            Some(host) => host.update(cx, |host, cx| {
-                                host.render_project_rail(cx)
-                                    .map(IntoElement::into_any_element)
-                            }),
-                            None => self
-                                .render_project_rail(cx)
-                                .map(IntoElement::into_any_element),
-                        },
                         spaces: match &host {
                             Some(host) => {
                                 let (me, lent) = (cx.entity_id(), self.lend_rows(cx));

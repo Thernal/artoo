@@ -173,6 +173,7 @@ impl Appearance {
             [
                 self.render_theme_row(cx),
                 self.render_code_row(cx),
+                self.render_create_row(&window, cx),
                 div()
                     .px(px(16.))
                     .py(px(12.))
@@ -202,6 +203,22 @@ impl Appearance {
         };
         let picker = self.theme_picker("theme-pick", Some(&window), label, (lists::THEMES, 0), cx);
         setting("Theme", "", picker).into_any_element()
+    }
+
+    /// Create theme: the theme in force in the editor, as a copy of yours (a built-in one's) or itself (one of yours),
+    /// every colour there to change (the owner, 2026-12-22: the editor was out of sight, behind a pencil in the list).
+    fn render_create_row(&self, window: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let (id, mine) = (window.id.clone(), yours(window));
+        let button = small_button(
+            "theme-create",
+            if mine { "Edit theme" } else { "Create theme" },
+        )
+        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.start_edit(&id, cx)));
+        let says = match mine {
+            true => format!("{}: its colours, its code's, what it extends", window.label),
+            false => format!("A theme of your own, from {}", window.label),
+        };
+        setting("Your theme", says, button).into_any_element()
     }
 
     /// The Code theme row: the code's theme, or the window's, opening its list (here, and Settings' search, #203).

@@ -74,24 +74,13 @@ pub fn apply_ui_zoom(percent: u16, window: &mut gpui::Window) {
     window.set_rem_size(gpui::px(16. * f32::from(percent) / 100.));
 }
 
-/// Flat panes (Settings → Appearance): hairlines, no gaps, square corners. Window-wide, like the interface
-/// size: every tab and window reads it.
-pub fn flat() -> bool {
-    FLAT.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-/// Makes panes flat or islands, for every tab and window; set when settings load or change.
-pub fn set_flat(on: bool) {
-    FLAT.store(on, std::sync::atomic::Ordering::Relaxed);
-}
-
 /// Space between panels on the window's background (the page's, the tool window's); the outer handles live in it.
-/// Flat panels have none (`gap`). Panes inside a panel have a rule instead (`pane_rule`). `--space-8`
+/// Panes inside a panel have a rule instead (`pane_rule`). `--space-8`
 pub const GAP: f32 = tokens::SPACE_8;
 
-/// The space between panels: `GAP` for islands, none when flat.
+/// The space between panels: always `GAP`, panes being islands (the owner, 2026-12-22: no flat panes).
 pub fn gap() -> f32 {
-    if flat() { 0. } else { GAP }
+    GAP
 }
 
 /// A pane inside a panel (Design's one panel, round 67): clear on the panel's colour, with no edge: which pane has the
@@ -111,24 +100,24 @@ pub fn island_ring() -> gpui::Div {
         .top_0()
         .left_0()
         .size_full()
-        .rounded(px(if flat() { 0. } else { ISLAND_RADIUS }))
+        .rounded(px(ISLAND_RADIUS))
         .border_1()
         .border_color(theme::island_border())
 }
 
 /// A panel on the window's background (Design's `.main`): the page with its header and panes, the tool window,
-/// Settings. Rounded and lifted; square and flush when panes are flat.
+/// Settings. Rounded and lifted.
 pub fn island_frame() -> gpui::Div {
-    use gpui::{Styled, div, prelude::FluentBuilder};
+    use gpui::{Styled, div};
     div()
         .flex()
         .flex_col()
         .overflow_hidden()
-        .rounded(px(if flat() { 0. } else { ISLAND_RADIUS }))
+        .rounded(px(ISLAND_RADIUS))
         .border_1()
         .border_color(theme::island_border())
         .bg(theme::panel())
-        .when(!flat(), |d| d.shadow(theme::shadow(2)))
+        .shadow(theme::shadow(2))
 }
 
 /// The rule between two panes of a panel: across (under a header) or, `upright`, down between two side by side.
@@ -172,8 +161,6 @@ pub fn row(id: impl Into<gpui::ElementId>, selected: bool) -> gpui::Stateful<gpu
         .when(selected, |s| s.bg(theme::selected()))
         .when(!selected, |s| s.hover(|s| s.bg(theme::hover())))
 }
-
-static FLAT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The interface size, in percent; read by `px`.
 static UI_ZOOM: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(100);

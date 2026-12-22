@@ -1,11 +1,11 @@
 //! Set up's parts the tab offers (#143 B; the page is the shell's, `artoo_shell_api::setup`): Keys — the keymaps to
 //! start from, then the keys that matter by group — and Look — Appearance's rows' short form (the window themes'
-//! cards across the row), Panes, the faces and the sizes. Each is its Settings section at its shortest, drawn by the same code (`key_presets`, `panes_chips`,
-//! `font_rows`, `settings::Rows::short`): what is set here is set there. Agents is the agents' part.
+//! cards across the row), the faces and the sizes. Each is its Settings section at its shortest, drawn by the same
+//! code (`key_presets`, `font_rows`, `settings::Rows::short`): what is set here is set there. Agents is the agents'
+//! part.
 
 use super::keymap::Keymap;
 use super::keys::{self, On};
-use super::settings::item;
 use super::{ROW_RADIUS, Workspace, px, theme};
 use artoo_shell_api::setup::{Part, SetUp};
 use gpui::{AnyElement, App, Context, WeakEntity, div, prelude::*};
@@ -165,7 +165,7 @@ impl Workspace {
         }
     }
 
-    /// Look's state other than the first: a theme, code colours, faces, a size, flat panes.
+    /// Look's state other than the first: a theme, code colours, faces, a size.
     fn look_changed(&self) -> bool {
         let choice = theme::choice();
         choice.window != theme::SYSTEM
@@ -173,7 +173,6 @@ impl Workspace {
             || theme::faces() != theme::Faces::default()
             || self.settings.ui_zoom != 100
             || self.settings.zoom != 100
-            || self.settings.flat != artoo_core::storage::Settings::default().flat
     }
 
     /// Keys: the keymaps to start from, then the keys that matter by group — a mark and
@@ -277,8 +276,8 @@ impl Workspace {
             .into_any_element()
     }
 
-    /// Look: what Appearance's owner draws of it (the window themes as cards across the row), then Panes — Flat for
-    /// someone new —, the faces and the sizes.
+    /// Look: what Appearance's owner draws of it (the window themes as cards across the row), then the faces and the
+    /// sizes.
     fn render_setup_look(&self, cx: &mut Context<Self>) -> AnyElement {
         div()
             .flex()
@@ -288,11 +287,6 @@ impl Workspace {
                     .into_iter()
                     .filter_map(|r| r.short),
             )
-            .child(item(
-                "Panes",
-                "Islands float with gaps; flat ones touch.",
-                self.panes_chips(cx),
-            ))
             .children(self.font_rows(true, cx))
             .into_any_element()
     }
