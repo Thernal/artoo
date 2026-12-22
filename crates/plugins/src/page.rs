@@ -919,20 +919,38 @@ fn small_button(
         .justify_center()
 }
 
+/// A state where a row's button stands (`Installed`, `No build`): its words on a button that cannot be pressed.
+fn state_button(id: impl Into<gpui::ElementId>, label: &str) -> gpui::Stateful<gpui::Div> {
+    use components::{Kind, Size};
+    components::button_off(id, Kind::Outlined, Size::Row)
+        .min_w(px(72.))
+        .justify_center()
+        .child(artoo_ui_kit::words::say(label).into_owned())
+}
+
 impl Page {
-    /// A row (P3): mark, name and author, what it does; at the right, the stars over the action.
+    /// A row (P3): mark, name, what it does and who made it; at the right, the action over its stars.
     fn row(&self, n: usize, item: &Item, picked: bool, cx: &mut Context<Self>) -> AnyElement {
         let act = act_of(item, cx);
         let dim = matches!(act, Act::Switch(false, _));
         let (clicked, menu, acted) = (item.clone(), item.clone(), item.clone());
         let action: Option<AnyElement> = match &act {
+            // Install the accent's, the one thing a row is for (the owner, 2026-12-22).
             Act::Install => Some(
-                small_button(("plugin-install", n), "Install", false)
-                    .on_click(cx.listener(move |p, _: &ClickEvent, _, cx| {
-                        cx.stop_propagation();
-                        p.act(&acted, true, cx)
-                    }))
-                    .into_any_element(),
+                components::button_with(
+                    ("plugin-install", n),
+                    components::Kind::Primary,
+                    components::Size::Row,
+                    None,
+                    "Install",
+                )
+                .min_w(px(72.))
+                .justify_center()
+                .on_click(cx.listener(move |p, _: &ClickEvent, _, cx| {
+                    cx.stop_propagation();
+                    p.act(&acted, true, cx)
+                }))
+                .into_any_element(),
             ),
             Act::TryAgain(why) => Some(
                 small_button(("plugin-again", n), "Try again", false)
@@ -953,39 +971,29 @@ impl Page {
                     .into_any_element(),
             ),
             Act::Progress => Some(progress()),
-            // The accent's, as Design's restart (round 91, C4).
-            Act::Restart => Some(state_glyph(
-                ("plugin-state", n),
-                "refresh-cw",
-                theme::accent(),
-                "Restart to finish",
-                Some(format!(
-                    "Restart Artoo, in the bar above, turns {} on",
-                    item.name
-                )),
-            )),
-            // An amber glyph for its button, its words on hover (Design round 74 B3).
-            Act::NoBuild => Some(state_glyph(
-                ("plugin-state", n),
-                "triangle-alert",
-                theme::warning(),
-                "No build for this Artoo yet",
-                None,
-            )),
-            Act::Installed => Some(state_glyph(
-                ("plugin-state", n),
-                "check",
-                theme::muted(),
-                "Installed",
-                None,
-            )),
-            Act::NotLoaded => Some(state_glyph(
-                ("plugin-state", n),
-                "triangle-alert",
-                theme::warning(),
-                "Not loaded",
-                Some("The reason is on its page".to_owned()),
-            )),
+            // A state is said in words on a button that cannot be pressed, in its place (the owner, 2026-12-22): no
+            // glyph for it.
+            Act::Restart => Some(
+                state_button(("plugin-state", n), "Restart")
+                    .tip(format!(
+                        "Restart Artoo, in the bar above, turns {} on",
+                        item.name
+                    ))
+                    .into_any_element(),
+            ),
+            Act::NoBuild => Some(
+                state_button(("plugin-state", n), "No build")
+                    .tip("No build for this Artoo yet")
+                    .into_any_element(),
+            ),
+            Act::Installed => {
+                Some(state_button(("plugin-state", n), "Installed").into_any_element())
+            }
+            Act::NotLoaded => Some(
+                state_button(("plugin-state", n), "Not loaded")
+                    .tip("Not loaded: the reason is on its page")
+                    .into_any_element(),
+            ),
             Act::Switch(on, said) => Some(
                 div()
                     .flex()
@@ -1084,19 +1092,6 @@ impl Page {
                                             .text_color(theme::text())
                                             .child(item.name.clone()),
                                     )
-                                    .when(!item.author.is_empty(), |s| {
-                                        s.child(
-                                            hover::cut(
-                                                ("plugin-row-author", n),
-                                                item.author.clone(),
-                                            )
-                                            .min_w_0()
-                                            .text_size(px(11.))
-                                            .text_color(theme::faint()),
-                                        )
-                                    })
-                                    .children(stars)
-                                    .children(lock)
                                     .when(
                                         matches!(&item.plugin, Some(p) if p.origin == Origin::Env),
                                         |s| s.child(tag("dev", theme::agent())),
@@ -1109,16 +1104,29 @@ impl Page {
                                         .text_color(theme::muted())
                                         .when(item.folder, |s| s.font_family(theme::code_font())),
                                 )
+                            })
+                            // Who made it, on a line of its own (the owner, 2026-12-22).
+                            .when(!item.author.is_empty(), |s| {
+                                s.child(
+                                    hover::cut(("plugin-row-author", n), item.author.clone())
+                                        .text_size(px(11.))
+                                        .text_color(theme::faint()),
+                                )
                             }),
                     )
-                    .when(action.is_some(), |s| {
+                    // The action, its stars (or the lock) under it (the owner, 2026-12-22).
+                    .when(action.is_some() || stars.is_some() || lock.is_some(), |s| {
                         s.child(
                             div()
                                 .flex_none()
-                                .w(px(72.))
+                                .min_w(px(72.))
                                 .flex()
-                                .justify_end()
-                                .children(action),
+                                .flex_col()
+                                .items_end()
+                                .gap(px(6.))
+                                .children(action)
+                                .children(stars)
+                                .children(lock),
                         )
                     })
                     .tip(tip)
@@ -1518,9 +1526,10 @@ impl Page {
                         .on_click(move |_: &ClickEvent, _, cx| cx.open_url(&url)),
                 )
         });
+        // The button at the head's middle, as The Design's 234 (the owner, 2026-12-22).
         let head = div()
             .flex()
-            .items_start()
+            .items_center()
             .gap(px(14.))
             .child(mark(item, 48.))
             .child(
@@ -1792,9 +1801,19 @@ impl Page {
         let built = match got.map(|d| &d.build) {
             _ if item.plugin.is_some() => None,
             // A glyph, its words on hover (Design round 74 B2, B3).
+            // In a box of its colour's tint, as The Design's 234 draws it.
             Some(Build::Ready { .. }) => Some(
                 div()
                     .id("plugin-built")
+                    .size(px(22.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(6.))
+                    .bg(gpui::Rgba {
+                        a: 0.14,
+                        ..theme::added()
+                    })
                     .child(
                         icons::icon("check")
                             .size(px(13.))
@@ -1817,6 +1836,15 @@ impl Page {
                 Some(
                     div()
                         .id("plugin-built")
+                        .size(px(22.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(6.))
+                        .bg(gpui::Rgba {
+                            a: 0.14,
+                            ..theme::warning()
+                        })
                         .child(
                             icons::icon("triangle-alert")
                                 .size(px(13.))
@@ -2167,10 +2195,19 @@ fn bar(page: &Entity<Page>, cx: &mut App) -> BarParts {
             let position = under_order(1, e.position());
             at.update(cx, |p, cx| p.sort_menu(position, cx))
         });
+        // A hairline between the tabs and them, as The Design's 233 draws it.
         div()
             .flex()
             .items_center()
             .gap(px(2.))
+            .child(
+                div()
+                    .flex_none()
+                    .w(px(1.))
+                    .h(px(16.))
+                    .mr(px(8.))
+                    .bg(theme::island_border()),
+            )
             .child(sources)
             .child(order)
     });

@@ -628,7 +628,9 @@ impl Workspace {
         let yours = begun.is_none() || being_edited || !comment.body.trim().is_empty();
         let body = match (answer, theirs) {
             (true, None) => discussion::your_message(words),
+            // A little room under the head (the owner, 2026-12-22).
             (false, None) => div()
+                .pt(px(4.))
                 .pb(px(4.))
                 .pl(px(30.))
                 .text_color(theme::body())
@@ -647,6 +649,7 @@ impl Workspace {
                 .flex_col()
                 .child(
                     div()
+                        .pt(px(4.))
                         .pb(px(4.))
                         .pl(px(30.))
                         .text_color(theme::body())

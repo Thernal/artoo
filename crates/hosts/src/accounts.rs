@@ -783,8 +783,8 @@ impl Accounts {
             |t| matches!(&t.form, Form::Token(web) if web.base == account_web(&row).base),
         );
         let removing = self.removing.as_deref() == Some(row.key.as_str());
-        // The account as one line (Design round 74 A2): its glyph, the host and who, its state; what uses it a folder
-        // and its count, the names on hover; its one action (Sign in, Enable) and ⋯ with the rest.
+        // The account as a row (Design round 74 A2): its glyph, the host and who, its state under them; what uses it a
+        // folder and its count, the names on hover; its one action (Sign in, Enable) and ⋯ with the rest.
         let state = if disabled {
             Some(
                 div()
@@ -860,24 +860,33 @@ impl Accounts {
             .child(off(div()
                 .flex_none()
                 .child(artoo_ui_kit::controls::account_tile("pull-request"))))
+            // The host and who on its line, its state under them (the owner, 2026-12-22).
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
+                    .py(px(7.))
                     .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(off(div().min_w_0().flex().child(
-                        hover::name(("account-host", i), host.host()).text_size(px(13.)),
-                    )))
-                    .children(who.map(|w| {
+                    .flex_col()
+                    .gap(px(2.))
+                    .child(
                         div()
-                            .flex_none()
-                            .text_size(px(13.))
-                            .text_color(theme::faint())
-                            .child(handle(&w).to_owned())
-                    }))
-                    .children(state.map(|st| div().flex_none().ml(px(4.)).child(st))),
+                            .min_w_0()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .child(off(div().min_w_0().flex().child(
+                                hover::name(("account-host", i), host.host()).text_size(px(13.)),
+                            )))
+                            .children(who.map(|w| {
+                                div()
+                                    .flex_none()
+                                    .text_size(px(13.))
+                                    .text_color(theme::faint())
+                                    .child(handle(&w).to_owned())
+                            })),
+                    )
+                    .children(state.map(|st| div().flex().child(st))),
             )
             .children((count > 0).then(|| {
                 panel::tipped(

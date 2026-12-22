@@ -194,7 +194,8 @@ impl Cloning {
                     .rounded(px(tokens::RADIUS_XS))
                     .border_1()
                     .border_color(theme::island_border())
-                    .bg(theme::base())
+                    // A quiet fill, not the page's black (the owner, 2026-12-22).
+                    .bg(theme::overlay(6))
                     .cursor_pointer()
                     .hover(|s| s.bg(theme::hover()))
                     .font_family(theme::code_font())

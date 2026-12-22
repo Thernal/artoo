@@ -1766,9 +1766,13 @@ impl Workspace {
                 })),
             );
         let count = entries.len();
+        // Each row's heading: the first and last of a card round their corners as it does.
+        let heads: Vec<_> = (entries.iter()).map(|e| heading(e.name, &named)).collect();
         let rows = entries.into_iter().enumerate().map(|(ix, e)| {
             let name = e.name;
             let under = heading(name, &named);
+            let first = ix == 0 || heads[ix - 1] != under;
+            let last = heads.get(ix + 1).is_none_or(|h| *h != under);
             let was = e
                 .was
                 .iter()
@@ -1826,7 +1830,8 @@ impl Workspace {
             let group = gpui::SharedString::from(format!("key-row-{name}"));
             let picked = sel == Some(name);
             // A row of its group's card, as Settings' rows are (The Design's 231): the one the keyboard is on lit, an
-            // accent bar at its start.
+            // accent bar at its start; the card's first and last row rounded inside its corners, so neither the fill
+            // nor the bar runs past them (the owner, 2026-12-22).
             let row = div()
                 .id(group.clone())
                 .group(group.clone())
@@ -1836,6 +1841,12 @@ impl Workspace {
                 .min_h(px(40.))
                 .pr(px(12.))
                 .pl(px(if picked { 14. } else { 16. }))
+                .when(first, |s| {
+                    s.rounded_t(px(artoo_ui_kit::tokens::RADIUS_MD - 1.))
+                })
+                .when(last, |s| {
+                    s.rounded_b(px(artoo_ui_kit::tokens::RADIUS_MD - 1.))
+                })
                 .when(waiting, |s| s.bg(theme::hover()))
                 .when(picked, |s| {
                     s.bg(theme::selected())

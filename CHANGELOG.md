@@ -51,6 +51,12 @@ for someone using the app, not for someone reading the code; the commits follow 
   card a group (Move, Comment, Find …), the row in hand lit. Agents puts each profile's state before its folder.
   The interface's faces open under their button, the system's first ("System (SF Pro)"). A plugin's fit names
   this Mac ("macOS, Apple silicon"), and Plugins' Sources and order menus hang under their buttons.
+- **Plugins' rows say their state in words:** Install filled, Update outlined, and Installed, No build, Not loaded or
+  Restart on a button that cannot be pressed, in place of a glyph; who made a plugin is on its third line, its stars
+  under the button. A plugin's page centres its button on the head and boxes its fit's check in its colour; a hairline
+  parts the tabs from Sources and the order.
+- **Settings → Accounts says each host's state under its name** (Signed in, No token, Disabled), the trackers too.
+  A chat's Delete is red in the Agents window, and Clone's folder chip is no longer black.
 - **The Inbox's sources menu shows no count on the chosen source** (the tab says it), and a general comment's reply
   row has a little more room above it.
 - **A question's form says Send.** An upload's bar runs under its name, with its × at the row's far end. A menu's

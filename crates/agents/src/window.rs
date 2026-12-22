@@ -638,20 +638,23 @@ impl AgentsWindow {
                             },
                         )),
                     )
-                    .child(
-                        artoo_ui_kit::components::icon_button(
-                            ("session-delete", ix),
-                            "trash",
-                            artoo_ui_kit::components::Size::Inner,
-                        )
-                        .tip("Delete…")
-                        .on_click(cx.listener(
-                            move |this, e: &ClickEvent, _, cx| {
+                    // Delete in the removed colour: it takes the chat away (the owner, 2026-12-22).
+                    .child({
+                        use artoo_ui_kit::components::{Kind, Size, button};
+                        button(("session-delete", ix), Kind::Quiet, Size::Inner)
+                            .w(px(Size::Inner.height()))
+                            .px(px(0.))
+                            .child(
+                                icons::icon("trash")
+                                    .size(px(16.))
+                                    .text_color(theme::removed()),
+                            )
+                            .tip("Delete…")
+                            .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
                                 cx.stop_propagation();
                                 this.ask_delete(delete_id.clone(), e.position(), cx);
-                            },
-                        )),
-                    ),
+                            }))
+                    }),
             )
             .into_any_element()
     }
