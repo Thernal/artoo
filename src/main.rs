@@ -37,7 +37,7 @@ fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("mcp") => return artoo_agents::serve_mcp(artoo_hosts::hosts()),
         Some("agent-watch") => return artoo_agents::watch(),
-        // What a plugin is built against: its `ARTOO_SDK_BUILD` (#175).
+        // The identity of the SDK file this app loaded, which a release's SDK asset names (#175).
         Some("sdk-build") => return artoo_plugins::print_sdk_build(),
         _ => {}
     }

@@ -6,6 +6,14 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **Plugins keep loading when Artoo's plugin SDK only grows.** The SDK now has a version of its own, `major.minor`
+  (6.0 in this release): a plugin built against 6.0 loads into every Artoo with SDK 6.x. Artoo refuses a plugin only
+  when it was built for another major, or needs a newer minor than the one Artoo has, and then it says "update
+  Artoo". Before, any change to the SDK, even one icon more, turned off every plugin until it was built again.
+- **A plugin brings its own icons**, drawn like Artoo's (`icons::add`, `lucide!`); the SDK keeps the icons the app
+  and several plugins share.
+- **A picture pasted into a comment uploads in a row as wide as the text**: its mark, its name, the upload's bar
+  and how far it is, then ✕, as The Design draws it.
 - **The Plugins page's rows on the card's fill**, a step over the page, as The Design draws them; they were on the page's own.
 - **A page's ⋯ menu hangs under its button**, its right edge on the button's; it opened where the click was.
 - **The Agents window's word buttons are outlined**: Done all, Reply, Show the change, Archive quiet ones, Archived, and

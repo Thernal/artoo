@@ -186,7 +186,7 @@ fn id_and_version(name: &str) -> Option<(&str, &str)> {
         .find(|(id, version)| valid_id(id) && Version::parse(version).is_ok())
 }
 
-/// This Artoo's plugin SDK, `N` of its `N.0.0` (#259): a plugin's build for it is named `<id>-sdk<N>-<target>.zip`.
+/// This Artoo's plugin SDK's major, `N` of its `N.m` (#259): a plugin's build for it is named `<id>-sdk<N>-<target>.zip`.
 fn sdk_major() -> &'static str {
     artoo_plugin_api::SDK.split('.').next().unwrap_or_default()
 }
@@ -538,7 +538,7 @@ fn unpack(zip: &Path, dir: &Path) -> Result<PathBuf, String> {
 
 /// A downloaded zip staged as `id`, once its stamp says it is that plugin and is built for this app: a theme plugin's
 /// (#275) once its `plugin.json` says it is that plugin and it holds a theme.
-fn stage(zip: &Path, id: &str, into: &Path, ours: Option<&str>) -> Result<(), String> {
+fn stage(zip: &Path, id: &str, into: &Path) -> Result<(), String> {
     let dir = into.join(id);
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -554,7 +554,7 @@ fn stage(zip: &Path, id: &str, into: &Path, ours: Option<&str>) -> Result<(), St
             if stamp.id != id {
                 return Err(format!("it says it is {}", stamp.id));
             }
-            match load::foreign(&stamp, ours) {
+            match load::foreign(&stamp) {
                 Some(why) => Err(why),
                 None => Ok(()),
             }
@@ -600,7 +600,7 @@ fn download(id: &str, source: &Source) -> Result<(), String> {
             .map_err(|e| format!("the download failed: {e}")),
     };
     // Everything after the bytes is one path: the stamp check, the folder, the restart.
-    let staged = got.and_then(|()| stage(&zip, id, &root, file::sdk_build().as_deref()));
+    let staged = got.and_then(|()| stage(&zip, id, &root));
     let _ = std::fs::remove_file(&zip);
     staged
 }
@@ -1387,7 +1387,7 @@ mod tests {
         // Not a plugin: nothing stays staged.
         let staged = dir.path().join("staged");
         std::fs::create_dir_all(&staged).unwrap();
-        let why = stage(&z, "p", &staged, Some("SDK")).unwrap_err();
+        let why = stage(&z, "p", &staged).unwrap_err();
         assert!(why.starts_with("this file is not a library"), "{why}");
         assert!(!staged.join("p").exists());
     }

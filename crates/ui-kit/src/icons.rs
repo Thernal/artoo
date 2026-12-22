@@ -1,10 +1,15 @@
 //! Lucide icons (ISC licence, https://lucide.dev), embedded: the app is offline and uses one icon
-//! set, 1.75 px strokes with round caps, drawn in the text colour.
+//! set, 1.75 px strokes with round caps, drawn in the text colour. The kit holds the icons the app and every plugin
+//! share; a plugin's own are its own (`add`), drawn the same way by name.
 
 use super::px;
 use gpui::{AssetSource, Result, SharedString, Svg, prelude::*, svg};
 use std::borrow::Cow;
+use std::sync::RwLock;
 
+/// An icon's SVG in the kit's style from lucide's shapes: `lucide!(r#"<path d="…"/>"#)`. A plugin draws its own icons
+/// with it (`add`), so they stand beside the kit's.
+#[macro_export]
 macro_rules! lucide {
     ($($body:literal)+) => {
         concat!(
@@ -17,25 +22,6 @@ macro_rules! lucide {
 }
 
 const ICONS: &[(&str, &str)] = &[
-    // Clear: what is picked let go, as the terminal's Clear (Design round 78, A6: the people's Clear).
-    (
-        "eraser",
-        lucide!(
-            r#"<path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/>"#
-            r#"<path d="M22 21H7"/>"#
-            r#"<path d="m5 11 9 9"/>"#
-        ),
-    ),
-    // A day: a sprint's end in Tasks' sprint picker and its head (Design round 80, A1 and A4).
-    (
-        "calendar",
-        lucide!(
-            r#"<rect width="18" height="18" x="3" y="4" rx="2"/>"#
-            r#"<path d="M16 2v4"/>"#
-            r#"<path d="M8 2v4"/>"#
-            r#"<path d="M3 10h18"/>"#
-        ),
-    ),
     // A label (Tasks' Labels list, as the design draws it: the owner, 2026-11-26).
     (
         "tag",
@@ -175,14 +161,6 @@ const ICONS: &[(&str, &str)] = &[
         "square",
         lucide!(r#"<rect width="18" height="18" x="3" y="3" rx="2"/>"#),
     ),
-    // Tasks' own glyph, as the design draws its tab (Lucide's square-check-big; the owner, 2026-11-27).
-    (
-        "square-check",
-        lucide!(
-            r#"<path d="M21 10.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12.5"/>"#
-            r#"<path d="m9 11 3 3L22 4"/>"#
-        ),
-    ),
     (
         "book-open",
         lucide!(
@@ -259,13 +237,6 @@ const ICONS: &[(&str, &str)] = &[
         lucide!(
             r#"<path d="M21 10V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l2-1.14"/>"#
             r#"<path d="m7.5 4.27 9 5.15"/><path d="M3.29 7 12 12l8.71-5"/><path d="M12 22V12"/><path d="m17 13 5 5m-5 0 5-5"/>"#
-        ),
-    ),
-    // A token's test.
-    (
-        "activity",
-        lucide!(
-            r#"<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>"#
         ),
     ),
     // An agent connected, and one not yet (a dashed ring).
@@ -959,15 +930,6 @@ const ICONS: &[(&str, &str)] = &[
             r#"<circle cx="12" cy="7" r="4"/>"#
         ),
     ),
-    // The terminal's (#260): a program that waits for you, a command stopped when Artoo quit, a port, a command saved,
-    // a command's output selected, a Makefile's targets.
-    (
-        "circle-help",
-        lucide!(
-            r#"<circle cx="12" cy="12" r="10"/>"#
-            r#"<path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>"#
-        ),
-    ),
     (
         "circle-stop",
         lucide!(
@@ -981,51 +943,71 @@ const ICONS: &[(&str, &str)] = &[
             r#"<path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>"#
         ),
     ),
-    (
-        "bookmark-plus",
-        lucide!(
-            r#"<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2Z"/>"#
-            r#"<path d="M12 7v6"/><path d="M9 10h6"/>"#
-        ),
-    ),
-    (
-        "text-select",
-        lucide!(
-            r#"<path d="M5 3a2 2 0 0 0-2 2"/><path d="M19 3a2 2 0 0 1 2 2"/><path d="M21 19a2 2 0 0 1-2 2"/>"#
-            r#"<path d="M5 21a2 2 0 0 1-2-2"/><path d="M9 3h1"/><path d="M9 21h1"/><path d="M14 3h1"/>"#
-            r#"<path d="M14 21h1"/><path d="M3 9v1"/><path d="M21 9v1"/><path d="M3 14v1"/><path d="M21 14v1"/>"#
-        ),
-    ),
-    (
-        "wrench",
-        lucide!(
-            r#"<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>"#
-        ),
-    ),
 ];
 
-/// Serves the embedded icons to GPUI's SVG renderer.
+/// The icons plugins added (`add`), by their whole name, `<owner>/<name>`.
+static ADDED: RwLock<Vec<(String, &'static str)>> = RwLock::new(Vec::new());
+
+/// Adds a plugin's own icons, each an SVG (`lucide!`) under `<owner>/<name>` — `owner` the plugin's id, so no two
+/// plugins' names meet —, drawn by `icon("<owner>/<name>")` as the kit's are. An icon only one plugin draws is that
+/// plugin's: added as it installs, with no change to the SDK. A name already added keeps its first icon.
+pub fn add(owner: &str, icons: &[(&str, &'static str)]) {
+    let Ok(mut added) = ADDED.write() else {
+        return;
+    };
+    for (name, body) in icons {
+        let name = format!("{owner}/{name}");
+        if !added.iter().any(|(n, _)| *n == name) {
+            added.push((name, body));
+        }
+    }
+}
+
+/// The SVG of the icon `name`: the kit's, or one a plugin added.
+fn body(name: &str) -> Option<&'static str> {
+    (ICONS
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, body)| *body))
+    .or_else(|| {
+        let added = ADDED.read().ok()?;
+        added.iter().find(|(n, _)| n == name).map(|(_, body)| *body)
+    })
+}
+
+/// Serves the icons, the kit's and the plugins', to GPUI's SVG renderer.
 pub struct Icons;
 
 impl AssetSource for Icons {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
-        Ok(ICONS
-            .iter()
-            .find(|(name, _)| path == format!("icons/{name}.svg"))
-            .map(|(_, body)| Cow::Borrowed(body.as_bytes())))
+        let name = path
+            .strip_prefix("icons/")
+            .and_then(|p| p.strip_suffix(".svg"));
+        Ok(name
+            .and_then(body)
+            .map(|body| Cow::Borrowed(body.as_bytes())))
     }
 
     fn list(&self, _path: &str) -> Result<Vec<SharedString>> {
-        Ok(ICONS
-            .iter()
-            .map(|(name, _)| format!("icons/{name}.svg").into())
+        let mut names: Vec<String> = ICONS.iter().map(|(n, _)| (*n).to_owned()).collect();
+        if let Ok(added) = ADDED.read() {
+            names.extend(added.iter().map(|(n, _)| n.clone()));
+        }
+        Ok(names
+            .into_iter()
+            .map(|n| format!("icons/{n}.svg").into())
             .collect())
     }
 }
 
-/// An 18 px icon; set its colour on the icon itself (an svg takes none from its parent).
+/// An 18 px icon, the kit's or a plugin's own (`add`); set its colour on the icon itself (an svg takes none from its
+/// parent).
 pub fn icon(name: &'static str) -> Svg {
-    debug_assert!(ICONS.iter().any(|(n, _)| *n == name), "unknown icon {name}");
+    // A plugin's icon (`<owner>/<name>`) is there only while its plugin is: a notice it left may outlive it.
+    debug_assert!(
+        body(name).is_some() || name.contains('/'),
+        "unknown icon {name}"
+    );
     // An svg takes no colour from its parent: without its own it draws nothing (the Inbox's Source ▾ was blank). The
     // muted ink unless the caller sets another.
     svg()
@@ -1097,6 +1079,25 @@ mod tests {
             );
         }
         assert!(Icons.load("icons/nope.svg").unwrap().is_none());
+    }
+
+    #[test]
+    fn a_plugins_icon_is_served_under_its_owner() {
+        add("greeter", &[("wave", lucide!(r#"<path d="M2 12h20"/>"#))]);
+        let body = Icons.load("icons/greeter/wave.svg").unwrap().unwrap();
+        assert!(std::str::from_utf8(&body).unwrap().contains("M2 12h20"));
+        // The first icon of a name stays.
+        add("greeter", &[("wave", lucide!(r#"<path d="M0 0"/>"#))]);
+        let body = Icons.load("icons/greeter/wave.svg").unwrap().unwrap();
+        assert!(std::str::from_utf8(&body).unwrap().contains("M2 12h20"));
+        assert!(Icons.load("icons/wave.svg").unwrap().is_none());
+        assert!(
+            Icons
+                .list("")
+                .unwrap()
+                .iter()
+                .any(|p| p.as_ref() == "icons/greeter/wave.svg")
+        );
     }
 
     #[test]

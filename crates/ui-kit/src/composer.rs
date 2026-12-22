@@ -538,6 +538,9 @@ pub struct Look {
     pub link_base: Option<String>,
     /// Its owner takes files (#214): the clip among its tools, a paste or a drop attaches. Not on a GitHub request.
     pub clip: bool,
+    /// Preview's eye after the tools (The Design's 104); a tracker's comment has none (160), Preview in the folded
+    /// menu and ⌘⇧P still.
+    pub preview: bool,
 }
 
 impl Compose {
@@ -559,6 +562,7 @@ impl Compose {
             measure,
             link_base,
             clip,
+            preview: eye,
         } = look;
         let compose = self;
         // The Design's `.ntext`: a comment on the request as a whole has room for a few lines, another grows.
@@ -706,7 +710,7 @@ impl Compose {
                     }
                 }
                 let show = act.clone();
-                s.when(!tools.is_empty(), |s| {
+                s.when(!tools.is_empty() && eye, |s| {
                     s.child(
                         crate::components::icon_button(
                             "compose-preview",
@@ -768,7 +772,7 @@ impl Compose {
                     .child(head)
             }))
             .child(text)
-            .children(self.tiles(act.clone()))
+            .children(self.tiles(act.clone(), 12.))
             .children(completion)
             .children(compose.error.clone().map(|e| {
                 div()
@@ -907,7 +911,7 @@ impl Compose {
             .child(measure)
             .child(bar)
             .child(text)
-            .children(self.tiles(act.clone()))
+            .children(self.tiles(act.clone(), pads.0))
             .children(completion)
             .children(self.error.clone().map(|e| {
                 div()
@@ -926,75 +930,80 @@ impl Compose {
             })
     }
 
-    /// Its attachments, a row of tiles under the text (#214): a thumbnail for an image, the name, `182 KB · 60%`
-    /// and an upload bar, ✕ to remove it. A failed one amber, with `Try again`.
-    fn tiles(&self, act: ComposeActs) -> Option<Div> {
+    /// Its attachments under the text (#214), each a row as wide as the text (The Design's `.iz-up`, 160): its mark —
+    /// a picture's or the file's —, its name, the upload's bar and how far it is, ✕ to remove it. A failed one amber,
+    /// why after its name, with `Try again`; a done one its size. `pad` is the text's own inset, which the rows keep.
+    fn tiles(&self, act: ComposeActs, pad: f32) -> Option<Div> {
         if self.attachments.is_empty() {
             return None;
         }
-        let tile = |a: &Attachment| {
+        let row = |a: &Attachment| {
             let failed = matches!(a.state, Upload::Failed(_));
             let id = a.id;
-            let thumb = if a.image() {
-                gpui::img(a.path.clone())
-                    .w(px(64.))
-                    .h(px(40.))
-                    .rounded(px(4.))
-                    .object_fit(gpui::ObjectFit::Cover)
-                    .into_any_element()
-            } else {
-                div()
-                    .w(px(40.))
-                    .h(px(40.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(px(4.))
-                    .bg(theme::hover())
-                    .child(icons::file_icon(&a.name, 18.))
-                    .into_any_element()
-            };
-            let bar = match &a.state {
-                Upload::Going(p) => Some(
-                    div()
-                        .h(px(3.))
-                        .rounded(px(2.))
-                        .bg(theme::selected())
-                        .overflow_hidden()
-                        .child(
-                            div()
-                                .h_full()
-                                .w(gpui::relative(p.max(0.02)))
-                                .bg(theme::accent()),
-                        ),
-                ),
-                _ => None,
-            };
-            let about = div()
+            let mark = div()
+                .size(px(28.))
                 .flex()
-                .flex_col()
-                .gap(px(2.))
-                .min_w(px(120.))
-                .max_w(px(220.))
-                .text_size(px(11.))
-                .line_height(px(14.))
-                .child(
-                    hover::cut(("compose-tile-name", id as usize), a.name.clone())
-                        .font_weight(gpui::FontWeight::MEDIUM)
-                        .text_color(theme::text()),
-                )
-                .child(match &a.state {
-                    Upload::Failed(why) => hover::cut(
-                        ("compose-tile-why", id as usize),
-                        format!("{} · {why}", size_words(a.size)),
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .rounded(px(4.))
+                .border_1()
+                .border_color(theme::border())
+                .bg(theme::hover_card())
+                .child(if a.image() {
+                    icons::icon("image")
+                        .size(px(14.))
+                        .text_color(theme::quiet())
+                        .into_any_element()
+                } else {
+                    icons::file_icon(&a.name, 14.)
+                });
+            let name = hover::cut(("compose-tile-name", id as usize), a.name.clone())
+                .min_w_0()
+                .text_size(px(12.5))
+                .text_color(theme::body());
+            let said = |text: String, ink: gpui::Rgba| {
+                div()
+                    .id(("compose-tile-size", id as usize))
+                    .flex_none()
+                    .text_size(px(11.5))
+                    .text_color(ink)
+                    .child(text)
+            };
+            let state = match &a.state {
+                Upload::Going(p) => div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(px(10.))
+                    .child(
+                        div()
+                            .w(px(120.))
+                            .h(px(4.))
+                            .rounded(px(2.))
+                            .bg(theme::overlay(10))
+                            .overflow_hidden()
+                            .child(
+                                div()
+                                    .h_full()
+                                    .w(gpui::relative(p.max(0.02)))
+                                    .bg(theme::accent()),
+                            ),
                     )
-                    .text_color(theme::warning()),
-                    _ => div()
-                        .id(("compose-tile-size", id as usize))
-                        .text_color(theme::faint())
-                        .child(a.said()),
-                })
-                .children(bar);
+                    .child(said(
+                        format!("{} %", (p * 100.).round() as u32),
+                        theme::quiet_on_card(),
+                    ))
+                    .into_any_element(),
+                Upload::Failed(why) => hover::cut(("compose-tile-why", id as usize), why.clone())
+                    .min_w_0()
+                    .text_size(px(11.5))
+                    .text_color(theme::warning())
+                    .into_any_element(),
+                Upload::Done(_) => {
+                    said(size_words(a.size), theme::quiet_on_card()).into_any_element()
+                }
+            };
             let button =
                 |key: &'static str, icon: &'static str, tip: &'static str, what: ComposeAct| {
                     let act = act.clone();
@@ -1009,11 +1018,12 @@ impl Compose {
                 };
             div()
                 .flex()
-                .flex_none()
                 .items_center()
-                .gap(px(8.))
-                .p(px(4.))
-                .rounded(px(6.))
+                .gap(px(10.))
+                .min_w_0()
+                .py(px(6.))
+                .px(px(8.))
+                .rounded(px(7.))
                 .border_1()
                 .border_color(if failed {
                     theme::warning()
@@ -1023,10 +1033,11 @@ impl Compose {
                 .bg(if failed {
                     theme::warning_bg()
                 } else {
-                    theme::panel()
+                    theme::overlay(3)
                 })
-                .child(thumb)
-                .child(about)
+                .child(mark)
+                .child(name)
+                .child(state)
                 .children(failed.then(|| {
                     button(
                         "compose-retry",
@@ -1045,11 +1056,11 @@ impl Compose {
         Some(
             div()
                 .flex()
-                .flex_wrap()
-                .gap(px(8.))
-                .px(px(10.))
+                .flex_col()
+                .gap(px(6.))
+                .px(px(pad))
                 .pb(px(6.))
-                .children(self.attachments.iter().map(tile)),
+                .children(self.attachments.iter().map(row)),
         )
     }
 

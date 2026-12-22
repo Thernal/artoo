@@ -11,7 +11,7 @@
 
 use crate::crash::{self, Crash, Starting};
 use crate::{file, themes};
-use artoo_plugin_api::{ABI, Stamp};
+use artoo_plugin_api::{ABI, SDK, Stamp};
 use gpui::App;
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -209,31 +209,37 @@ pub(crate) fn off() -> BTreeSet<String> {
         .collect()
 }
 
-/// Why a stamp is not this SDK's, if it is not.
-pub(crate) fn foreign(stamp: &Stamp, ours: Option<&str>) -> Option<String> {
+/// Why a stamp is not for this SDK, if it is not: built for another major or with another compiler (`ABI`), or
+/// against a newer minor than this SDK, whose calls may not be here. One built against this minor or an older one of
+/// the same major loads: a minor only adds (#259, `sdk.lock`).
+pub(crate) fn foreign(stamp: &Stamp) -> Option<String> {
     if stamp.abi != ABI {
         return Some(format!(
             "built for another Artoo ({}); this one is {ABI}",
             stamp.abi
         ));
     }
-    match ours {
-        None => Some("this Artoo's SDK could not be read, so no plugin is checked".to_owned()),
-        Some(ours) if stamp.build != ours => Some(format!(
-            "built against another build of Artoo's SDK ({}); this one is {ours}",
-            stamp.build
+    match (minor(&stamp.sdk), minor(SDK)) {
+        (Some(theirs), Some(ours)) if theirs <= ours => None,
+        (Some(_), Some(_)) => Some(format!(
+            "needs Artoo's SDK {} or newer; this Artoo's is {SDK}: update Artoo",
+            stamp.sdk
         )),
-        Some(_) => None,
+        _ => Some(format!(
+            "built against an SDK this Artoo cannot read ({})",
+            stamp.sdk
+        )),
     }
 }
 
-/// The plugins as found and checked: each stamp read and compared with this SDK's build (`ours`), the second of an id
+/// `N.m`'s `m`.
+fn minor(version: &str) -> Option<u64> {
+    version.split_once('.')?.1.parse().ok()
+}
+
+/// The plugins as found and checked: each stamp read and compared with this SDK (`foreign`), the second of an id
 /// refused, the ones in `off` off. Nothing is loaded.
-fn checked(
-    files: Vec<(PathBuf, Origin)>,
-    ours: Option<&str>,
-    off: &BTreeSet<String>,
-) -> Vec<Plugin> {
+fn checked(files: Vec<(PathBuf, Origin)>, off: &BTreeSet<String>) -> Vec<Plugin> {
     let mut out: Vec<Plugin> = Vec::new();
     for (path, origin) in files {
         let theme = themes::is_one(&path);
@@ -258,7 +264,7 @@ fn checked(
                         stamp.id,
                         first.path.display()
                     ))
-                } else if let Some(why) = (!theme).then(|| foreign(&stamp, ours)).flatten() {
+                } else if let Some(why) = (!theme).then(|| foreign(&stamp)).flatten() {
                     State::Refused(why)
                 } else if off.contains(&stamp.id) {
                     State::Off
@@ -321,7 +327,8 @@ fn said(panic: &(dyn std::any::Any + Send)) -> String {
 
 /// Loads `path` with every symbol bound now, and gives its install. The library stays loaded while the app runs.
 fn open(path: &Path) -> Result<fn(&mut App), String> {
-    // SAFETY: the stamp says it was built against this SDK, so what it runs as it loads is this build's.
+    // SAFETY: the stamp says it was built against this SDK's major and compiler, at this minor or an older one, whose
+    // types and signatures this SDK keeps: what it runs as it loads reads them as they are.
     let library = unsafe { artoo_core::platform::libraries::open(path) };
     let library = library.map_err(|e| format!("did not load: {e}"))?;
     let library: &'static libloading::Library = Box::leak(Box::new(library));
@@ -351,14 +358,13 @@ pub(crate) fn load(cx: &mut App) -> (Vec<Plugin>, Option<Crash>) {
     if files.is_empty() {
         return (Vec::new(), last);
     }
-    let ours = file::sdk_build();
     let (mut starting, struck) = Starting::read();
     let mut off = off();
     if !struck.is_empty() {
         off.extend(struck.iter().cloned());
         save_off(&off);
     }
-    let mut plugins = checked(files, ours.as_deref(), &off);
+    let mut plugins = checked(files, &off);
     for plugin in &mut plugins {
         if plugin.state == State::Off && struck.contains(&plugin.id()) {
             plugin.state = State::Struck;
@@ -430,7 +436,7 @@ mod tests {
         let list = |l: &[&str]| l.iter().map(|s| s.to_string()).collect();
         Stamp {
             abi: ABI.to_owned(),
-            build: "SDK".to_owned(),
+            sdk: SDK.to_owned(),
             id: id.to_owned(),
             name: id.to_owned(),
             version: "1.0.0".to_owned(),
@@ -476,8 +482,8 @@ mod tests {
                 (nord.clone(), Origin::Installed)
             ]
         );
-        // Built against no SDK, it is not foreign to this one.
-        let mut plugins = checked(found, Some("SDK"), &BTreeSet::new());
+        // Built against no SDK: themes are no one's ABI.
+        let mut plugins = checked(found, &BTreeSet::new());
         assert!(plugins.iter().all(|p| p.theme));
         assert!(matches!(&plugins[0].state, State::Refused(why) if why.contains("plugin.json")));
         assert_eq!(
@@ -524,17 +530,35 @@ mod tests {
     #[test]
     fn a_stamp_of_another_sdk_is_refused_with_what_it_was_built_for() {
         let ours = stamp("x", &[], &[]);
-        assert_eq!(foreign(&ours, Some("SDK")), None);
-        let other_build = foreign(&ours, Some("OTHER")).unwrap();
-        assert!(other_build.starts_with("built against another build of Artoo's SDK (SDK)"));
+        assert_eq!(foreign(&ours), None);
+        // An older minor of this major loads: a minor only adds.
+        let major = SDK.split('.').next().unwrap();
+        let older = Stamp {
+            sdk: format!("{major}.0"),
+            ..ours.clone()
+        };
+        assert_eq!(foreign(&older), None);
+        let newer = Stamp {
+            sdk: format!("{major}.{}", minor(SDK).unwrap() + 1),
+            ..ours.clone()
+        };
+        assert!(foreign(&newer).unwrap().starts_with("needs Artoo's SDK"));
         let mut old = ours.clone();
         old.abi = "artoo-plugin-sdk/1.2.0 rustc 1.90.0".to_owned();
         assert!(
-            foreign(&old, Some("SDK"))
+            foreign(&old)
                 .unwrap()
                 .starts_with("built for another Artoo (artoo-plugin-sdk/1.2.0")
         );
-        assert!(foreign(&ours, None).is_some());
+        let unread = Stamp {
+            sdk: "5C0F3B9E-2A41".to_owned(),
+            ..ours
+        };
+        assert!(
+            foreign(&unread)
+                .unwrap()
+                .starts_with("built against an SDK this Artoo cannot read")
+        );
     }
 
     #[test]
@@ -570,7 +594,7 @@ mod tests {
             ]
         );
         // None of them is a library: each refused, by its file's name, with why.
-        let checked = checked(found, Some("SDK"), &BTreeSet::new());
+        let checked = checked(found, &BTreeSet::new());
         assert_eq!(checked[1].id(), format!("liba.{ext}"));
         assert!(
             matches!(&checked[1].state, State::Refused(why) if why.starts_with("this file is not a library"))
@@ -603,7 +627,6 @@ mod tests {
         std::fs::create_dir_all(&empty).unwrap();
         let plugins = checked(
             files(None, std::slice::from_ref(&empty), None),
-            Some("SDK"),
             &BTreeSet::new(),
         );
         assert_eq!(plugins[0].origin, Origin::Local(empty));

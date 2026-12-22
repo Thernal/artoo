@@ -28,8 +28,8 @@ pub fn install(cx: &mut App) {
     state::install(plugins, crash, cx);
 }
 
-/// `Artoo sdk-build`: the identity of the SDK this app loaded — what `ARTOO_SDK_BUILD` names for a plugin built
-/// against it.
+/// `Artoo sdk-build`: the identity of the SDK file this app loaded (`LC_UUID`, the GNU build-id, the PE's link time
+/// and size), which a release's SDK asset names. A plugin names the SDK's version instead (`artoo_plugin_api::SDK`).
 pub fn print_sdk_build() {
     match file::sdk_build() {
         Some(build) => println!("{build}"),

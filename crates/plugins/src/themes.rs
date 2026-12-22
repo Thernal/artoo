@@ -2,7 +2,7 @@
 //! of it is loaded or run: its themes are handed to the theme as Artoo starts, listed under its name.
 
 use artoo_plugin_api::theme::{FOLDER, MANIFEST, MOST_BYTES, MOST_THEMES};
-use artoo_plugin_api::{ABI, Stamp};
+use artoo_plugin_api::{ABI, SDK, Stamp};
 use serde::Deserialize;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -36,7 +36,7 @@ fn stamp_in(text: &str) -> Result<Stamp, String> {
     }
     Ok(Stamp {
         abi: ABI.to_owned(),
-        build: String::new(),
+        sdk: SDK.to_owned(),
         id: m.id,
         name: m.name,
         version: m.version,

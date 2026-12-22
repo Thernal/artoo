@@ -3,9 +3,11 @@
 //! plugins offer each other (`services`), and the tools a plugin gives agents (`tools`, #213). A plugin reaches it through the SDK (`artoo_plugin_sdk::plugin!`).
 //!
 //! The app reads the stamp from the plugin's file before it loads anything of it: which plugin it is, what it needs,
-//! and whether it was built against this SDK. One built against another is refused there, by name, since loading it
-//! would run code that reads the app's types with another layout. Only then is it loaded, its every symbol bound at
-//! once, and its install called — Rust's ABI, which the same SDK build makes safe.
+//! and which SDK it was built against. One built for another major, or with another compiler, is refused there, by
+//! name, since loading it would run code that reads the app's types with another layout; so is one built against a
+//! newer minor, whose calls this SDK may not have. A minor only adds (`sdk.lock`, #259): the types, signatures and
+//! traits of the SDK it was built against are this one's too. Only then is it loaded, its every symbol bound at once,
+//! and its install called.
 //!
 //! A theme plugin (`theme`, #275) is the other kind: theme files alone, nothing built, nothing run.
 
@@ -34,14 +36,16 @@ pub fn loaded(cx: &gpui::App) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// The SDK's own version (#259): every crate of it has it, apart from the app's (`sdk.lock`); `N.0.0`.
-pub const SDK: &str = env!("CARGO_PKG_VERSION");
+/// The SDK's own version, `major.minor` (#259), apart from the app's: a minor only adds to the SDK, a major changes
+/// what was there (`sdk.lock` says which a change needs). A plugin built against `N.m` loads into every Artoo whose SDK
+/// is `N.M`, `M` at least `m`. Its crates' Cargo version is `N.0.0` whatever the minor, since it names every symbol of
+/// them: a minor keeps the symbols a plugin was linked to.
+pub const SDK: &str = "6.0";
 
-/// This SDK's ABI: its own version — not the app's (#259, `sdk.lock`): an Artoo whose SDK did not change keeps it, and
-/// the plugins built for it — and the compiler that built it. A plugin built for another is refused.
+/// This SDK's ABI: its major and the compiler that built it. A plugin whose ABI is another is refused.
 pub const ABI: &str = concat!(
     "artoo-plugin-sdk/",
-    env!("CARGO_PKG_VERSION"),
+    env!("CARGO_PKG_VERSION_MAJOR"),
     " ",
     env!("SDK_RUSTC")
 );
@@ -78,9 +82,8 @@ pub struct Meta {
 pub struct Stamp {
     /// The SDK's ABI it was built for (`ABI`).
     pub abi: String,
-    /// The SDK build it was built against: that file's identity (`LC_UUID`, the GNU build-id, the PE's link time and
-    /// size).
-    pub build: String,
+    /// The SDK's version it was built against (`SDK`): the least this Artoo's may be.
+    pub sdk: String,
     pub id: String,
     pub name: String,
     pub version: String,
@@ -89,11 +92,11 @@ pub struct Stamp {
     pub requires: Vec<String>,
 }
 
-/// The stamp's lines: the ABI, the SDK build, then `Meta`'s fields, a list's items apart by spaces.
-const fn lines<'a>(meta: &'a Meta, build: &'a str) -> [(&'a str, &'a [&'a str]); 8] {
+/// The stamp's lines: the ABI, the SDK's version, then `Meta`'s fields, a list's items apart by spaces.
+const fn lines(meta: &Meta) -> [(&str, &[&str]); 8] {
     [
         (ABI, &[]),
-        (build, &[]),
+        (SDK, &[]),
         (meta.id, &[]),
         (meta.name, &[]),
         (meta.version, &[]),
@@ -116,10 +119,10 @@ const fn holds(text: &str, byte: u8) -> bool {
     false
 }
 
-/// The length of the stamp of `meta` built against the SDK build `build` (`stamp`). A field holding a newline, or a
-/// contract's key a space, stops the plugin's build here.
-pub const fn stamp_len(meta: &Meta, build: &str) -> usize {
-    let lines = lines(meta, build);
+/// The length of the stamp of `meta` (`stamp`). A field holding a newline, or a contract's key a space, stops the
+/// plugin's build here.
+pub const fn stamp_len(meta: &Meta) -> usize {
+    let lines = lines(meta);
     let mut len = 0;
     let mut l = 0;
     while l < lines.len() {
@@ -140,8 +143,9 @@ pub const fn stamp_len(meta: &Meta, build: &str) -> usize {
     len
 }
 
-/// The stamp of `meta` built against the SDK build `build`, `N` its `stamp_len`.
-pub const fn stamp<const N: usize>(meta: &Meta, build: &str) -> [u8; N] {
+/// The stamp of `meta`, built against this SDK, `N` its `stamp_len`. Evaluated as the plugin builds, it says the SDK
+/// the plugin was built against.
+pub const fn stamp<const N: usize>(meta: &Meta) -> [u8; N] {
     const fn put(out: &mut [u8], at: usize, text: &str) -> usize {
         let bytes = text.as_bytes();
         let mut i = 0;
@@ -151,7 +155,7 @@ pub const fn stamp<const N: usize>(meta: &Meta, build: &str) -> [u8; N] {
         }
         at + bytes.len()
     }
-    let lines = lines(meta, build);
+    let lines = lines(meta);
     let mut out = [0u8; N];
     let mut at = 0;
     let mut l = 0;
@@ -180,7 +184,7 @@ pub fn read_stamp(bytes: &[u8]) -> Option<Stamp> {
     let list = |line: String| line.split_whitespace().map(str::to_owned).collect();
     let stamp = Stamp {
         abi: next()?,
-        build: next()?,
+        sdk: next()?,
         id: next()?,
         name: next()?,
         version: next()?,
@@ -191,8 +195,8 @@ pub fn read_stamp(bytes: &[u8]) -> Option<Stamp> {
     (next().is_none() && !stamp.id.is_empty()).then_some(stamp)
 }
 
-/// A plugin's entry points: its stamp and its install, called once its stamp is this SDK build's and what it
-/// requires is installed.
+/// A plugin's entry points: its stamp and its install, called once its stamp is this SDK's and what it requires is
+/// installed.
 ///
 /// ```ignore
 /// artoo_plugin_sdk::plugin!(
@@ -202,9 +206,6 @@ pub fn read_stamp(bytes: &[u8]) -> Option<Stamp> {
 /// );
 /// fn install(cx: &mut gpui::App) { /* offer a page, a section, a tool window */ }
 /// ```
-///
-/// It is built with `ARTOO_SDK_BUILD` in its environment, the SDK build it is built against (the template's build
-/// sets it).
 #[macro_export]
 macro_rules! plugin {
     ($meta:expr, $install:path) => {
@@ -223,10 +224,8 @@ macro_rules! plugin {
             not(any(target_vendor = "apple", windows)),
             unsafe(link_section = ".artoo_plugin")
         )]
-        pub static ARTOO_PLUGIN_STAMP: [u8; $crate::stamp_len(
-            &ARTOO_PLUGIN_META,
-            env!("ARTOO_SDK_BUILD"),
-        )] = $crate::stamp(&ARTOO_PLUGIN_META, env!("ARTOO_SDK_BUILD"));
+        pub static ARTOO_PLUGIN_STAMP: [u8; $crate::stamp_len(&ARTOO_PLUGIN_META)] =
+            $crate::stamp(&ARTOO_PLUGIN_META);
 
         /// What it adds to the app.
         #[unsafe(no_mangle)]
@@ -248,20 +247,22 @@ mod tests {
         provides: &[],
         requires: &["hello.api@1", "jira.api@2"],
     };
-    const BUILD: &str = "5C0F3B9E-2A41-3D7C-9B1E-6F2A8C4D0E17";
 
     #[test]
     fn a_stamp_reads_back_as_written() {
-        let written: [u8; stamp_len(&META, BUILD)] = stamp(&META, BUILD);
+        let written: [u8; stamp_len(&META)] = stamp(&META);
         let read = read_stamp(&written).unwrap();
-        assert_eq!((read.abi.as_str(), read.build.as_str()), (ABI, BUILD));
+        assert_eq!((read.abi.as_str(), read.sdk.as_str()), (ABI, SDK));
         assert_eq!(
             (read.id.as_str(), read.version.as_str()),
             ("greeter", "0.2.0")
         );
         assert_eq!(read.provides, Vec::<String>::new());
         assert_eq!(read.requires, ["hello.api@1", "jira.api@2"]);
-        assert!(ABI.starts_with("artoo-plugin-sdk/") && ABI.contains("rustc "));
+        let major = env!("CARGO_PKG_VERSION_MAJOR");
+        assert!(ABI.starts_with(&format!("artoo-plugin-sdk/{major} ")) && ABI.contains("rustc "));
+        // The SDK's major is its crates' (`N.0.0`), its minor its own.
+        assert_eq!(SDK.split('.').next(), Some(major));
         // A section the linker padded reads the same.
         let mut padded = written.to_vec();
         padded.extend([0; 7]);

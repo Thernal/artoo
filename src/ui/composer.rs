@@ -1318,6 +1318,7 @@ impl Workspace {
             link_base: self.link_base().map(str::to_owned),
             clip: self.compose_clip(compose)
                 && !matches!(compose.target, Target::Overview(_, k) if k > 0),
+            preview: true,
         }
     }
 

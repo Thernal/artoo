@@ -157,21 +157,30 @@ formed from the app; when the owner asks for a change the design does not draw, 
   `last-crash.txt`; none of it is set up with no plugin to load), and one that ends two starts as it installs is off
   before it loads (`plugins-starting.txt`). Its Discover tab finds plugins (`market.rs`: one search of GitHub's
   topic `artoo-plugin` a session; a repository's releases and README read when it is selected or installed; the
-  installed ones' updates read at the start and daily; a release's asset `<id>-sdk<N>-<target>.zip` for every Artoo whose plugin SDK is `N`, else
+  installed ones' updates read at the start and daily; a release's asset `<id>-sdk<N>-<target>.zip` for every Artoo whose plugin SDK's major is `N`, else
   `<id>-<artoo-version>-<target>.zip` for this Artoo; an author asked about once, `plugins-trusted.txt`; a team's host it could not search — its token refused, or not
   reached — is a warning `band` over the list with Accounts, Design round 91 C3; Sources' menu, C2, lists the hosts searched,
   each with a red bin that turns it off, `market::set_team`, kept in the sources-off file, and `Search <host> again`; in ⌘K's All, Plugins come first,
   C1), and what is installed, updated or removed is staged in
   `plugins-staged/` and applied at the next start. Its Local tab is for a plugin being written: `plugins-local.txt` lists a library, a folder of them or
   a plugin's project (the newest of what it built under `target/`), read at the start beside `ARTOO_PLUGIN_DEV`; each turns on and off as an installed one does, by its id in `plugins.txt` (#273).
-  `Artoo sdk-build` prints the identity a plugin built against this app must name (`ARTOO_SDK_BUILD`). The SDK has a
-  version of its own, not the app's (#259): every crate it holds (`artoo-plugin-sdk` and its path dependencies) writes
-  `version = "N.0.0"`, so an Artoo release that leaves them alone builds the very same SDK — checked: an app version
-  bump leaves `sdk-build` as it was — and the plugins built for it keep loading; the app's version reaches the core at
-  start (`artoo_core::set_version`). `sdk.lock` names the last release's SDK and its sources' fingerprint
-  (`crates/sdk-lock`: every file of its crates and the crates.io packages they build with): unchanged, the version is
-  the lock's; changed, it is a greater `N` (`cargo test --workspace` says so); a release whose SDK changed writes the
-  lock (`cargo run -p artoo-sdk-lock -- write`), which the release workflow checks (`-- release`). Plugins start from the public template
+  The SDK has a version of its own, `major.minor`, not the app's (#259: `artoo_plugin_api::SDK`): a plugin's stamp
+  names the one it was built against and its ABI (the major and the compiler), and it loads into every Artoo of that
+  ABI whose minor is the same or later — refused only for another major or compiler, or a newer minor ("update
+  Artoo"); the owner, 2026-12-22: a plugin is built again only when what it uses changed, never for what was added.
+  Every crate the SDK holds (`artoo-plugin-sdk` and its path dependencies) writes Cargo `version = "N.0.0"`, its
+  major alone whatever the minor, since it names every symbol of the SDK: a minor keeps the symbols a plugin was
+  linked to; the app's version reaches the core at start (`artoo_core::set_version`). `sdk.lock` is the last
+  release's SDK (`crates/sdk-lock`): its version; its ABI (`RUST` in the release workflow and the crates.io packages
+  it builds with); its sources' fingerprint; and its surface, an `item` line for each type with its fields or
+  variants, trait, impl, static, and the signature of each public function or constant and of each other one a
+  generic or inlined body names — what a plugin's code is compiled against or calls into. Unchanged, the version is
+  the lock's; changed with all of that kept (an icon, a function, a type added; a body), a later minor; the ABI
+  changed or an item gone or changed, the next major (`cargo test --workspace` says which and names the items). A
+  plugin's own icons are its own (`artoo_ui_kit::icons::add`, `<id>/<name>`, drawn with `lucide!`): the kit holds the
+  icons the app and several plugins share. A release whose SDK changed writes the lock (`cargo run -p
+  artoo-sdk-lock -- write`), which the release workflow checks (`-- release`). `Artoo sdk-build` prints the identity
+  of the SDK file this app loaded, which the release's SDK asset names. Plugins start from the public template
   `Thernal/artoo-plugin-template`: a change to the plugin contract, the SDK's asset or a plugin asset's name changes it
   too, and each release goes into its `artoo-versions.txt`. A theme plugin (#275, `artoo_plugin_api::theme`) is theme
   files alone, nothing built or run: `plugin.json` (its stamp: id, name, version, repository) and `themes/*.json`, its

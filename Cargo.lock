@@ -583,7 +583,10 @@ dependencies = [
 name = "artoo-sdk-lock"
 version = "2.3.0"
 dependencies = [
+ "proc-macro2",
+ "quote",
  "sha1_smol",
+ "syn 2.0.119",
 ]
 
 [[package]]

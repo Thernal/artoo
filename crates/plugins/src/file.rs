@@ -1,5 +1,5 @@
 //! What a library's file says without being loaded (#175): a plugin's stamp (`stamp_of`), and a library's identity
-//! (`identity`) — the SDK build a plugin names, and the SDK this app loaded (`sdk_build`). Only what is asked is
+//! (`identity`) — the SDK file this app loaded (`sdk_build`), which a release's SDK asset names. Only what is asked is
 //! read of a file: the SDK is tens of megabytes.
 
 use artoo_core::platform::libraries::image_at;

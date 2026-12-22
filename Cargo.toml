@@ -15,6 +15,10 @@ anyhow = "1"
 imagesize = "0.14"
 # GitLab names a diff line by the SHA-1 of its file's path (already in GPUI's graph).
 sha1_smol = "1"
+# The plugin SDK's surface, read from its sources (crates/sdk-lock; already in GPUI's graph).
+syn = { version = "2", default-features = false, features = ["full", "parsing", "printing", "clone-impls", "visit-mut"] }
+quote = "1"
+proc-macro2 = "1"
 # GitHub names a diff's file by the SHA-256 of its path, for a link to it (#162; already in the
 # dependency graph).
 sha2 = "0.10"

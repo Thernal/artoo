@@ -1858,7 +1858,7 @@ impl Page {
             .collect()
     }
 
-    /// A local plugin's facts (P6): Folder, Built, For this Artoo, this Artoo's SDK build in its tooltip.
+    /// A local plugin's facts (P6): Folder, Built, For this Artoo, this Artoo's plugin SDK in its tooltip.
     fn local_facts(&self, item: &Item, cx: &App) -> Vec<AnyElement> {
         let loaded = cx.global::<Loaded>();
         let folder = div()
@@ -1892,7 +1892,7 @@ impl Page {
             .text_color(color)
             .child(text)
             .when(!sdk.is_empty(), |s| {
-                s.tip(format!("This Artoo's SDK build: {sdk}"))
+                s.tip(format!("This Artoo's plugin SDK: {sdk}"))
             })
             .into_any_element();
         let mut facts = vec![("Folder", folder)];

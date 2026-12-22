@@ -1,8 +1,8 @@
 #!/bin/sh
 # sdk-asset.sh <deps> <host-deps> <target> <build> <version> <out> (#175): what a plugin is built against, for one
 # target, as artoo-sdk-<version>-<target>.tar.zst in <out>. Inside: `deps/` for rustc (`--extern artoo_plugin_sdk=…`,
-# `-L dependency=…`, `-L native=…`) and `sdk.txt`, the version, the target, the compiler a plugin must be built with and the identity
-# of this SDK build (`ARTOO_SDK_BUILD`).
+# `-L dependency=…`, `-L native=…`) and `sdk.txt`, the version, the SDK's own, the target, the compiler a plugin must be built
+# with and the identity of this SDK file.
 #
 # <deps> is the build's `deps` folder and <host-deps> the one its proc macros were built into, the same one unless the
 # build was given `--target`. Proc macros run on the machine that builds the plugin: macOS' two assets hold the
@@ -55,8 +55,9 @@ for file in "$hosts"/*.dylib "$hosts"/*.so "$hosts"/*.dll; do
 done
 {
   echo "version=$version"
-  # The plugin SDK's own version (#259): a plugin built against it loads into every Artoo that ships it.
-  echo "sdk=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/plugin-api/Cargo.toml | head -1)"
+  # The plugin SDK's own version, `major.minor` (#259): a plugin built against it loads into every Artoo whose SDK
+  # has its major and this minor or a later one.
+  echo "sdk=$(sed -n 's/^pub const SDK: &str = "\(.*\)";/\1/p' crates/plugin-api/src/lib.rs | head -1)"
   echo "target=$target"
   echo "rustc=$(rustc --version)"
   echo "build=$build"

@@ -7,7 +7,7 @@ use crate::crash::Crash;
 use crate::load::{Origin, Plugin, State};
 use crate::market::{self, Market};
 use crate::page;
-use artoo_plugin_api::{ABI, Stamp};
+use artoo_plugin_api::{ABI, SDK, Stamp};
 use artoo_shell_api::spaces::{self, Foot, Space, SpaceInfo};
 use artoo_shell_api::{Action, add_action};
 use gpui::{App, Global, PathPromptOptions};
@@ -22,7 +22,7 @@ pub(crate) struct Loaded {
     pub(crate) off: BTreeSet<String>,
     /// The local list now: what the next start reads.
     pub(crate) local: Vec<PathBuf>,
-    /// This Artoo's SDK build, what a plugin must be built against (`Artoo sdk-build`).
+    /// This Artoo's plugin SDK, `major.minor`: a plugin built against its major, at its minor or an older one, loads.
     pub(crate) sdk: Option<String>,
     /// What ended the app last time, until a tab's card has said it.
     pub(crate) crash: Option<Crash>,
@@ -62,7 +62,7 @@ pub(crate) fn install(plugins: Vec<Plugin>, crash: Option<Crash>, cx: &mut App) 
         started: (off.clone(), local.clone()),
         off,
         local,
-        sdk: crate::file::sdk_build(),
+        sdk: Some(SDK.to_owned()),
         crash,
     });
     spaces::add_foot(
@@ -198,7 +198,7 @@ pub(crate) fn open_folder(cx: &mut App) {
 pub(crate) fn sample() -> Loaded {
     let stamp = |id: &str, name: &str, version: &str, repository: &str, requires: &[&str]| Stamp {
         abi: ABI.to_owned(),
-        build: "SDK".to_owned(),
+        sdk: SDK.to_owned(),
         id: id.to_owned(),
         name: name.to_owned(),
         version: version.to_owned(),
@@ -292,7 +292,7 @@ pub(crate) fn sample() -> Loaded {
         started: (off.clone(), local.clone()),
         off,
         local,
-        sdk: Some("5C0F3B9E-2A41-3D7C-9B1E-6F2A8C4D0E17".to_owned()),
+        sdk: Some(SDK.to_owned()),
         crash: None,
     }
 }
