@@ -447,26 +447,24 @@ fn scopes(
     // As last drawn: what lies beyond each edge.
     let (at, most) = (scroll.offset().x, scroll.max_offset().x);
     let (before, after) = (at < px(-1.), at > -most + px(1.));
-    // Steps of the panel's colour, solid at the edge and gone 40 px in.
+    // The window's own colour, solid at the edge and gone 40 px in, in one gradient (the owner, 2026-12-22: the panel's
+    // darker colour in ten steps matched nothing on the window's ground).
     let fade = |left: bool| {
-        const STEPS: usize = 10;
-        const WIDE: f32 = 40.;
+        use gpui::{linear_color_stop as stop, linear_gradient};
+        let ground = theme::floating();
+        let gone = gpui::Rgba { a: 0., ..ground };
         div()
             .absolute()
             .top_0()
             .bottom(px(1.))
-            .w(px(WIDE))
+            .w(px(40.))
             .when(left, |d| d.left_0())
             .when(!left, |d| d.right_0())
-            .flex()
-            .when(!left, |d| d.flex_row_reverse())
-            .children((0..STEPS).map(|n| {
-                let a = 1. - n as f32 / STEPS as f32;
-                div().w(px(WIDE / STEPS as f32)).h_full().bg(gpui::Rgba {
-                    a,
-                    ..theme::panel()
-                })
-            }))
+            .bg(linear_gradient(
+                if left { 90. } else { 270. },
+                stop(ground, 0.),
+                stop(gone, 1.),
+            ))
     };
     let row = div()
         .id("search-scopes")
