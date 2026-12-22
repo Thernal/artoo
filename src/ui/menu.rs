@@ -102,6 +102,15 @@ impl Placed {
         ))
     }
 
+    /// Where a menu `width` wide opens under button `id`'s end: its right edge on the button's, 4 under it.
+    pub(super) fn under_end(&self, id: &'static str, width: f32) -> Option<Point<Pixels>> {
+        let bounds = *self.0.borrow().get(id)?;
+        Some(gpui::point(
+            bounds.right() - artoo_ui_kit::px(width),
+            bounds.bottom() + artoo_ui_kit::px(4.),
+        ))
+    }
+
     /// Where a menu hanging from button `id`'s end stands, in from the right of a window `width` wide and from its
     /// top: 6 under the button.
     pub(super) fn corner(&self, id: &'static str, width: f32) -> Option<(f32, f32)> {

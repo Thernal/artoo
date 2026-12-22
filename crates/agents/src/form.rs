@@ -9,8 +9,6 @@ use gpui::{AnyElement, div, prelude::*};
 
 /// Where a note's words start: the 20 px face and the gap after it.
 const TEXT_COLUMN: f32 = 30.;
-/// Where a choice's mark stands, past its key: the note's field and the foot start there.
-const MARK: f32 = 30.;
 
 /// What a click on a form asks, the contract's.
 pub use artoo_agents_api::view::{FormEvent, OnForm};
@@ -113,6 +111,9 @@ fn form_at(
     let form = reply.form.as_ref();
     let answer = c.answer.clone().unwrap_or_default();
     let answered = c.answer.is_some();
+    // The answer went to the agent: its choices stand as they were sent, dimmed and taking no click, until it says
+    // more (the owner, 2026-12-22: "whatever comes before it, in any kind of message").
+    let gone = answered && answer_sent(c);
     // A choice made, or left to the agent: else what goes is the note alone.
     let chose = c
         .answer
@@ -175,10 +176,14 @@ fn form_at(
     let ticked = form
         .filter(|_| many && !answered)
         .map_or(0, |f| f.choices().iter().filter(|o| o.on).count());
-    let picked = match answered {
-        true => answer.picks.len(),
-        false => ticked,
-    };
+    let choices = div()
+        .relative()
+        .flex()
+        .flex_col()
+        .gap(px(1.))
+        .when(gone, |d| d.opacity(0.5))
+        .children(rows)
+        .children(own);
     Some(
         div()
             // Under the question's text, no box of its own (The Design's `.chs`).
@@ -186,113 +191,123 @@ fn form_at(
             .flex()
             .flex_col()
             .gap(px(1.))
-            .children(rows)
-            .children(own)
-            // The last choice, and a line that is always there (L1): `0 Up to you`, who decides then under it.
             .child(
-                div()
-                    .id(("form-call", id as usize))
-                    .min_h(px(42.))
-                    .px(px(8.))
-                    .flex()
-                    .items_center()
-                    .gap(px(10.))
-                    .rounded(px(ROW_RADIUS))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(theme::hover()))
-                    .text_color(match answer.your_call {
-                        true => theme::text(),
-                        false => theme::body(),
-                    })
-                    .child(key("0"))
-                    .child(mark(answer.your_call, false))
+                choices
                     .child(
                         div()
+                            .id(("form-call", id as usize))
+                            .min_h(px(30.))
+                            .px(px(8.))
                             .flex()
-                            .flex_col()
-                            .child(div().line_height(px(20.)).child("Up to you"))
+                            .items_center()
+                            .gap(px(10.))
+                            .rounded(px(ROW_RADIUS))
+                            .cursor_pointer()
+                            .hover(|s| s.bg(theme::hover()))
+                            .text_color(match answer.your_call {
+                                true => theme::text(),
+                                false => theme::body(),
+                            })
+                            .child(key("0"))
+                            .child(mark(answer.your_call, false))
+                            // One line, who decides then at its end, as The Design's 209 has it: room is short in the window.
+                            .child(div().flex_1().min_w_0().child("Up to you"))
                             .child(
                                 div()
+                                    .flex_none()
                                     .text_size(px(12.))
-                                    .line_height(px(16.))
                                     .text_color(theme::quiet())
                                     .child(format!("{} decides", agent.unwrap_or("The agent"))),
-                            ),
+                            )
+                            .on_click(move |_, _, cx| {
+                                call(FormEvent::Pick(id, None), cx);
+                            }),
                     )
-                    .on_click(move |_, _, cx| {
-                        call(FormEvent::Pick(id, None), cx);
+                    // Sent: nothing in it takes a click.
+                    .when(gone, |d| {
+                        d.child(
+                            div()
+                                .id(("form-gone", id as usize))
+                                .absolute()
+                                .inset_0()
+                                .occlude(),
+                        )
                     }),
             )
-            // The note in a field, and under it one button that says what it sends — the answer with a choice, the
-            // note alone without one — with how many are picked.
-            .child(
-                div()
-                    .id(("form-note", id as usize))
-                    .mt(px(6.))
-                    .ml(px(MARK))
-                    .min_h(px(28.))
-                    .px(px(10.))
-                    .py(px(3.))
-                    .flex()
-                    .items_center()
-                    .rounded(px(ROW_RADIUS))
-                    .border_1()
-                    .border_color(theme::border())
-                    .bg(theme::overlay(2))
-                    .cursor_text()
-                    .text_size(px(12.))
-                    .tooltip_show_delay(hover::LONG)
-                    .tooltip(|_, cx| {
-                        cx.new(|_| hover::Tip("Add a note to your answer  ⇧N"))
-                            .into()
-                    })
-                    .child(if answer.note.is_empty() {
-                        div()
-                            .text_color(theme::muted())
-                            .child("Anything to add \u{2014} optional")
-                    } else {
-                        div().child(answer.note.clone())
-                    })
-                    .on_click(move |_, _, cx| {
-                        note(FormEvent::Note(id), cx);
-                    }),
-            )
-            .child(
-                div()
-                    .mt(px(8.))
-                    .ml(px(MARK))
-                    .flex()
-                    .items_center()
-                    .gap(px(10.))
-                    .child({
-                        let words = if chose { "Send answer" } else { "Send" };
-                        let key = ("form-all", id as usize);
-                        match answered || ticked > 0 {
-                            true => button(key, Kind::Agent, Size::Bar)
-                                .child(words)
-                                // Its key only while ⌘ is held (Design round 76 A1).
-                                .child(keys::caps("↵", keys::On::Plain))
+            // The note in a field and, after it, one button that says what it sends — the answer with a choice, the
+            // note alone without one; in one row from the form's edge to its end (The Design's 209: room is short).
+            .when(!gone, |d| {
+                d.child(
+                    div()
+                        .mt(px(6.))
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(
+                            div()
+                                .id(("form-note", id as usize))
+                                .flex_1()
+                                .min_w_0()
+                                .min_h(px(28.))
+                                .px(px(10.))
+                                .py(px(3.))
+                                .flex()
+                                .items_center()
+                                .rounded(px(ROW_RADIUS))
+                                .border_1()
+                                .border_color(theme::border())
+                                .bg(theme::overlay(2))
+                                .cursor_text()
+                                .text_size(px(12.))
+                                .tooltip_show_delay(hover::LONG)
+                                .tooltip(|_, cx| {
+                                    cx.new(|_| hover::Tip("Add a note to your answer  ⇧N"))
+                                        .into()
+                                })
+                                .child(if answer.note.is_empty() {
+                                    div().text_color(theme::muted()).child("Anything to add?")
+                                } else {
+                                    div().child(answer.note.clone())
+                                })
                                 .on_click(move |_, _, cx| {
-                                    only(
-                                        match answered {
-                                            true => FormEvent::SendOnly(id),
-                                            false => FormEvent::Approve(id),
-                                        },
-                                        cx,
-                                    );
+                                    note(FormEvent::Note(id), cx);
                                 }),
-                            false => button_off(key, Kind::Agent, Size::Bar).child(words),
-                        }
-                    })
-                    .children((many && picked > 0).then(|| {
-                        div()
-                            .text_size(px(12.))
-                            .text_color(theme::quiet())
-                            .child(format!("{picked} picked"))
-                    })),
-            )
+                        )
+                        .child({
+                            let words = if chose { "Send answer" } else { "Send" };
+                            let key = ("form-all", id as usize);
+                            match answered || ticked > 0 {
+                                true => button(key, Kind::Primary, Size::Bar)
+                                    .flex_none()
+                                    .child(words)
+                                    // Its key only while ⌘ is held (Design round 76 A1).
+                                    .child(keys::caps("↵", keys::On::Plain))
+                                    .on_click(move |_, _, cx| {
+                                        only(
+                                            match answered {
+                                                true => FormEvent::SendOnly(id),
+                                                false => FormEvent::Approve(id),
+                                            },
+                                            cx,
+                                        );
+                                    }),
+                                false => button_off(key, Kind::Primary, Size::Bar)
+                                    .flex_none()
+                                    .child(words),
+                            }
+                        }),
+                )
+            })
             .into_any_element(),
     )
+}
+
+/// Whether comment `c`'s answer went to the agent after its last question: sent since that question came.
+pub fn answer_sent(c: &Comment) -> bool {
+    match (c.replies.last(), &c.sent) {
+        (Some(asked), Some(sent)) => c.state == State::Sent && sent.at >= asked.at,
+        _ => false,
+    }
 }
 
 /// Line: the lines the agent suggests drawn as code, with the lines between them from the

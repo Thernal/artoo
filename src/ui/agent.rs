@@ -161,6 +161,8 @@ impl Workspace {
                     .find(|c| c.id == *id)
                     .filter(|c| matches!(c.state, State::Sent | State::Draft))
                     .filter(|c| c.replies.last().is_some_and(|r| r.form.is_some()))
+                    // Its answer sent: its choices stand dimmed, taking no key.
+                    .filter(|c| !(c.answer.is_some() && artoo_agents::answer_sent(c)))
                     .map(|c| c.id),
                 _ => None,
             })

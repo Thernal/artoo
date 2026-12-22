@@ -59,12 +59,16 @@ pub struct AgentsWindow {
     note_area: Area,
     /// Whether the field at the foot takes typed keys: a session is open with drafts to send.
     typing: Rc<Cell<bool>>,
-    /// A snapshot run's first act (`ARTOO_SNAPSHOT_AGENTS`: `send-all`, `jump`), done once.
+    /// A snapshot run's first act (`ARTOO_SNAPSHOT_AGENTS`: `send-all`, `jump`, `chats`), done once.
     snapshot: Cell<Option<&'static str>>,
     /// The chats archived (Design round 75 D1), by session: out of the list until shown under Archived.
     archived: std::collections::HashSet<String>,
     /// The list shows the archived chats instead.
     show_archived: bool,
+    /// The chats' list open over the open chat from its title's ▾ (The Design's 208), Find a chat taking the keys.
+    pop: bool,
+    /// Whether a Claude Code profile has Artoo, read once the empty window is drawn and again as it opens.
+    connected: Cell<Option<bool>>,
     /// Find a chat (Design round 75 D1): its text while the field is open, and its caret.
     find: Option<String>,
     find_area: Area,
@@ -120,8 +124,26 @@ fn snapshot_act() -> Option<&'static str> {
     match std::env::var("ARTOO_SNAPSHOT_AGENTS").ok()?.as_str() {
         "send-all" => Some("send-all"),
         "jump" => Some("jump"),
+        "chats" => Some("chats"),
         _ => None,
     }
+}
+
+/// The groups a snapshot run starts with their fold flipped (`ARTOO_SNAPSHOT_AGENTS_FLIP`: `needs-you,with-agent,done`).
+fn snapshot_flipped() -> std::collections::HashSet<Group> {
+    if !artoo_core::storage::snapshot_run() {
+        return Default::default();
+    }
+    (std::env::var("ARTOO_SNAPSHOT_AGENTS_FLIP").unwrap_or_default())
+        .split(',')
+        .filter_map(|g| match g.trim() {
+            "needs-you" => Some(Group::NeedsYou),
+            "drafts" => Some(Group::Drafts),
+            "with-agent" => Some(Group::WithAgent),
+            "done" => Some(Group::Done),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The Agents window as a tab's tool window.
@@ -144,13 +166,15 @@ pub fn tool(
             frame,
             level: Level::Auto,
             row: None,
-            flipped: Default::default(),
+            flipped: snapshot_flipped(),
             note: String::new(),
             note_area: Area::default(),
             typing: Rc::new(Cell::new(false)),
             snapshot: Cell::new(snapshot_act()),
             archived: load_archived(),
             show_archived: false,
+            pop: false,
+            connected: Cell::new(None),
             find: None,
             find_area: Area::default(),
         }
@@ -176,8 +200,9 @@ pub fn tool(
         // After what is about the page, before Report a problem.
         order: 20,
         badge: Some(Rc::new(move |cx| badge(&chats, &comments, cx))),
-        // The badge's words: what needs you (#201).
-        count: None,
+        // Nothing after its title: the sections count their own (Drafts 2), and the stripe's icon says what needs you
+        // (#201; the owner, 2026-12-22: "2 drafts" by the title said it twice).
+        count: Some(Rc::new(|_| None)),
         view: window.into(),
         // The chats read again as it opens, once the tab is free to say where.
         opened: Rc::new(move |cx| {
@@ -244,6 +269,7 @@ impl AgentsWindow {
 
     /// Reads this repository's chats again (`Chats::refresh`).
     fn refresh_chats(&mut self, cx: &mut Context<Self>) {
+        self.connected.set(None);
         let main = self.main(cx);
         let comments = self.comments.clone();
         self.chats.update(cx, |c, cx| {
@@ -338,7 +364,7 @@ impl AgentsWindow {
             return self.done_first(cx);
         }
         let all = self.sessions(cx);
-        if self.open_session(&all).is_some() || all.is_empty() {
+        if (self.open_session(&all).is_some() && !self.pop) || all.is_empty() {
             return false;
         }
         let list = self.found(all);
@@ -361,6 +387,7 @@ impl AgentsWindow {
             ListKey::Enter => {
                 let Some(i) = at else { return false };
                 self.level = Level::Chat(list[i].chat.session.clone());
+                self.pop = false;
             }
             ListKey::Delete | ListKey::Done => return false,
         }
@@ -413,7 +440,15 @@ impl AgentsWindow {
 
     /// ⌘⇧J (Design round 75 D1): the chats' list, its Find a chat taking the keys.
     pub fn open_chats(&mut self, cx: &mut Context<Self>) {
-        self.level = Level::List;
+        // Over the chat open, as its title's ▾ opens them (The Design's 208); else the list in its place.
+        let list = self.sessions(cx);
+        match self.open_session(&list).map(|s| s.chat.session.clone()) {
+            Some(open) => {
+                self.pop = true;
+                self.row = Some(open);
+            }
+            None => self.level = Level::List,
+        }
         self.find = Some(String::new());
         self.find_area = Area::default();
         cx.notify();
@@ -442,7 +477,10 @@ impl AgentsWindow {
                     self.find = None;
                 }
             }
-            "escape" => self.find = None,
+            "escape" => {
+                self.find = None;
+                self.pop = false;
+            }
             _ => {
                 let mut text = self.find.clone().unwrap_or_default();
                 if matches!(
@@ -540,6 +578,7 @@ impl AgentsWindow {
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 this.level = Level::Chat(session.clone());
                 this.row = Some(session.clone());
+                this.pop = false;
                 cx.notify();
             }))
             .tooltip_show_delay(hover::LONG)
@@ -591,17 +630,19 @@ impl AgentsWindow {
                     ),
             )
             // A way in: its chevron at the far end (the owner, 2026-11-27); under the pointer, Archive and Delete…
-            // in its place (Design round 75 D1).
-            .child(
-                div()
-                    .flex_none()
-                    .group_hover(group.clone(), |d| d.invisible())
-                    .child(
-                        icons::icon("chevron-right")
-                            .size(px(14.))
-                            .text_color(theme::faint()),
-                    ),
-            )
+            // in its place (Design round 75 D1). Over a chat, a pick in a list, as The Design's 208: no chevron.
+            .when(!self.pop, |d| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .group_hover(group.clone(), |d| d.invisible())
+                        .child(
+                            icons::icon("chevron-right")
+                                .size(px(14.))
+                                .text_color(theme::faint()),
+                        ),
+                )
+            })
             .child(
                 div()
                     .absolute()
@@ -1078,38 +1119,13 @@ impl AgentsWindow {
             );
         }
         // Find a chat at its top (Design round 75 D1), ⌘⇧J's.
-        let active = self.find.is_some();
-        let find = (list.len() > 1 || active).then(|| {
-            let text = self.find.clone().unwrap_or_default();
-            div().flex_none().px(px(8.)).pt(px(8.)).pb(px(2.)).child(
-                artoo_ui_kit::components::field_frame(
-                    "agents-find",
-                    active,
-                    artoo_ui_kit::height::ROW,
-                )
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    if this.find.is_none() {
-                        this.find = Some(String::new());
-                        this.find_area = Area::default();
-                    }
-                    cx.notify();
-                }))
-                .child(
-                    icons::icon("search")
-                        .flex_none()
-                        .size(px(14.))
-                        .text_color(theme::faint()),
-                )
-                .child(self.find_area.field_of(
-                    &text,
-                    active,
-                    "Find a chat",
-                    false,
-                    |w: &mut AgentsWindow| Some(&mut w.find_area),
-                    cx.entity().downgrade(),
-                ))
-                .tip("Find a chat  \u{2318}\u{21e7}J"),
-            )
+        let find = (list.len() > 1 || self.find.is_some()).then(|| {
+            div()
+                .flex_none()
+                .px(px(8.))
+                .pt(px(8.))
+                .pb(px(2.))
+                .child(self.find_field(cx))
         });
         for (ix, s) in found.iter().enumerate() {
             if s.ended() && !ended_shown {
@@ -1128,7 +1144,69 @@ impl AgentsWindow {
             rows.push(self.row(ix, s, cx));
         }
         let unsent = (!self.show_archived).then(|| self.unsent(cx)).flatten();
-        // The foot (Design round 75 D1): the quiet ones — ended, nothing waiting — archived at once; the archive.
+        let foot = self.list_foot(list, cx);
+        div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .children(changes)
+            .children(unsent)
+            .children(head.map(|head| {
+                div()
+                    .flex_none()
+                    .px(px(14.))
+                    .pt(px(8.))
+                    .pb(px(6.))
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(head)
+            }))
+            .children(find)
+            .child(
+                div()
+                    .id("agents-list")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .children(rows),
+            )
+            .children(foot)
+            .into_any_element()
+    }
+
+    /// Find a chat (Design round 75 D1), ⌘⇧J's: over the list, and atop the chats' list over a chat (208).
+    fn find_field(&self, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
+        let active = self.find.is_some();
+        let text = self.find.clone().unwrap_or_default();
+
+        artoo_ui_kit::components::field_frame("agents-find", active, artoo_ui_kit::height::ROW)
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                if this.find.is_none() {
+                    this.find = Some(String::new());
+                    this.find_area = Area::default();
+                }
+                cx.notify();
+            }))
+            .child(
+                icons::icon("search")
+                    .flex_none()
+                    .size(px(14.))
+                    .text_color(theme::faint()),
+            )
+            .child(self.find_area.field_of(
+                &text,
+                active,
+                "Find a chat",
+                false,
+                |w: &mut AgentsWindow| Some(&mut w.find_area),
+                cx.entity().downgrade(),
+            ))
+            .tip("Find a chat  \u{2318}\u{21e7}J")
+    }
+
+    /// The chats' foot (Design round 75 D1): the quiet ones — ended, nothing waiting — archived at once; the archive.
+    fn list_foot(&self, list: &[Session], cx: &mut Context<Self>) -> Option<gpui::Div> {
         let quiet: Vec<String> = list
             .iter()
             .filter(|s| s.ended() && !s.waits())
@@ -1140,7 +1218,7 @@ impl AgentsWindow {
         } else {
             format!("Archived {kept}")
         };
-        let foot = (!quiet.is_empty() || kept > 0 || self.show_archived).then(|| {
+        (!quiet.is_empty() || kept > 0 || self.show_archived).then(|| {
             div()
                 .flex_none()
                 .px(px(8.))
@@ -1189,39 +1267,116 @@ impl AgentsWindow {
                         cx.notify();
                     }))
                 }))
-        });
+        })
+    }
+
+    /// The chats' list over the chat open (The Design's 208, `.chl-pop`): Find a chat, every chat with the open one
+    /// marked, the foot; a click outside or esc closes it.
+    fn chats_pop(&self, list: &[Session], cx: &mut Context<Self>) -> AnyElement {
+        let found = self.found(list.to_vec());
+        let rows: Vec<AnyElement> = found
+            .iter()
+            .enumerate()
+            .map(|(ix, s)| self.row(ix, s, cx))
+            .collect();
         div()
-            .flex_1()
-            .min_h_0()
+            .id("agents-chats-pop")
+            .absolute()
+            .top(px(2.))
+            .left(px(8.))
+            .right(px(8.))
+            .p(px(6.))
             .flex()
             .flex_col()
-            .children(changes)
-            .children(unsent)
-            .children(head.map(|head| {
-                div()
-                    .flex_none()
-                    .px(px(14.))
-                    .pt(px(8.))
-                    .pb(px(6.))
-                    .text_size(px(12.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(head)
+            .gap(px(2.))
+            .rounded(px(10.))
+            .bg(theme::floating())
+            .border_1()
+            .border_color(theme::border())
+            .shadow_lg()
+            .occlude()
+            .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                this.pop = false;
+                this.find = None;
+                cx.notify();
             }))
-            .children(find)
+            .child(div().pb(px(4.)).child(self.find_field(cx)))
             .child(
                 div()
-                    .id("agents-list")
-                    .flex_1()
-                    .min_h_0()
+                    .id("agents-chats-pop-list")
+                    .max_h(px(360.))
                     .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
                     .children(rows),
             )
-            .children(foot)
+            .children(self.list_foot(list, cx).map(|f| f.mt(px(4.))))
             .into_any_element()
     }
 
-    /// No session in this project.
-    fn empty(&self) -> AnyElement {
+    /// No session in this project: The Design's `.tw-empty`, its glyph in a box; then what to do (the owner,
+    /// 2026-12-22: "what should the user do"): with no Claude Code connected, Connect; else a terminal here to start
+    /// one in, as the Terminal plugin offers it, and the agents' settings.
+    fn empty(&self, cx: &App) -> AnyElement {
+        use artoo_ui_kit::components::{Kind, Size, button_with};
+        let root = self.main(cx);
+        let connected = self.connected.get().unwrap_or_else(|| {
+            let any = crate::claude::profiles()
+                .iter()
+                .any(|p| crate::claude::connected(p));
+            self.connected.set(Some(any));
+            any
+        });
+        let settings = {
+            let frame = self.frame.clone();
+            move |_: &gpui::ClickEvent, _: &mut gpui::Window, cx: &mut App| {
+                frame.open_settings(artoo_agents_api::view::SETTINGS, cx)
+            }
+        };
+        let terminal = (connected)
+            .then(|| artoo_shell_api::open_in(cx).into_iter().next())
+            .flatten()
+            .zip(root);
+        let actions = div()
+            .pt(px(6.))
+            .flex()
+            .gap(px(8.))
+            .when(!connected, |d| {
+                d.child(
+                    button_with(
+                        "agents-connect",
+                        Kind::Primary,
+                        Size::Row,
+                        None,
+                        "Connect Claude Code…",
+                    )
+                    .on_click(settings.clone()),
+                )
+            })
+            .children(terminal.map(|(row, root)| {
+                let run = row.run.clone();
+                button_with(
+                    "agents-terminal",
+                    Kind::Primary,
+                    Size::Row,
+                    Some(row.icon),
+                    row.words,
+                )
+                .on_click(move |_, window, cx| run(&root, window, cx))
+            }))
+            .when(connected, |d| {
+                d.child(
+                    button_with(
+                        "agents-settings",
+                        Kind::Outlined,
+                        Size::Row,
+                        Some("settings"),
+                        "Agent settings…",
+                    )
+                    .on_click(settings),
+                )
+            });
         div()
             .flex_1()
             .min_h_0()
@@ -1229,21 +1384,36 @@ impl AgentsWindow {
             .flex_col()
             .items_center()
             .justify_center()
-            .gap(px(4.))
+            .gap(px(8.))
             .px(px(24.))
-            .child(icons::icon("bot").size(px(24.)).text_color(theme::faint()))
+            .pb(px(60.))
             .child(
                 div()
+                    .mb(px(4.))
+                    .size(px(44.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(10.))
+                    .bg(theme::overlay(4))
+                    .border_1()
+                    .border_color(theme::border())
+                    .child(icons::icon("bot").size(px(20.)).text_color(theme::muted())),
+            )
+            .child(
+                div()
+                    .text_size(px(14.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child("No agent session yet"),
             )
             .child(
                 div()
-                    .text_size(px(12.))
-                    .text_color(theme::muted())
+                    .text_size(px(12.5))
+                    .text_color(theme::quiet())
                     .text_center()
                     .child("Start an agent in this project. Its session shows up here by itself."),
             )
+            .child(actions)
             .into_any_element()
     }
 
@@ -1329,8 +1499,14 @@ impl AgentsWindow {
                 let this = this.clone();
                 move |_: &ClickEvent, _, cx| {
                     this.update(cx, |w, cx| {
-                        w.level = Level::List;
-                        cx.notify();
+                        // The chats over this one (The Design's 208), not in its place.
+                        if w.pop {
+                            w.pop = false;
+                            w.find = None;
+                            cx.notify();
+                        } else {
+                            w.open_chats(cx);
+                        }
                     })
                     .ok();
                 }
@@ -1584,7 +1760,7 @@ impl AgentsWindow {
         if !self.typing.get() {
             return;
         }
-        if self.find.is_some() && self.at_list(cx) {
+        if self.find.is_some() && (self.at_list(cx) || self.pop) {
             return self.find_key(key, cx);
         }
         if key.key == "enter" {
@@ -1604,13 +1780,22 @@ impl AgentsWindow {
 impl Render for AgentsWindow {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let list = self.sessions(cx);
+        // The first chat open, the chats' list over it (The Design's 208).
+        if self.snapshot.get() == Some("chats")
+            && let Some(first) = list.first()
+        {
+            self.snapshot.take();
+            self.level = Level::Chat(first.chat.session.clone());
+            self.row = Some(first.chat.session.clone());
+            self.pop = true;
+        }
         let drafts = (self.open_session(&list)).map_or(0, |s| {
             let chats = &self.chats.read(cx).list;
             sessions::drafts(&self.comments.read(cx).list, &s.chat, chats)
         });
         // The keys go to the drafts' message in a session, to Find a chat over the list.
         let at_list = self.open_session(&list).is_none() && !list.is_empty();
-        self.typing.set(if at_list {
+        self.typing.set(if at_list || self.pop {
             self.find.is_some()
         } else {
             drafts > 0
@@ -1645,12 +1830,24 @@ impl Render for AgentsWindow {
                     .flex()
                     .flex_col()
                     .child(unsent)
-                    .child(self.empty())
+                    .child(self.empty(cx))
                     .into_any_element(),
-                None => self.empty(),
+                None => self.empty(cx),
             }
         } else if let Some(open) = self.open_session(&list) {
-            self.session_view(open, cx)
+            let view = self.session_view(open, cx);
+            match self.pop {
+                true => div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .child(view)
+                    .child(self.chats_pop(&list, cx))
+                    .into_any_element(),
+                false => view,
+            }
         } else {
             self.list(&list, cx)
         };

@@ -564,7 +564,8 @@ fn foot(c: &Comment, group: Group, look: &Rc<Look>, keyed: bool) -> Option<AnyEl
                     .child(
                         artoo_ui_kit::components::button_with(
                             ("agent-thread-close", id as usize),
-                            artoo_ui_kit::components::Kind::Outlined,
+                            // The thing the card is for (the owner, 2026-12-22: The Design's 209).
+                            artoo_ui_kit::components::Kind::Primary,
                             artoo_ui_kit::components::Size::Row,
                             Some("check"),
                             "Done",

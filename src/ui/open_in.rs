@@ -173,6 +173,9 @@ pub struct Cache {
     picked: Option<(PathBuf, App)>,
 }
 
+/// The bar's Open in, as `Placed` keeps where it stands: its ▾ hangs under it.
+const BUTTON: &str = "bar-open-in";
+
 /// A path, the editor chosen in Settings then, and the app the rule named.
 type Named = (PathBuf, Option<String>, Option<App>);
 
@@ -264,8 +267,27 @@ impl Workspace {
         }
     }
 
-    /// Open in's ▾: the apps that open it, the current one ticked; Reveal in Finder, Copy path;
-    /// the choice to keep for its extension; Editor settings.
+    /// Open in's ▾ under the bar's button, its right edge on the button's (The Design's 191); at `at`, the button's
+    /// place not known yet.
+    pub(super) fn open_in_menu_here(
+        &mut self,
+        at: gpui::Point<gpui::Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        let at = self.open_in_hangs().unwrap_or(at);
+        self.open_in_menu(at, cx);
+        // The ▾ lit while it is open.
+        cx.notify();
+    }
+
+    /// Where Open in's ▾ hangs from: 4 under the button, its right edge on the button's.
+    fn open_in_hangs(&self) -> Option<gpui::Point<gpui::Pixels>> {
+        self.placed.under_end(BUTTON, super::menu::WIDTH)
+    }
+
+    /// Open in's ▾ (The Design's 191): `Open the folder with` (or the file), the apps that open it, each with its
+    /// glyph, the current one ticked at the row's end; Reveal in Finder, Copy path and what features add; the choice to
+    /// keep for its extension; Editor settings.
     pub(super) fn open_in_menu(&mut self, at: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
         let Some((path, _)) = self.open_target(cx) else {
             return;
@@ -309,20 +331,30 @@ impl Workspace {
             .into_iter()
             .map(|(app, note)| {
                 let on = now.as_ref() == Some(&app);
+                // An editor's `code` glyph, as The Design's 191 has; another app the bar's own.
+                let glyph = if matches!(app, App::Editor(_)) {
+                    "code"
+                } else {
+                    "external"
+                };
                 let entry = Entry::new(app.name(), {
                     let app = app.clone();
                     Act::new(move |this, _, cx| this.open_with_app(app.clone(), cx))
                 })
-                .checked(on);
-                match note {
+                .icon(glyph)
+                .picked(on);
+                // The one it opens in says so by its tick alone, as The Design's 191 (Zed, your editor, ticked).
+                match note.filter(|_| !on) {
                     Some((icon, tip)) => entry.note(icon, tip),
                     None => entry,
                 }
             })
             .collect();
         let mut places = vec![
-            Entry::new(REVEAL, Act::reveal(path.clone())).key("⌥⌘R"),
-            Entry::new("Copy path", Act::copy(path.display().to_string())),
+            Entry::new(REVEAL, Act::reveal(path.clone()))
+                .icon("folder")
+                .key("⌥⌘R"),
+            Entry::new("Copy path", Act::copy(path.display().to_string())).icon("copy"),
         ];
         // What features add (the Terminal plugin's New terminal here), about the folder: this one or the file's.
         let folder = if path.is_dir() {
@@ -349,16 +381,25 @@ impl Workspace {
                     format!("Always open .{ext} in {}", app.name()),
                     Act::new(move |this, _, cx| this.always_open(ext.clone(), cx)),
                 )
-                .checked(kept),
+                .icon("pin")
+                .picked(kept),
             );
         }
-        keep.push(Entry::new(
-            "Editor settings…",
-            Act::new(|this, _, cx| this.open_settings(cx)),
-        ));
+        keep.push(
+            Entry::new(
+                "Editor settings…",
+                Act::new(|this, _, cx| this.open_settings(cx)),
+            )
+            .icon("settings"),
+        );
+        let title = if kind == Kind::Folder {
+            "Open the folder with"
+        } else {
+            "Open the file with"
+        };
         self.open_titled(
             at,
-            vec![(Some("Open with"), open), (None, places), (None, keep)],
+            vec![(Some(title), open), (None, places), (None, keep)],
             cx,
         );
     }
@@ -412,10 +453,14 @@ impl Workspace {
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, e: &MouseDownEvent, _, cx| {
-                        this.open_in_menu(e.position, cx)
+                        this.open_in_menu_here(e.position, cx)
                     }),
                 ),
         };
+        // Lit while its menu is open, as The Design's 191 draws it.
+        let lit = self
+            .open_in_hangs()
+            .is_some_and(|at| self.ctx_menu.read(cx).opened_at() == Some(at));
         let more = div()
             .id("bar-open-in-more")
             .flex_none()
@@ -430,21 +475,27 @@ impl Workspace {
             .border_color(theme::island_border())
             .cursor_pointer()
             .hover(|s| s.bg(theme::hover()))
-            .child(
-                icons::icon("chevron")
-                    .size(px(13.))
-                    .text_color(theme::muted()),
-            )
+            .when(lit, |s| s.bg(theme::overlay(3)))
+            .child(icons::icon("chevron").size(px(13.)).text_color(if lit {
+                theme::text()
+            } else {
+                theme::muted()
+            }))
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|this, e: &MouseDownEvent, _, cx| this.open_in_menu(e.position, cx)),
+                cx.listener(|this, e: &MouseDownEvent, _, cx| {
+                    this.open_in_menu_here(e.position, cx)
+                }),
             );
         Some(
             div()
+                .relative()
                 .flex()
                 .flex_none()
                 .child(main.rounded_r(px(0.)))
                 .child(more)
+                // Where it stands, so its ▾ hangs under it (The Design's 191: it opened at the click, past the page).
+                .child(self.placed.mark(BUTTON))
                 .into_any_element(),
         )
     }

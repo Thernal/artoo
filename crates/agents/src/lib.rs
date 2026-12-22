@@ -191,3 +191,8 @@ fn parts(
         ..Default::default()
     }
 }
+
+/// Whether comment `c`'s answer went to its agent after its last question: its choices then take no key.
+pub fn answer_sent(c: &artoo_agents_api::comment::Comment) -> bool {
+    form::answer_sent(c)
+}

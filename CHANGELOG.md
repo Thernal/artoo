@@ -4,6 +4,18 @@ What is new in each release of Artoo. A release's notes on GitHub are its sectio
 (`.github/release-notes.sh`); a release tag whose version has no section here does not build. Write what changed
 for someone using the app, not for someone reading the code; the commits follow anyway.
 
+## Unreleased
+
+- **Open in's menu hangs under its button.** Its right edge is on the button's, so it no longer runs past the page; it
+  is titled "Open the folder with" (or the file), each app has its glyph, the app it opens in is ticked at the row's
+  end, and the button's ▾ stays lit while the menu is open.
+- **A comment on a Markdown page shows under its block,** open, as the diff shows one, in place of a count beside it.
+- **The Agents window, as The Design draws it.** No "2 drafts" after its title; with no session yet, its glyph in a
+  box and what to do: Connect Claude Code, or a terminal here to start one in, and the agents' settings. The chat's
+  title ▾ shows the chats over the chat instead of in its place. A question's form: Done filled, "Up to you" on one
+  line, the note and Send answer in one row, no count of the picks; once the answer is sent, its choices stay
+  dimmed and take no click or key.
+
 ## 2.4.0 — 2026-12-22
 
 - **Plugins keep loading when Artoo's plugin SDK only grows.** The SDK now has a version of its own, `major.minor`

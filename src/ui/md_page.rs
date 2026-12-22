@@ -9,8 +9,11 @@ use artoo_core::anchor::{Place, find_line};
 use artoo_review_api::NoteTone;
 use artoo_review_api::{PageEvent, PageLook};
 use gpui::{AnyElement, App, Context, WeakEntity, div, prelude::*};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+
+/// What goes under a page's blocks, by side and first line.
+type Under = HashMap<(bool, u32), Vec<AnyElement>>;
 
 /// The source lines of the block of `rows` line `line` is in, on its side.
 fn span(rows: &[Row], old: bool, line: u32) -> Option<(u32, u32)> {
@@ -51,14 +54,16 @@ impl Workspace {
                 let rows = self.rv().page_rows(ix, cx);
                 let path = file.path().to_owned();
                 let pins = self.pins_of(&path, cx);
+                let (under, drawn) = self.page_under(ix, file, &rows, &this, cx);
+                // No count on a line whose comments are drawn under its block already.
                 let notes = (self.rv().pin_marks(&pins, file))
                     .into_iter()
-                    .filter(|n| n.tone != NoteTone::Bookmark)
+                    .filter(|n| n.tone != NoteTone::Bookmark && !drawn.contains(&(n.old, n.line)))
                     .collect();
                 lit = (self.page_compose().filter(|(f, _, _)| *f == ix))
                     .and_then(|(_, old, line)| Some((old, span(&rows, old, line)?.0)))
                     .zip(self.compose.as_ref().map(|c| c.tone()));
-                (notes, self.page_under(ix, file, &rows, &this, cx))
+                (notes, under)
             }
             None => (Vec::new(), HashMap::new()),
         };
@@ -187,8 +192,9 @@ impl Workspace {
         cx.notify();
     }
 
-    /// What goes under each block of file `ix` (by side and first line): the composer written
-    /// on it, and the comments of a block whose count was opened.
+    /// What goes under each block of file `ix` (by side and first line): the composer written on it, and every comment
+    /// on its lines, open as the diff draws them (the owner, 2026-12-22: a count beside the block was "very bad"); and
+    /// the lines whose comments it draws.
     fn page_under(
         &self,
         ix: usize,
@@ -196,10 +202,11 @@ impl Workspace {
         rows: &[Row],
         this: &WeakEntity<Self>,
         cx: &gpui::App,
-    ) -> HashMap<(bool, u32), Vec<AnyElement>> {
+    ) -> (Under, HashSet<(bool, u32)>) {
         let path = file.path();
         let span = |old: bool, line: u32| span(rows, old, line);
-        let mut under: HashMap<(bool, u32), Vec<AnyElement>> = HashMap::new();
+        let mut under: Under = HashMap::new();
+        let mut drawn = HashSet::new();
         if let Some((_, old, line)) = self.page_compose().filter(|(f, _, _)| *f == ix)
             && let Some((first, _)) = span(old, line)
             && let Some(composer) = self.compose_box(this.clone(), cx)
@@ -210,47 +217,50 @@ impl Workspace {
                 .push(div().mt(px(8.)).child(composer).into_any_element());
         }
         let section = self.diff_section(cx);
-        for (p, old, first) in &self.rv().page_notes_open(cx) {
-            let Some((first, last)) = span(*old, *first).filter(|_| p == path) else {
-                continue;
-            };
-            let here = |o: bool, n: u32| o == *old && (first..=last).contains(&n);
-            let text = if *old { &file.old_text } else { &file.new_text };
-            let lines: Vec<&str> = text.as_deref().unwrap_or_default().lines().collect();
-            let mut notes: Vec<AnyElement> = Vec::new();
-            if self.showing_request(cx) {
-                notes.extend(
-                    self.requests_api()
-                        .map(|r| r.threads_in(path, cx))
-                        .unwrap_or_default()
-                        .into_iter()
-                        .filter(|&(_, o, n)| here(o, n))
-                        .map(|(t, _, _)| self.render_request_thread(t, 0., this.clone(), cx)),
-                );
-            }
+        // The request's discussions first, then the comments for the agent, each on the line it is on now.
+        let mut notes: Vec<(bool, u32, AnyElement)> = Vec::new();
+        if self.showing_request(cx) {
             notes.extend(
-                self.comments(cx)
-                    .iter()
-                    .filter(|c| c.path == path && c.drawn_in(&section))
-                    // Where its line is now, as its block's count has it (`Review::pin_marks`).
-                    .filter(|c| {
-                        let at = match find_line(c.line, &c.code, lines.len() as u32, |n| {
-                            lines.get(n as usize - 1).copied().unwrap_or_default()
-                        }) {
-                            Place::Line(n) => Some(n),
-                            Place::Outdated => self.agents.followed(c.id, cx),
-                        };
-                        at.is_some_and(|n| here(c.old, n))
-                    })
-                    .map(|c| self.render_thread(c.id, 0., this.clone(), cx)),
-            );
-            under.entry((*old, first)).or_default().extend(
-                notes
+                self.requests_api()
+                    .map(|r| r.threads_in(path, cx))
+                    .unwrap_or_default()
                     .into_iter()
-                    .map(|n| div().mt(px(8.)).child(n).into_any_element()),
+                    .map(|(t, o, n)| (o, n, self.render_request_thread(t, 0., this.clone(), cx))),
             );
         }
-        under
+        let lines = |old: bool| -> Vec<&str> {
+            let text = if old { &file.old_text } else { &file.new_text };
+            text.as_deref().unwrap_or_default().lines().collect()
+        };
+        let (old_lines, new_lines) = (lines(true), lines(false));
+        for c in self
+            .comments(cx)
+            .iter()
+            .filter(|c| !c.archived && c.path == path && c.drawn_in(&section))
+        {
+            let lines = if c.old { &old_lines } else { &new_lines };
+            // Where its line is now, as its mark has it (`Review::pin_marks`).
+            let at = match find_line(c.line, &c.code, lines.len() as u32, |n| {
+                lines.get(n as usize - 1).copied().unwrap_or_default()
+            }) {
+                Place::Line(n) => Some(n),
+                Place::Outdated => self.agents.followed(c.id, cx),
+            };
+            if let Some(n) = at {
+                notes.push((c.old, n, self.render_thread(c.id, 0., this.clone(), cx)));
+            }
+        }
+        for (old, line, note) in notes {
+            let Some((first, _)) = span(old, line) else {
+                continue;
+            };
+            drawn.insert((old, line));
+            under
+                .entry((old, first))
+                .or_default()
+                .push(div().mt(px(8.)).child(note).into_any_element());
+        }
+        (under, drawn)
     }
 
     /// What Split says on a side the document is not in.

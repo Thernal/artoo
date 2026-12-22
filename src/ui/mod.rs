@@ -1535,7 +1535,7 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
         if std::env::var("ARTOO_SNAPSHOT_MENU").as_deref() == Ok("open-in") {
             ws.update(cx, |this, cx| {
                 let at = gpui::point(gpui::px(this.win_width), gpui::px(84.));
-                this.open_in_menu(at, cx)
+                this.open_in_menu_here(at, cx)
             });
             wait(600).await;
         }
