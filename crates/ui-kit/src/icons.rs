@@ -141,7 +141,7 @@ const ICONS: &[(&str, &str)] = &[
             r#"<circle cx="12" cy="12" r="3"/>"#
         ),
     ),
-    // Hiding what stays kept: an agent's notes (Design round 90, B1).
+    // Hiding what stays kept.
     (
         "eye-off",
         lucide!(

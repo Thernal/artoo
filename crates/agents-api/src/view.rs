@@ -1,12 +1,9 @@
 //! How the agents are drawn where the tab draws them (#165 stage 4, a render contract as the frame's): a chat's badge,
-//! an agent's note under its line, its form under its question, an answer in the Inbox — their params, what a click
-//! asks the tab, the renderer and a facade each; the drawing is the agents', whose `install` provides the renderer.
-//! With none installed a facade draws nothing. What the Agents window and the notes' summary ask of the tab are its
-//! hosts (`AgentsHost`, `NotesHost`).
+//! its form under its question, an answer in the Inbox — their params, what a click asks the tab, the renderer and a
+//! facade each; the drawing is the agents', whose `install` provides the renderer. With none installed a facade draws
+//! nothing. What the Agents window asks of the tab is its host (`AgentsHost`).
 
 use crate::comment::{Answered, Comment, Form};
-use crate::notes::{Note, Notes};
-use artoo_ui_kit::markdown::Selecting;
 use gpui::{AnyElement, App, Div, Global, Rgba, Stateful, div, prelude::*};
 use std::rc::Rc;
 
@@ -32,8 +29,8 @@ pub trait AgentsHost {
         None
     }
 
-    /// When an agent's note on its changes named line `line` of `path`, the last such time (#220).
-    fn noted(&self, _path: &str, _line: u32, _cx: &App) -> Option<i64> {
+    /// When an agent's own comment on its changes was left on line `line` of `path`, the last such time (#220).
+    fn commented(&self, _path: &str, _line: u32, _cx: &App) -> Option<i64> {
         None
     }
 }
@@ -87,51 +84,6 @@ pub enum Act {
     },
 }
 
-/// What the notes' summary asks of the tab (`Rc<dyn NotesHost>` in its services).
-pub trait NotesHost {
-    /// The branch the page is of: a request's source, the branch open in Branches, else the one checked out.
-    fn branch(&self, cx: &App) -> Option<String>;
-
-    /// Whether the diff loaded is one the notes are shown on (#252): a branch's or the working tree's under Branches,
-    /// never a request's with the same head.
-    fn shows_notes(&self, cx: &App) -> bool;
-
-    /// Comments drawn as markdown.
-    fn rich(&self, cx: &App) -> bool;
-
-    /// A click on a note or a summary: answered, hidden.
-    fn note(&self, event: NoteEvent, cx: &mut App);
-}
-
-/// A click on a note or a summary.
-#[derive(Clone)]
-pub enum NoteEvent {
-    /// Answer: a comment for the agent on note `id`'s line.
-    Answer(u64),
-    /// Note `id` hidden, kept (Undo brings it back).
-    Hide(u64),
-    /// Every note of the agent's notes `uid`, and their summary, hidden.
-    HideAll(String),
-    /// Note `id`'s line in the diff, from its row in the Agents window (Design round 90, B1).
-    Show(u64),
-    /// Note `id` right-clicked at `1`: its menu (Reply, its words and place copied, Hide).
-    Menu(u64, gpui::Point<gpui::Pixels>),
-}
-
-/// What answers a note's clicks.
-pub type OnNote = Rc<dyn Fn(NoteEvent, &mut App)>;
-
-/// What a note is drawn with that the tab knows.
-pub struct NoteLook {
-    /// The agent's mark: its chat's letter and colour.
-    pub mark: (char, Rgba),
-    /// Its markdown drawn rich.
-    pub rich: bool,
-    /// A narrow diff: Answer is an icon alone.
-    pub tight: bool,
-    pub selecting: Selecting,
-}
-
 /// A click on an agent's form.
 #[derive(Clone, Copy, Debug)]
 pub enum FormEvent {
@@ -156,15 +108,15 @@ pub type OnForm = Rc<dyn Fn(FormEvent, &mut App)>;
 
 /// What a click on an agent's answer asks the tab.
 pub enum AnswerEvent {
-    /// Note `0`'s row clicked: selected, or opened where the tab is narrow (#80).
+    /// Comment `0`'s row clicked: selected, or opened where the tab is narrow (#80).
     Pick(u64),
-    /// Note `0` opened at its line.
+    /// Comment `0` opened at its line.
     Open(u64),
     /// For later; its "done" resolved.
     Done,
     /// The clock in its head (Design round 73 A2): the Inbox's Snooze menu, opened at the click.
     Snooze(gpui::Point<gpui::Pixels>),
-    /// The ⋯ after the head's buttons: note `0`'s menu, opened at the click.
+    /// The ⋯ after the head's buttons: comment `0`'s menu, opened at the click.
     More(u64, gpui::Point<gpui::Pixels>),
 }
 
@@ -175,7 +127,7 @@ pub type OnAnswer = Rc<dyn Fn(AnswerEvent, &mut App)>;
 pub struct From {
     pub agent: String,
     pub chat: String,
-    /// The open request the note was written on; none for one on the working tree, a branch or a plugin's place.
+    /// The open request the comment was written on; none for one on the working tree, a branch or a plugin's place.
     pub about: Option<About>,
 }
 
@@ -199,16 +151,6 @@ pub struct AnswerLook {
 /// The agents' pieces the tab draws, the agents' drawing.
 pub trait Renderer {
     fn chat_badge(&self, letter: char, hue: Rgba, gone: bool) -> Div;
-
-    fn note_card(
-        &self,
-        notes: &Notes,
-        note: &Note,
-        indent: f32,
-        look: NoteLook,
-        on: OnNote,
-        cx: &App,
-    ) -> AnyElement;
 
     fn form(
         &self,
@@ -252,21 +194,6 @@ pub fn chat_badge(letter: char, hue: Rgba, gone: bool, cx: &App) -> Div {
     match renderer(cx) {
         Some(r) => r.chat_badge(letter, hue, gone),
         None => div(),
-    }
-}
-
-/// Note `note` of `notes` under its line, `indent` from the left.
-pub fn note_card(
-    notes: &Notes,
-    note: &Note,
-    indent: f32,
-    look: NoteLook,
-    on: OnNote,
-    cx: &App,
-) -> AnyElement {
-    match renderer(cx) {
-        Some(r) => r.note_card(notes, note, indent, look, on, cx),
-        None => div().into_any_element(),
     }
 }
 

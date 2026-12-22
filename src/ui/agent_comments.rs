@@ -47,12 +47,6 @@ impl Workspace {
         )
     }
 
-    /// Whether the agents' notes show on the diff loaded (#252): they are left on a branch or the working tree, and
-    /// show under Branches alone — never on a request whose head is the same commit, nor in Code.
-    pub(super) fn shows_notes(&self, cx: &App) -> bool {
-        self.diff_section(cx) == crate::comment::IN_BRANCHES
-    }
-
     /// Follows the line of every agent comment on the diff shown whose text no longer matches, from the commit it
     /// was written on to the one shown, in the background (#46, `Agents::follow_comments`).
     pub(super) fn map_agent_comments(&mut self, cx: &mut Context<Self>) {
@@ -126,7 +120,6 @@ impl Workspace {
             closed: None,
             page: None,
             file: None,
-            answers: None,
             attachments: Vec::new(),
             emoji: None,
         });
@@ -350,12 +343,20 @@ impl Workspace {
             .map(|s| if s.at > 0 { s.at } else { comment.written })
             .filter(|t| *t > 0)
             .map(artoo_ui_kit::format::clock);
+        // Begun by the agent (the owner, 2026-12-22): its words lead, yours answer them.
+        let begun = comment.by.clone();
+        let opening = comment.opening().map(|r| (r.body.clone(), r.at));
         let erase_kind = match comment.state {
+            _ if begun.is_some() => Erase::Archive,
             State::Draft => Erase::Delete,
             State::Sent if comment.replies.is_empty() => Erase::Withdraw,
             _ => Erase::Archive,
         };
-        let marked = open && markdown::has_markdown(&comment.body);
+        let marked = open
+            && markdown::has_markdown(match &opening {
+                Some((words, _)) if comment.body.trim().is_empty() => words,
+                _ => &comment.body,
+            });
         let hover = gpui::SharedString::from(format!("agent-head-{id}"));
         let (erase, send) = (delete.clone(), delete.clone());
         // In the Inbox the thread is headed by where it is, as a discussion's is, and the notes say whose each is
@@ -393,11 +394,41 @@ impl Workspace {
                 .gap(px(10.))
                 .h(px(20.))
                 .cursor_pointer()
-                // Your draft is your comment, under your face (Design round 70 C1).
-                .child(discussion::avatar(&self.me, true, 20.))
+                // Your draft is your comment, under your face (Design round 70 C1); the agent's own, under its.
+                .child(match &begun {
+                    Some(_) => discussion::agent_face(20.),
+                    None => discussion::avatar(&self.me, true, 20.),
+                })
                 // A draft is yours: You beside the agent's face, when after it (its dashed circle, at the far end, says
-                // it is not sent); once sent, to whom.
-                .child(if draft {
+                // it is not sent); once sent, to whom. The agent's own: its name, and that your reply waits.
+                .child(if let Some(agent) = &begun {
+                    div()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .child(
+                            div()
+                                .text_size(px(13.))
+                                .font_weight(gpui::FontWeight::MEDIUM)
+                                .text_color(theme::text())
+                                .child(agent.clone()),
+                        )
+                        .child(
+                            div()
+                                .ml(px(-2.))
+                                .text_size(px(12.))
+                                .text_color(theme::muted())
+                                .child(match &opening {
+                                    Some((_, at)) => {
+                                        format!("commented {}", super::format::short_ago(*at))
+                                    }
+                                    None => "commented".to_owned(),
+                                }),
+                        )
+                        .children(draft.then(|| note_tag("Your reply, a draft", false)))
+                        .into_any_element()
+                } else if draft {
                     div()
                         .flex_none()
                         .flex()
@@ -444,11 +475,17 @@ impl Workspace {
                 .child(if open {
                     div().flex_1().into_any_element()
                 } else {
-                    super::hover::cut("summary", self.one_line(&comment.body))
-                        .flex_1()
-                        .text_size(px(12.))
-                        .text_color(theme::muted())
-                        .into_any_element()
+                    super::hover::cut(
+                        "summary",
+                        self.one_line(match &opening {
+                            Some((words, _)) => words,
+                            None => &comment.body,
+                        }),
+                    )
+                    .flex_1()
+                    .text_size(px(12.))
+                    .text_color(theme::muted())
+                    .into_any_element()
                 })
                 // Edit and Delete only on hover; the markdown switch with them when the words have markdown.
                 .child(
@@ -575,14 +612,47 @@ impl Workspace {
                 cx,
             ),
         };
-        // In the Inbox your note under your face, the head being its place (Design round 90, A5).
-        let body = match answer {
-            true => discussion::your_note(words),
-            false => div()
+        // In the Inbox your note under your face, the head being its place (Design round 90, A5). The agent's own:
+        // its words under its name, yours answering them once you wrote some or while you write.
+        let theirs = opening.as_ref().map(|(said, at)| {
+            let said = markdown::body(
+                said,
+                self.settings.rich_comments,
+                format!("md-agent-{id}-own"),
+                None,
+                Some(selecting.clone()),
+                cx,
+            );
+            (said.into_any_element(), *at)
+        });
+        let yours = begun.is_none() || being_edited || !comment.body.trim().is_empty();
+        let body = match (answer, theirs) {
+            (true, None) => discussion::your_message(words),
+            (false, None) => div()
                 .pb(px(4.))
                 .pl(px(30.))
                 .text_color(theme::body())
                 .child(words),
+            (true, Some((said, at))) => div()
+                .flex()
+                .flex_col()
+                .child(discussion::agent_message(
+                    begun.as_deref().unwrap_or("Agent"),
+                    super::format::short_ago(at),
+                    said,
+                ))
+                .when(yours, |d| d.child(discussion::your_message(words))),
+            (false, Some((said, _))) => div()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .pb(px(4.))
+                        .pl(px(30.))
+                        .text_color(theme::body())
+                        .child(said),
+                )
+                .when(yours, |d| d.child(discussion::your_message(words))),
         };
         // The last question is answered under it while the comment is open; an earlier one, or
         // the last once it is done, shows its form as it was answered.
@@ -597,37 +667,39 @@ impl Workspace {
             })
             .filter(|n| !n.is_empty())
             .unwrap_or_else(|| "Agent".to_owned());
-        let replies = comment.replies.iter().enumerate().map(|(ix, reply)| {
-            let asked = reply.form.as_ref().filter(|_| ix != last || !asking_now);
-            let answered = asked.and_then(|_| match ix == last {
-                true => comment.answer.as_ref().or(reply.answered.as_ref()),
-                false => reply.answered.as_ref(),
+        let replies = (comment.replies.iter().enumerate())
+            .filter(|(ix, _)| begun.is_none() || *ix > 0)
+            .map(|(ix, reply)| {
+                let asked = reply.form.as_ref().filter(|_| ix != last || !asking_now);
+                let answered = asked.and_then(|_| match ix == last {
+                    true => comment.answer.as_ref().or(reply.answered.as_ref()),
+                    false => reply.answered.as_ref(),
+                });
+                let record = asked.map(|form| artoo_agents_api::view::record(form, answered, cx));
+                // Your pick under it, your own note (Design round 70, C2).
+                let yours = answered
+                    .map(|a| a.said(asked))
+                    .filter(|said| !said.is_empty())
+                    .map(|said| discussion::your_message(div().child(said).into_any_element()));
+                div()
+                    .flex()
+                    .flex_col()
+                    // The agent's answer: its bar, no face (the owner, 2026-11-26).
+                    .child(discussion::agent_message(
+                        &agent_name,
+                        super::format::short_ago(reply.at),
+                        markdown::body(
+                            &reply.body,
+                            self.settings.rich_comments,
+                            format!("md-agent-{id}-{ix}"),
+                            None,
+                            Some(selecting.clone()),
+                            cx,
+                        ),
+                    ))
+                    .children(record)
+                    .children(yours)
             });
-            let record = asked.map(|form| artoo_agents_api::view::record(form, answered, cx));
-            // Your pick under it, your own note (Design round 70, C2).
-            let yours = answered
-                .map(|a| a.said(asked))
-                .filter(|said| !said.is_empty())
-                .map(|said| discussion::your_note(div().child(said).into_any_element()));
-            div()
-                .flex()
-                .flex_col()
-                // The agent's answer: its bar, no face (the owner, 2026-11-26).
-                .child(discussion::agent_note(
-                    &agent_name,
-                    super::format::short_ago(reply.at),
-                    markdown::body(
-                        &reply.body,
-                        self.settings.rich_comments,
-                        format!("md-agent-{id}-{ix}"),
-                        None,
-                        Some(selecting.clone()),
-                        cx,
-                    ),
-                ))
-                .children(record)
-                .children(yours)
-        });
         // The agent asked with a form: answered here, the pick going to the drafts (#10 C).
         let form = self.agent_form(comment, asking.clone(), cx);
         let answering = self.compose.as_ref().is_some_and(
@@ -645,8 +717,14 @@ impl Workspace {
                 .text_color(theme::faint())
                 .child("🔒 On a discussion")
         });
-        // Under a draft, a line to add to it (Design round 70 C1, `.reply`): a click opens its words to edit.
-        let adds = draft && !answer && !being_edited;
+        // Under a draft, a line to add to it (Design round 70 C1, `.reply`): a click opens its words to edit. Under an
+        // agent's own comment, a line to reply: a click makes it your draft and opens it.
+        let replying = begun.is_some() && comment.state == State::Addressed;
+        let adds = (draft || replying) && !answer && !being_edited;
+        let words_to_add = match begun.is_some() && comment.body.trim().is_empty() {
+            true => "Reply\u{2026}",
+            false => "Add to it\u{2026}",
+        };
         let add_to = adds.then(|| {
             let start = editing.clone();
             div()
@@ -665,11 +743,16 @@ impl Workspace {
                     div()
                         .text_size(px(13.))
                         .text_color(theme::faint())
-                        .child("Add to it\u{2026}"),
+                        .child(words_to_add),
                 )
                 .on_click(move |_, _, cx| {
                     start
-                        .update(cx, |this, cx| this.start_edit(change, cx))
+                        .update(cx, |this, cx| {
+                            if replying {
+                                this.agents.set_state(id, State::Draft, cx);
+                            }
+                            this.start_edit(change, cx)
+                        })
                         .ok();
                 })
         });

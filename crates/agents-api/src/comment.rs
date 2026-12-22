@@ -53,9 +53,11 @@ pub struct Comment {
     /// Put away once it was read, addressed or resolved: out of the lists and off its line (#76).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub archived: bool,
-    /// Written as an answer to the agent's own note on this line (#151): that note.
+    /// Begun by an agent, by its name (`Claude Code`; the owner, 2026-12-22: an agent comments as the reviewer does, no
+    /// notes of its own): its first words are `replies[0]`, `body` the reviewer's answer to them, empty until written.
+    /// On no line (an empty `path`, no `on`), it is a general comment on the changes it was left on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub answers: Option<String>,
+    pub by: Option<String>,
     /// Its place when a plugin defines it (#212): an issue's paragraph, a board as it is filtered. None is the app's
     /// own kind, `line`: the file, line and code above, which are empty for a plugin's place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -280,9 +282,10 @@ pub enum State {
     Resolved,
 }
 
-/// What the agent did on comment `c`, as it is said: asked, your answer waiting to be sent, done.
+/// What the agent did on comment `c`, as it is said: asked, your answer waiting to be sent, done, commented.
 pub fn verb(c: &Comment) -> &'static str {
     match c.state {
+        State::Addressed if c.by.is_some() && c.replies.len() < 2 => "commented",
         State::Addressed => "addressed your note",
         State::Draft => "asks you · answered, a draft",
         _ => "asks you",
@@ -341,6 +344,24 @@ impl Comment {
         self.on.is_none() && self.path.ends_with('/')
     }
 
+    /// An agent's comment on its changes as a whole, on no line (`by`).
+    pub fn is_general(&self) -> bool {
+        self.on.is_none() && self.path.is_empty()
+    }
+
+    /// The agent's own first words, on a comment it began (`by`).
+    pub fn opening(&self) -> Option<&Reply> {
+        self.by.as_ref().and(self.replies.first())
+    }
+
+    /// What the agent said after its first words: every reply, or all but the first on a comment it began.
+    pub fn answers(&self) -> &[Reply] {
+        match self.by {
+            Some(_) => self.replies.get(1..).unwrap_or_default(),
+            None => &self.replies,
+        }
+    }
+
     /// Its place's kind: `line`, or the plugin's (#212).
     pub fn kind(&self) -> &str {
         self.on.as_ref().map_or(LINE, |on| on.kind.as_str())
@@ -350,6 +371,9 @@ impl Comment {
     pub fn reads(&self) -> String {
         if let Some(on) = &self.on {
             return on.reads.clone();
+        }
+        if self.is_general() {
+            return self.changes();
         }
         if self.is_folder() {
             return self.path.clone();
@@ -362,8 +386,17 @@ impl Comment {
     pub fn reads_whole(&self) -> String {
         match &self.on {
             Some(on) => on.reads.clone(),
+            None if self.is_general() => self.changes(),
             None if self.is_folder() => format!("{} — the folder and everything in it", self.path),
             None => format!("{}:{}", self.path, self.line),
+        }
+    }
+
+    /// The changes a general comment is on, as `at` names them (`feature/login-state`, `the working tree`).
+    fn changes(&self) -> String {
+        match self.at.is_empty() {
+            true => "The changes".to_owned(),
+            false => self.at.clone(),
         }
     }
 
@@ -427,7 +460,8 @@ pub enum Kind {
 pub fn kind_of(c: &Comment, alive: &dyn Fn(&str) -> bool) -> Kind {
     match c.state {
         State::Draft => Kind::Draft,
-        State::Sent if !c.replies.is_empty() && c.answer.is_none() => Kind::Asks,
+        // An agent's own first words are no answer: your reply to them, sent, is being worked on.
+        State::Sent if !c.answers().is_empty() && c.answer.is_none() => Kind::Asks,
         State::Sent => match &c.sent {
             Some(s) if s.delivered => Kind::Working,
             Some(s) if !s.session.is_empty() && !alive(&s.session) => Kind::Waiting,

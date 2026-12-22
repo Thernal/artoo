@@ -1,5 +1,5 @@
 //! What other features put on a file's lines, as data the review lays out (#165 stage 4): discussions with their
-//! replies, pending comments, the composer, bookmarks, and the agents' comments and notes, placed against the file's
+//! replies, pending comments, the composer, bookmarks, and the comments with the agents, placed against the file's
 //! text when it is laid out.
 
 use crate::diff_view::{LineNote, NoteTone};
@@ -34,14 +34,6 @@ pub trait Laid {
 impl Laid for FilePins {
     /// The pins of the file built as `data`, the `c` prompt's composer under `go` unless one is open here.
     fn rows(&self, data: &FileData, go: Option<(bool, u32)>) -> Vec<Pin> {
-        // Why the line is as it is comes before what is said about it.
-        let notes = self.notes.iter().filter_map(|n| {
-            Some(Pin {
-                old: false,
-                line: n.line_in(data)?,
-                row: Row::Note(n.id),
-            })
-        });
         let comments = self.comments.iter().filter_map(|c| {
             Some(Pin {
                 old: c.old,
@@ -56,7 +48,6 @@ impl Laid for FilePins {
         });
         // The marker's card right under its line, over what is said there (The Design's 31, round 91 D3).
         go.into_iter()
-            .chain(notes)
             .chain(comments)
             .chain(self.fixed.iter().copied())
             .collect()

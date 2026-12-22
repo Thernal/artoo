@@ -331,11 +331,11 @@ impl view::AgentsHost for AgentsHost {
         list.iter().find(|m| m.source == branch).map(|m| m.iid)
     }
 
-    fn noted(&self, path: &str, line: u32, cx: &App) -> Option<i64> {
+    fn commented(&self, path: &str, line: u32, cx: &App) -> Option<i64> {
         let tab = self.0.upgrade()?;
-        (tab.read(cx).agents.notes(cx).iter())
-            .filter(|n| n.notes.iter().any(|x| x.path == path && x.line == line))
-            .map(|n| n.at)
+        (tab.read(cx).agents.comments(cx).iter())
+            .filter(|c| c.path == path && c.line == line)
+            .filter_map(|c| c.opening().map(|r| r.at))
             .filter(|at| *at > 0)
             .max()
     }

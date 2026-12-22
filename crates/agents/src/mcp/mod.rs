@@ -47,8 +47,8 @@ after half an hour. Do not wait for it. When it prints"
         "Show the reviewer your work in Artoo without being asked, with open_changes, at these moments: after you \
 commit; after you make or rewrite a branch (squash, rebase, cherry-pick, reword); after you address review comments; \
 and before you ask the reviewer to look or to approve. A local branch not pushed yet counts. Open your branch against \
-its base, or the working tree when nothing is committed, with a summary of the whole and a note on each file whose \
-change the diff alone does not explain: why this way, what you left alone, what to look at closely.
+its base, or the working tree when nothing is committed, with a general comment on the whole and a comment on each file \
+whose change the diff alone does not explain: why this way, what you left alone, what to look at closely.
 
 Artoo is the reviewer's diff app. The reviewer writes comments on lines there and sends them to a chat. \
 {start} (review comments or messages arrived), call list_comments — it gives the reviewer's messages first, then the comments — change the code for each comment, \
@@ -63,8 +63,8 @@ opens in the app for the reviewer to check and send. \
 To review a merge request, read it with get_request — its diff as GitLab or GitHub compares it, its discussions \
 and the pending comments already there — and leave each remark with add_pending_comment on a line the diff shows. When you have looked at several, \
 gather them with gather_requests, each with a line on what you did there, so the reviewer finds them together. \
-Notes can also be left alone, on changes already opened, with annotate_changes; answers to them come back as review \
-comments. When a branch is ready for a merge request, you may draft its title and description with \
+Your comments can also be left alone, on changes already opened, with comment_changes; the reviewer's replies to them \
+come back as review comments. When a branch is ready for a merge request, you may draft its title and description with \
 draft_request; the reviewer checks it and creates it in Artoo. When the reviewer wants to make the commits, draft \
 one with draft_commit instead of committing: its message and files open in the working tree's commit field. To change the title or description of one that is \
 already open, propose it with edit_request; the reviewer saves it or not. When you tell the reviewer where something is — a \
@@ -80,20 +80,21 @@ answers once it is there. Do not start it for anything else."
 }
 
 fn tools() -> Value {
-    // A note on a line of the changes, for annotate_changes and open_changes (#151).
-    let notes = json!({
+    // The agent's comments on lines of the changes, for comment_changes and open_changes.
+    let comments = json!({
         "type": "array",
-        "description": "Notes on lines of the changes: a file they change and a line of its new side (the working tree's, or the head's)",
+        "description": "Your comments on lines of the changes: a file they change and a line of its new side (the working tree's, or the head's)",
         "items": {
             "type": "object",
             "properties": {
                 "path": {"type": "string", "description": "The file, from the repository's root"},
                 "line": {"type": "integer", "description": "The line's number in the file as the changes leave it"},
-                "text": {"type": "string", "description": "The note, in markdown: why, what was left alone, what to check"}
+                "text": {"type": "string", "description": "The comment, in markdown: why, what was left alone, what to check"}
             },
             "required": ["path", "line", "text"]
         }
     });
+    let general = json!({"type": "string", "description": "A general comment on the changes as a whole: what they do, in a few sentences"});
     json!([
         {
             "name": "list_comments",
@@ -208,7 +209,7 @@ fn tools() -> Value {
         },
         {
             "name": "open_changes",
-            "description": "Open what you changed for the reviewer, as a row under Branches in Artoo: two refs or commits compared (head against base, since their merge base unless direct), or the working tree. Call it without being asked: after a commit; after a branch is made or rewritten (squash, rebase, cherry-pick, reword); after review comments are addressed; before asking the reviewer to look or to approve — a local branch not pushed yet included. Give a summary and a note on each file whose change the diff alone does not explain; they show on the diff as annotate_changes leaves them. Nothing on the reviewer's screen moves; a note offers to show it. Answers what it opened, or why it could not.",
+            "description": "Open what you changed for the reviewer, as a row under Branches in Artoo: two refs or commits compared (head against base, since their merge base unless direct), or the working tree. Call it without being asked: after a commit; after a branch is made or rewritten (squash, rebase, cherry-pick, reword); after review comments are addressed; before asking the reviewer to look or to approve — a local branch not pushed yet included. Give a general comment on the whole and a comment on each file whose change the diff alone does not explain; they are left as comment_changes leaves them. Nothing on the reviewer's screen moves. Answers what it opened, or why it could not.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -217,14 +218,14 @@ fn tools() -> Value {
                     "direct": {"type": "boolean", "description": "Compare the two as they are, not since their merge base"},
                     "working_tree": {"type": "boolean", "description": "The uncommitted changes instead of two refs"},
                     "unstaged": {"type": "boolean", "description": "With working_tree: only what is not staged"},
-                    "summary": {"type": "string", "description": "What the changes do, in a few sentences, shown over the diff"},
-                    "notes": notes
+                    "general": general,
+                    "comments": comments
                 }
             }
         },
         {
-            "name": "annotate_changes",
-            "description": "Explain your changes to the reviewer with notes on their lines — why this way, what you left alone, what to look at closely — and a short summary of the whole. They show on the diff in Artoo, apart from the reviewer's comments, whenever the reviewer opens these changes; a note answered comes back to you as an ordinary review comment. Kept on the reviewer's Mac, never sent to GitLab or GitHub. Name the changes as open_changes does: the working tree, or a head (your branch) against its base. Notes again on the same changes replace your earlier ones.",
+            "name": "comment_changes",
+            "description": "Explain your changes to the reviewer with comments on their lines — why this way, what you left alone, what to look at closely — and a general comment on the whole. They are comments as the reviewer's are, begun by you: on their lines in the diff and in the Agents window in Artoo; the reviewer replies there, and a reply comes back to you as a review comment. Kept on the reviewer's Mac, never sent to GitLab or GitHub. Name the changes as open_changes does: the working tree, or a head (your branch) against its base.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -233,10 +234,9 @@ fn tools() -> Value {
                     "direct": {"type": "boolean", "description": "Compare the two as they are, not since their merge base"},
                     "working_tree": {"type": "boolean", "description": "The uncommitted changes instead of two refs"},
                     "unstaged": {"type": "boolean", "description": "With working_tree: only what is not staged"},
-                    "summary": {"type": "string", "description": "What the changes do, in a few sentences, shown over the diff"},
-                    "notes": notes
-                },
-                "required": ["notes"]
+                    "general": general,
+                    "comments": comments
+                }
             }
         },
         {
@@ -414,7 +414,7 @@ fn call(
         }
         "gather_requests" => return requests::gather_requests(hosts, bus, &here, &root, args),
         "open_changes" => return changes::open_changes(bus, &here, &root, args),
-        "annotate_changes" => return changes::annotate_changes(bus, &here, &root, args),
+        "comment_changes" => return changes::comment_changes(bus, &here, &root, args),
         "draft_request" => return requests::draft_request(hosts, bus, &here, &root, args),
         "draft_commit" => return changes::draft_commit(bus, &here, &root, args),
         "edit_request" => return requests::edit_request(hosts, bus, &here, &root, args),

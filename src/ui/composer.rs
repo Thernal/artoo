@@ -133,7 +133,6 @@ impl Workspace {
             closed: None,
             page: Some(ix),
             file: None,
-            answers: None,
             attachments: Vec::new(),
             emoji: None,
         });
@@ -177,7 +176,6 @@ impl Workspace {
             closed: None,
             page: None,
             file: Some(view.rev),
-            answers: None,
             attachments: Vec::new(),
             emoji: None,
         });
@@ -215,7 +213,6 @@ impl Workspace {
             closed: None,
             page: None,
             file: Some(rev.map(|(_, id)| id)),
-            answers: None,
             attachments: Vec::new(),
             emoji: None,
         });
@@ -270,7 +267,6 @@ impl Workspace {
             closed: None,
             page: None,
             file: None,
-            answers: None,
             attachments: Vec::new(),
             emoji: None,
         });
@@ -346,7 +342,6 @@ impl Workspace {
             closed: None,
             page: None,
             file: None,
-            answers: None,
             attachments: Vec::new(),
             emoji: None,
         });
@@ -577,7 +572,6 @@ impl Workspace {
                 None => self.rv().shown_head(cx).map(|id| id.to_string()),
             },
             branch: self.page_branch(cx),
-            answers: compose.answers,
             // Drawn in the section it is written in alone (#252).
             page: Some(match compose.file {
                 Some(_) => crate::comment::IN_CODE.to_owned(),

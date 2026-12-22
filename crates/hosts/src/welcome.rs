@@ -191,6 +191,7 @@ impl Connecting {
             fields: vec![
                 Field {
                     label: "Host",
+                    glyph: None,
                     link: None,
                     id: "welcome-host",
                     input: HOST,
@@ -199,6 +200,7 @@ impl Connecting {
                 },
                 Field {
                     label: "Personal access token",
+                    glyph: None,
                     link: page.map(|page| {
                         let open: artoo_shell_api::welcome::Press =
                             Rc::new(move |_, cx| cx.open_url(&page));
@@ -298,7 +300,7 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, cx: &mut App) -> Parts {
             icon: "pull-request",
             title: "Connect GitLab or GitHub",
             text: "Your review requests and inbox, from a token",
-            order: 1,
+            order: 2,
             go: Rc::new(move |_, cx| {
                 go.update(cx, |c, cx| c.open_card(cx)).ok();
             }),

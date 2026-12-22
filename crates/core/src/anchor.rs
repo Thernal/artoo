@@ -1,5 +1,4 @@
-//! A line written on, found again in the text as it is now: where a comment or an agent's note sits once the
-//! file changed (#46).
+//! A line written on, found again in the text as it is now: where a comment sits once the file changed (#46).
 
 /// Where a line written on sits in the file as it is now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -12,7 +11,7 @@ pub enum Place {
 
 /// Line `at` reading `code`, found again in a side of `count` lines: there if it still reads the
 /// same, else the one line that does; ambiguous or missing means outdated. A comment's line is found
-/// this way, and an agent's notes on its changes (#151).
+/// this way.
 pub fn find_line<'a>(at: u32, code: &str, count: u32, line: impl Fn(u32) -> &'a str) -> Place {
     if at >= 1 && at <= count && line(at) == code {
         return Place::Line(at);

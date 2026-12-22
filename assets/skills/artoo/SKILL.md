@@ -1,6 +1,6 @@
 ---
 name: artoo
-description: Show the reviewer your changes in Artoo without being asked, with a summary and notes — after a commit; after a branch is made or rewritten (squash, rebase, cherry-pick, reword); after review comments are addressed; before asking the reviewer to look or to approve. Use whenever Artoo's MCP tools (open_changes) are here and one of these has just happened, a local branch not pushed yet included.
+description: Show the reviewer your changes in Artoo without being asked, with your comments on them — after a commit; after a branch is made or rewritten (squash, rebase, cherry-pick, reword); after review comments are addressed; before asking the reviewer to look or to approve. Use whenever Artoo's MCP tools (open_changes) are here and one of these has just happened, a local branch not pushed yet included.
 ---
 
 # Show your changes in Artoo
@@ -24,12 +24,13 @@ Call `open_changes`:
 
 - your branch against its base (`head` the branch, `base` left out for the main line), or `working_tree: true` when
   nothing is committed;
-- `summary`: what the changes do, in a few sentences;
-- `notes`: one on each file whose change the diff alone does not explain — why this way, what you left alone, what
-  to look at closely — on a line the change leaves in that file.
+- `general`: a general comment on the whole — what the changes do, in a few sentences;
+- `comments`: one on each file whose change the diff alone does not explain — why this way, what you left alone,
+  what to look at closely — on a line the change leaves in that file.
 
-Notes again on the same changes replace your earlier ones; answers to them come back as review comments. When a tool
-says Artoo is not running, call `open_artoo` first.
+They are comments as the reviewer's are, begun by you: the reviewer replies to them in Artoo, and a reply comes back
+as a review comment. To comment on changes already opened, call `comment_changes`. When a tool says Artoo is not
+running, call `open_artoo` first.
 
 ## The reviewer's comments
 

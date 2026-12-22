@@ -21,7 +21,6 @@ mod form;
 mod hook;
 mod inbox;
 mod mcp;
-mod notes;
 mod pick;
 mod review;
 mod sessions;
@@ -154,13 +153,7 @@ fn parts(
     let Some(tab) = tab::of(&agents) else {
         return Default::default();
     };
-    let tool = window::tool(
-        tab.chats.clone(),
-        tab.comments.clone(),
-        tab.notes.clone(),
-        frame.clone(),
-        cx,
-    );
+    let tool = window::tool(tab.chats.clone(), tab.comments.clone(), frame.clone(), cx);
     let chats_window = (tool.view.clone())
         .downcast::<window::AgentsWindow>()
         .ok()

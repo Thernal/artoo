@@ -7,7 +7,7 @@
 use super::Workspace;
 use super::goto::Spot;
 use super::nav::Page;
-use crate::bus::{Mark, Place, RequestDraft, What};
+use crate::bus::{Event, Mark, Place, RequestDraft, What};
 use crate::git::RefKind;
 use artoo_core::route::Route;
 use artoo_shell_api::Toast;
@@ -38,6 +38,15 @@ pub(super) struct ReviewGathered {
 #[action(namespace = agents, no_json, no_register)]
 pub(super) struct ShowChanges {
     item: Route,
+    unstaged: Option<bool>,
+    agent: String,
+}
+
+/// Show on the toast of an agent's comments: the changes `agent` left them on, opened under Branches and shown.
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = agents, no_json, no_register)]
+pub(super) struct ShowComments {
+    page: Page,
     unstaged: Option<bool>,
     agent: String,
 }
@@ -84,7 +93,7 @@ impl Workspace {
                         self.agent_changes(event.agent, page, unstaged, 0, cx);
                     }
                 }
-                What::Notes { .. } => self.take_agent_notes(event, cx),
+                What::Comments { .. } => self.take_agent_comments(event, cx),
                 What::NewRequest(draft) => self.agent_drafted(event.agent, draft, cx),
                 What::EditRequest {
                     number,
@@ -173,14 +182,14 @@ impl Workspace {
     }
 
     /// `agent` opened its changes (#149): `page` a row under Branches, quietly, and a toast that
-    /// shows it — the working tree with what is staged or not as the agent asked; `notes` it left
-    /// on them (#151) told as well.
+    /// shows it — the working tree with what is staged or not as the agent asked; the comments it
+    /// left on them told as well.
     pub(super) fn agent_changes(
         &mut self,
         agent: String,
         page: Page,
         unstaged: Option<bool>,
-        notes: usize,
+        comments: usize,
         cx: &mut Context<Self>,
     ) {
         let page_route = page.route();
@@ -192,11 +201,11 @@ impl Workspace {
         self.save_nav();
         self.call_reviewer(
             item.clone(),
-            match notes {
+            match comments {
                 0 => format!("{agent} opened its changes"),
                 n => format!(
                     "{agent} opened its changes with {}",
-                    super::plural(n, "note")
+                    super::plural(n, "comment")
                 ),
             },
         );
@@ -205,14 +214,76 @@ impl Workspace {
             unstaged,
             agent: agent.clone(),
         };
-        let say = move |_| match notes {
+        let say = move |_| match comments {
             0 => format!("{agent} opened its changes"),
             n => {
-                let notes = super::plural(n, "note");
-                format!("{agent} opened its changes with {notes}")
+                let comments = super::plural(n, "comment");
+                format!("{agent} opened its changes with {comments}")
             }
         };
         self.agent_toast(act, "Show", 1, say, Some(what), cx);
+    }
+
+    /// An agent's own comments on its changes come in (`What::Comments`; the owner, 2026-12-22: comments as the
+    /// reviewer's, no notes of its own): kept as comments it began, the changes opened under Branches too when it
+    /// asked, else a toast offers to show them.
+    pub(super) fn take_agent_comments(&mut self, event: Event, cx: &mut Context<Self>) {
+        let What::Comments {
+            changes,
+            comments,
+            open,
+        } = event.what
+        else {
+            return;
+        };
+        let Some((page, unstaged)) = changes_page(&changes) else {
+            return;
+        };
+        let (agent, count) = (event.agent, comments.len());
+        for c in comments {
+            self.agents.add_comment(c, cx);
+        }
+        self.map_agent_comments(cx);
+        self.refresh_rows(cx);
+        if open {
+            return self.agent_changes(agent, page, unstaged, count, cx);
+        }
+        let what = changes_said(&page);
+        if let Some(item) = self
+            .item_of(&page.route())
+            .filter(|item| self.nav.opened(item).is_some())
+        {
+            let comments = super::plural(count, "comment");
+            self.call_reviewer(item, format!("{agent} left {comments} on it"));
+        }
+        let act = ShowComments {
+            page,
+            unstaged,
+            agent: agent.clone(),
+        };
+        let say = move |_| {
+            let comments = super::plural(count, "comment");
+            format!("{agent} left {comments} on its changes")
+        };
+        self.agent_toast(act, "Show", 1, say, Some(what), cx);
+    }
+
+    /// Show on a toast of an agent's comments: their changes open under Branches, on screen, beside the Agents
+    /// window, where they wait for you.
+    pub(super) fn show_agent_comments(
+        &mut self,
+        page: Page,
+        unstaged: Option<bool>,
+        cx: &mut Context<Self>,
+    ) {
+        let page = page.route();
+        let Some(item) = self.item_of(&page) else {
+            return;
+        };
+        self.open_quietly(page, cx);
+        self.save_nav();
+        self.show_changes(&item, unstaged, cx);
+        self.set_tool(Some(artoo_agents_api::view::WINDOW), cx);
     }
 
     /// `agent` drafted a commit (`draft_commit`): its message in the working tree's commit field over what was
@@ -382,12 +453,9 @@ impl Workspace {
             self.review_gathered(a.iid, cx);
         } else if let Some(a) = act.downcast_ref::<ShowChanges>() {
             self.show_changes(&a.item, a.unstaged, cx);
-        } else if let Some(a) = act.downcast_ref::<super::agent_notes::ShowNotes>() {
+        } else if let Some(a) = act.downcast_ref::<ShowComments>() {
             let (page, unstaged) = (a.page.clone(), a.unstaged);
-            self.show_agent_notes(page, unstaged, cx);
-        } else if let Some(a) = act.downcast_ref::<super::agent_notes::UndoHide>() {
-            let (id, uid) = (a.id, a.uid.clone());
-            self.hide_notes(id, uid, false, cx);
+            self.show_agent_comments(page, unstaged, cx);
         } else if let Some(a) = act.downcast_ref::<OpenDraft>() {
             self.open_agent_draft(a.source.clone(), cx);
         } else if let Some(a) = act.downcast_ref::<ShowPlace>() {

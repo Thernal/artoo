@@ -40,7 +40,7 @@ pub fn loaded(cx: &gpui::App) -> Vec<String> {
 /// what was there (`sdk.lock` says which a change needs). A plugin built against `N.m` loads into every Artoo whose SDK
 /// is `N.M`, `M` at least `m`. Its crates' Cargo version is `N.0.0` whatever the minor, since it names every symbol of
 /// them: a minor keeps the symbols a plugin was linked to.
-pub const SDK: &str = "6.0";
+pub const SDK: &str = "7.0";
 
 /// This SDK's ABI: its major and the compiler that built it. A plugin whose ABI is another is refused.
 pub const ABI: &str = concat!(

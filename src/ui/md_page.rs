@@ -244,7 +244,7 @@ impl Workspace {
                 lines.get(n as usize - 1).copied().unwrap_or_default()
             }) {
                 Place::Line(n) => Some(n),
-                Place::Outdated => self.agents.followed(c.id, cx),
+                Place::Outdated => self.agents.comment_line(c.id, cx),
             };
             if let Some(n) = at {
                 notes.push((c.old, n, self.render_thread(c.id, 0., this.clone(), cx)));

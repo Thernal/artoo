@@ -141,13 +141,12 @@ pub enum What {
     },
     /// The working tree, or what is not staged in it (`open_changes`, #149).
     WorkingTree { unstaged: bool },
-    /// Notes on lines of `changes` (a `Compare` or a `WorkingTree`) and their summary
-    /// (`annotate_changes`, #151); with `open`, the changes are opened under Branches as well
-    /// (`open_changes` with notes).
-    Notes {
+    /// The agent's comments on lines of `changes` (a `Compare` or a `WorkingTree`) and its general one, each begun by
+    /// it (`Comment::by`) and for the reviewer to read (`comment_changes`; the owner, 2026-12-22: no notes of its own);
+    /// with `open`, the changes are opened under Branches as well (`open_changes` with comments).
+    Comments {
         changes: Box<What>,
-        summary: String,
-        notes: Vec<crate::notes::Note>,
+        comments: Vec<crate::comment::Comment>,
         open: bool,
     },
     /// A merge request drafted for the reviewer to check and create (`draft_request`, #152).

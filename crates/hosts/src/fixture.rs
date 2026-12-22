@@ -4,13 +4,16 @@
 use anyhow::Result;
 
 /// `ARTOO_MR_FIXTURE=<dir>` reads `mrs.json` and `discussions-<iid>.json` from a directory
-/// instead of the network (for UI checks); a test sets its own (`TEST_FIXTURE`).
+/// instead of the network (for UI checks); a test sets its own (`TEST_FIXTURE`). Set empty, there is none: a check
+/// of a project with no token yet (the connect panel, The Design's 226).
 pub(crate) fn fixture() -> Option<std::path::PathBuf> {
     #[cfg(any(test, feature = "sandbox"))]
     if let Some(dir) = TEST_FIXTURE.with(|f| f.borrow().clone()) {
         return Some(dir);
     }
-    std::env::var_os("ARTOO_MR_FIXTURE").map(Into::into)
+    std::env::var_os("ARTOO_MR_FIXTURE")
+        .filter(|dir| !dir.is_empty())
+        .map(Into::into)
 }
 
 #[cfg(any(test, feature = "sandbox"))]

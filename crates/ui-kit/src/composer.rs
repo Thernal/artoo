@@ -78,8 +78,6 @@ pub struct Compose {
     /// Written on a file read in Code, at its commit (None: the working tree) — a note on a plain
     /// line, under it in the file (#75).
     pub file: Option<Option<git2::Oid>>,
-    /// The agent's note it answers, carried into the comment (#151).
-    pub answers: Option<String>,
     /// What is attached to it (#214), each a tile under the text.
     pub attachments: Vec<Attachment>,
     /// The emoji picker, open over its ☺ (#240).

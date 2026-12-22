@@ -12,17 +12,42 @@ use gpui::{AnyElement, App, Context, WeakEntity, div, prelude::*};
 use std::rc::Rc;
 
 /// The keys that matter, by group, as the Keys part lists them.
-const GROUPS: [(&str, &[&str]); 4] = [
+/// Each group's keys as The Design's 221 says them: the action, then its words.
+const GROUPS: [(&str, &[(&str, &str)]); 4] = [
     (
         "Move",
-        &["NextFile", "PreviousFile", "NextChange", "SearchFiles"],
+        &[
+            ("NextFile", "Next file"),
+            ("PreviousFile", "Previous file"),
+            ("NextChange", "Next change"),
+            ("SearchFiles", "Search files"),
+        ],
     ),
-    ("Find", &["SearchEverywhere", "FindInFiles", "OpenRecent"]),
+    (
+        "Find",
+        &[
+            ("SearchEverywhere", "Search everywhere"),
+            ("FindInFiles", "Find in files"),
+            ("OpenRecent", "Open recent"),
+        ],
+    ),
     (
         "Review",
-        &["CommentLine", "MarkReviewed", "SendToAgent", "SubmitReview"],
+        &[
+            ("CommentLine", "Comment on a line"),
+            ("MarkReviewed", "Mark viewed"),
+            ("SendToAgent", "Send to the agent"),
+            ("SubmitReview", "Submit review"),
+        ],
     ),
-    ("Window", &["FocusDiff", "ToggleAgents", "ShowShortcuts"]),
+    (
+        "Window",
+        &[
+            ("FoldMenu", "Fold the menu"),
+            ("ToggleSidebar", "Side panel"),
+            ("ShowShortcuts", "Every key"),
+        ],
+    ),
 ];
 
 /// The tab's parts of Set up: Keys and Look, after the agents'.
@@ -115,7 +140,7 @@ impl Workspace {
         self.setup_page().is_some_and(|s| s.is_open(cx))
     }
 
-    /// Later, Done, esc and Settings opened: what was under it comes back. Whether it was open.
+    /// esc and Settings opened: what was under it comes back, Set up again at the next start. Whether it was open.
     pub(super) fn close_setup(&mut self, cx: &mut Context<Self>) -> bool {
         let open = self.setup_page().is_some_and(|s| s.close(cx));
         if open {
@@ -165,7 +190,7 @@ impl Workspace {
                     .map(|k| keys::caps_shown(&super::keymap::symbols(k), On::Plain)),
             )
         };
-        let group = |name: &'static str, actions: &[&str]| {
+        let group = |name: &'static str, actions: &[(&str, &'static str)]| {
             div()
                 .flex()
                 .flex_col()
@@ -174,41 +199,46 @@ impl Workspace {
                         .pt(px(12.))
                         .pb(px(4.)),
                 )
-                .children(actions.iter().enumerate().filter_map(|(i, action)| {
-                    let e = entries.iter().find(|e| e.name == *action)?;
-                    let shipped = map.shipped(e.name);
-                    let own = differ(e).then(|| {
-                        shipped
-                            .first()
-                            .map(|k| super::keymap::symbols(k))
-                            .unwrap_or_else(|| "no key".to_owned())
-                    });
-                    Some(
-                        div()
-                            .h(px(artoo_ui_kit::height::ROW))
-                            .px(px(10.))
-                            .flex()
-                            .items_center()
-                            .gap(px(10.))
-                            .rounded(px(ROW_RADIUS))
-                            .when(i % 2 == 1, |r| r.bg(theme::panel()))
-                            .children(own.is_some().then(|| {
+                .children(
+                    actions
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(i, (action, words))| {
+                            let e = entries.iter().find(|e| e.name == *action)?;
+                            let shipped = map.shipped(e.name);
+                            let own = differ(e).then(|| {
+                                shipped
+                                    .first()
+                                    .map(|k| super::keymap::symbols(k))
+                                    .unwrap_or_else(|| "no key".to_owned())
+                            });
+                            Some(
                                 div()
-                                    .flex_none()
-                                    .size(px(6.))
-                                    .rounded_full()
-                                    .bg(theme::accent())
-                            }))
-                            .child(div().flex_1().min_w_0().child(e.label.clone()))
-                            .children(own.map(|own| {
-                                div()
-                                    .text_size(px(11.))
-                                    .text_color(theme::faint())
-                                    .child(format!("Artoo {}", keys::text(&own)))
-                            }))
-                            .child(caps(&e.keys)),
-                    )
-                }))
+                                    .h(px(artoo_ui_kit::height::ROW))
+                                    .px(px(10.))
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(10.))
+                                    .rounded(px(ROW_RADIUS))
+                                    .when(i % 2 == 1, |r| r.bg(theme::panel()))
+                                    .children(own.is_some().then(|| {
+                                        div()
+                                            .flex_none()
+                                            .size(px(6.))
+                                            .rounded_full()
+                                            .bg(theme::accent())
+                                    }))
+                                    .child(div().flex_1().min_w_0().child(*words))
+                                    .children(own.map(|own| {
+                                        div()
+                                            .text_size(px(11.))
+                                            .text_color(theme::faint())
+                                            .child(format!("Artoo {}", keys::text(&own)))
+                                    }))
+                                    .child(caps(&e.keys)),
+                            )
+                        }),
+                )
         };
         let [(m, move_), (f, find), (r, review), (w, window)] = GROUPS;
         div()

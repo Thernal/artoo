@@ -4,10 +4,9 @@
 use crate::agents::Bus;
 use artoo_agents_api::bus::{Event, Folder, Mark, Presence, ToolCall};
 use artoo_agents_api::comment::{Answered, Comment, Form};
-use artoo_agents_api::notes::{Note, Notes};
-use artoo_agents_api::view::{AnswerLook, From, NoteLook, OnAnswer, OnForm, OnNote, Renderer};
+use artoo_agents_api::view::{AnswerLook, From, OnAnswer, OnForm, Renderer};
 use artoo_agents_api::{ReportDraft, ReportDrafts};
-use gpui::{AnyElement, App, Div, Rgba, Stateful};
+use gpui::{AnyElement, Div, Rgba, Stateful};
 use std::path::Path;
 use std::time::SystemTime;
 
@@ -82,18 +81,6 @@ pub(crate) struct RendererImpl;
 impl Renderer for RendererImpl {
     fn chat_badge(&self, letter: char, hue: Rgba, gone: bool) -> Div {
         crate::view::chat_badge(letter, hue, gone)
-    }
-
-    fn note_card(
-        &self,
-        notes: &Notes,
-        note: &Note,
-        indent: f32,
-        look: NoteLook,
-        on: OnNote,
-        cx: &App,
-    ) -> AnyElement {
-        crate::view::note_card(notes, note, indent, look, on, cx)
     }
 
     fn form(

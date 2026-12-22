@@ -787,7 +787,7 @@ pub enum ChangesEvent {
 /// tree's rows fading in under a folder opened, the versions marks were made at, and what a line's, a file's, the
 /// pane's and the Changes list's events do.
 pub trait Host {
-    /// Pinned row `row` (a discussion, a pending comment, an agent's note, the composer, the `c` prompt),
+    /// Pinned row `row` (a discussion, a pending comment, a comment with an agent, the composer, the `c` prompt),
     /// `indent` from the left; `active` in the file the keyboard works in.
     fn pin(&self, row: Row, active: bool, indent: f32, cx: &App) -> gpui::AnyElement;
     /// File `file`, a document, drawn as a page.
@@ -1013,8 +1013,6 @@ pub struct Anchored {
 /// What other features put on one file's lines.
 #[derive(Default)]
 pub struct FilePins {
-    /// The agents' notes on the new side, in the order drawn (#151).
-    pub notes: Vec<Anchored>,
     /// The agents' comments.
     pub comments: Vec<Anchored>,
     /// Rows under lines known without the text: discussions each with its replies, pending comments, the
@@ -1029,8 +1027,8 @@ pub struct FilePins {
 /// What others put on the lines of each file, by path: gathered by the tab for the files a layout lays out.
 pub type Pins = HashMap<String, FilePins>;
 
-/// What other features put on the file's lines: the agents' notes, each its id, the line it was written on and
-/// that line's text then, and the line of the note being written.
+/// What other features put on the file's lines: the comments with the agents, each its id, the line it was written on
+/// and that line's text then, and the line of the comment being written.
 #[derive(Default)]
 pub struct FileNotes {
     pub notes: Vec<(u64, u32, String)>,

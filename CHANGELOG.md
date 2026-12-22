@@ -6,6 +6,14 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **The welcome in the app's own frame.** With no repository open, the menu heads Artoo with its mark, then the
+  repositories opened lately (where each is and its day on a hover) and Settings; the page says "No repository open"
+  with Open, Clone and Connect, and a way's card opens where the buttons stood. The window's title bar says Artoo.
+- **Set up has no Later.** It comes up at every start until its last step's Done; esc puts it off to the next start.
+  Its Keys say the words The Design gives them (Comment on a line, Mark viewed, Fold the menu, Side panel, Every key),
+  and an agent already connected shows no command to run, Codex saying "Connected in ~/.codex".
+- **Connecting a host:** Merge requests with no token says "Connect to see merge requests", and the toast after it
+  "Connected to GitLab as @you", the way in, its scope and its days under it.
 - **Open in's menu hangs under its button.** Its right edge is on the button's, so it no longer runs past the page; it
   is titled "Open the folder with" (or the file), each app has its glyph, the app it opens in is ticked at the row's
   end, and the button's ▾ stays lit while the menu is open.
@@ -17,7 +25,12 @@ for someone using the app, not for someone reading the code; the commits follow 
   dimmed and take no click or key.
 - **Settings → Notifications while macOS has them off:** its warning, on a quiet tint, stands where the System
   notifications switch was (it would turn nothing then), and a plugin's group has its plug before its name.
-- **An agent's notes on a page fill the Agents window alone,** with no "No agent session yet" under them.
+- **An agent comments as you do: no more agent notes.** What it says about its changes is an ordinary comment on
+  the line, begun by it — its words first, your reply under them, back to the agent as any comment — and its word on
+  the whole is a general comment, in the Agents window. The notes' card, their summary over the window and their own
+  look on the diff are gone; `annotate_changes` is now `comment_changes`, and `open_changes` takes `comments` and
+  `general` in place of `notes` and `summary`. Plugins: the SDK is 7.0 (its notes and `Comment::answers` went), so
+  a plugin is built again for this Artoo.
 - **Cards, menus and dialogs stand on their own fills everywhere.** Settings' groups, the Inbox's and a request's
   cards sit on the card fill, menus on the floating one with its ring, dialogs on theirs; before, many were drawn on
   the page's own fill and barely showed.

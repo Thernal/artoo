@@ -1,11 +1,13 @@
 //! `open_changes` (#149): what an agent changed, opened for the reviewer as a row under Branches —
 //! two refs compared, or the working tree. The refs are read here, in the agent's folder; the app
-//! is told their commits, so it compares what the agent meant. `annotate_changes` (#151): the
-//! agent's notes on lines of those changes, with a summary, which `open_changes` can carry too.
+//! is told their commits, so it compares what the agent meant. `comment_changes`: the agent's own
+//! comments on lines of those changes and a general one on the whole, which `open_changes` can
+//! carry too (the owner, 2026-12-22: an agent comments as the reviewer does, no notes of its own).
 
 use crate::agents::{Bus, What, event};
 use crate::git::{DiffSettings, Repo};
-use crate::notes::Note;
+use crate::review::{Comment, Reply, State};
+use artoo_agents_api::comment::{IN_BRANCHES, Sent};
 use serde_json::Value;
 use std::path::Path;
 
@@ -24,13 +26,15 @@ fn side(repo: &Repo, name: &str) -> Result<(String, git2::Oid), String> {
 }
 
 /// The changes an agent names: the event that opens them, how they are said, the paths they
-/// change, and where a note on a path reads its line — the working tree in this folder, or the
-/// head's commit.
+/// change, where a comment on a path reads its line — the working tree in this folder, or the
+/// head's commit —, and their name and branch as a comment on them keeps them.
 struct Changes {
     what: What,
     said: String,
     paths: Vec<String>,
     head: Option<git2::Oid>,
+    name: String,
+    branch: Option<String>,
 }
 
 fn changes(repo: &Repo, here: &Path, project: &Path, args: &Value) -> Result<Changes, String> {
@@ -61,6 +65,8 @@ fn changes(repo: &Repo, here: &Path, project: &Path, args: &Value) -> Result<Cha
             ),
             paths: tree.files.iter().map(|f| f.path().to_owned()).collect(),
             head: None,
+            name: "the working tree".to_owned(),
+            branch: repo.head_branch(),
         });
     }
     let base_name = text("base")
@@ -100,26 +106,63 @@ fn changes(repo: &Repo, here: &Path, project: &Path, args: &Value) -> Result<Cha
         what: What::Compare {
             base: base.0,
             base_id: base.1.to_string(),
-            head: head.0,
+            head: head.0.clone(),
             head_id: head.1.to_string(),
             direct,
         },
         paths: compared.files.iter().map(|f| f.path().to_owned()).collect(),
         head: Some(head.1),
+        name: head.0.clone(),
+        branch: Some(head.0),
     })
 }
 
-/// The agent's notes on lines of `changes` (#151): each on a path they change and a line the file
-/// has there, its text kept to find it again; refused with why, naming the paths that changed.
-fn notes(repo: &Repo, here: &Path, changes: &Changes, args: &Value) -> Result<Vec<Note>, String> {
-    let given = args["notes"].as_array().cloned().unwrap_or_default();
-    let mut notes = Vec::with_capacity(given.len());
+/// The agent's comments on lines of `changes`, then its general one: each on a path they change and a line the file
+/// has there, its text kept to find it again, begun by the agent and for the reviewer to read; refused with why,
+/// naming the paths that changed.
+fn comments(
+    repo: &Repo,
+    here: &Path,
+    changes: &Changes,
+    session: Option<String>,
+    args: &Value,
+) -> Result<Vec<Comment>, String> {
+    let given = args["comments"].as_array().cloned().unwrap_or_default();
+    let now = crate::agents::now();
+    let agent = crate::agents::agent_name();
+    // Begun by the agent: its words its first reply, sent from its chat, waiting for the reviewer to read.
+    let begun = |path: String, line: u32, code: String, body: String| Comment {
+        path,
+        line,
+        code,
+        at: changes.name.clone(),
+        written: now,
+        commit: changes.head.map(|h| h.to_string()),
+        state: State::Addressed,
+        sent: Some(Sent {
+            session: session.clone().unwrap_or_default(),
+            delivered: true,
+            at: now,
+            ..Default::default()
+        }),
+        replies: vec![Reply {
+            uid: crate::agents::uid(),
+            body,
+            at: now,
+            ..Default::default()
+        }],
+        branch: changes.branch.clone(),
+        page: Some(IN_BRANCHES.to_owned()),
+        by: Some(agent.clone()),
+        ..Default::default()
+    };
+    let mut out = Vec::with_capacity(given.len() + 1);
     for n in &given {
         let path = n["path"].as_str().unwrap_or_default().trim().to_owned();
         let body = n["text"].as_str().unwrap_or_default().trim().to_owned();
         let line = n["line"].as_u64().unwrap_or(0) as u32;
         if body.is_empty() {
-            return Err(format!("The note on {path}:{line} has no text."));
+            return Err(format!("The comment on {path}:{line} has no text."));
         }
         if !changes.paths.contains(&path) {
             let mut listed: Vec<&str> = changes.paths.iter().take(30).map(String::as_str).collect();
@@ -143,24 +186,25 @@ fn notes(repo: &Repo, here: &Path, changes: &Changes, args: &Value) -> Result<Ve
                 lines.len()
             ));
         };
-        notes.push(Note {
-            path,
-            line,
-            code: (*code).to_owned(),
-            body,
-            ..Default::default()
-        });
+        out.push(begun(path, line, (*code).to_owned(), body));
     }
-    Ok(notes)
+    let general = args["general"].as_str().unwrap_or_default().trim();
+    if !general.is_empty() {
+        out.push(begun(String::new(), 0, String::new(), general.to_owned()));
+    }
+    Ok(out)
 }
 
-/// The summary the agent gave its notes, trimmed.
-fn summary(args: &Value) -> String {
-    args["summary"]
-        .as_str()
-        .unwrap_or_default()
-        .trim()
-        .to_owned()
+/// How many comments `comments` are, the general one said apart: "3 comments and a general one".
+fn counted(comments: &[Comment]) -> String {
+    let general = comments.iter().filter(|c| c.is_general()).count();
+    let lines = comments.len() - general;
+    match (lines, general) {
+        (0, 0) => String::new(),
+        (0, _) => "a general comment".to_owned(),
+        (n, 0) => format!("{n} comment(s)"),
+        (n, _) => format!("{n} comment(s) and a general one"),
+    }
 }
 
 pub fn open_changes(
@@ -172,20 +216,18 @@ pub fn open_changes(
     let repo =
         Repo::open(here).map_err(|_| format!("{} is not in a git repository", here.display()))?;
     let changes = changes(&repo, here, project, args)?;
-    // Notes with them, when the agent wrote some: they open with their notes on (#151).
-    let notes = notes(&repo, here, &changes, args)?;
-    let summary = summary(args);
-    let with = match notes.len() {
-        0 => String::new(),
-        n => format!(", with {n} note(s)"),
+    // Its comments with them, when the agent wrote some.
+    let comments = comments(&repo, here, &changes, super::my_session(bus, project), args)?;
+    let with = match counted(&comments) {
+        said if said.is_empty() => said,
+        said => format!(", with {said}"),
     };
-    let what = if notes.is_empty() && summary.is_empty() {
+    let what = if comments.is_empty() {
         changes.what
     } else {
-        What::Notes {
+        What::Comments {
             changes: Box::new(changes.what),
-            summary,
-            notes,
+            comments,
             open: true,
         }
     };
@@ -258,9 +300,10 @@ pub fn draft_commit(
     ))
 }
 
-/// `annotate_changes` (#151): notes on lines of the working tree or of a branch, and a summary,
-/// kept in Artoo beside the diff; nothing opens and nothing goes to GitLab or GitHub.
-pub fn annotate_changes(
+/// `comment_changes`: the agent's comments on lines of the working tree or of a branch, and a general one, kept in
+/// Artoo as comments it began, for the reviewer to read and answer; nothing opens and nothing goes to GitLab or
+/// GitHub.
+pub fn comment_changes(
     bus: &Bus,
     here: &Path,
     project: &Path,
@@ -269,28 +312,22 @@ pub fn annotate_changes(
     let repo =
         Repo::open(here).map_err(|_| format!("{} is not in a git repository", here.display()))?;
     let changes = changes(&repo, here, project, args)?;
-    let notes = notes(&repo, here, &changes, args)?;
-    let summary = summary(args);
-    if notes.is_empty() && summary.is_empty() {
-        return Err("No notes and no summary: give notes (path, line, text) or a summary.".into());
+    let comments = comments(&repo, here, &changes, super::my_session(bus, project), args)?;
+    if comments.is_empty() {
+        return Err(
+            "No comments: give comments (path, line, text) on lines of the changes, or a general one.".into(),
+        );
     }
-    let files: std::collections::BTreeSet<&str> = notes.iter().map(|n| n.path.as_str()).collect();
-    let said = format!(
-        "{} note(s) on {} file(s) of {}",
-        notes.len(),
-        files.len(),
-        changes.said
-    );
-    let what = What::Notes {
+    let said = format!("{} on {}", counted(&comments), changes.said);
+    let what = What::Comments {
         changes: Box::new(changes.what),
-        summary,
-        notes,
+        comments,
         open: false,
     };
     bus.event(&event(project.to_path_buf(), what))
         .map_err(|e| e.to_string())?;
     Ok(format!(
-        "Kept in Artoo beside the diff: {said}. The reviewer sees them there and can answer one as a comment; nothing was sent to GitLab or GitHub.{}",
+        "Left in Artoo as your comments: {said}. The reviewer reads them beside the diff and in the Agents window, and a reply comes back to you as a review comment; nothing was sent to GitLab or GitHub.{}",
         super::unseen(bus)
     ))
 }
@@ -420,7 +457,7 @@ mod tests {
     }
 
     #[test]
-    fn notes_sit_on_lines_of_the_changes_and_are_refused_elsewhere() {
+    fn an_agents_comments_sit_on_lines_of_the_changes_and_are_refused_elsewhere() {
         let dir = tempfile::TempDir::new().unwrap();
         let here = dir.path().join("clone");
         let git = git2::Repository::init(&here).unwrap();
@@ -449,54 +486,64 @@ mod tests {
         )
         .unwrap();
         let bus = Bus::at(dir.path().join("agents"));
-        let annotate = |args: Value| annotate_changes(&bus, &here, &here, &args);
-        let on = |notes: Value| json!({"base": name, "head": "feature", "notes": notes});
+        let comment = |args: Value| comment_changes(&bus, &here, &here, &args);
+        let on = |comments: Value| json!({"base": name, "head": "feature", "comments": comments});
 
-        let said = annotate(json!({
+        let said = comment(json!({
             "base": name,
             "head": "feature",
-            "summary": "Adds b.",
-            "notes": [
+            "general": "Adds b.",
+            "comments": [
                 {"path": "b.rs", "line": 2, "text": "Why three."},
                 {"path": "b.rs", "line": 1, "text": "Why two."},
             ],
         }))
         .unwrap();
         assert!(
-            said.starts_with("Kept in Artoo beside the diff: 2 note(s) on 1 file(s) of "),
+            said.starts_with("Left in Artoo as your comments: 2 comment(s) and a general one on "),
             "{said}"
         );
         assert!(said.contains("nothing was sent"), "{said}");
         let events = bus.events();
-        let What::Notes {
+        let What::Comments {
             changes,
-            summary,
-            notes,
+            comments,
             open,
         } = &events[0].what
         else {
             panic!("{:?}", events[0].what);
         };
         assert!(matches!(**changes, What::Compare { ref head, .. } if head == "feature"));
-        assert_eq!((summary.as_str(), *open), ("Adds b.", false));
+        assert!(!open);
+        // Each begun by the agent, its words its first reply, waiting for the reviewer under Branches.
         assert_eq!(
-            notes
+            comments
                 .iter()
-                .map(|n| (n.line, n.code.as_str()))
+                .map(|c| (c.line, c.code.as_str(), c.replies[0].body.as_str()))
                 .collect::<Vec<_>>(),
-            [(2, "three"), (1, "two")]
+            [
+                (2, "three", "Why three."),
+                (1, "two", "Why two."),
+                (0, "", "Adds b.")
+            ]
         );
-        // A file the changes leave alone, a line the file has not, a note with no text, nothing.
-        let away = annotate(on(json!([{"path": "a.rs", "line": 1, "text": "x"}]))).unwrap_err();
+        assert!(comments.iter().all(|c| c.by.is_some()
+            && c.body.is_empty()
+            && c.state == State::Addressed
+            && c.page.as_deref() == Some(IN_BRANCHES)
+            && c.branch.as_deref() == Some("feature")));
+        assert!(comments[2].is_general() && comments[2].reads() == "feature");
+        // A file the changes leave alone, a line the file has not, a comment with no text, nothing.
+        let away = comment(on(json!([{"path": "a.rs", "line": 1, "text": "x"}]))).unwrap_err();
         assert!(
             away.contains("not one of the changed files") && away.contains("b.rs"),
             "{away}"
         );
-        let past = annotate(on(json!([{"path": "b.rs", "line": 9, "text": "x"}]))).unwrap_err();
+        let past = comment(on(json!([{"path": "b.rs", "line": 9, "text": "x"}]))).unwrap_err();
         assert!(past.contains("has no line 9: it has 2"), "{past}");
-        let blank = annotate(on(json!([{"path": "b.rs", "line": 1, "text": " "}]))).unwrap_err();
+        let blank = comment(on(json!([{"path": "b.rs", "line": 1, "text": " "}]))).unwrap_err();
         assert!(blank.contains("no text"), "{blank}");
-        assert!(annotate(on(json!([]))).unwrap_err().contains("No notes"));
+        assert!(comment(on(json!([]))).unwrap_err().contains("No comments"));
         assert_eq!(bus.events().len(), 1);
 
         // The working tree's lines are read from the file; opened with them, it opens.
@@ -507,16 +554,16 @@ mod tests {
             &here,
             &json!({
                 "working_tree": true,
-                "notes": [{"path": "a.rs", "line": 2, "text": "Added."}],
+                "comments": [{"path": "a.rs", "line": 2, "text": "Added."}],
             }),
         )
         .unwrap();
-        assert!(said.contains("with 1 note(s)."), "{said}");
+        assert!(said.contains("with 1 comment(s)."), "{said}");
         let events = bus.events();
         assert!(events.iter().any(|e| matches!(
             &e.what,
-            What::Notes { changes, notes, open: true, .. }
-                if **changes == (What::WorkingTree { unstaged: false }) && notes[0].code == "more"
+            What::Comments { changes, comments, open: true }
+                if **changes == (What::WorkingTree { unstaged: false }) && comments[0].code == "more"
         )));
     }
 }

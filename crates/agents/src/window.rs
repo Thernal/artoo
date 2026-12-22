@@ -8,11 +8,9 @@
 use crate::chats::Chats;
 use crate::comments::AgentComments;
 use crate::drafts as drafts_view;
-use crate::notes::{AgentNotes, shown_of};
 use crate::review::{self, Kind, State, kind_of};
 use crate::sessions::{self, Session};
 use crate::threads::{self, Group, Own};
-use crate::view::chat_badge;
 use artoo_agents_api::view::WINDOW;
 /// What the window asks of the tab, the contract's.
 pub use artoo_agents_api::view::{Act, AgentsHost};
@@ -43,10 +41,6 @@ enum Level {
 pub struct AgentsWindow {
     chats: Entity<Chats>,
     comments: Entity<AgentComments>,
-    /// The agents' notes on their changes: those on the changes the page shows head the list (Design round 90, B1).
-    notes: Entity<AgentNotes>,
-    /// The notes' lists folded, by their notes' uid.
-    notes_shut: std::collections::HashSet<String>,
     frame: Rc<dyn Frame>,
     level: Level,
     /// The session picked in the list (↑ ↓, ↵ opens it).
@@ -149,19 +143,15 @@ fn snapshot_flipped() -> std::collections::HashSet<Group> {
 pub fn tool(
     chats: Entity<Chats>,
     comments: Entity<AgentComments>,
-    notes: Entity<AgentNotes>,
     frame: Rc<dyn Frame>,
     cx: &mut App,
 ) -> Tool {
     let window = cx.new(|cx| {
         cx.observe(&chats, |_, _, cx| cx.notify()).detach();
         cx.observe(&comments, |_, _, cx| cx.notify()).detach();
-        cx.observe(&notes, |_, _, cx| cx.notify()).detach();
         AgentsWindow {
             chats: chats.clone(),
             comments: comments.clone(),
-            notes,
-            notes_shut: Default::default(),
             frame,
             level: Level::Auto,
             row: None,
@@ -829,267 +819,7 @@ impl AgentsWindow {
     }
 
     /// The list: its head counts the sessions and those waiting; the ended ones come under `Ended today`.
-    /// Your agents' notes on the changes the page shows (Design round 90, B1), each one's card — its mark, `Claude
-    /// Code's changes` and when, the branch they are on and how many notes on how many files, the summary —, then its
-    /// notes under `Its notes`, each its place, when and words; a click goes to the note's line. None while the page
-    /// shows no changes noted.
-    fn agent_changes(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        use artoo_agents_api::notes::On;
-        use artoo_agents_api::view::{NoteEvent, NotesHost, OnNote};
-        let services = self.frame.services();
-        let host = services.get::<Rc<dyn NotesHost>>()?;
-        let review = services.get::<Rc<dyn artoo_review_api::Review>>()?;
-        let selecting = self.frame.selecting(cx)?;
-        let diff = review.shown(cx).filter(|_| host.shows_notes(cx))?;
-        let rich = host.rich(cx);
-        let (notes, chats) = (self.notes.read(cx), self.chats.read(cx));
-        let shown = artoo_agents_api::notes::shown(&notes.all, &shown_of(&diff), host.branch(cx));
-        if shown.is_empty() {
-            return None;
-        }
-        let on: OnNote = Rc::new(move |event, cx| host.note(event, cx));
-        let cards: Vec<AnyElement> = shown
-            .iter()
-            .map(|n| {
-                let (letter, hue) = chats.agent_mark(&n.agent);
-                let live: Vec<_> = n.notes.iter().filter(|x| !x.hidden).collect();
-                let mut files: Vec<&str> = live.iter().map(|x| x.path.as_str()).collect();
-                files.sort_unstable();
-                files.dedup();
-                let (glyph, place) = match &n.on {
-                    On::WorkingTree => ("pencil", "Uncommitted changes".to_owned()),
-                    On::Head { name, .. } => ("branch", name.clone()),
-                };
-                let (hide, uid_all) = (on.clone(), n.uid.clone());
-                let card = div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(6.))
-                    .p(px(12.))
-                    .rounded(px(10.))
-                    .border_1()
-                    .border_color(theme::island_border())
-                    .bg(theme::card())
-                    .text_size(px(13.))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .child(chat_badge(letter, hue, false))
-                            .child(
-                                hover::cut(
-                                    gpui::SharedString::from(format!("agents-changes-{}", n.uid)),
-                                    format!("{}'s changes", n.agent),
-                                )
-                                .flex_1()
-                                .min_w_0()
-                                .font_weight(FontWeight::SEMIBOLD),
-                            )
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .text_size(px(12.))
-                                    .text_color(theme::faint())
-                                    .child(format::short_ago(n.at)),
-                            )
-                            // Every note of these, and the summary, hidden at once; kept, with Undo.
-                            .child(
-                                artoo_ui_kit::components::icon_button(
-                                    gpui::SharedString::from(format!(
-                                        "agents-notes-hide-{}",
-                                        n.uid
-                                    )),
-                                    "eye-off",
-                                    artoo_ui_kit::components::Size::Row,
-                                )
-                                .tip("Hide these notes; Claude is not told")
-                                .on_click(
-                                    move |_: &ClickEvent, _, cx| {
-                                        hide(NoteEvent::HideAll(uid_all.clone()), cx)
-                                    },
-                                ),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .items_center()
-                            .gap(px(8.))
-                            .text_size(px(12.))
-                            .text_color(theme::muted())
-                            .child(
-                                div()
-                                    .flex()
-                                    .min_w_0()
-                                    .items_center()
-                                    .gap(px(4.))
-                                    .px(px(6.))
-                                    .h(px(20.))
-                                    .rounded(px(5.))
-                                    .border_1()
-                                    .border_color(theme::island_border())
-                                    .child(
-                                        icons::icon(glyph).size(px(12.)).text_color(theme::muted()),
-                                    )
-                                    // A branch's name cut in its middle, as everywhere.
-                                    .child(
-                                        hover::name(
-                                            gpui::SharedString::from(format!(
-                                                "agents-changes-on-{}",
-                                                n.uid
-                                            )),
-                                            place,
-                                        )
-                                        .min_w_0()
-                                        .font_family(theme::code_font())
-                                        .text_color(theme::text()),
-                                    ),
-                            )
-                            .children((!live.is_empty()).then(|| {
-                                format!(
-                                    "{} on {}",
-                                    plural(live.len(), "note"),
-                                    plural(files.len(), "file")
-                                )
-                            })),
-                    )
-                    .children((!n.summary.is_empty()).then(|| {
-                        div().pt(px(2.)).child(artoo_ui_kit::markdown::body(
-                            &n.summary,
-                            rich,
-                            format!("md-window-summary-{}", n.uid),
-                            None,
-                            Some(selecting.clone()),
-                            cx,
-                        ))
-                    }));
-                let shut = self.notes_shut.contains(&n.uid);
-                let uid = n.uid.clone();
-                let fold = div()
-                    .id(gpui::SharedString::from(format!(
-                        "agents-notes-fold-{}",
-                        n.uid
-                    )))
-                    .h(px(28.))
-                    .mt(px(6.))
-                    .px(px(4.))
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .rounded(px(ROW_RADIUS))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(theme::hover()))
-                    .text_size(px(12.))
-                    .child(
-                        icons::icon(if shut { "chevron-right" } else { "chevron" })
-                            .size(px(12.))
-                            .text_color(theme::muted()),
-                    )
-                    .child(
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(theme::text())
-                            .child("Its notes"),
-                    )
-                    .child(
-                        div()
-                            .text_color(theme::faint())
-                            .child(live.len().to_string()),
-                    )
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        if !this.notes_shut.remove(&uid) {
-                            this.notes_shut.insert(uid.clone());
-                        }
-                        cx.notify();
-                    }));
-                let rows = (!shut).then(|| {
-                    live.iter()
-                        .map(|x| {
-                            let (id, on) = (x.id, on.clone());
-                            let name = x.path.rsplit('/').next().unwrap_or(&x.path);
-                            div()
-                                .id(("agents-note", id as usize))
-                                .px(px(10.))
-                                .py(px(8.))
-                                .flex()
-                                .flex_col()
-                                .gap(px(2.))
-                                .rounded(px(ROW_RADIUS))
-                                .cursor_pointer()
-                                .hover(|s| s.bg(theme::hover()))
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap(px(6.))
-                                        .text_size(px(12.))
-                                        .text_color(theme::muted())
-                                        .child(icons::file_icon(&x.path, 13.))
-                                        .child(
-                                            // The row's tooltip says the whole path.
-                                            div()
-                                                .flex_1()
-                                                .min_w_0()
-                                                .cut_in_tip()
-                                                .font_family(theme::code_font())
-                                                .child(format!("{name}:{}", x.line)),
-                                        )
-                                        .child(
-                                            div()
-                                                .flex_none()
-                                                .text_color(theme::faint())
-                                                .child(format::short_ago(n.at)),
-                                        ),
-                                )
-                                .child(
-                                    div()
-                                        .text_size(px(13.))
-                                        .text_color(theme::text())
-                                        .child(artoo_core::markdown::plain(&x.body)),
-                                )
-                                .tip(format!("{}:{}", x.path, x.line))
-                                .on_mouse_down(gpui::MouseButton::Right, {
-                                    let on = on.clone();
-                                    move |e: &gpui::MouseDownEvent, _, cx| {
-                                        cx.stop_propagation();
-                                        on(NoteEvent::Menu(id, e.position), cx)
-                                    }
-                                })
-                                .on_click(move |_: &ClickEvent, _, cx| on(NoteEvent::Show(id), cx))
-                                .into_any_element()
-                        })
-                        .collect::<Vec<_>>()
-                });
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(card)
-                    .child(fold)
-                    .children(rows.into_iter().flatten())
-                    .into_any_element()
-            })
-            .collect();
-        Some(
-            div()
-                .id("agents-changes")
-                .flex_none()
-                .max_h(px(520.))
-                .overflow_y_scroll()
-                .p(px(10.))
-                .flex()
-                .flex_col()
-                .gap(px(12.))
-                .border_b_1()
-                .border_color(theme::island_border())
-                .children(cards)
-                .into_any_element(),
-        )
-    }
-
     fn list(&self, list: &[Session], cx: &mut Context<Self>) -> AnyElement {
-        let changes = self.agent_changes(cx);
         let head = sessions::summary(list);
         let mut rows: Vec<AnyElement> = Vec::new();
         let mut ended_shown = false;
@@ -1140,7 +870,6 @@ impl AgentsWindow {
             .min_h_0()
             .flex()
             .flex_col()
-            .children(changes)
             .children(unsent)
             .children(head.map(|head| {
                 div()
@@ -1713,6 +1442,13 @@ impl AgentsWindow {
             Own::Reopen(id) => c.change(id, |c| c.state = State::Draft),
             Own::TakeBack(id) => c.withdraw(id),
         });
+        // A reply to a comment the agent began opens at once to be written: it has no words of yours yet.
+        if let Own::Reopen(id) = own
+            && let Some(host) = self.host()
+            && (self.comments.read(cx).list.iter()).any(|c| c.id == id && c.by.is_some())
+        {
+            cx.defer(move |cx| host.act(Act::Edit(id), cx));
+        }
         cx.notify();
     }
 
@@ -1815,13 +1551,11 @@ impl Render for AgentsWindow {
                 .detach();
             }
         }
-        let changes = list.is_empty().then(|| self.agent_changes(cx)).flatten();
         let body = if list.is_empty() {
             // Drafts written with no session to take them are listed, not hidden behind the stripe's count (the
-            // owner, 2026-12-03: "2 drafts" could not be found). An agent's notes on the page fill the window alone,
-            // no word of sessions under them (The Design's 217).
-            match (self.unsent(cx), &changes) {
-                (Some(unsent), _) => div()
+            // owner, 2026-12-03: "2 drafts" could not be found).
+            match self.unsent(cx) {
+                Some(unsent) => div()
                     .flex_1()
                     .min_h_0()
                     .flex()
@@ -1829,8 +1563,7 @@ impl Render for AgentsWindow {
                     .child(unsent)
                     .child(self.empty(cx))
                     .into_any_element(),
-                (None, Some(_)) => div().into_any_element(),
-                (None, None) => self.empty(cx),
+                None => self.empty(cx),
             }
         } else if let Some(open) = self.open_session(&list) {
             let view = self.session_view(open, cx);
@@ -1849,12 +1582,6 @@ impl Render for AgentsWindow {
         } else {
             self.list(&list, cx)
         };
-        div()
-            .flex_1()
-            .min_h_0()
-            .flex()
-            .flex_col()
-            .children(changes)
-            .child(body)
+        div().flex_1().min_h_0().flex().flex_col().child(body)
     }
 }

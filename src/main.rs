@@ -9,8 +9,8 @@ extern crate artoo_plugin_sdk;
 
 mod ui;
 
-/// The agents' models: the comments for an agent, their notes, what goes over their folder.
-use artoo_agents_api::{bus, comment, notes};
+/// The agents' models: the comments between the reviewer and an agent, what goes over their folder.
+use artoo_agents_api::{bus, comment};
 use artoo_core::{
     applog, editor, files, git, labels, links, markdown, mddiff, platform, rank, rows, storage,
     symbols, textedit,

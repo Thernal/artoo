@@ -1,10 +1,9 @@
-//! A tab's agents (#165 stage 4): the chats of its repository, the reviewer's comments to them, the agents' notes on
-//! its changes, the card asking which chat, Claude Code being connected. The tab makes them (`tab`) and keeps them;
-//! the agents' parts in it — the Agents window, the card, the notes' summary, Settings → Agents — draw the same.
+//! A tab's agents (#165 stage 4): the chats of its repository, the comments between the reviewer and them, the card
+//! asking which chat, Claude Code being connected. The tab makes them (`tab`) and keeps them; the agents' parts in it
+//! — the Agents window, the card, Settings → Agents — draw the same.
 
 use crate::bus::{Chat, Mark};
 use crate::comment::{Comment, Place, State};
-use crate::notes::{Notes, Shown};
 use artoo_core::rows::FileData;
 use gpui::{App, Global, Rgba};
 use std::any::Any;
@@ -23,7 +22,7 @@ pub struct Said {
     pub began: bool,
 }
 
-/// What the tab is told: the notes or the comments changed, their lines were found.
+/// What the tab is told: the comments changed, their lines were found.
 pub type OnChange = Rc<dyn Fn(&mut App)>;
 
 /// One tab's agents.
@@ -143,34 +142,6 @@ pub trait Agents {
     /// What the agents answered since the last look, taken in and kept: each one's state and replies as they were,
     /// when anything changed.
     fn take_answers(&self, cx: &mut App) -> Option<Vec<(u64, State, usize)>>;
-
-    /// The agents' notes on the project's changes.
-    fn notes<'a>(&self, cx: &'a App) -> &'a [Notes];
-
-    /// Where note `id`, on a head the diff has moved on from, is on the head shown (`follow`).
-    fn followed(&self, id: u64, cx: &App) -> Option<u32>;
-
-    /// An agent's notes on its changes kept, its earlier ones on the same changes replaced; note `id` hidden or
-    /// brought back (kept either way); a summary's notes hidden with it, `uid` theirs.
-    fn take_notes(&self, notes: Notes, cx: &mut App);
-    fn hide_note(&self, id: u64, hidden: bool, cx: &mut App);
-    fn hide_notes(&self, uid: &str, hidden: bool, cx: &mut App);
-
-    /// Project `project`'s notes, read anew.
-    fn load_notes(&self, project: PathBuf, cx: &mut App);
-
-    /// Follows the line of every note on the changes `shown` (with the page's `branch`) whose head they moved on
-    /// from, from the commit it was written on to the one shown, in repository `root`, in the background.
-    fn follow(
-        &self,
-        root: Option<PathBuf>,
-        shown: Option<Shown>,
-        branch: Option<String>,
-        cx: &mut App,
-    );
-
-    /// What the tab is told when the notes changed — taken, dismissed — or their lines were found.
-    fn on_notes(&self, changed: OnChange, cx: &mut App);
 
     /// The card asking which chat `ids` go to: the chats of `project`, Claude Code's recent ones in `root`, a new
     /// chat.

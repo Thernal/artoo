@@ -1,4 +1,4 @@
-//! Clone from a URL, a way into the welcome (#54): the URL typed, `git clone` into the folder under it (`Into ~/Code`,
+//! Clone from a URL, a way into the welcome (#54): the URL typed, `git clone` into the folder under it (the `~/Code` chip,
 //! the last one picked kept; Design round 73 B2) with the user's own git, then the clone opened in the tab
 //! (`Frame::open_project`). Its field is one of the tab's inputs.
 
@@ -172,7 +172,7 @@ impl Cloning {
         let active = typing == Some(INPUT);
         let this = cx.entity().downgrade();
         let (back, go, pick) = (this.clone(), this.clone(), this.clone());
-        // Into ~/Code under the field, the folder a chip that picks another (Design round 73 B2).
+        // The folder under the field, a chip that picks another (The Design's 224 card, no word before it).
         let into = self
             .into
             .as_deref()
@@ -183,7 +183,6 @@ impl Cloning {
             .gap(px(8.))
             .text_size(px(12.))
             .text_color(theme::muted())
-            .child("Into")
             .child(
                 div()
                     .id("welcome-into")
@@ -218,6 +217,7 @@ impl Cloning {
             text: "",
             fields: vec![Field {
                 label: "",
+                glyph: Some("link"),
                 link: None,
                 id: "welcome-url",
                 input: INPUT,
@@ -227,7 +227,7 @@ impl Cloning {
                     .field_look_of(
                         &self.url,
                         active,
-                        "git@gitlab.com:group/project.git · https://github.com/owner/repo",
+                        "git@gitlab.com:group/project.git or https://…",
                         Look::default(),
                         |c: &mut Cloning| Some(&mut c.area),
                         this,
@@ -339,7 +339,8 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
             icon: "download",
             title: "Clone from a URL",
             text: "git clone, then open it",
-            order: 2,
+            // After Open, before Connect (The Design's 224).
+            order: 1,
             go: Rc::new(move |_, cx| {
                 go.update(cx, |c, cx| c.open_card(cx)).ok();
             }),

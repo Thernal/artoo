@@ -444,14 +444,14 @@ pub fn faceless_note(name: &str, time: String, body: AnyElement) -> Div {
         .child(div().min_w_0().child(body))
 }
 
-/// An agent's note in a thread: its mark, its name and time over its words (The Design's `.note`, its `.pm.agent`).
-pub fn agent_note(name: &str, time: String, body: AnyElement) -> Div {
+/// An agent's message in a thread: its mark, its name and time over its words (The Design's `.note`, its `.pm.agent`).
+pub fn agent_message(name: &str, time: String, body: AnyElement) -> Div {
     thread_note(agent_mark(), name, time, body)
 }
 
-/// Your own note in an agent's thread, laid out as its notes are: your face and You over its words (Design round 70,
+/// Your own message in an agent's thread, laid out as its messages are: your face and You over its words (Design round 70,
 /// C2: your pick under its question).
-pub fn your_note(body: AnyElement) -> Div {
+pub fn your_message(body: AnyElement) -> Div {
     thread_note(avatar("You", true, 20.), "You", String::new(), body)
 }
 

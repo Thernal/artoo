@@ -1,5 +1,5 @@
-//! The welcome's contract (#54): the window with no repository open — the ways in, a way's card in their place, the
-//! repositories opened lately. Open a repository is the tab's (the folder picker), the other ways their owners'
+//! The welcome's contract (#54): the window with no repository open, in the app's own frame (The Design's 224) — the
+//! repositories opened lately in the menu, the page an empty state with the ways in, a way's card in their place. Open a repository is the tab's (the folder picker), the other ways their owners'
 //! (`Parts::ways`: connecting a host the hosts', cloning the shell's), each with its card; the frame draws the page
 //! and the cards' frames, their fields' insides the owners'.
 
@@ -11,8 +11,9 @@ use std::rc::Rc;
 /// What a press does.
 pub type Press = Rc<dyn Fn(&mut Window, &mut App)>;
 
-/// A way in besides opening a folder (`Parts::ways`): connect a host, clone from a URL. The ways are drawn under
-/// Open a repository in their `order`; a click opens the way's card, drawn in place of the ways while it is open.
+/// A way in besides opening a folder (`Parts::ways`): connect a host, clone from a URL. The ways are buttons after
+/// Open in their `order`, each saying its title's first word (Clone, Connect); a click opens the way's card, drawn in
+/// place of the buttons while it is open.
 #[derive(Clone)]
 pub struct Way {
     /// The element's id (`welcome-connect`).
@@ -59,7 +60,10 @@ pub enum Tone {
 
 /// A field of a card, under its label: one of the tab's inputs (`Input`), its box given the keyboard by a press.
 pub struct Field {
+    /// Its label over it; none for a card's one field (Clone's URL).
     pub label: &'static str,
+    /// The glyph at the start of its box (Clone's `link`).
+    pub glyph: Option<&'static str>,
     /// A link beside its label: the element's id, its words, what a click does (Create one ↗).
     pub link: Option<(&'static str, &'static str, Press)>,
     /// The element's id.
@@ -76,10 +80,14 @@ pub struct Field {
 pub struct Page {
     /// The ways its parts offer, in their order.
     pub ways: Vec<Way>,
-    /// The way's card that is open, in place of the ways.
-    pub card: Option<Card>,
-    /// The repositories opened lately, each with when it was last (Unix seconds; none when not known).
+    /// The way's card that is open, in place of the buttons, with its way's glyph.
+    pub card: Option<(&'static str, Card)>,
+    /// The repositories opened lately, each with when it was last (Unix seconds; none when not known): the menu's.
     pub recent: Vec<(PathBuf, Option<i64>)>,
+    /// What heads the menu, the tab's: Artoo with its menu, as a project heads it.
+    pub head: Option<AnyElement>,
+    /// The menu's width, as the window keeps it.
+    pub menu: f32,
 }
 
 /// What a click on it does that is the tab's.
@@ -88,6 +96,8 @@ pub trait WelcomeHost {
     fn open(&self, window: &mut Window, cx: &mut App);
     /// A repository opened lately.
     fn recent(&self, path: PathBuf, window: &mut Window, cx: &mut App);
+    /// Settings, the menu's foot.
+    fn settings(&self, window: &mut Window, cx: &mut App);
 }
 
 /// Draws the page: the frame's.

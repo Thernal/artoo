@@ -362,11 +362,15 @@ impl Render for Workspace {
         // actions; Settings' path is Settings and its section (A4).
         let (path, page_bar) = match self.root {
             _ if self.settings_open => (Some(self.settings_path(cx)), None),
-            None => (None, None),
+            None => (Some(self.welcome_path(cx)), None),
             Some(_) => self.render_bars(cx),
         };
-        // The path starts 12 px into the page's panel, as the page's own header does.
-        let path_at = self.page_left.get() + 12.;
+        // The path starts 12 px into the page's panel, as the page's own header does; the welcome's Artoo right after
+        // the window's buttons.
+        let path_at = match self.root {
+            None if !self.settings_open => artoo_core::platform::TITLEBAR_INSET + 12.,
+            _ => self.page_left.get() + 12.,
+        };
         let title = match (&host, &self.root) {
             (Some(host), _) => host.read(cx).title.clone(),
             (None, Some(root)) => format!(

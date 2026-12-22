@@ -50,16 +50,17 @@ fn project_row(
 ) -> gpui::AnyElement {
     let at = projects.iter().position(|p| p.active);
     let here = at.map(|ix| &projects[ix]);
-    // The welcome alone in its window, no project yet: the app's name, plain (Design round 73, B1).
+    // The welcome alone in its window, no project yet: Artoo's mark and name, as a project heads it (The Design's 224).
     if here.is_none_or(|p| p.root.is_none()) && projects.len() <= 1 {
         return div()
             .id("repo-menu")
             .flex()
             .items_center()
-            .h(px(artoo_ui_kit::height::ROW))
-            .px(px(6.))
-            .font_weight(FontWeight::MEDIUM)
-            .text_color(theme::body())
+            .gap(px(8.))
+            .h(px(30.))
+            .pl(px(6.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(artoo_mark(20.))
             .child(repo)
             .into_any_element();
     }
@@ -193,6 +194,31 @@ pub fn project_head(
         })
         .on_click(move |e, window, cx| list.project_list(e.position(), window, cx))
         .into_any_element()
+}
+
+/// Artoo's mark, `size` square: the accent's tile darkening downwards, the compare glyph on it.
+pub(crate) fn artoo_mark(size: f32) -> gpui::Div {
+    use gpui::{linear_color_stop as stop, linear_gradient};
+    let top = theme::accent();
+    let bottom = gpui::Rgba {
+        r: top.r * 0.72,
+        g: top.g * 0.72,
+        b: top.b * 0.8,
+        a: 1.,
+    };
+    div()
+        .flex_none()
+        .size(px(size))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(size / 4.))
+        .bg(linear_gradient(180., stop(top, 0.), stop(bottom, 1.)))
+        .child(
+            icons::icon("git-compare")
+                .size(px(size * 0.6))
+                .text_color(theme::on_accent()),
+        )
 }
 
 /// Project `at` of `n` stepped `d` by ⌃ + scroll: a reel past three (The Design's, mobile-shell over the first), the

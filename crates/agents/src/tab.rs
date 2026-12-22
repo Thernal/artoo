@@ -1,15 +1,13 @@
-//! A tab's agents implemented (#165 stage 4, `artoo_agents_api::tab`): its chats, its comments to them, the notes,
-//! the card asking which chat and Claude Code being connected, each an entity its parts draw.
+//! A tab's agents implemented (#165 stage 4, `artoo_agents_api::tab`): its chats, the comments between the reviewer
+//! and them, the card asking which chat and Claude Code being connected, each an entity its parts draw.
 
 use crate::agents::Bus;
 use crate::chats::Chats;
 use crate::comments::AgentComments;
 use crate::connect::Connect;
-use crate::notes::AgentNotes;
 use crate::pick::SendCard;
 use artoo_agents_api::bus::{Chat, Mark};
 use artoo_agents_api::comment::{self, Comment, Place, State};
-use artoo_agents_api::notes::{Notes, Shown};
 use artoo_agents_api::tab::{Agents, OnChange, Said};
 use artoo_core::rows::FileData;
 use gpui::{App, AppContext, Entity, Rgba};
@@ -22,7 +20,6 @@ use std::rc::Rc;
 pub(crate) struct TabAgents {
     pub chats: Entity<Chats>,
     pub comments: Entity<AgentComments>,
-    pub notes: Entity<AgentNotes>,
     pub card: Entity<SendCard>,
     pub connect: Entity<Connect>,
 }
@@ -34,7 +31,6 @@ pub(crate) fn make(cx: &mut App) -> Rc<dyn Agents> {
         card: cx.new(|_| SendCard::new(chats.clone())),
         chats,
         comments: cx.new(|_| AgentComments::default()),
-        notes: cx.new(|_| AgentNotes::default()),
         connect: cx.new(|_| Connect::default()),
     })
 }
@@ -278,51 +274,6 @@ impl Agents for TabAgents {
     fn take_answers(&self, cx: &mut App) -> Option<Vec<(u64, State, usize)>> {
         let bus = Bus::new()?;
         self.comments.update(cx, |c, _| c.take_answers(&bus))
-    }
-
-    fn notes<'a>(&self, cx: &'a App) -> &'a [Notes] {
-        &self.notes.read(cx).all
-    }
-
-    fn followed(&self, id: u64, cx: &App) -> Option<u32> {
-        self.notes.read(cx).lines.get(&id).copied()
-    }
-
-    fn take_notes(&self, notes: Notes, cx: &mut App) {
-        crate::notes::change(&self.notes, cx, |all| {
-            artoo_agents_api::notes::take(all, notes)
-        });
-    }
-
-    fn hide_note(&self, id: u64, hidden: bool, cx: &mut App) {
-        crate::notes::change(&self.notes, cx, |all| {
-            artoo_agents_api::notes::hide(all, id, hidden)
-        });
-    }
-
-    fn hide_notes(&self, uid: &str, hidden: bool, cx: &mut App) {
-        crate::notes::change(&self.notes, cx, |all| {
-            artoo_agents_api::notes::hide_all(all, uid, hidden)
-        });
-    }
-
-    fn load_notes(&self, project: PathBuf, cx: &mut App) {
-        self.notes.update(cx, |n, _| n.load(project));
-    }
-
-    fn follow(
-        &self,
-        root: Option<PathBuf>,
-        shown: Option<Shown>,
-        branch: Option<String>,
-        cx: &mut App,
-    ) {
-        self.notes
-            .update(cx, |n, cx| n.follow(root, shown, branch, cx));
-    }
-
-    fn on_notes(&self, changed: OnChange, cx: &mut App) {
-        cx.observe(&self.notes, move |_, cx| changed(cx)).detach();
     }
 
     fn pick_chat(&self, ids: Vec<u64>, root: &Path, project: &Path, cx: &mut App) {

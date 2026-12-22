@@ -195,19 +195,25 @@ fn body(
         .when(s.profiles.is_empty(), |d| {
             d.child("No profile found in ~/.claude")
         });
+    // Connected, it says so where it was found (The Design's 225).
     let codex_found = codex::Codex.found().unwrap_or_default();
+    let codex_found = match s.codex {
+        true => codex_found.replacen("Found in", "Connected in", 1),
+        false => codex_found,
+    };
     let codex_under = div()
         .text_size(px(12.))
         .text_color(theme::muted())
         .child(codex_found);
-    // An agent's card: its glyph, name and what was found, Connect at the end; the command under them.
+    // An agent's card: its glyph, name and what was found, Connect at the end; the command under them while it is not
+    // connected.
     let card = |id: &'static str,
                 icon: &'static str,
                 name: &'static str,
                 under: AnyElement,
                 end: AnyElement,
-                command: String| {
-        let (copy, frame) = (command.clone(), frame.clone());
+                command: Option<String>| {
+        let frame = frame.clone();
         div()
             .id(id)
             .flex()
@@ -253,7 +259,9 @@ fn body(
                     )
                     .child(end),
             )
-            .child(
+            .when(command.is_none(), |d| d.pb(px(4.)))
+            .children(command.map(|command| {
+                let copy = command.clone();
                 div()
                     .mx(px(14.))
                     .mb(px(12.))
@@ -287,8 +295,8 @@ fn body(
                                 cx,
                             );
                         }),
-                    ),
-            )
+                    )
+            }))
     };
     div()
         .flex()
@@ -306,7 +314,7 @@ fn body(
             "Claude Code",
             profiles.into_any_element(),
             claude_end,
-            claude_cmd,
+            (!all_in).then_some(claude_cmd),
         ))
         .child(card(
             "setup-codex",
@@ -314,7 +322,7 @@ fn body(
             "Codex",
             codex_under.into_any_element(),
             codex_end,
-            codex_cmd,
+            (!s.codex).then_some(codex_cmd),
         ))
         .children(said.map(|said| {
             div()

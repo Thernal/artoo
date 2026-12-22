@@ -984,7 +984,8 @@ impl Panel {
                 div()
                     .text_size(px(15.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(words::say("Connect GitLab to see merge requests").into_owned()),
+                    // The host is said under it (The Design's 226).
+                    .child(words::say("Connect to see merge requests").into_owned()),
             )
             .child(
                 div()

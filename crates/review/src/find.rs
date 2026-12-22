@@ -208,7 +208,6 @@ impl Review {
                 Row::Thread(_)
                 | Row::Request(_)
                 | Row::Draft(_)
-                | Row::Note(_)
                 | Row::Composer
                 | Row::Decoration(_) => {
                     continue;

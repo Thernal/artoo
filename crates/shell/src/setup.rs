@@ -1,8 +1,8 @@
-//! Set up (#143 B): a dialog over the window (Design round 73 B3) — the title and Later, the parts as steps with a
-//! check on a part done at the top, the part between, which alone scrolls, and the count and Back · Next at the
-//! foot — and which parts it
-//! offers when: each once (`setup.txt`), on the first start those not offered before and those offered again, a
-//! release that adds one that one alone, every part from Help → Set Up Artoo…. One per tab, behind
+//! Set up (#143 B): a dialog over the window (Design round 73 B3) — the title, no Later and no ×, the parts as steps
+//! with a check on a part done at the top, the part between, which alone scrolls, and the count and Back · Next at the
+//! foot — and which parts it offers when: each until its Done (`setup.txt`; esc puts it off to the next start), on a
+//! start those not done before and those offered again, a release that adds one that one alone, every part from
+//! Help → Set Up Artoo…. One per tab, behind
 //! `artoo_shell_api::setup::SetUp` in its services; the parts are their owners' (`Parts::setup`).
 
 use artoo_core::storage;
@@ -39,15 +39,23 @@ impl Machine {
         cx.notify();
     }
 
-    /// The page opened on `parts`, which are offered now (`setup.txt`), at `at`.
+    /// The page opened on `parts` at `at`.
     fn open_on(&mut self, parts: Vec<usize>, at: usize, cx: &mut Context<Self>) {
         if parts.is_empty() {
             return;
         }
-        let keys: Vec<&str> = parts.iter().map(|&ix| self.offered[ix].key).collect();
-        keep_seen(&self.keys(), &keys);
         self.open = Some(Open { parts, at: 0 });
         self.go(at, cx);
+    }
+
+    /// Done on the last step: its parts kept as done (`setup.txt`), then shut. Until then it comes up at every start
+    /// (The Design's round 73 B3: "while setup is not finished it must always come up").
+    fn finish(&mut self, cx: &mut Context<Self>) {
+        if let Some(open) = &self.open {
+            let keys: Vec<&str> = open.parts.iter().map(|&ix| self.offered[ix].key).collect();
+            keep_seen(&self.keys(), &keys);
+        }
+        self.close(cx);
     }
 
     fn keys(&self) -> Vec<&'static str> {
@@ -195,7 +203,7 @@ impl SetUp for Handle {
                 let at = open.at + 1;
                 m.go(at, cx);
             } else {
-                m.close(cx);
+                m.finish(cx);
             }
         });
     }
@@ -226,7 +234,7 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
     Parts::default()
 }
 
-/// Set up as a dialog over the window, Welcome or the page under it dimmed (Design round 73 B3): its title and Later,
+/// Set up as a dialog over the window, Welcome or the page under it dimmed (Design round 73 B3): its title,
 /// each part a step with whether it is done, part `at`'s `body`, then where it is and Back, Next or Done.
 fn page(
     tabs: Vec<(&'static str, bool)>,
@@ -239,11 +247,8 @@ fn page(
     let go_to = move |this: &WeakEntity<Machine>, at: usize, cx: &mut App| {
         this.update(cx, |m, cx| m.go(at, cx)).ok();
     };
-    let shut = |this: &WeakEntity<Machine>, cx: &mut App| {
-        this.update(cx, |m, cx| {
-            m.close(cx);
-        })
-        .ok();
+    let finish = |this: &WeakEntity<Machine>, cx: &mut App| {
+        this.update(cx, |m, cx| m.finish(cx)).ok();
     };
     // The steps on one line, a rule between them: the one here filled, one done before it checked.
     let steps =
@@ -308,7 +313,7 @@ fn page(
             .on_click(move |_: &ClickEvent, _, cx| go_to(&go, at - 1, cx))
     });
     let next = at + 1;
-    let (done, forward, later) = (this.clone(), this.clone(), this);
+    let (done, forward) = (this.clone(), this);
     // Nothing on a step is needed: Next goes on whatever was done there.
     let forward = if last {
         button(
@@ -317,7 +322,7 @@ fn page(
             Some("↵"),
             Kind::Primary(theme::accent()),
         )
-        .on_click(move |_: &ClickEvent, _, cx| shut(&done, cx))
+        .on_click(move |_: &ClickEvent, _, cx| finish(&done, cx))
     } else {
         button(
             "setup-next",
@@ -362,19 +367,9 @@ fn page(
                         .border_color(theme::island_border())
                         .child(
                             div()
-                                .flex()
-                                .items_center()
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .text_size(px(14.))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .child("Set up Artoo"),
-                                )
-                                .child(
-                                    button("setup-later", "Later", None, Kind::Plain)
-                                        .on_click(move |_: &ClickEvent, _, cx| shut(&later, cx)),
-                                ),
+                                .text_size(px(14.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child("Set up Artoo"),
                         )
                         .child(steps),
                 )

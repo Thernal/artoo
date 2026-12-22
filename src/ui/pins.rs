@@ -41,12 +41,12 @@ impl Workspace {
         let files: HashMap<&str, &FileDiff> = (diff.iter())
             .flat_map(|d| d.files.iter().map(|f| (f.path(), f)))
             .collect();
-        let (section, notes) = (self.diff_section(cx), self.notes_shown(cx));
+        let section = self.diff_section(cx);
         paths
             .into_iter()
             .map(|path| {
                 let file = files.get(path.as_str()).copied();
-                let pins = self.pins_with(&path, file, &section, &notes, cx);
+                let pins = self.pins_with(&path, file, &section, cx);
                 (path, pins)
             })
             .collect()
@@ -98,42 +98,16 @@ impl Workspace {
         cx.notify();
     }
 
-    /// What the agents' comments and notes, the request's discussions and pending comments, the composer and
+    /// What the comments with the agents, the request's discussions and pending comments, the composer and
     /// bookmarks put on file `path`'s lines (`pins.rs`).
     pub(super) fn pins_of(&self, path: &str, cx: &App) -> FilePins {
         let diff = self.shown_diff(cx);
         let file = (diff.as_ref()).and_then(|d| d.files.iter().find(|f| f.path() == path));
-        self.pins_with(
-            path,
-            file,
-            &self.diff_section(cx),
-            &self.notes_shown(cx),
-            cx,
-        )
+        self.pins_with(path, file, &self.diff_section(cx), cx)
     }
 
-    /// `pins_of` file `path` of the diff (`file`), the diff's section and the agents' notes on it read already.
-    fn pins_with(
-        &self,
-        path: &str,
-        file: Option<&FileDiff>,
-        section: &str,
-        notes: &[&crate::notes::Notes],
-        cx: &App,
-    ) -> FilePins {
-        // A note hidden is not pinned (artoo-reports #24): Hide took it off only where its line was looked up.
-        let notes = notes
-            .iter()
-            .flat_map(|n| n.notes.iter())
-            .filter(|n| n.path == path && !n.hidden)
-            .map(|n| Anchored {
-                id: n.id,
-                old: false,
-                line: n.line,
-                code: n.code.clone(),
-                followed: self.agents.followed(n.id, cx),
-            })
-            .collect();
+    /// `pins_of` file `path` of the diff (`file`), the diff's section read already.
+    fn pins_with(&self, path: &str, file: Option<&FileDiff>, section: &str, cx: &App) -> FilePins {
         let comments = self
             .comments(cx)
             .iter()
@@ -256,7 +230,6 @@ impl Workspace {
             }
         }
         FilePins {
-            notes,
             comments,
             fixed,
             marks,

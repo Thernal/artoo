@@ -11,7 +11,6 @@ use artoo_ui_kit::{
 mod agent;
 mod agent_comments;
 mod agent_events;
-mod agent_notes;
 mod agent_tools;
 mod annotate;
 mod attachments;
@@ -1526,11 +1525,6 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
             ws.update(cx, |this, cx| this.open_requests_settings(cx));
             wait(1500).await;
         }
-        // Answer on the first of an agent's notes on the file the keys reached (#151).
-        if std::env::var("ARTOO_SNAPSHOT_VIEW").is_ok_and(|v| v.contains("note-answer")) {
-            ws.update(cx, |this, cx| this.snapshot_answer_note(cx));
-            wait(800).await;
-        }
         // Open in's ▾ under its button, on the page the keys reached (#78).
         if std::env::var("ARTOO_SNAPSHOT_MENU").as_deref() == Ok("open-in") {
             ws.update(cx, |this, cx| {
@@ -2184,9 +2178,6 @@ impl Workspace {
         services.set::<Rc<dyn artoo_agents_api::view::AgentsHost>>(Rc::new(agent::AgentsHost(
             cx.weak_entity(),
         )));
-        services.set::<Rc<dyn artoo_agents_api::view::NotesHost>>(Rc::new(agent_notes::NotesHost(
-            cx.weak_entity(),
-        )));
         // The Inbox's and Merge requests' own page's host.
         services.set::<Rc<dyn artoo_requests_api::InboxHost>>(Rc::new(inbox::InboxHost(
             cx.weak_entity(),
@@ -2285,18 +2276,6 @@ impl Workspace {
                 cx,
             );
         }
-        // The notes changed or their lines followed to the head shown: they are pinned again.
-        let tab = cx.weak_entity();
-        this.agents.on_notes(
-            Rc::new(move |cx| {
-                tab.update(cx, |this, cx| {
-                    this.refresh_rows(cx);
-                    cx.notify();
-                })
-                .ok();
-            }),
-            cx,
-        );
         // A comment the agents changed themselves (a pick, a send, an archive): its line drawn again.
         let tab = cx.weak_entity();
         this.agents.on_comments(
@@ -2405,7 +2384,6 @@ impl Workspace {
                         this.recent = storage::remember(&root);
                         if this.root.as_ref() != Some(&root) {
                             this.agents.load_comments(project.clone(), cx);
-                            this.agents.load_notes(project.clone(), cx);
                             this.compose = None;
                         }
                         this.watch.watch(git_dir, fingerprint);
@@ -2672,7 +2650,6 @@ impl Workspace {
         match event {
             ReviewEvent::Loaded(file) => {
                 self.map_agent_comments(cx);
-                self.map_agent_notes(cx);
                 self.count_files(cx);
                 if let Some(ix) = *file {
                     self.select_file(ix, cx);
@@ -3817,7 +3794,6 @@ impl artoo_review_api::Host for TabHost {
             Row::Thread(id) => workspace.render_thread(id, indent, this, cx),
             Row::Request(ix) => workspace.render_request_thread(ix, indent, this, cx),
             Row::Draft(ix) => workspace.render_draft(ix, indent, this, cx),
-            Row::Note(id) => workspace.render_agent_note(id, indent, this, cx),
             Row::Decoration(id) => match workspace.decorated.borrow().get(&id) {
                 Some((_, under)) => (under.draw)(indent, cx),
                 None => div().into_any_element(),

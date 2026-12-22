@@ -57,8 +57,6 @@ pub enum Row {
     Request(usize),
     /// Draft `0` of the open merge request (a pending comment of one's own) under the line above.
     Draft(usize),
-    /// An agent's note `0` on its change, under the line above (#151).
-    Note(u64),
     /// The box for writing a new comment under the line above.
     Composer,
     /// Row `0` a decorator put under the line above (the review's `decorations`), drawn by the tab.
@@ -722,7 +720,6 @@ pub fn matching_rows(data: &FileData, rows: &[Row], terms: &crate::search::Terms
             | Row::Thread(_)
             | Row::Request(_)
             | Row::Draft(_)
-            | Row::Note(_)
             | Row::Composer
             | Row::Decoration(_) => false,
             Row::Split { left, right } => hit(true, left) || hit(false, right),
@@ -1150,7 +1147,7 @@ mod tests {
             },
         ];
         let pins = [
-            pin(false, 4, Row::Note(1)),
+            pin(false, 4, Row::Thread(1)),
             pin(false, 5, Row::Thread(2)),
             pin(true, 4, Row::Request(0)),
             pin(false, 4, Row::Composer),
@@ -1161,7 +1158,7 @@ mod tests {
             vec![
                 rows[0],
                 Row::Request(0),
-                Row::Note(1),
+                Row::Thread(1),
                 Row::Composer,
                 rows[1],
                 Row::Thread(2),

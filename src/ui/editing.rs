@@ -245,7 +245,6 @@ impl Workspace {
             closed: None,
             page: None,
             file: None,
-            answers: None,
             attachments: Vec::new(),
             emoji: None,
         });

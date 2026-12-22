@@ -309,8 +309,8 @@ fn card(c: &Comment, group: Group, look: &Rc<Look>, keyed: bool, cx: &App) -> An
         && c.answer.is_none()
         && c.replies.last().is_some_and(|r| r.form.is_some());
     let last = c.replies.len().saturating_sub(1);
-    // Your words, a quote under where it is (Design round 75).
-    let mut notes: Vec<gpui::Div> = vec![
+    // Your words, a quote under where it is (Design round 75); none yet on a comment the agent began.
+    let mut yours = (c.by.is_none() || !c.body.trim().is_empty()).then(|| {
         div()
             .pl(px(10.))
             .border_l_2()
@@ -324,8 +324,14 @@ fn card(c: &Comment, group: Group, look: &Rc<Look>, keyed: bool, cx: &App) -> An
                 None,
                 None,
                 cx,
-            )),
-    ];
+            ))
+    });
+    // A comment the agent began opens with its words, yours answering them (the owner, 2026-12-22).
+    let begun = c.by.is_some();
+    let mut notes: Vec<gpui::Div> = match begun {
+        true => Vec::new(),
+        false => yours.take().into_iter().collect(),
+    };
     for (n, r) in c.replies.iter().enumerate() {
         let words = crate::talk::words(
             id as usize * 1000 + n,
@@ -359,8 +365,10 @@ fn card(c: &Comment, group: Group, look: &Rc<Look>, keyed: bool, cx: &App) -> An
             }
             None => {}
         }
-        // Who said it and what it is: asks, says it did it, says.
-        let verb = if r.form.is_some() {
+        // Who said it and what it is: comments, asks, says it did it, says.
+        let verb = if begun && n == 0 {
+            "comments"
+        } else if r.form.is_some() {
             "asks"
         } else if n == last && c.state == State::Addressed {
             "says it did it"
@@ -368,6 +376,9 @@ fn card(c: &Comment, group: Group, look: &Rc<Look>, keyed: bool, cx: &App) -> An
             "says"
         };
         notes.push(said(look, verb, body.into_any_element()));
+        if begun && n == 0 {
+            notes.extend(yours.take());
+        }
     }
     // An answer given, waiting to go with the next send.
     let answer = (c.state == State::Draft)
@@ -433,7 +444,9 @@ fn card(c: &Comment, group: Group, look: &Rc<Look>, keyed: bool, cx: &App) -> An
                 .text_color(theme::faint())
                 .hover(|d| d.text_color(theme::text()))
                 .child(if c.path.is_empty() {
-                    icons::icon(if c.thread.is_some() || request.is_some() {
+                    icons::icon(if c.is_general() && c.by.is_some() {
+                        "branch"
+                    } else if c.thread.is_some() || request.is_some() {
                         "pull-request"
                     } else {
                         "file"
@@ -631,7 +644,8 @@ fn foot(
                         .on_click(move |_: &ClickEvent, _, cx| reply(Own::Reopen(id), cx)),
                     )
                     .child(div().flex_1())
-                    .child(
+                    // A general comment is on no line: nothing to show.
+                    .children((!c.is_general()).then(|| {
                         artoo_ui_kit::components::button_with(
                             ("agent-thread-show", id as usize),
                             artoo_ui_kit::components::Kind::Outlined,
@@ -639,8 +653,8 @@ fn foot(
                             Some("eye"),
                             "Show the change",
                         )
-                        .on_click(move |_: &ClickEvent, _, cx| show.act(Act::Show(id), cx)),
-                    )
+                        .on_click(move |_: &ClickEvent, _, cx| show.act(Act::Show(id), cx))
+                    }))
                     .into_any_element(),
             )
         }

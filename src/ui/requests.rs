@@ -14,7 +14,7 @@ pub(super) use artoo_requests_api::Scope;
 use artoo_requests_api::{Act, Acts, Listing};
 use artoo_ui_kit::menu::Lead;
 use artoo_ui_kit::theme;
-use artoo_ui_kit::toast::{Fact, Tone, Words};
+use artoo_ui_kit::toast::{Tone, Words};
 use gpui::{App, ClickEvent, Context, WeakEntity, div, prelude::*};
 use std::rc::Rc;
 
@@ -1504,18 +1504,21 @@ impl Workspace {
     pub(super) fn connected(&mut self, said: Option<String>, cx: &mut Context<Self>) {
         self.load_requests(cx);
         if let Some(text) = said {
-            // Its title and its facts: what happened, then the way in, its scope and its days apart.
-            let (first, facts) = match text.split_once('\n') {
-                Some((first, second)) => (first.to_owned(), connected_facts(second)),
-                None => (text, Vec::new()),
+            // As The Design's 227 says it: "Connected to GitLab as @you", the way in, its scope and its days under it.
+            let (first, about) = match text.split_once('\n') {
+                Some((first, second)) => (first.to_owned(), Some(second.to_owned())),
+                None => (text, None),
+            };
+            let first = match &self.web {
+                Some(web) => {
+                    first.replacen("Connected", &format!("Connected to {}", web.name()), 1)
+                }
+                None => first,
             };
             let mut toast = artoo_shell_api::Toast::new(first)
                 .success()
-                .facts(facts)
                 .button("Settings", super::settings::RequestsSettings);
-            if let Some(web) = &self.web {
-                toast = toast.source(web.name().to_owned());
-            }
+            toast.about = about;
             self.show_toast(toast, cx);
         }
     }
@@ -1806,19 +1809,6 @@ pub(super) fn acts_of(this: WeakEntity<Workspace>) -> Acts {
         })
         .ok();
     })
-}
-
-/// What the connected toast's second line says as facts: the way in with a key glyph, its scope as a pill, the rest
-/// (`until …`) plain.
-fn connected_facts(line: &str) -> Vec<Fact> {
-    line.split(" · ")
-        .enumerate()
-        .map(|(at, part)| match at {
-            0 => Fact::new(part.to_owned()).glyph("key"),
-            _ if part.starts_with("until ") => Fact::new(part.to_owned()),
-            _ => Fact::new(part.to_owned()).pill(),
-        })
-        .collect()
 }
 
 /// Where a click on a discussion on a line goes (#242).

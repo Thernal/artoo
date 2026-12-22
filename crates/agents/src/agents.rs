@@ -735,6 +735,16 @@ pub fn brief(root: &Path, comments: &[&Comment]) -> String {
             }
             continue;
         }
+        // An agent's own comment on its changes as a whole, answered: its words, then the reviewer's.
+        if c.is_general() {
+            out.push_str(&format!(
+                "\n## Comment {} — on your changes as a whole ({})\n",
+                c.id,
+                c.reads()
+            ));
+            said_after(&mut out, c);
+            continue;
+        }
         // A note on a whole folder: no line, no code (#97).
         if c.is_folder() {
             let gone = !root.join(&c.path).is_dir();
@@ -769,20 +779,19 @@ pub fn brief(root: &Path, comments: &[&Comment]) -> String {
             }
         };
         out.push_str(&format!(
-            "\n## Comment {} — {at}\n\n```\n{}\n```\n\n{}\n",
+            "\n## Comment {} — {at}\n\n```\n{}\n```\n",
             c.id,
-            c.quoted(),
-            c.body.trim()
+            c.quoted()
         ));
+        // One the agent began: its words first, the reviewer's reply after them.
+        if c.by.is_some() {
+            said_after(&mut out, c);
+            continue;
+        }
+        out.push_str(&format!("\n{}\n", c.body.trim()));
         if let Some(thread) = &c.thread {
             out.push_str(&format!(
                 "\nThis note is on a discussion of the merge request (the reviewer's own, not posted):\n{thread}\n"
-            ));
-        }
-        if let Some(note) = &c.answers {
-            out.push_str(&format!(
-                "\nThis answers your own note on this line:\n> {}\n",
-                note.trim().replace('\n', "\n> ")
             ));
         }
         for r in &c.replies {
@@ -794,6 +803,24 @@ pub fn brief(root: &Path, comments: &[&Comment]) -> String {
         }
     }
     out
+}
+
+/// A comment the agent began, in its brief: its own words, what it said since, then the reviewer's reply to them.
+fn said_after(out: &mut String, c: &Comment) {
+    if let Some(first) = c.opening() {
+        out.push_str(&format!(
+            "\nYour own comment here:\n> {}\n",
+            first.body.trim().replace('\n', "\n> ")
+        ));
+    }
+    for r in c.answers() {
+        out.push_str(&format!("\n> Your earlier answer: {}\n", r.body));
+    }
+    out.push_str(&format!("\nThe reviewer replies:\n\n{}\n", c.body.trim()));
+    if let Some(a) = &c.answer {
+        let form = c.replies.last().and_then(|r| r.form.as_ref());
+        out.push_str(&format!("\nThe reviewer answered:\n{}\n", a.words(form)));
+    }
 }
 
 #[cfg(test)]
@@ -913,13 +940,23 @@ mod tests {
             ..Default::default()
         });
         comments[0].thread = Some("> Ember: is this cleared?".into());
-        comments[0].answers = Some("Kept as it was.\nThe test covers it.".into());
         let text = brief(Path::new("/nope"), &[&comments[0]]);
         assert!(text.contains("The reviewer answered:\nPicked: In both cases\nand on sign-out"));
         assert!(text.contains("> Ember: is this cleared?"));
-        assert!(text.contains(
-            "This answers your own note on this line:\n> Kept as it was.\n> The test covers it."
-        ));
+        // A comment the agent began: its own words first, then the reviewer's reply to them.
+        let mut own = comment(3);
+        own.by = Some("Claude Code".into());
+        own.body = "Then keep it.".into();
+        own.replies = vec![Reply {
+            body: "Kept as it was.\nThe test covers it.".into(),
+            ..Default::default()
+        }];
+        let text = brief(Path::new("/nope"), &[&own]);
+        assert!(
+            text.contains("Your own comment here:\n> Kept as it was.\n> The test covers it.\n\nThe reviewer replies:\n\nThen keep it."),
+            "{text}"
+        );
+        assert!(!text.contains("Your earlier answer"), "{text}");
         let confirm = review::Form {
             kind: review::FormKind::Confirm,
             ..Default::default()

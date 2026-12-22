@@ -47,7 +47,7 @@ pub trait SetUp {
     fn is_open(&self, cx: &App) -> bool;
     /// ↵: the next part, or Done on the last.
     fn next(&self, cx: &mut App);
-    /// Later, Done, esc, Settings opened over it: what was under it comes back. Whether it was open.
+    /// esc, Settings opened over it: what was under it comes back, Set up again at the next start. Whether it was open.
     fn close(&self, cx: &mut App) -> bool;
     /// The page while it is open.
     fn view(&self, cx: &App) -> Option<AnyView>;

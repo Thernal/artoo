@@ -30,7 +30,6 @@ fn blank(target: Target) -> Compose {
         closed: None,
         page: None,
         file: None,
-        answers: None,
         attachments: Vec::new(),
         emoji: None,
     }

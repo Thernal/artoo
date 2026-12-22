@@ -164,7 +164,7 @@ pub(crate) fn words(
             });
             let changed = card
                 .as_ref()
-                .and_then(|h| h.noted(&cite.path, cite.line, cx));
+                .and_then(|h| h.commented(&cite.path, cite.line, cx));
             let lines = crate::cites::around(&folder, &cite);
             cx.new(|_| CiteCard {
                 foot: foot(cite.line, changed),
@@ -177,7 +177,7 @@ pub(crate) fn words(
     markdown::body_cited(&text, format!("say-{key}"), cites, cx)
 }
 
-/// The card's last line: when the agent's own note on its changes named the line, that; always what a click does.
+/// The card's last line: when the agent's own comment on its changes is on the line, that; always what a click does.
 fn foot(line: u32, changed: Option<i64>) -> String {
     match changed {
         Some(at) => format!(
