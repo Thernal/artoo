@@ -160,6 +160,7 @@ pub fn answer_preview(
     on: &OnAnswer,
 ) -> (AnyElement, AnyElement) {
     let head = answer_head(c, &from, on);
+    let what = what_happened(c, &from.agent);
     let about = from.about;
     // The lines the note is on, as they were when it was written; on a request the thread's head names the place.
     let lines = about.is_none() && !c.is_folder() && c.on.is_none() && !c.code.is_empty();
@@ -183,17 +184,77 @@ pub fn answer_preview(
             .collect();
         excerpt_view(&c.path, c.line, Some(Some(&Excerpt { lines })))
     });
+    // As a merge request's comment is drawn in the Inbox (the owner, 2026-12-22; The Design's 213): who did what where
+    // on one line, the lines, then the thread's card, all on one edge.
     let body = div()
         .flex()
         .flex_col()
-        .gap(px(14.))
+        .gap(px(16.))
         .px(px(28.))
         .py(px(22.))
         .max_w(px(820.))
+        .child(what)
         .children(code)
-        .child(div().mx(px(-12.)).child(thread))
+        .child(thread)
         .into_any_element();
     (head, body)
+}
+
+/// What the agent did and where, over its thread, as a notice's line is (The Design's 213): `Claude Code asks you on
+/// LoginViewModel.kt:51 · 14m`.
+fn what_happened(c: &Comment, agent: &str) -> Div {
+    let did = match c.state {
+        State::Draft => "asks you",
+        _ => verb(c),
+    };
+    let place = (!c.path.is_empty() || c.on.is_some()).then(|| {
+        div()
+            .id("answer-where")
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(5.))
+            .font_family(theme::code_font())
+            .text_size(px(12.))
+            .text_color(theme::body())
+            .when(!c.is_folder() && c.on.is_none(), |s| {
+                s.child(icons::file_icon(&c.path, 13.))
+            })
+            .child(note_place(c))
+            .tip(match c.line {
+                0 => c.path.clone(),
+                line => format!("{}:{line}", c.path),
+            })
+    });
+    let at = c.replies.last().map_or(c.written, |r| r.at);
+    div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(px(6.))
+        .text_size(px(13.))
+        .text_color(theme::muted())
+        .child(discussion::agent_face(20.))
+        .child(
+            div()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme::text())
+                .child(agent.to_owned()),
+        )
+        .child(match place {
+            Some(_) => format!("{did} on"),
+            None => did.to_owned(),
+        })
+        .children(place)
+        .when(at > 0, |s| {
+            s.child(div().text_color(theme::faint()).child("·")).child(
+                div()
+                    .id("answer-when")
+                    .text_color(theme::faint())
+                    .child(format::short_ago(at))
+                    .tip(hover::full_date(at)),
+            )
+        })
 }
 
 /// The answer's pane's head, staying over it as it scrolls (Design round 90, A1): the agent's face, the request's
@@ -208,11 +269,12 @@ fn answer_head(c: &Comment, from: &From, on: &OnAnswer) -> AnyElement {
     } else {
         "Open at the line"
     };
+    // As tall as a notice's head and as far in, so stepping between the rows moves nothing (the owner, 2026-12-22).
     div()
         .flex_none()
-        .h(px(48.))
-        .pl(px(20.))
-        .pr(px(12.))
+        .h(px(44.))
+        .pl(px(24.))
+        .pr(px(14.))
         .flex()
         .items_center()
         .gap(px(8.))

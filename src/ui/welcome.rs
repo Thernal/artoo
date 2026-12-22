@@ -48,7 +48,7 @@ impl Workspace {
         let tab = cx.weak_entity();
         let alone = self.rail_tabs(cx).len() <= 1;
         let head = {
-            let head = self.project_head(false, cx);
+            let head = self.project_head(false, false, cx);
             match self.welcome_foot.is_some() && alone {
                 true => {
                     let home = tab.clone();

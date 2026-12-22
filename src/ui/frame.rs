@@ -196,7 +196,8 @@ impl Workspace {
                         .right_0()
                         .flex()
                         .flex_col()
-                        .child(self.project_head(folded, cx)),
+                        // The column's head moves with ⌘B alone: under a peek it stays folded, its name never drawn.
+                        .child(self.project_head(folded, self.motion.recent("places-fold"), cx)),
                 )
                 .into_any_element(),
         )
@@ -209,14 +210,18 @@ const HEAD_ROOM: f32 = 52.;
 impl Workspace {
     /// The project heading the menu, in its room: The Design's head under the title bar and the first place 14 under it
     /// (the list's own 4 in), folded or open; folded, its mark alone where it stood, its row a folded row's square.
-    pub(super) fn project_head(&self, folded: bool, cx: &mut Context<Self>) -> gpui::AnyElement {
+    pub(super) fn project_head(
+        &self,
+        folded: bool,
+        moving: bool,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
         let repo = self
             .root
             .as_deref()
             .map_or_else(|| "Artoo".to_owned(), crate::labels::project_name);
         let lit = (self.ctx_menu.read(cx).opened_at())
             .is_some_and(|at| Some(at) == artoo_shell::head_menu_at());
-        let moving = self.motion.recent("places-fold") || self.motion.recent("peek");
         let head = artoo_shell::project_head(
             repo,
             self.rail_tabs(cx),

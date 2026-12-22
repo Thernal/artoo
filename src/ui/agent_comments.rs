@@ -363,20 +363,20 @@ impl Workspace {
         // (Design round 90, A5).
         let head = if answer {
             // A band across the card's top, a shade over it, a line under it (Design round 90, A5: a thread's head).
+            // A merge request's thread's band (the owner, 2026-12-22: the same design): 34 high, the place in the body's
+            // colour, no line under it.
             div()
                 .id(("agent-bar", id))
                 .mt(px(-12.))
                 .px(px(14.))
-                .h(px(36.))
+                .h(px(34.))
                 .flex()
                 .items_center()
                 .gap(px(6.))
                 .bg(theme::overlay(4))
                 .rounded_t(px(7.))
-                .border_b_1()
-                .border_color(theme::island_border())
                 .text_size(px(12.))
-                .text_color(theme::muted())
+                .text_color(theme::body())
                 .when(!comment.is_folder() && comment.on.is_none(), |s| {
                     s.child(super::icons::file_icon(&comment.path, 13.))
                 })
@@ -763,6 +763,39 @@ impl Workspace {
                         .ok();
                 })
         });
+        // In the Inbox, the card ends as a merge request's does: your face and a line to reply on, R its key; a question
+        // asked has its own field.
+        let reply_line = (answer && form.is_none() && answer_box.is_none()).then(|| {
+            let start = editing.clone();
+            div()
+                .id(("agent-reply", id))
+                .mt(px(8.))
+                .pl(px(14.))
+                .pr(px(8.))
+                .py(px(6.))
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .border_t_1()
+                .border_color(theme::island_border())
+                .cursor_text()
+                .child(discussion::avatar(&self.me, true, 18.))
+                .child(
+                    div()
+                        .flex_1()
+                        .h(px(28.))
+                        .flex()
+                        .items_center()
+                        .text_size(px(13.))
+                        .text_color(theme::faint())
+                        .child(format!("Reply to {agent_name}\u{2026}")),
+                )
+                .child(artoo_ui_kit::keys::caps("R", artoo_ui_kit::keys::On::Plain))
+                .on_click(move |_, _, cx| {
+                    start.update(cx, |this, cx| this.start_answer(id, cx)).ok();
+                })
+        });
+        let ends = adds || reply_line.is_some();
         let notes = div()
             .flex()
             .flex_col()
@@ -779,14 +812,15 @@ impl Workspace {
                     .children(form)
                     .children(answer_box),
             )
-            // Where the thread ends with a note or a form; the line to add to a draft ends it itself.
-            .when(!adds, |s| s.pb(px(8.)));
+            .children(reply_line)
+            // Where the thread ends with a note or a form; a line to add or reply on ends it itself.
+            .when(!ends, |s| s.pb(px(8.)));
         div()
             .w_full()
             .pl(px(indent))
-            .pr(px(12.))
-            .pt(px(10.))
-            .pb(px(12.))
+            // Beside its line in the diff, room round it; in the Inbox, none: it stands on the pane's edge, as a merge
+            // request's thread does.
+            .when(!answer, |d| d.pr(px(12.)).pt(px(10.)).pb(px(12.)))
             // Its right click: the comment's menu (Edit, copy, Stop listening, Archive, Delete).
             .on_mouse_down(
                 gpui::MouseButton::Right,
@@ -808,7 +842,6 @@ impl Workspace {
                     .rounded(px(8.))
                     .px(px(0.))
                     .when(!open, |d| d.pb(px(12.)))
-                    .when(answer, |d| d.max_w_full())
                     // Where `Open in Changes` took the reviewer: lit for a moment (#220).
                     .when(self.lit == Some(id), |d| {
                         let accent = theme::accent();

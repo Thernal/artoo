@@ -312,8 +312,12 @@ pub struct SpacesMenu<'a> {
     pub width: f32,
     /// Its right edge, which drags it while it is open.
     pub edge: Option<AnyElement>,
-    /// Folding or unfolding.
+    /// Folding or unfolding: its words fade in or out, the places' heads under Open grow or go.
     pub moving: bool,
+    /// Its own width moving (⌘B): the words clip at its edge rather than being cut with `…` at every frame. A peek's
+    /// menu is drawn whole and revealed, its words cut from the start (the owner, 2026-12-22: the cut changing as the
+    /// peek settled looked like a glitch).
+    pub narrowing: bool,
     /// The space on screen.
     pub here: Option<Space>,
     /// The spaces, in the menu's order.

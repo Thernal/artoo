@@ -43,6 +43,8 @@ const INSET: f32 = CENTRED;
 const NESTED: f32 = 28.;
 /// What is open under a space, its tree's line, from where the space's icon starts.
 const UNDER: f32 = 7.;
+/// A place's head under Open, open; folded it takes no room.
+const PLACE_HEAD: f32 = 24.;
 
 thread_local! {
     /// Where Open's ⋯ was drawn, for its menu to open beside it.
@@ -727,7 +729,8 @@ fn sections(
         let id = space.id();
         // The Design's `.og`: its `.ogh` with its pages right under it, 6 under the place before it (`.og + .og`).
         let first = open_part.is_empty();
-        // Folded, its room stays and its words go: its pages stand where they stood open.
+        // Folded, its words go and so does its room, as The Design's folded menu has none: its pages one under another,
+        // with no gap where the head was (the owner, 2026-12-22). The room grows and goes with the menu's own motion.
         let words = named.then(|| {
             motion::toward(
                 div()
@@ -768,7 +771,7 @@ fn sections(
             .id((id.clone(), 40usize))
             .flex_none()
             // The Design: the place's glyph in its colour and its name, quiet, over its pages.
-            .h(px(24.))
+            .overflow_hidden()
             .pl(px(INSET))
             .pr(px(8.))
             .flex()
@@ -784,6 +787,18 @@ fn sections(
                     .tooltip(move |_, cx| cx.new(|_| Tip("Show or hide what is open here")).into())
                     .on_click(move |_: &ClickEvent, window, cx| toggle.toggle(space, window, cx))
             });
+        let head = motion::toward(
+            head,
+            (id.clone(), 42usize),
+            !folded,
+            moving,
+            motion::BASE,
+            // Its words show once their room is nearly there, not cut in half by it.
+            |head, v| {
+                head.h(px(motion::mix(0., PLACE_HEAD, v)))
+                    .opacity(((v - 0.6) / 0.4).clamp(0., 1.))
+            },
+        );
         open_part.push(
             div()
                 .flex_none()
@@ -918,7 +933,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
     let (open, edge) = (menu.width, menu.edge);
     // Folding or unfolding: the names fade while the menu narrows or widens, and every row stays where it is, the
     // same row folded and open (#56, 2; the owner, 2026-12-22). `named`: the words drawn, open or on their way.
-    let moving = menu.moving;
+    let (moving, narrowing) = (menu.moving, menu.narrowing);
     let named = !folded || moving;
     let here = menu.here;
     let nested = !menu.projects.is_empty();
@@ -1051,8 +1066,8 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                     div()
                         .flex_1()
                         .min_w_0()
-                        .map(|d| match moving {
-                            // Only while the menu moves, its edge closing over the name; at rest it is cut with `…`.
+                        .map(|d| match narrowing {
+                            // Only while the menu's width moves, its edge closing over the name; else cut with `…`.
                             true => d.overflow_hidden().whitespace_nowrap(), // clip: the moving edge
                             false => d.cut_in_tip(),
                         })
@@ -1385,7 +1400,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                                 div()
                                     .flex_1()
                                     .min_w_0()
-                                    .map(|d| match moving {
+                                    .map(|d| match narrowing {
                                         true => d.overflow_hidden().whitespace_nowrap(), // clip: the moving edge
                                         false => d.cut_in_tip(),
                                     })
@@ -1623,12 +1638,12 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
         let opens = if flat { Vec::new() } else { opens };
         // What is open under it folds away and back in size and alpha (#110), the space
         // above it inside, so none is left at the end.
-        // The menu folding or unfolding moves them too: they grow back in as it widens (the owner, 2026-12-03: they
-        // came back in one jump).
+        // Only its own fold moves them: folded, the menu keeps them as glyphs where they stood, so ⌘B and a peek leave
+        // them be (the owner, 2026-12-22: they went and grew back in, cut, as the menu opened).
         let opens = motion::folding(
             menu.folds,
             menu.heights,
-            row.opens_moving || moving,
+            row.opens_moving,
             format!("{id}-opens"),
             shows,
             // The Design's: a section's rows 1 apart (`.sg`), 1 under its head as the menu's rows are; a place's pages

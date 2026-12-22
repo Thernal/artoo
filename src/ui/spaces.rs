@@ -877,6 +877,10 @@ impl Workspace {
         // Folded, a hover may open it whole over the page (Design round 67, B2); its column keeps the glyphs' width.
         let peeks = self.menu_folded() && self.layout.peek_menu;
         let peeking = peeks && self.peek.open;
+        // The words fade in and the places' heads grow while ⌘B moves the menu or a peek opens; a peek closing takes
+        // them at once, the project's name with them (the owner, 2026-12-22: it showed, clipped, as the peek went).
+        let folding = self.motion.recent("places-fold");
+        let moving = folding || (peeking && self.motion.recent("peek"));
         // Peeking, the menu fills the peek's ground inside its ring, its ends as far in as open (the owner,
         // 2026-12-22: the peek's end was wider than The Design's).
         let open = (PEEK_IN + self.layout.menu + 1.).max(PEEK_WIDE);
@@ -890,7 +894,8 @@ impl Workspace {
                 },
                 edge: (!self.menu_folded())
                     .then(|| self.handle(super::Split::Menu, cx).into_any_element()),
-                moving: self.motion.recent("places-fold") || self.motion.recent("peek"),
+                moving,
+                narrowing: folding,
                 here: self.space().filter(|_| self.visiting.is_none()),
                 rows,
                 foot,
@@ -919,7 +924,9 @@ impl Workspace {
         // The Design's peek is the whole menu, its project's head open at its top, over the folded mark too. It grows
         // out of the folded column and folds back into it: each glyph and the head's mark stay where they stand, the
         // words fade, its ground widens with its shadow (the owner, 2026-12-22: simple, and nothing jumps).
-        let head = (over && self.zen.is_none()).then(|| self.project_head(false, cx));
+        let head = (over && self.zen.is_none()).then(|| self.project_head(!peeking, moving, cx));
+        // Where the peek is, for a menu opened from it to know, once it closes, whether the pointer is still over it.
+        let bounds = self.peek.bounds.clone();
         let raised = head.is_some();
         let shut = PEEK_IN + super::narrow::MENU_ICONS;
         Some(
@@ -956,13 +963,33 @@ impl Workspace {
                                 this.peek_hover(false, *over, cx)
                             }))
                             .children(head)
-                            .child(div().flex_1().min_h_0().flex().child(menu)),
+                            .child(div().flex_1().min_h_0().flex().child(menu))
+                            .child(
+                                gpui::canvas(move |b, _, _| bounds.set(Some(b)), |_, _, _, _| {})
+                                    .absolute()
+                                    .size_full(),
+                            ),
                         "menu-peek-panel",
                         peeking,
                         true,
                         super::motion::BASE,
                         move |panel, v| {
-                            panel.w(px(super::motion::mix(shut, open, v))).shadow(vec![
+                            // Its ground turns with its width from the window's own, where the folded column stands, to
+                            // the peek's, solid all the way so the page never shows through; its ring fades. No switch
+                            // of colour at the end (the owner, 2026-12-22).
+                            let (from, to) = (theme::base(), theme::panel());
+                            let ground = gpui::Rgba {
+                                r: super::motion::mix(from.r, to.r, v),
+                                g: super::motion::mix(from.g, to.g, v),
+                                b: super::motion::mix(from.b, to.b, v),
+                                a: 1.,
+                            };
+                            let ring = theme::float_ring();
+                            panel
+                                .w(px(super::motion::mix(shut, open, v)))
+                                .bg(ground)
+                                .border_color(gpui::Rgba { a: ring.a * v, ..ring })
+                                .shadow(vec![
                                 gpui::BoxShadow {
                                     color: gpui::Hsla {
                                         a: gpui::Hsla::from(theme::scrim()).a * v,

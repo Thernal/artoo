@@ -14,7 +14,7 @@
 use super::hover::CutInTip;
 use super::zones::Zone;
 use super::{Workspace, icons, keys, px, theme};
-use gpui::{AnyElement, ClickEvent, Context, SharedString, div, prelude::*};
+use gpui::{AnyElement, ClickEvent, Context, SharedString, Window, div, prelude::*};
 
 impl Workspace {
     /// The window's width in the design's pixels: what the steps are measured against.
@@ -82,6 +82,12 @@ impl Workspace {
             false => self.peek.panel = over,
         }
         let on = self.peek.rail || self.peek.panel;
+        // A menu opened from it (the project's, a row's) covers the pointer: the peek stays under it, and goes once the
+        // menu closes with the pointer elsewhere (the owner, 2026-12-22: the project list closed it).
+        if !on && self.peek.open && self.ctx_menu.read(cx).is_open() {
+            self.peek.held = true;
+            return;
+        }
         if !on {
             self.peek.wait = None;
             if self.peek.open {
@@ -106,6 +112,15 @@ impl Workspace {
             })
             .ok();
         }));
+    }
+
+    /// The menu that held the peek open closed: it stays only while the pointer is on it.
+    pub(super) fn peek_menu_closed(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.peek.held = false;
+        let over = (self.peek.bounds.get()).is_some_and(|b| b.contains(&window.mouse_position()));
+        self.peek.panel = over;
+        self.peek.rail = false;
+        self.peek_hover(false, over, cx);
     }
 
     /// ◧ and ⌘B: the menu to icons and back — kept in `layout.txt`, or for while the window is
@@ -371,10 +386,21 @@ pub struct Peek {
     panel: bool,
     pub open: bool,
     wait: Option<gpui::Task<()>>,
+    /// Held open by a menu opened from it.
+    held: bool,
+    /// Where it was last drawn, to tell once its menu closes whether the pointer is on it.
+    pub bounds: std::rc::Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
 }
 
-/// How long the pointer rests on the folded menu before it opens: crossing it opens nothing.
-const PEEK_WAIT: std::time::Duration = std::time::Duration::from_millis(250);
+impl Peek {
+    pub fn held(&self) -> bool {
+        self.held
+    }
+}
+
+/// How long the pointer rests on the folded menu before it opens: crossing it opens nothing, and a pointer meant for it
+/// is not kept waiting (the owner, 2026-12-22: 250 felt late).
+const PEEK_WAIT: std::time::Duration = std::time::Duration::from_millis(120);
 
 thread_local! {
     /// The menu's fold, the same in every tab: the setting once a tab has changed it (`layout.txt` keeps it), and the

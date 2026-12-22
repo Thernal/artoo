@@ -2258,6 +2258,14 @@ impl Workspace {
             cx,
         );
         cx.observe_self(|this, cx| this.watch_inbox(cx)).detach();
+        // A menu opened from the peek holds it open; once it closes the peek goes too, unless the pointer is on it.
+        let menu = this.ctx_menu.clone();
+        cx.observe_in(&menu, window, |this, menu, window, cx| {
+            if this.peek.held() && !menu.read(cx).is_open() {
+                this.peek_menu_closed(window, cx);
+            }
+        })
+        .detach();
         cx.observe_global::<pinned::Pinned>(|this, cx| this.pinned_changed(cx))
             .detach();
         cx.observe_window_activation(window, |this, window, cx| {

@@ -14,10 +14,18 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **⌘B morphs.** Folded, the menu is the open one narrowed: every row, glyph and the project's mark stay where they
   stand, at the same size, and only the words fade; the rows are as far apart folded and open, as tight as the open
   menu was. It folds and opens in one motion: it no longer stops at the project's name and snaps, and a hover's
-  peek no longer moves the page under it.
+  peek no longer moves the page under it. The side panel that folds for room as the menu opens now folds as it
+  starts, so the page goes straight to where it ends.
 - **⌘K's tabs fade into the window's own colour** at an edge with more tabs beyond it, in one smooth gradient, not a
-  darker band. The side panel that
-  folds for room as the menu opens now folds as it starts, so the page goes straight to where it ends.
+  darker band.
+- **The folded menu's hover is quicker and holds.** It opens after a shorter rest, a menu opened from it (the project
+  list, a page's right click) keeps it open, and it folds back with nothing left behind: the project's name goes at
+  once, and the ground turns back to the window's colour as it narrows, with no last jump.
+- **Folded, pages stand together.** A place's heading under Open takes no room while the menu is folded, so no gap
+  shows where its icon would be; ⌘B and the hover grow the headings back in, and the pages no longer vanish and come
+  back as the menu opens.
+- **An agent's comment in the Inbox looks like a merge request's.** Who wrote it and where on one line, then one card
+  with the place, the notes and a line to reply on, all on the same edge.
 - **A hover on the folded menu opens it** over the page, as the default (Settings → Appearance can still make it name
   the glyph): the menu grows out of its folded column, its glyphs in place, and folds back into it.
 - **The keys on screen come up on ⌥ tapped twice,** not on a held ⌘, so a slow ⌘B no longer shows them; they stay
