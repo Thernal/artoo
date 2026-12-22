@@ -13,7 +13,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   project no longer folds it.
 - **⌘B morphs.** Folded, the menu is the open one narrowed: every row, glyph and the project's mark stay where they
   stand, at the same size, and only the words fade; the rows are as far apart folded and open, as tight as the open
-  menu was. The side panel that
+  menu was. It folds and opens in one motion: it no longer stops at the project's name and snaps, and a hover's
+  peek no longer moves the page under it. The side panel that
   folds for room as the menu opens now folds as it starts, so the page goes straight to where it ends.
 - **A hover on the folded menu opens it** over the page, as the default (Settings → Appearance can still make it name
   the glyph): the menu grows out of its folded column, its glyphs in place, and folds back into it.

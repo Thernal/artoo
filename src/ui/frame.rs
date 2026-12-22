@@ -176,18 +176,35 @@ impl Workspace {
             return Some(spaces);
         }
         let folded = self.menu_folded();
+        // The column is as wide as the menu, never as its head: the head lies over its room, so its name, drawn while
+        // the menu folds or a hover peeks, cannot widen the column — that held it at the name's width until the fold
+        // was over, then snapped, and moved the page under a peek (the owner's video, 2026-12-22).
         Some(
             div()
+                .relative()
                 .flex_none()
                 .h_full()
                 .flex()
                 .flex_col()
-                .child(self.project_head(folded, cx))
+                .child(div().flex_none().h(px(HEAD_ROOM)))
                 .child(div().flex_1().min_h_0().flex().child(spaces))
+                .child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right_0()
+                        .flex()
+                        .flex_col()
+                        .child(self.project_head(folded, cx)),
+                )
                 .into_any_element(),
         )
     }
 }
+
+/// The project head's room over the menu: 11 above its row, the row (32), 9 under it (`project_head`).
+const HEAD_ROOM: f32 = 52.;
 
 impl Workspace {
     /// The project heading the menu, in its room: The Design's head under the title bar and the first place 14 under it
