@@ -4,7 +4,7 @@ What is new in each release of Artoo. A release's notes on GitHub are its sectio
 (`.github/release-notes.sh`); a release tag whose version has no section here does not build. Write what changed
 for someone using the app, not for someone reading the code; the commits follow anyway.
 
-## Unreleased
+## 2.4.0 — 2026-12-22
 
 - **Plugins keep loading when Artoo's plugin SDK only grows.** The SDK now has a version of its own, `major.minor`
   (6.0 in this release): a plugin built against 6.0 loads into every Artoo with SDK 6.x. Artoo refuses a plugin only
