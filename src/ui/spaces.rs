@@ -877,11 +877,17 @@ impl Workspace {
         // Folded, a hover may open it whole over the page (Design round 67, B2); its column keeps the glyphs' width.
         let peeks = self.menu_folded() && self.layout.peek_menu;
         let peeking = peeks && self.peek.open;
+        // Peeking, the menu fills the peek's ground inside its ring, its ends as far in as open (the owner,
+        // 2026-12-22: the peek's end was wider than The Design's).
+        let open = (PEEK_IN + self.layout.menu + 1.).max(PEEK_WIDE);
         let menu = spaces::menu(
             SpacesMenu {
                 folded: self.menu_folded() && !peeking,
                 flat: self.layout.opens_flat,
-                width: self.layout.menu,
+                width: match peeks {
+                    true => open - PEEK_IN - 1.,
+                    false => self.layout.menu,
+                },
                 edge: (!self.menu_folded())
                     .then(|| self.handle(super::Split::Menu, cx).into_any_element()),
                 moving: self.motion.recent("places-fold") || self.motion.recent("peek"),
@@ -915,7 +921,6 @@ impl Workspace {
         // words fade, its ground widens with its shadow (the owner, 2026-12-22: simple, and nothing jumps).
         let head = (over && self.zen.is_none()).then(|| self.project_head(false, cx));
         let raised = head.is_some();
-        let open = (PEEK_IN + self.layout.menu + 1.).max(PEEK_WIDE);
         let shut = PEEK_IN + super::narrow::MENU_ICONS;
         Some(
             div()

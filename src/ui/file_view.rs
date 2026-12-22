@@ -95,14 +95,42 @@ impl Workspace {
         let Some(binary) = self.rv().file_binary(cx) else {
             return FilePage::Empty;
         };
+        let opened = self.opener_view(path, cx);
         let binary = binary.map(|_| self.render_binary(cx));
         let notes = self.file_notes(cx);
         let selecting = self.selecting(cx.entity().downgrade());
         let host: Rc<dyn artoo_review_api::Host> = Rc::new(super::TabHost(cx.entity().downgrade()));
         let typing = self.part_typing(cx);
         match (self.rv()).render_file_view(host, &notes, binary, selecting, typing, cx) {
-            Some((head, body)) => FilePage::Read(head.into_any_element(), body),
+            // A file an opener claims: its view under the file's head, in place of the text (`openers`).
+            Some((head, body)) => FilePage::Read(
+                head.into_any_element(),
+                opened.map_or(body, |view| {
+                    gpui::div()
+                        .flex_1()
+                        .min_h_0()
+                        .flex()
+                        .child(view)
+                        .into_any_element()
+                }),
+            ),
             None => FilePage::Empty,
         }
+    }
+
+    /// The view of the opener that claims file `path` (a module's or a plugin's, `artoo_shell_api::openers`), made the
+    /// first time the file is drawn; none when nobody claims it, or with no opener at all.
+    fn opener_view(&self, path: &str, cx: &mut Context<Self>) -> Option<gpui::AnyView> {
+        if let Some((at, view)) = self.opened.borrow().as_ref()
+            && at == path
+        {
+            return view.clone();
+        }
+        let full = self.root.as_ref()?.join(path);
+        let view = artoo_shell_api::openers::head_of(&full)
+            .and_then(|head| artoo_shell_api::openers::of(cx, &full, &head))
+            .map(|opener| opener.open(&full, cx));
+        *self.opened.borrow_mut() = Some((path.to_owned(), view.clone()));
+        view
     }
 }

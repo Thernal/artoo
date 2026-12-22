@@ -837,7 +837,28 @@ pub fn issue_card(card: &IssueCard, actions: Option<gpui::Div>) -> gpui::Div {
                         .flex_none()
                         .text_color(theme::needs_you()),
                 )
-                .child(format!("Can't reach {} · as read at {at}", card.host))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(format!("Can't reach {}", card.host)),
+                )
+                // When it was read, a clock and the time (the owner, 2026-12-22: a glyph for "as read at").
+                .child(
+                    div()
+                        .id("card-read-at")
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .child(
+                            crate::icons::icon("clock")
+                                .size(px(12.))
+                                .text_color(theme::needs_you()),
+                        )
+                        .child(at.clone())
+                        .tip(format!("As read at {at}")),
+                )
         }))
 }
 

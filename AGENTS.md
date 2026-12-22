@@ -27,7 +27,7 @@ formed from the app; when the owner asks for a change the design does not draw, 
   (`found_marked`, the word that found it under it, `found_by`), lit when a door led to it and ringed under the
   keyboard (`SettingsLook`, set as Settings draws). ↑ ↓ step the section, ⇥ the row (`Workspace::settings_key`), space
   and ← → act on it (`setting_keys`, each row's act registered as it draws). Done sits at the left column's foot. A title-bar item (`TitleItem::id`) hides from its right click
-  (`Settings::hidden_bar`, #205); the fetch status's right click retries or stops fetching. Tabs are as wide
+  (`Settings::hidden_bar`, #205); the fetch status is a glyph, its state in its tooltip, its right click retries or stops fetching. Tabs are as wide
   as the project's `.editorconfig` says, each review its own (`Review::tab`, `artoo_core::rows::tab_width_of`).
 - **Each section its own state** (#252): the tab's one review holds the diff loaded while Overview, a list of
   commits or Code is on screen, and nothing on screen acts on it unseen. `Workspace::diff_on_screen` (`reviewed.rs`:
@@ -580,6 +580,13 @@ formed from the app; when the owner asks for a change the design does not draw, 
   (`links::glyphs`; ⧉ dispatches `links::CopyLinkOf`) and no foot. A web address written bare in a text is a link
   (`artoo_core::links::addresses`, the first pattern: a number or a key inside it is the address's). Out of the
   tab's reach a right click dispatches `links::ShowLinkMenu`.
+- **Openers** (the owner, 2026-12-22; `artoo_shell_api::openers`, `src/ui/file_view.rs`): what opens a kind of file in
+  Code's file page — a plugin's Lottie or font viewer — is offered for every tab (`openers::add`, a plugin's `install`);
+  the first that claims a file (`Opener::claims`, by its path on the disk and its first `openers::HEAD` bytes) draws it
+  under the file's head (`Opener::open`, a view made once while that file is shown, `Workspace::opened`), in place of
+  the text or of the page that says it cannot be read. A file nobody claims is Code's. A file outside the project
+  opens alone in Code by its absolute path (Settings → About's `settings.txt`, `open_settings_file`): read from the
+  disk, revealed in no folder of the tree.
 - **⌘-click (Ctrl elsewhere) opens in the browser** (always `modifiers().secondary()`, never `.platform`): every request
   reference — a list row, its preview's and the Inbox's number, the request page's title and crumb, the branch bar's
   and a branch row's and card's `!N`, written `!N` in a text (host links already did) — opens `web.request(iid)`, and

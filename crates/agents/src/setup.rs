@@ -267,19 +267,19 @@ fn body(
                     .mx(px(14.))
                     .mb(px(12.))
                     // As tall as The Design's command line (225).
-                    .h(px(artoo_ui_kit::tokens::CONTROL_HEIGHT_LG))
+                    // Design's command block (round 92, A2, `.gz-cmd`), as every command is.
+                    .p(px(4.))
                     .pl(px(10.))
-                    .pr(px(4.))
                     .flex()
                     .items_center()
-                    .gap(px(8.))
-                    .rounded(px(ROW_RADIUS))
+                    .gap(px(6.))
+                    .rounded(px(7.))
                     .border_1()
                     .border_color(theme::island_border())
-                    .bg(theme::base())
+                    .bg(theme::overlay(4))
                     .font_family(theme::code_font())
-                    .text_size(px(11.))
-                    .text_color(theme::muted())
+                    .text_size(px(11.5))
+                    .text_color(theme::body())
                     .child(
                         hover::cut(SharedString::from(format!("{id}-command")), command).flex_1(),
                     )

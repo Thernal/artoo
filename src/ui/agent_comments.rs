@@ -362,7 +362,7 @@ impl Workspace {
         // In the Inbox the thread is headed by where it is, as a discussion's is, and the notes say whose each is
         // (Design round 90, A5).
         let head = if answer {
-            // A strip across the card's top, a line under it (Design round 90, A5).
+            // A band across the card's top, a shade over it, a line under it (Design round 90, A5: a thread's head).
             div()
                 .id(("agent-bar", id))
                 .mt(px(-12.))
@@ -371,6 +371,8 @@ impl Workspace {
                 .flex()
                 .items_center()
                 .gap(px(6.))
+                .bg(theme::overlay(4))
+                .rounded_t(px(7.))
                 .border_b_1()
                 .border_color(theme::island_border())
                 .text_size(px(12.))

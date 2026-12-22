@@ -1092,6 +1092,19 @@ impl Page {
                                             .text_color(theme::text())
                                             .child(item.name.clone()),
                                     )
+                                    // Who made it beside its name, smaller and quiet: "Jira by someone" (the owner,
+                                    // 2026-12-22, again: not a line of its own).
+                                    .when(!item.author.is_empty(), |s| {
+                                        s.child(
+                                            hover::cut(
+                                                ("plugin-row-author", n),
+                                                format!("by {}", item.author),
+                                            )
+                                            .min_w_0()
+                                            .text_size(px(11.))
+                                            .text_color(theme::faint()),
+                                        )
+                                    })
                                     .when(
                                         matches!(&item.plugin, Some(p) if p.origin == Origin::Env),
                                         |s| s.child(tag("dev", theme::agent())),
@@ -1103,14 +1116,6 @@ impl Page {
                                         .text_size(px(12.))
                                         .text_color(theme::muted())
                                         .when(item.folder, |s| s.font_family(theme::code_font())),
-                                )
-                            })
-                            // Who made it, on a line of its own (the owner, 2026-12-22).
-                            .when(!item.author.is_empty(), |s| {
-                                s.child(
-                                    hover::cut(("plugin-row-author", n), item.author.clone())
-                                        .text_size(px(11.))
-                                        .text_color(theme::faint()),
                                 )
                             }),
                     )
@@ -2171,7 +2176,12 @@ fn bar(page: &Entity<Page>, cx: &mut App) -> BarParts {
                         })
                         .text_size(px(9.))
                         .font_weight(gpui::FontWeight::BOLD)
-                        .text_color(theme::on_accent())
+                        // On amber, the window's dark ink: white on it does not read (the owner, 2026-12-22).
+                        .text_color(if failed {
+                            theme::base()
+                        } else {
+                            theme::on_accent()
+                        })
                         .child(searched.to_string()),
                 )
                 .tip(if failed {

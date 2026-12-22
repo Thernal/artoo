@@ -13,6 +13,8 @@
 //!   root draws its own, a feature's holds its parts' rows (`Parts::settings`), any owner's in their places.
 //! - **Spaces** (`spaces::add`): a space's id, its row in the menu, its place there and the action that goes to it;
 //!   the menu, its order in `layout.txt` and the keys that go to a space read what was offered.
+//! - **Openers** (`openers::add`): what opens a kind of file in Code's file page in place of its text — a plugin's
+//!   viewer of a Lottie animation, a font —, the first that claims a file by its path or its first bytes.
 //! - **Editors** (`add_editor`): an editor Open in opens a file in at a line (`artoo_core::editor::Editor`), by
 //!   its key, which Settings keeps; Artoo's three the frame's.
 //! - **Pages**: the routes of some kinds and a space's own page, drawn by the feature that owns them. The shell
@@ -50,6 +52,7 @@ pub mod keys;
 pub mod links;
 pub mod marks;
 pub mod notices;
+pub mod openers;
 pub mod palette;
 pub mod render;
 pub mod search;

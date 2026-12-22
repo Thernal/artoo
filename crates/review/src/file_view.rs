@@ -1136,20 +1136,30 @@ fn path_crumbs(
     path: &str,
     frame: Option<Rc<dyn artoo_shell_api::Frame>>,
 ) -> gpui::Stateful<gpui::Div> {
-    let mut parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
+    // A file opened alone, outside the project (an absolute path): its folders from the home, `~`, and none a way to a
+    // page of the project's.
+    let alone = std::path::Path::new(path).is_absolute();
+    let shown = match alone {
+        true => artoo_ui_kit::format::home_relative(std::path::Path::new(path)),
+        false => path.to_owned(),
+    };
+    let mut parts: Vec<&str> = shown.split('/').filter(|p| !p.is_empty()).collect();
     let name = parts.pop().unwrap_or(path).to_owned();
     // Each folder with the path up to it; the folded middle's names in its tooltip.
-    let up = |n: usize| parts[..=n].join("/");
+    let up = |n: usize| match alone {
+        true => Err(String::new()),
+        false => Ok(parts[..=n].join("/")),
+    };
     let folders: Vec<(String, Result<String, String>)> = if parts.len() > 4 {
         let middle = parts[2..parts.len() - 2].join(" / ");
         (0..2)
-            .map(|n| (parts[n].to_owned(), Ok(up(n))))
+            .map(|n| (parts[n].to_owned(), up(n)))
             .chain(std::iter::once(("…".to_owned(), Err(middle))))
-            .chain((parts.len() - 2..parts.len()).map(|n| (parts[n].to_owned(), Ok(up(n)))))
+            .chain((parts.len() - 2..parts.len()).map(|n| (parts[n].to_owned(), up(n))))
             .collect()
     } else {
         (0..parts.len())
-            .map(|n| (parts[n].to_owned(), Ok(up(n))))
+            .map(|n| (parts[n].to_owned(), up(n)))
             .collect()
     };
     let whole = path.to_owned();
@@ -1217,6 +1227,7 @@ fn path_crumbs(
                                         })
                                         .into_any_element()
                                 }
+                                Err(middle) if middle.is_empty() => seg.into_any_element(),
                                 Err(middle) => seg.tip(middle).into_any_element(),
                             };
                             sep.into_iter().chain(std::iter::once(seg))

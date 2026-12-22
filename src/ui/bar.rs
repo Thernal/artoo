@@ -423,8 +423,19 @@ impl Workspace {
         let faint = theme::faint();
         // Artoo's own folder (The Design's 110): where it is, nothing of a revision; a change applies as it is saved,
         // which needs no words here (the owner, 2026-12-21).
-        if self.own_folder() {
-            let folder = (self.root.as_deref()).map(artoo_ui_kit::format::home_relative)?;
+        // A file opened alone, outside the project (Settings' settings.txt): its folder the same way, no commit of the
+        // project's (the owner, 2026-12-22).
+        let alone = match self.shown_page() {
+            Some(Page::File(path)) if std::path::Path::new(&path).is_absolute() => {
+                std::path::Path::new(&path)
+                    .parent()
+                    .map(std::path::Path::to_path_buf)
+            }
+            _ => None,
+        };
+        if self.own_folder() || alone.is_some() {
+            let folder = (alone.as_deref().or(self.root.as_deref()))
+                .map(artoo_ui_kit::format::home_relative)?;
             return Some(
                 div()
                     .flex()

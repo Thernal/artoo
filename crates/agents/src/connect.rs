@@ -8,7 +8,7 @@ use crate::claude::{Link, Parts};
 use artoo_agents_api::provider::Provider;
 use artoo_shell_api::settings::Rows;
 use artoo_ui_kit::hover::Hover as _;
-use artoo_ui_kit::{ROW_RADIUS, controls, hover, icons, px, theme};
+use artoo_ui_kit::{controls, hover, icons, px, theme};
 use gpui::{
     App, ClickEvent, ClipboardItem, Context, Entity, Render, SharedString, Window, div, prelude::*,
 };
@@ -121,35 +121,36 @@ impl Render for AgentsSettings {
             let c = self.connect.read(cx);
             (c.busy, c.said.clone())
         };
-        // The command that does it by hand, on one mono line: `>_`, the command, its copy icon.
+        // The command that does it by hand, on one mono line, its copy icon inside: Design's command block (round 92,
+        // A2, `.gz-cmd`: a shade over the card, its hairline, 4 round and 10 before the words), as every command is.
         let command = |id: String, text: String| {
             let copy = text.clone();
             div()
                 .flex()
                 .items_center()
-                .gap(px(8.))
-                .h(px(28.))
-                .pl(px(8.))
-                .pr(px(2.))
-                .rounded(px(ROW_RADIUS))
+                .gap(px(6.))
+                .p(px(4.))
+                .pl(px(10.))
+                .rounded(px(7.))
                 .border_1()
                 .border_color(theme::island_border())
-                .bg(theme::base())
-                .child(
-                    icons::icon("terminal")
-                        .flex_none()
-                        .size(px(13.))
-                        .text_color(theme::faint()),
-                )
+                .bg(theme::overlay(4))
                 .child(
                     hover::name(SharedString::from(format!("{id}-text")), text)
                         .flex_1()
                         .min_w_0()
                         .font_family(theme::code_font())
-                        .text_size(px(12.)),
+                        .text_size(px(11.5))
+                        .text_color(theme::body()),
                 )
                 .child(
-                    icon_button(id, "copy", "Copy the command").on_click(move |_, _, cx| {
+                    artoo_ui_kit::components::icon_button(
+                        SharedString::from(id),
+                        "copy",
+                        artoo_ui_kit::components::Size::Inner,
+                    )
+                    .tip("Copy the command")
+                    .on_click(move |_, _, cx| {
                         cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()))
                     }),
                 )

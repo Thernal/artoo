@@ -12,7 +12,8 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **⌘B keeps its choice across projects.** The menu folded or open is the same in every tab, so switching to another
   project no longer folds it.
 - **⌘B morphs.** Folded, the menu is the open one narrowed: every row, glyph and the project's mark stay where they
-  stand, at the same size, and only the words fade; the rows are as far apart folded and open. The side panel that
+  stand, at the same size, and only the words fade; the rows are as far apart folded and open, as tight as the open
+  menu was. The side panel that
   folds for room as the menu opens now folds as it starts, so the page goes straight to where it ends.
 - **A hover on the folded menu opens it** over the page, as the default (Settings → Appearance can still make it name
   the glyph): the menu grows out of its folded column, its glyphs in place, and folds back into it.
@@ -28,6 +29,21 @@ for someone using the app, not for someone reading the code; the commits follow 
   under Plugins' Sources ("Search gitlab.example.com").
 - **A branch's last commit** says its code first, then who and when, then its whole message on the lines under it,
   never cut.
+- **Fetching is an icon in the title bar,** its state in its tooltip (fetched, fetching, the remote out of reach), and
+  a card of an issue that could not be read says when it was read with a clock rather than words.
+- **Artoo's settings file opens alone,** in the project you are in, from Settings → About: no tab of Artoo's folder.
+- **Plugins can open files of their own.** A plugin offers what opens a kind of file (a Lottie animation, a font), and
+  Code's page shows the file with it rather than as text or as a file that cannot be read.
+- **Who reads a comment has its colour:** everyone on a request orange, your agent purple; a plugin gives its own
+  (everyone on a Jira issue is blue).
+- **Pages and cards as The Design's:** a request's Overview runs up to its side panel (a Jira issue's too); the commit
+  box, an agent's question card, Settings' commands and the Terminal's path bar take The Design's shades; the line
+  marker shows the keys that take a range as caps, without its Enter hint; a plugin's maker is beside its name ("Jira
+  by someone"); the Sources badge's number is dark on amber.
+- **Tasks:** Labels' list opens under its field, wider and apart from it; a request's title in Development wraps to
+  three lines; Link's relation and key line up with the linked rows; the board's columns and a move's fields take The
+  Design's shades; an agent's comment waiting for you no longer says "only you see it".
+- **Terminal:** closing a page asks over the whole window, dimmed, not over the terminal alone.
 
 - **The welcome in the app's own frame.** With no repository open, the menu heads Artoo with its mark, then the
   repositories opened lately (where each is and its day on a hover) and Settings; the page says "No repository open"
@@ -75,7 +91,7 @@ for someone using the app, not for someone reading the code; the commits follow 
   The interface's faces open under their button, the system's first ("System (SF Pro)"). A plugin's fit names
   this Mac ("macOS, Apple silicon"), and Plugins' Sources and order menus hang under their buttons.
 - **Plugins' rows say their state in words:** Install filled, Update outlined, and Installed, No build, Not loaded or
-  Restart on a button that cannot be pressed, in place of a glyph; who made a plugin is on its third line, its stars
+  Restart on a button that cannot be pressed, in place of a glyph; who made a plugin is beside its name, its stars
   under the button. A plugin's page centres its button on the head and boxes its fit's check in its colour; a hairline
   parts the tabs from Sources and the order.
 - **Settings → Accounts says each host's state under its name** (Signed in, No token, Disabled), the trackers too.

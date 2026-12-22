@@ -10,8 +10,9 @@ use artoo_core::rows::Segment;
 use artoo_core::textedit::TextEdit;
 use artoo_shell_api::{Input, Typed};
 
+use artoo_ui_kit::components::{Cap, keycap};
 use artoo_ui_kit::input::{self, Area, Edit};
-use artoo_ui_kit::{ROW_RADIUS, hover, keys, px, theme};
+use artoo_ui_kit::{ROW_RADIUS, hover, px, theme};
 use gpui::{App, Div, Entity, Keystroke, WeakEntity, div, prelude::*};
 use std::rc::Rc;
 
@@ -229,8 +230,8 @@ impl Review {
                         .gap_2()
                         .px_3()
                         .py(px(6.))
-                        // A quiet card under the line (Design round 91, D3): the comment glyph, Line and its number, what
-                        // the keys do there — their words always, the keys while ⌘ is held.
+                        // A quiet card under the line (Design round 91, D3): the comment glyph, Line and its number, how
+                        // to take a range.
                         .rounded(px(ROW_RADIUS))
                         .border_1()
                         .border_color(theme::float_ring())
@@ -261,15 +262,24 @@ impl Review {
                                 .font_family(theme::code_font())
                                 .child(field)
                         }))
+                        // How to take more lines, past a hairline: the keys a cap each, then the words (the owner,
+                        // 2026-12-22: no Enter hint, the range drawn better).
+                        .child(div().w(px(1.)).h(px(14.)).bg(theme::island_border()))
                         .child(
                             div()
                                 .flex()
                                 .items_center()
-                                .gap(px(10.))
+                                .gap(px(6.))
                                 .text_size(px(11.))
-                                .text_color(theme::faint())
-                                .child(key_hint("comment", "↵"))
-                                .child(key_hint("range", "⇧↑↓")),
+                                .text_color(theme::muted())
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(2.))
+                                        .children(["⇧", "↑", "↓"].map(|k| keycap(k, Cap::Plain))),
+                                )
+                                .child("select lines"),
                         ),
                 ),
         )
@@ -391,14 +401,4 @@ pub fn input(review: Entity<Review>) -> Input {
         }),
         caret: Rc::new(|_| true),
     }
-}
-
-/// A word and, while ⌘ is held, its key in plain glyphs: the prompt's hint (Design round 91, D3): `comment ↵`.
-fn key_hint(word: &'static str, key: &'static str) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(4.))
-        .child(word)
-        .children(keys::showing().then(|| keys::text(key).into_owned()))
 }

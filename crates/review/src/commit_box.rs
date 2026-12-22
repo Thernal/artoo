@@ -116,7 +116,8 @@ impl Review {
             } else {
                 theme::island_border()
             })
-            .bg(theme::base())
+            // A card's shade over the panel, as Design's field (screen 9), not the window's ground.
+            .bg(theme::card())
             .cursor_text()
             .overflow_hidden()
             .text_size(px(12.))

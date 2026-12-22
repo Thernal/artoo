@@ -2,7 +2,6 @@
 //! `git::fetch` when the window gains focus and every few minutes; the auto-refresh then sees the
 //! moved refs and marks new versions.
 
-use super::hover::CutInTip;
 use super::px;
 use super::{Workspace, format, theme};
 use crate::storage;
@@ -216,7 +215,8 @@ impl Workspace {
                         .size(px(12.))
                         .text_color(theme::quiet()),
                 )
-                .child(format!("As of {at}"))
+                // The clock says "as of" (the owner, 2026-12-22: a glyph, not the words); the hover says it whole.
+                .child(at.to_string())
                 .tooltip_show_delay(super::hover::LONG)
                 .tooltip(move |_, cx| cx.new(|_| AgeTip(tip.clone().into())).into())
                 .into_any_element(),
@@ -249,17 +249,29 @@ impl Workspace {
                 } else {
                     "Fetch failed".to_owned()
                 };
-                match (&fetched, self.compact()) {
-                    (Some(f), false) => format!("{head} · {f}"),
-                    _ => head,
+                match &fetched {
+                    Some(f) => format!("{head} · {f}"),
+                    None => head,
                 }
             }
             (None, true, _) => "Fetching…".to_owned(),
             (None, false, Some(t)) => format!("Fetched {}", format::ago(t)),
             (None, false, None) => "Fetch waiting".to_owned(),
         };
-        // A long hover: the host, the guess, the last fetch.
-        let mut lines: Vec<String> = Vec::new();
+        // The glyph says it (the owner, 2026-12-22: an icon with a tooltip, not words in the bar); the hover says it in
+        // words first, then the host, the error, the last fetch.
+        let glyph = match (failed, self.fetch.running, self.fetch.last) {
+            (Some(e), _, _) if unreachable(e) => "cloud-off",
+            (Some(_), _, _) => "triangle-alert",
+            (None, true, _) => "refresh-cw",
+            (None, false, Some(_)) => "cloud-check",
+            (None, false, None) => "cloud",
+        };
+        let ink = match failed {
+            Some(_) => theme::warning(),
+            None => theme::muted(),
+        };
+        let mut lines: Vec<String> = vec![text];
         if let Some(w) = &self.web {
             lines.push(format!("{remote} · {}", w.base));
         }
@@ -273,24 +285,21 @@ impl Workspace {
         let tip: gpui::SharedString = lines.join("\n").into();
         let status = div()
             .id("fetch-status")
-            // It gives way before search and the gear, cut with an ellipsis (#186).
-            .flex_shrink(1.)
-            .min_w_0()
-            .max_w(px(420.))
-            .h(px(24.))
+            .flex_none()
+            .size(px(24.))
             .flex()
             .items_center()
-            .gap(px(6.))
-            .px_2()
+            .justify_center()
             .rounded(px(super::ROW_RADIUS))
-            .text_size(px(11.))
-            .text_color(theme::muted())
             .cursor_pointer()
             .hover(|s| s.bg(theme::hover()))
             .tooltip_show_delay(super::hover::LONG)
             .tooltip(move |_, cx| cx.new(|_| super::TipOwned(tip.clone())).into())
-            .children(failed.map(|_| artoo_ui_kit::components::dot_in(theme::warning())))
-            .child(div().min_w_0().cut_in_tip().child(text))
+            .child(
+                artoo_ui_kit::icons::icon(glyph)
+                    .size(px(14.))
+                    .text_color(ink),
+            )
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.fetch_now(cx)))
             // Where fetching annoys you, it stops (#205).
             .on_mouse_down(
@@ -320,8 +329,7 @@ impl Workspace {
         });
         Some(
             div()
-                .flex_shrink(1.)
-                .min_w_0()
+                .flex_none()
                 .flex()
                 .items_center()
                 .gap(px(4.))

@@ -1206,6 +1206,9 @@ pub struct Audience {
     pub both: bool,
     /// ⇥ switches who reads it: a new comment to the branch's chat, a reply to a note for your agent, and back.
     pub switch: bool,
+    /// Everyone's hue, the pill tinted with it as your agent's is with its purple (the owner, 2026-12-22): `None`, a
+    /// request's host's orange; a plugin gives its own (Tasks' Jira blue).
+    pub hue: Option<Rgba>,
 }
 
 /// What a comment's foot is drawn with that the tab knows.
@@ -1287,7 +1290,12 @@ impl Compose {
     /// (a chat's letter on its hue), who, and ▾ while there is another to choose; a click lists them, ⇥ switches.
     pub fn audience_chip(&self, audience: &Audience, on: OnFoot) -> AnyElement {
         let agent = self.source() == Source::Agent;
-        let tone = audience.mark.map_or(theme::agent(), |(_, hue)| hue);
+        // Each audience its hue, ground and ink alike: your agent's purple (a chat's own), everyone's the host's or
+        // the plugin's (the owner, 2026-12-22: as the agent's, another hue).
+        let tone = match agent {
+            true => audience.mark.map_or(theme::agent(), |(_, hue)| hue),
+            false => audience.hue.unwrap_or_else(theme::needs_you),
+        };
         let choice = audience.both || audience.switch || agent;
         let said: SharedString = format!(
             "Who reads it: {}{}",
@@ -1311,10 +1319,8 @@ impl Compose {
             .rounded_full()
             .text_size(px(crate::tokens::FONT_SIZE_SMALL))
             .whitespace_nowrap()
-            .map(|s| match agent {
-                true => s.bg(gpui::Rgba { a: 0.10, ..tone }).text_color(tone),
-                false => s.bg(theme::overlay(5)).text_color(theme::muted()),
-            })
+            .bg(gpui::Rgba { a: 0.10, ..tone })
+            .text_color(tone)
             .child(match audience.mark {
                 Some((letter, hue)) if agent => {
                     crate::monogram::letter(letter, hue, 14.).into_any_element()
@@ -1322,7 +1328,7 @@ impl Compose {
                 _ => icons::icon(if agent { "bot" } else { "users" })
                     .size(px(12.))
                     .flex_none()
-                    .text_color(if agent { tone } else { theme::muted() })
+                    .text_color(tone)
                     .into_any_element(),
             })
             .child(hover::cut("compose-audience-words", audience.words.clone()).min_w_0())
@@ -1331,13 +1337,10 @@ impl Compose {
                     icons::icon("chevron")
                         .size(px(10.))
                         .flex_none()
-                        .text_color(if agent { tone } else { theme::muted() }),
+                        .text_color(tone),
                 )
                 .cursor_pointer()
-                .hover(move |s| match agent {
-                    true => s.bg(gpui::Rgba { a: 0.16, ..tone }),
-                    false => s.bg(theme::overlay(8)),
-                })
+                .hover(move |s| s.bg(gpui::Rgba { a: 0.16, ..tone }))
                 .on_click(move |event, _, cx| on(FootEvent::Readers(event.position()), cx))
             })
             .tooltip_show_delay(hover::LONG)

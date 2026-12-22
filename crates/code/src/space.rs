@@ -447,12 +447,17 @@ impl CodeSpace {
                 if !self.code.tabs.contains(&path) && self.code.preview.as_ref() != Some(&path) {
                     self.code.tabs.push(path.clone());
                 }
-                self.code.reveal(&path);
+                // A file outside the project, opened alone (Artoo's settings.txt, as VS Code and Zed open one: the
+                // owner, 2026-12-22): in no folder of the tree, read from the disk as it is now.
+                let alone = std::path::Path::new(&path).is_absolute();
+                if !alone {
+                    self.code.reveal(&path);
+                }
                 self.scroll_to_tab(Some(&path));
                 self.read_files(false, cx);
                 self.frame
                     .remember(FileRoute { path: path.clone() }.route(), cx);
-                let rev = self.code.at().filter(|_| !self.plain);
+                let rev = self.code.at().filter(|_| !self.plain && !alone);
                 if let Some(file) = file {
                     file.read(root, path, rev, cx);
                 }

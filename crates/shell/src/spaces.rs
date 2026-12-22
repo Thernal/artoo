@@ -25,8 +25,12 @@ const ICONS: f32 = 44.;
 const EDGE: f32 = 2.;
 /// Its padding at the end: The Design's rows end 8 before the page.
 const EDGE_END: f32 = 8.;
-/// A folded row, The Design's: 32 square.
+/// A folded row's width, The Design's 32: its glyph centred in it, folded and open.
 const FOLDED_ROW: f32 = 32.;
+/// A row's height and the gap under it, folded and open: The Design's open pitch, 29 (28 + 1), so ⌘B moves no row up or
+/// down (the owner, 2026-12-22: the folded gap open too) and the peek is as tight as The Design's.
+const ROW_H: f32 = 28.;
+const ROW_GAP: f32 = 1.;
 /// A folded row's glyph (The Design's `.ri > .icon`: 16 px); the slot an open row's sits in.
 const GLYPH: f32 = 16.;
 /// An open row's glyph, a place's or a page's, 10 before its words: the folded row's, so ⌘B sizes nothing again (the
@@ -997,7 +1001,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
         let line = div()
             .id(id.clone())
             .relative()
-            .h(px(FOLDED_ROW))
+            .h(px(ROW_H))
             .flex()
             .flex_none()
             .items_center()
@@ -1268,7 +1272,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                         }
                     })
                     .flex_none()
-                    .min_h(px(FOLDED_ROW))
+                    .min_h(px(ROW_H))
                     // The Design: a page as a place's row, its glyph where the places' are; under its place's head
                     // (by space) a step in (`step`), folded under the places' (`at`, below).
                     .when(nested, |s| s.ml(px(UNDER + NESTED)))
@@ -1742,8 +1746,8 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
         .min_h_0()
         .flex()
         .flex_col()
-        // The Design's folded pitch, 34 (32 + 2), open too: rows stand where they stood (the owner, 2026-12-22).
-        .gap(px(2.))
+        // One pitch folded and open: rows stand where they stood (the owner, 2026-12-22).
+        .gap(px(ROW_GAP))
         .pl(px(EDGE))
         .pt(px(4.))
         .pb(px(4.))
@@ -1858,7 +1862,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                 .flex_none()
                 .flex()
                 .flex_col()
-                .gap(px(2.))
+                .gap(px(ROW_GAP))
                 .pl(px(EDGE))
                 .py(px(4.))
                 .border_t_1()

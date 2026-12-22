@@ -975,6 +975,8 @@ impl Workspace {
             mark,
             both,
             switch: both,
+            // Everyone on a request in the host's orange (the kit's default).
+            hue: None,
         };
         let head = compose.audience_chip(&audience, on.clone());
         // Where it is written is lit on the page: no words for it (the owner, 2026-12-21).
@@ -1135,6 +1137,7 @@ impl Workspace {
                 mark: None,
                 both: false,
                 switch: true,
+                hue: None,
             }),
             Target::ThreadNote(_) => {
                 let chat = self.compose_chat_of(cx);
@@ -1145,6 +1148,7 @@ impl Workspace {
                     mark: chat.as_ref().map(|c| self.agents.mark(&c.session, cx)),
                     both: false,
                     switch: true,
+                    hue: None,
                 })
             }
             _ => None,

@@ -20,8 +20,10 @@ use std::rc::Rc;
 use std::time::Instant;
 
 /// The widest the cards grow (round 41, P1: headed cards as on the Tasks issue page).
-/// How wide the Overview's text runs, its head, description and discussions (Design round 86: 760).
-const READ_MAX: f32 = 760.;
+/// How wide the Overview's text runs at most, its head, description and discussions: up to its side panel, 40 short of
+/// it as from the page's edge, in any window short of a very wide one (the owner, 2026-12-22: Design's 760 left a
+/// meaningless room before the panel).
+const READ_MAX: f32 = 1040.;
 /// The Overview's title size (Design round 86: 24).
 const TITLE: f32 = 24.;
 /// The Overview at least this wide keeps its facts in a column beside the page; narrower, under its head.

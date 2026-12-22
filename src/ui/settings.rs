@@ -86,8 +86,9 @@ impl Workspace {
         cx.notify();
     }
 
-    /// About's Open in Code: Artoo's own folder in a tab of its own, settings.txt open in Code — read it, or comment on
-    /// a line for your agent to change it (The Design's 110).
+    /// About's Open in Code: settings.txt open in Code — read it, or comment on a line for your agent to change it (The
+    /// Design's 110). In a project's tab the file alone, in its Code, whatever the project (the owner, 2026-12-22: a
+    /// tab of Artoo's folder confused; a file opened alone, as VS Code and Zed do); in a tab with none, Artoo's folder.
     pub(super) fn open_settings_file(&mut self, dir: std::path::PathBuf, cx: &mut Context<Self>) {
         // This tab is Artoo's own folder already: the file here.
         if self.own_folder() {
@@ -95,6 +96,16 @@ impl Workspace {
             let route = artoo_core::route::Place::route(&artoo_code_api::FileRoute {
                 path: "settings.txt".to_owned(),
             });
+            self.show(super::spaces::CODE, Some(route), cx);
+            return;
+        }
+        if self.root.is_some() {
+            self.settings_open = false;
+            let path = dir.join("settings.txt").to_string_lossy().into_owned();
+            if let Some(code) = self.code() {
+                code.place_tab(&path, false, cx);
+            }
+            let route = artoo_core::route::Place::route(&artoo_code_api::FileRoute { path });
             self.show(super::spaces::CODE, Some(route), cx);
             return;
         }

@@ -1791,6 +1791,9 @@ pub struct Workspace {
     /// The pages' area once the menu has folded or opened, while it moves: what the side panel's room is measured
     /// against, so it folds as the menu starts and not half-way (the owner, 2026-12-22).
     pages_aim: Option<f32>,
+    /// The file on Code's page a module's or a plugin's opener shows (`artoo_shell_api::openers`): its path and the
+    /// opener's view, or none when Code shows it; made once while that file is the one shown.
+    opened: std::cell::RefCell<Option<(String, Option<gpui::AnyView>)>>,
     /// Discussions whose open or folded state differs from the default (a resolved one is folded).
     toggled_mr: HashSet<usize>,
     /// Agent comments the reader folded.
@@ -2037,6 +2040,7 @@ impl Workspace {
             win_width: 1480.,
             pages_width: Rc::default(),
             pages_aim: None,
+            opened: Default::default(),
             toggled_mr: HashSet::new(),
             toggled_agent: HashSet::new(),
             thread_at: None,
