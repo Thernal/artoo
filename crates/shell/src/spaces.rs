@@ -396,11 +396,11 @@ fn ghost(drag: &DragRow, cx: &mut gpui::App) -> gpui::Entity<Ghost> {
 }
 
 /// The glyph of the row a key names, in its place's colour, as its row draws it: a request's, a branch's, a file's
-/// (a pinned page's by the page it names); a group's chevron.
+/// (a pinned page's by the page it names); a group's folder.
 fn key_glyph(key: &str) -> Option<(&'static str, gpui::Rgba, f32)> {
-    // A group's chevron 12 (The Design's `.lz-ghost .gch`).
+    // A group's folder, as its head draws it (the owner, 2026-12-23: a folder, not a chevron).
     if key.starts_with("group=") {
-        return Some(("chevron-right", theme::quiet(), 12.));
+        return Some(("folder", theme::muted(), ROW_GLYPH));
     }
     // A pinned page's key holds its page's route: `pin{"project":…,"item":"requests.request{…}"}`.
     let route = key.split_once("\"item\":\"").map_or(key, |(_, item)| item);
@@ -413,8 +413,20 @@ fn key_glyph(key: &str) -> Option<(&'static str, gpui::Rgba, f32)> {
     Some((glyph, space_hue(place), ROW_GLYPH))
 }
 
-/// A group's head (#246, Design round 48): its chevron, its name — or the field it is typed in — and how many pages
-/// it holds; a click folds it, a double click renames it, a right click is its menu, a row dropped on it goes in.
+/// How the menu stands while a row is drawn: folded to icons, and folding or unfolding now (`moving`; `narrowing`,
+/// folding).
+#[derive(Clone, Copy)]
+struct Folding {
+    folded: bool,
+    moving: bool,
+    narrowing: bool,
+}
+
+/// A group's head (#246, Design round 48): its folder (open while the group is), its name — or the field it is typed
+/// in — and how many pages it holds; a click folds it, a double click renames it, a right click is its menu, a row
+/// dropped on it goes in. Folded, the menu keeps its folder alone, where a page's glyph stands, as it keeps a page's:
+/// no step in, no words (the owner, 2026-12-23: chevrons stacked inside each other folded).
+#[allow(clippy::too_many_arguments)]
 fn group_head(
     host: &Rc<dyn SpacesHost>,
     space: Space,
@@ -423,7 +435,14 @@ fn group_head(
     nested: bool,
     head: Head,
     open: Open,
+    fold: Folding,
 ) -> AnyElement {
+    let Folding {
+        folded,
+        moving,
+        narrowing,
+    } = fold;
+    let named = !folded || moving;
     // A step in under Open, as its pages (never flat there: a group has no place in the order opened); none in Pinned
     // and Groups.
     let section = [
@@ -441,18 +460,18 @@ fn group_head(
     };
     let drops = zones(host, space, &row, key, open.drops);
     let (hot, menu_of) = (menu_open_on(&row), row.clone());
-    div()
-        .id(row)
+    let open_at = CENTRED - 1. + step + indent(open.depth);
+    let head_row = div()
+        .id(row.clone())
         .relative()
         .flex_none()
         .h(px(28.))
         // Being dragged, faint where it stands (`.dragging`); its menu open, lit (`.hot`).
         .when(open.dragging, |s| s.opacity(0.35))
         .when(hot && !open.on, |s| s.bg(theme::hover()))
-        // The Design's `.ni.grp`: its chevron where a row's glyph is (`step` further under Open, as its pages), its
-        // name as a row's, no tree's line.
+        // The Design's `.ni.grp`: its glyph where a row's glyph is (`step` further under Open, as its pages), its
+        // name as a row's, no tree's line; its start set below, with the menu's fold.
         .when(nested, |s| s.ml(px(UNDER + NESTED)))
-        .pl(px(CENTRED - 1. + step + indent(open.depth)))
         .pr(px(8.))
         .flex()
         .items_center()
@@ -478,31 +497,45 @@ fn group_head(
                 .text_color(theme::text())
         })
         .child(
-            icons::icon(if head.shut {
-                "chevron-right"
-            } else {
-                "chevron-down"
-            })
-            .size(px(12.))
-            .flex_none()
-            .text_color(theme::quiet()),
-        )
-        .child(match open.editing {
-            Some(field) => field,
-            None => div()
-                .flex_1()
-                .min_w_0()
-                .cut_in_tip()
-                .child(open.label)
-                .into_any_element(),
-        })
-        .child(
-            div()
+            icons::icon(if head.shut { "folder" } else { "folder-open" })
+                .size(px(ROW_GLYPH))
                 .flex_none()
-                .text_size(px(11.))
-                .text_color(theme::quiet())
-                .child(head.count.to_string()),
+                .text_color(theme::muted()),
         )
+        .children(match open.editing {
+            Some(field) => Some(field),
+            None => named.then(|| {
+                motion::toward(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .map(|d| match narrowing {
+                            true => d.overflow_hidden().whitespace_nowrap(),
+                            false => d.cut_in_tip(),
+                        })
+                        .child(open.label),
+                    (row.clone(), 22usize),
+                    !folded,
+                    moving,
+                    motion::FAST,
+                    |label, v| label.opacity(v),
+                )
+            }),
+        })
+        .when(named, |s| {
+            s.child(motion::toward(
+                div()
+                    .flex_none()
+                    .text_size(px(11.))
+                    .text_color(theme::quiet())
+                    .child(head.count.to_string()),
+                (row.clone(), 23usize),
+                !folded,
+                moving,
+                motion::FAST,
+                |count, v| count.opacity(v),
+            ))
+        })
         .tooltip_show_delay(hover::LONG)
         .tooltip({
             let tip: SharedString = open.tip.into();
@@ -518,8 +551,16 @@ fn group_head(
             _ => {}
         })
         .on_drag(drag, |drag: &DragRow, _, _, cx| ghost(drag, cx))
-        .children(drops)
-        .into_any_element()
+        .children(drops);
+    // Its folder under the places' folded (its border's pixel in), a step in open: it moves with the menu, as a page's.
+    motion::toward(
+        head_row,
+        (row, 24usize),
+        !folded,
+        moving,
+        motion::BASE,
+        move |head, v| head.pl(px(motion::mix(CENTRED - 1., open_at, v))),
+    )
 }
 
 /// The row on screen, `key`, in the menu: when it is not the one last brought into view, the
@@ -706,8 +747,9 @@ fn sections(
                 true => (&mut pinned_part, "menu-section-pinned", "Pinned"),
                 false => (&mut groups_part, "menu-section-groups", "Groups"),
             };
-            // Each head at its box's top, the room above it the box's own (it lights on a drag); Groups' 10
-            // further down (`.gsec`).
+            // Each head at its box's top, the room above it the box's own (it lights on a drag): Open's 13 for both,
+            // its border's pixel in (the owner, 2026-12-24: The Design's 10 more over Groups read as a hole, folded
+            // worse).
             part.push(
                 section(id, title, Some((d.shut, host.clone(), d.space)))
                     .mt(px(0.))
@@ -896,7 +938,7 @@ fn sections(
                 .gap(px(1.))
                 .mx(px(-1.))
                 .mb(px(-1.))
-                .mt(px(22.))
+                .mt(px(12.))
                 .border_1()
                 .border_color(gpui::transparent_black())
                 .rounded(px(7.))
@@ -1224,7 +1266,12 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
             .filter(|(_, open)| !flat || open.head.is_none())
             .map(|(n, open)| {
                 if let Some(head) = open.head {
-                    return group_head(&host, space, &id, n, nested, head, open);
+                    let fold = Folding {
+                        folded,
+                        moving,
+                        narrowing,
+                    };
+                    return group_head(&host, space, &id, n, nested, head, open, fold);
                 }
                 let order = open.order;
                 let row = row_id(&id, &open);

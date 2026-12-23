@@ -1533,10 +1533,27 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
         // Clicks and keys in any order (`ARTOO_SNAPSHOT_STEPS`, F61): steps apart by `;`, each a click as
         // `ARTOO_SNAPSHOT_CLICK` takes one, `wait`, or keys as `ARTOO_SNAPSHOT_KEYS` — `620,410; f i x; cmd-enter`
         // clicks a field, types in it and sends it, what keys before clicks could not; `drag:…` drags, `scroll:…`
-        // turns the wheel.
+        // turns the wheel, `hover:x,y` moves the pointer there (a key then acts on what is under it).
         if let Ok(steps) = std::env::var("ARTOO_SNAPSHOT_STEPS") {
             for step in steps.split(';').map(str::trim).filter(|s| !s.is_empty()) {
-                if let Some(drag) = step.strip_prefix("drag:") {
+                if let Some((x, y)) = (step.strip_prefix("hover:"))
+                    .and_then(|at| at.split_once(','))
+                    .and_then(|(x, y)| Some((x.trim().parse::<f32>().ok()?, y.trim().parse::<f32>().ok()?)))
+                {
+                    cx.update_window(window.into(), |_, window, cx| {
+                        window.dispatch_event(
+                            gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent {
+                                position: gpui::point(gpui::px(x), gpui::px(y)),
+                                pressed_button: None,
+                                modifiers: gpui::Modifiers::default(),
+                            }),
+                            cx,
+                        );
+                        window.draw(cx).clear(cx);
+                    })
+                    .ok();
+                    wait(200).await;
+                } else if let Some(drag) = step.strip_prefix("drag:") {
                     snapshot_drag(window.into(), drag, cx).await;
                 } else if let Some(scroll) = step.strip_prefix("scroll:") {
                     snapshot_scroll(window.into(), scroll, cx).await;
@@ -2420,8 +2437,16 @@ impl Workspace {
                             .contains(&page.kind.as_str())
                         {
                             // A comparison or the working tree loads again as what it is, not as the branch the panel
-                            // had (artoo-reports #26, #21: a commit of another branch under their header).
-                            this.show(spaces::BRANCHES, Some(page), cx);
+                            // had (artoo-reports #26, #21: a commit of another branch under their header). A
+                            // comparison reads its two sides again by their names, so ⌘R shows where they are now —
+                            // the same page would show nothing new (the owner, 2026-12-23).
+                            match nav::Page::from_route(&page) {
+                                Some(nav::Page::Compare(base, head, since)) => {
+                                    let (base, head) = this.sides_now(base, head);
+                                    this.run_compare(base, head, since, None, cx);
+                                }
+                                _ => this.show(spaces::BRANCHES, Some(page), cx),
+                            }
                         } else if let Some(ix) = ix {
                             this.select_branch(ix, commit.flatten(), cx);
                         }
@@ -3177,6 +3202,23 @@ impl Workspace {
 
     fn toggle(&mut self, opt: Opt, cx: &mut Context<Self>) {
         self.set_option(opt, !self.rv().option(opt, cx), cx);
+    }
+
+    /// A comparison's two sides where their names point now (a branch moved on, fetched): a side whose name no longer
+    /// reads (a deleted branch, a commit's id) keeps its commit.
+    fn sides_now(
+        &self,
+        base: (String, git2::Oid),
+        head: (String, git2::Oid),
+    ) -> ((String, git2::Oid), (String, git2::Oid)) {
+        let Some(repo) = self.root.as_ref().and_then(|r| Repo::open(r).ok()) else {
+            return (base, head);
+        };
+        let now = |(name, id): (String, git2::Oid)| {
+            let at = repo.resolve(&name).unwrap_or(id);
+            (name, at)
+        };
+        (now(base), now(head))
     }
 
     /// Recomputes the selected commit's or versions' diff, staying on the same file.

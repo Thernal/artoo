@@ -10,19 +10,6 @@ use super::{Workspace, theme};
 use gpui::{ClickEvent, Context, KeyDownEvent, prelude::*};
 
 impl Workspace {
-    /// The one-line field of `field` in a list's head, inset from the list's edges.
-    pub(super) fn render_field(
-        &self,
-        id: &'static str,
-        field: Field,
-        placeholder: &'static str,
-        cx: &Context<Self>,
-    ) -> impl IntoElement {
-        self.field_box(id, field, placeholder, cx)
-            .mx(px(6.))
-            .mb(px(6.))
-    }
-
     /// The one-line field of `field`, like the commit search: its text or a placeholder; a click
     /// gives it the keyboard.
     pub(super) fn field_box(

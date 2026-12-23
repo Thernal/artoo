@@ -51,6 +51,18 @@ pub struct Page {
     pub at: Option<usize>,
     /// Where the changed blocks of a page among every file start under its top, by file, as last painted.
     tops: Rc<Tops>,
+    /// Every block as last painted, and the one under the pointer: where `c` writes (`comment_target`).
+    blocks: Rc<Blocks>,
+}
+
+/// A block a comment can go on: its file, its side (old), its first source line.
+pub type BlockAt = (usize, bool, u32);
+
+/// Every block of the pages as last painted, with where; the one under the pointer.
+#[derive(Default)]
+pub struct Blocks {
+    drawn: RefCell<Vec<(BlockAt, gpui::Bounds<gpui::Pixels>)>>,
+    hovered: std::cell::Cell<Option<BlockAt>>,
 }
 
 /// A file's changed blocks' tops, by their place among its blocks.
@@ -414,6 +426,38 @@ impl Review {
         Some(true)
     }
 
+    /// Where `c` writes on a page (the owner, 2026-12-23: as on a line of code): the block under the pointer, else the
+    /// first block in view of the active file's page — the one n / p went to comes to the top. None when the active
+    /// file is not a page.
+    pub fn page_comment_target(&self) -> Option<BlockAt> {
+        let file = self.diff.as_ref()?.files.get(self.file)?;
+        if !self.shows_page(file) || (self.stack.is_some() && self.folded(self.file)) {
+            return None;
+        }
+        let blocks = &self.page.blocks;
+        if let Some(at) = blocks.hovered.get().filter(|(ix, _, _)| *ix == self.file) {
+            return Some(at);
+        }
+        let view = match self.stack {
+            Some(_) => self.diff_list.viewport_bounds(),
+            None => self.page.scroll.bounds(),
+        };
+        // The first whose top is in view; else the one the view's top is inside.
+        let mut seen: Vec<(BlockAt, gpui::Pixels)> = (blocks.drawn.borrow().iter())
+            .filter(|((ix, _, _), b)| {
+                *ix == self.file && b.bottom() > view.top() && b.top() < view.bottom()
+            })
+            .map(|(at, b)| (*at, b.top()))
+            .collect();
+        // Level in Split's two columns: the new side's first.
+        seen.sort_by(|a, b| {
+            (a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal)).then(a.0.1.cmp(&b.0.1))
+        });
+        (seen.iter().find(|(_, top)| *top >= view.top()))
+            .or_else(|| seen.last())
+            .map(|(at, _)| *at)
+    }
+
     /// Space and ⇧space on a page viewed alone: a screen down or up. Whether the page took it.
     pub fn scroll_page(&mut self, down: bool) -> bool {
         if !self.page_alone() {
@@ -474,7 +518,10 @@ impl Review {
             under: RefCell::new(under),
             lit,
             across: !self.options.unified,
+            blocks: self.page.blocks.clone(),
         };
+        // This file's blocks are painted again below.
+        (ctx.blocks.drawn.borrow_mut()).retain(|((at, _, _), _)| *at != ix);
         if self.options.unified {
             self.unified(&rows, &path, &ctx, &old_pics, &new_pics, cx)
         } else {
@@ -713,6 +760,8 @@ struct BlockCtx {
     /// Split: what goes under a block is drawn across both columns, under the row (`split`), as a thread in the
     /// code's split diff (the owner, 2026-12-22); a block leaves it in `under`.
     across: bool,
+    /// Where each block is painted, and the one under the pointer (`Page::blocks`).
+    blocks: Rc<Blocks>,
 }
 
 impl BlockCtx {
@@ -729,6 +778,8 @@ impl BlockCtx {
     ) -> AnyElement {
         let first = run.start;
         let color = bar(rows[first].change);
+        // A changed run's line and its room (2 + 12): a block's plus goes left of them, in the page's margin.
+        let inset = if color.is_some() { 14. } else { 0. };
         let titled = |r: &Row| {
             let block = if old { &r.old } else { &r.new };
             matches!(block, Some((Block::Heading(..), _)))
@@ -741,7 +792,7 @@ impl BlockCtx {
             };
             div()
                 .pt(px(space))
-                .child(self.block(&rows[k], old, pics, k, unified, cx))
+                .child(self.block(&rows[k], old, pics, (k, inset), unified, cx))
         });
         div()
             .when_some(color, |s, c| {
@@ -762,12 +813,13 @@ impl BlockCtx {
 
     /// A block of Unified: the old one when `old` (removed: faded and struck), else the new one, or for a changed
     /// block the two read together.
+    /// `at`: the row's place, and how far in from the page's side room its run starts.
     fn block(
         &self,
         r: &Row,
         old: bool,
         pics: &Rc<DocPictures>,
-        k: usize,
+        (k, inset): (usize, f32),
         unified: bool,
         cx: &App,
     ) -> AnyElement {
@@ -812,19 +864,19 @@ impl BlockCtx {
             struck,
             old,
             lines,
-            k,
+            (k, inset),
         )
     }
 
-    /// A block with the comments on its lines and a comment button at its right (on hover), lit while a comment is
-    /// written on it.
+    /// A block with the comments on its lines (their count at its right) and a comment button at its left, in the
+    /// page's margin, as a line's in the code (on hover; the owner, 2026-12-23), lit while a comment is written on it.
     fn frame(
         &self,
         body: AnyElement,
         struck: bool,
         old: bool,
         (first, last): (u32, u32),
-        k: usize,
+        (k, inset): (usize, f32),
     ) -> AnyElement {
         let count: usize = self
             .notes
@@ -843,10 +895,30 @@ impl BlockCtx {
             .filter(|(at, _)| *at == (old, first))
             .map(|(_, c)| *c);
         let group_name = "page-block";
+        let at: BlockAt = (ix, old, first);
+        let (hover, placed) = (self.blocks.clone(), self.blocks.clone());
         div()
             .id(("page-block", k * 2 + old as usize))
             .group(group_name)
             .relative()
+            // Under the pointer, `c` writes on it; painted, it is where `c` finds the first block in view.
+            .on_hover(move |on: &bool, _, _| match on {
+                true => hover.hovered.set(Some(at)),
+                false if hover.hovered.get() == Some(at) => hover.hovered.set(None),
+                false => {}
+            })
+            .child(
+                gpui::canvas(
+                    move |b, _, _| {
+                        let mut drawn = placed.drawn.borrow_mut();
+                        drawn.retain(|(a, _)| *a != at);
+                        drawn.push((at, b));
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .size_full(),
+            )
             .child(
                 div()
                     // Its count's room, and the comment button's after it.
@@ -896,27 +968,30 @@ impl BlockCtx {
                                 }
                                 show(PageEvent::Notes { ix, old, first }, cx);
                             })
-                    }))
-                    .child(
-                        div()
-                            .id(("page-comment", k * 2 + old as usize))
-                            .size(px(20.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded(px(4.))
-                            .invisible()
-                            .group_hover(group_name, |s| s.visible())
-                            // Over the block's end: a ground of its own.
-                            .bg(theme::floating())
-                            .text_color(theme::muted())
-                            .cursor_pointer()
-                            .hover(|s| s.text_color(theme::text()))
-                            .child(icons::icon("plus").size(px(14.)))
-                            .on_click(move |_: &ClickEvent, _, cx| {
-                                write(PageEvent::Comment { ix, old, first }, cx)
-                            }),
-                    ),
+                    })),
+            )
+            // In the margin left of the block (and of its run's line), on its first line.
+            .child(
+                div()
+                    .id(("page-comment", k * 2 + old as usize))
+                    .absolute()
+                    .top_0()
+                    .left(px(-(SIDE - 1. + inset)))
+                    .size(px(20.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(4.))
+                    .invisible()
+                    .group_hover(group_name, |s| s.visible())
+                    .bg(theme::floating())
+                    .text_color(theme::muted())
+                    .cursor_pointer()
+                    .hover(|s| s.text_color(theme::text()))
+                    .child(icons::icon("plus").size(px(14.)))
+                    .on_click(move |_: &ClickEvent, _, cx| {
+                        write(PageEvent::Comment { ix, old, first }, cx)
+                    }),
             )
             .into_any_element()
     }

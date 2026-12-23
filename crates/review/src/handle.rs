@@ -752,6 +752,10 @@ impl artoo_review_api::Review for Handle {
         self.read(cx, |rv, _| rv.selected_lines())
     }
 
+    fn page_comment_target(&self, cx: &App) -> Option<(usize, bool, u32)> {
+        self.read(cx, |rv, _| rv.page_comment_target())
+    }
+
     fn close_goline(&self, cx: &mut App) {
         self.with(cx, |rv, _| rv.close_goline())
     }

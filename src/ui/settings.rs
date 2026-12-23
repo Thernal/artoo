@@ -1760,7 +1760,9 @@ impl Workspace {
                 .items_center()
                 .gap_3()
                 .min_h(px(40.))
-                .pr(px(12.))
+                // 16 each side, as every Settings row: the keys' right edge one line down the card (the owner,
+                // 2026-12-23).
+                .pr(px(16.))
                 .pl(px(if picked { 14. } else { 16. }))
                 .when(first, |s| {
                     s.rounded_t(px(artoo_ui_kit::tokens::RADIUS_MD - 1.))
@@ -1911,7 +1913,9 @@ impl Workspace {
             .flex()
             .flex_col()
             .child(tools)
-            .child(div().pb(px(8.)).child(self.render_field(
+            // The field to the cards' and the tools' edges, not inset as a list's head field is (the owner,
+            // 2026-12-23).
+            .child(div().pb(px(14.)).child(self.field_box(
                 "keys-filter",
                 super::lists::Field::Keys,
                 if crate::platform::MAC {

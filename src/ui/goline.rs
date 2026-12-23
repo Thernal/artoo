@@ -48,6 +48,16 @@ impl Workspace {
             self.take_keyboard(Input::Part(artoo_review_api::GOLINE_INPUT), cx);
             return cx.notify();
         }
+        // A document read as a page, a commit's or a request's: on the block under the pointer, else the first in
+        // view, as the plus there does (the owner, 2026-12-23: `c` on the page as on code).
+        if self.diff_on_screen(cx)
+            && !self.settings_open
+            && self.compose.is_none()
+            && let Some((ix, old, first)) = self.rv().page_comment_target(cx)
+        {
+            self.zone = super::zones::Zone::Diff;
+            return self.start_page_comment(ix, old, first, cx);
+        }
         // A line of the diff on screen alone: never one loaded under Overview or Commits (#252).
         if self.diff_data(cx).is_none()
             || !self.diff_on_screen(cx)

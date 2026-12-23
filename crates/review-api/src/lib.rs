@@ -499,6 +499,10 @@ pub trait Review {
     /// The lines selected in the diff: side, first and last.
     fn selected_lines(&self, cx: &App) -> Option<(bool, u32, u32)>;
 
+    /// Where `c` writes on the active file's page (a document read rendered): the block under the pointer, else the
+    /// first in view — its file, its side (old), its first source line. None when that file is not a page.
+    fn page_comment_target(&self, cx: &App) -> Option<(usize, bool, u32)>;
+
     /// The line after `c` closed.
     fn close_goline(&self, cx: &mut App);
 

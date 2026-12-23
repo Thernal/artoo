@@ -29,15 +29,23 @@ impl Workspace {
                 self.save_layout();
             }
         }
+        // Open already: its field takes the keyboard again, its words selected (the find's when it has some), as
+        // the first ⌥⌘F left it (the owner, 2026-12-23: a second press left the field without the keyboard).
+        let again = self.tool() == Some(SEARCH);
         self.set_tool(Some(SEARCH), cx);
+        if again {
+            self.tool_opened(SEARCH, cx);
+        }
+        self.sync_keyboard(cx);
+        self.take_keyboard(super::typing::Input::Tool, cx);
+        self.set_zone(Zone::Tool, cx);
+        cx.notify();
     }
 
     /// ⇧F12 in the peek: the repository searched for `word`, the window open already or not.
     pub(super) fn search_word(&mut self, word: String, cx: &mut Context<Self>) {
+        // Open already, `search_repository` reads the new words in.
         self.set_dfind(word, cx);
-        if self.tool() == Some(SEARCH) {
-            self.tool_opened(SEARCH, cx);
-        }
         self.search_repository(cx);
     }
 

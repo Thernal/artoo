@@ -942,24 +942,16 @@ impl Appearance {
                         small_button("theme-revert", "Revert")
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.revert(cx))),
                     )
+                    // The kit's filled row button, Revert's and Done's height (the owner, 2026-12-23).
                     .child(
-                        div()
-                            .id("theme-save")
-                            .relative()
-                            .px(px(12.))
-                            .h(px(artoo_ui_kit::height::ROW))
-                            .flex()
-                            .items_center()
-                            .rounded(px(ROW_RADIUS))
-                            .bg(theme::accent())
-                            .text_size(px(12.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(theme::on_accent())
-                            .cursor_pointer()
-                            .gap(px(6.))
-                            .child("Save")
-                            .child(keys::caps("⌘S", keys::On::Plain))
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save(cx))),
+                        artoo_ui_kit::components::button(
+                            "theme-save",
+                            artoo_ui_kit::components::Kind::Primary,
+                            artoo_ui_kit::components::Size::Row,
+                        )
+                        .child("Save")
+                        .child(keys::caps("⌘S", keys::On::Filled))
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save(cx))),
                     )
                     .child(
                         small_button("theme-done", "Done").on_click(

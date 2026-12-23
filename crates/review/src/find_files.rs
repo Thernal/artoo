@@ -1,7 +1,8 @@
 //! Search in the repository (⌥⌘F, #206): what the IDE calls Find in Files, over every file of the working tree git
 //! knows, as a tool window on the right (`tool`; Design `design/explore/audit/code.js`, Search in …): its field with
 //! Aa W .*, what it found (`LoginState · 12 in 3 files`, the working tree), the lines grouped by file, each group
-//! folding at its head, each line in its colours with the query marked. ↑ ↓ walk the lines, ↵ or a click opens one:
+//! folding at its chevron (a click on the head opens its file at its first line), each line in its colours with the
+//! query marked. ↑ ↓ walk the lines, ↵ or a click opens one:
 //! the tab follows `ReviewEvent::InFiles`, in the diff on screen when it changes that file, else in Code at its line,
 //! and the window stays. Closed, it keeps its words, its toggles and what it found, and lets go of what it read.
 
@@ -815,13 +816,14 @@ fn rows_of(f: &FindFiles, this: WeakEntity<Review>) -> Vec<AnyElement> {
             Some(at) => (path[..at].to_owned(), path[at + 1..].to_owned()),
             None => (String::new(), path.clone()),
         };
-        let fold = this.clone();
+        let (fold, open) = (this.clone(), this.clone());
+        let first = ix;
         rows.push(
             div()
                 .id(("ffind-head", file))
                 .h(px(28.))
                 .mt(px(4.))
-                .pl(px(4.))
+                .pl(px(2.))
                 .pr(px(8.))
                 .flex()
                 .items_center()
@@ -830,24 +832,42 @@ fn rows_of(f: &FindFiles, this: WeakEntity<Review>) -> Vec<AnyElement> {
                 .text_size(px(12.))
                 .cursor_pointer()
                 .hover(|s| s.bg(theme::hover()))
+                // A click opens the file at its first line found (the owner, 2026-12-23: a file there opened
+                // nothing); its chevron folds its lines.
                 .on_click(move |_, _, cx| {
-                    fold.update(cx, |rv, cx| rv.fold_found(file, cx)).ok();
+                    open.update(cx, |rv, cx| rv.open_hit(first, cx)).ok();
                 })
                 // The chevron turns as its lines fold (#56, 1).
-                .child(motion::toward(
-                    icons::icon("chevron")
-                        .size(px(13.))
-                        .text_color(theme::faint()),
-                    ("ffind-chevron", file),
-                    !folded,
-                    false,
-                    motion::FAST,
-                    |chevron, v| {
-                        chevron.with_transformation(gpui::Transformation::rotate(gpui::radians(
-                            -std::f32::consts::FRAC_PI_2 * (1. - v),
-                        )))
-                    },
-                ))
+                .child(
+                    div()
+                        .id(("ffind-fold", file))
+                        .flex_none()
+                        .size(px(18.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(4.))
+                        .hover(|s| s.bg(theme::hover()))
+                        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(move |_, _, cx| {
+                            cx.stop_propagation();
+                            fold.update(cx, |rv, cx| rv.fold_found(file, cx)).ok();
+                        })
+                        .child(motion::toward(
+                            icons::icon("chevron")
+                                .size(px(13.))
+                                .text_color(theme::faint()),
+                            ("ffind-chevron", file),
+                            !folded,
+                            false,
+                            motion::FAST,
+                            |chevron, v| {
+                                chevron.with_transformation(gpui::Transformation::rotate(
+                                    gpui::radians(-std::f32::consts::FRAC_PI_2 * (1. - v)),
+                                ))
+                            },
+                        )),
+                )
                 // Its type's glyph before its name, as in the tree (The Design's 112).
                 .child(icons::file_icon(&path, 13.))
                 .child(

@@ -34,6 +34,20 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **Code reads on a changed word.** A diff's changed word lays its tint over its line's, and code there fell under
   4.5:1 in Linear: its comments and punctuation in the dark, nearly every colour in the light. They are a step stronger
   now, and Appearance's check and the theme editor count that ground too.
+- **Groups in folders.** A group in the menu shows a folder, open while the group is, where a chevron was. Folded to
+  icons, the menu keeps each group's folder in the one column with the pages' glyphs, no longer stepping in with
+  chevrons inside each other, and Groups sits as close under Open as Open under the places.
+- **`c` and the plus on a rendered document.** In a markdown file read as a page, `c` writes on the block under the
+  pointer, else on the first block in view (where n and p bring one), and the plus to comment sits in the margin at a
+  block's left, as a line's does in code.
+- **Search in files opens what you click.** A file's head in the results opens it at its first line found (its
+  chevron folds it), and ⌥⌘F with the search open already gives its field the keyboard again, its words selected.
+- **⌘R on a comparison reads it again.** Two branches compared are read from where they point now, not from the
+  commits they pointed at when the comparison was opened.
+- **Settings line up.** The column is a little wider; under Keyboard the filter runs to the cards' edges and each
+  row's keys end as far in as its name starts; the theme editor's Save is as tall as Revert and Done.
+- **The swipe's light stays inside.** The line along the page's edge while two fingers pull keeps clear of the
+  panel's round corners.
 - **E is Done for every notification.** Your agent's question or answer leaves the Inbox as a merge request's notice
   and a Jira issue's news do: at once, kept under Done, with Undo in the toast; the agent's next answer brings it back.
   Another project's row under All projects is done in that project too, rather than only skipped.

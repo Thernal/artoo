@@ -33,6 +33,8 @@ const IN: Duration = Duration::from_millis(180);
 const FROM: f32 = 8.;
 /// Short of the point: the way back.
 const BACK: Duration = Duration::from_millis(200);
+/// The edge's light keeps this far from the content's top and bottom: past an island's round corner.
+const EDGE_INSET: f32 = artoo_ui_kit::ISLAND_RADIUS + 4.;
 
 /// What the fingers are over: the page, or the tool window beside it, where back goes from the level open to its list
 /// (the owner, 2026-12-20: no ‹ in its head).
@@ -220,7 +222,7 @@ impl Workspace {
                 .absolute()
                 .top(relative((1. - look.light) / 2.))
                 .h(relative(look.light.max(0.05)))
-                .w(px(3.))
+                .w_full()
                 .rounded_full()
                 .bg(Rgba {
                     a: 0.25 + 0.75 * look.light,
@@ -235,9 +237,17 @@ impl Workspace {
                         inset: false,
                     }])
                 });
+            // Its track keeps inside the content's border: off the island's round corners, a pixel in from its side
+            // (the owner, 2026-12-23: the line ran past the border; a clip is square, the corners are not).
+            let track = div()
+                .absolute()
+                .top(px(EDGE_INSET))
+                .bottom(px(EDGE_INSET))
+                .w(px(3.))
+                .child(edge);
             match look.side > 0. {
-                true => edge.left(px(1.)),
-                false => edge.right(px(1.)),
+                true => track.left(px(2.)),
+                false => track.right(px(2.)),
             }
         });
         div()
