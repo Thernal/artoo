@@ -28,6 +28,14 @@ for someone using the app, not for someone reading the code; the commits follow 
   files under them move with it, so the tree's size changes all the way rather than jumping when the motion ends.
 - **An agent's comment in the Inbox looks like a merge request's.** Who wrote it and where on one line, then one card
   with the place, the notes and a line to reply on, all on the same edge.
+- **Graphite and One Dark, each with its light one.** Besides Linear's two, Appearance offers Graphite Dark and
+  Graphite Light (neutral greys, one indigo accent) and One Dark and One Light (Atom's colours); all their text reads
+  at 4.5:1 or more.
+- **E is Done for every notification.** Your agent's question or answer leaves the Inbox as a merge request's notice
+  and a Jira issue's news do: at once, kept under Done, with Undo in the toast; the agent's next answer brings it back.
+  Another project's row under All projects is done in that project too, rather than only skipped.
+- **The Inbox's head stays put.** A tab with nothing in it, a filter that leaves nothing, Done and a read that failed
+  keep the tabs, Filter and Display over the list, where they always are, instead of across the whole page.
 - **A hover on the folded menu opens it** over the page, as the default (Settings → Appearance can still make it name
   the glyph): the menu grows out of its folded column, its glyphs in place, and folds back into it.
 - **The keys on screen come up on ⌥ tapped twice,** not on a held ⌘, so a slow ⌘B no longer shows them; they stay

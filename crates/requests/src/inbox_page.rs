@@ -115,6 +115,14 @@ impl InboxPage {
             let host = host.clone();
             Rc::new(move |event, cx| host.act(event, cx))
         };
+        // The list's handle first: the tab draws it in its own update.
+        let handle = (!host.narrow(cx)).then(|| self.frame.list_handle(cx));
+        // The page's header as the list's head (Design round 72 A2), in every state: a filter that leaves nothing,
+        // Done, a read that failed keep it the list's width, its Filter and Display where they were (the owner,
+        // 2026-12-23).
+        let list_head = (!host.narrow(cx))
+            .then(|| self.frame.list_head(cx))
+            .flatten();
         // Done: the notices marked done in this project, in place of the list.
         if self.view.read(cx).done {
             let base = (self.requests.read(cx).web.as_ref()).map(|w| w.base.clone());
@@ -122,14 +130,9 @@ impl InboxPage {
                 Some(base) => self.notices.update(cx, |ns, _| ns.archived(&base).to_vec()),
                 None => Vec::new(),
             };
-            return done_list(done, crate::parts_done::all(cx), &on);
+            let list = done_list(done, crate::parts_done::all(cx), &on);
+            return self.beside(list_head, list, handle, cx);
         }
-        // The list's handle first: the tab draws it in its own update.
-        let handle = (!host.narrow(cx)).then(|| self.frame.list_handle(cx));
-        // The page's header as the list's head (Design round 72 A2); a state with no list has it over itself.
-        let mut list_head = (!host.narrow(cx))
-            .then(|| self.frame.list_head(cx))
-            .flatten();
         let cx: &App = cx;
         let answers = (services.get::<Rc<dyn Agents>>())
             .map(|a| a.inbox_answers(cx))
@@ -149,10 +152,13 @@ impl InboxPage {
         // Only a host is waited for: without one (no remote, no token, no git) the Inbox has its plugins' and
         // agents' news alone, at once.
         let waiting = requests.available && !notices.loaded;
-        let body = if waiting && rows.is_empty() && (notices.reading() || failed.is_none()) {
-            div().flex_1().into_any_element()
+        let alone = if waiting && rows.is_empty() && (notices.reading() || failed.is_none()) {
+            Some(div().flex_1().into_any_element())
         } else if let Some(failed) = failed.filter(|_| rows.is_empty()) {
-            inbox_view::failed(failed, requests.error.clone().unwrap_or_default())
+            Some(inbox_view::failed(
+                failed,
+                requests.error.clone().unwrap_or_default(),
+            ))
         } else if rows.is_empty() && notices.leaving(Instant::now()).is_empty() {
             let others = !notices.list.is_empty() || !answers.is_empty() || !parts.is_empty();
             let source = (view.filter.source)
@@ -160,21 +166,19 @@ impl InboxPage {
                     (artoo_shell_api::notices::sources(cx).into_iter()).find(|s| s.id == id)
                 })
                 .map(|s| crate::inbox::source_name(&s, self.host(cx)));
-            inbox_view::empty(view.filter, source.as_deref(), &query, others, &on)
+            Some(inbox_view::empty(
+                view.filter,
+                source.as_deref(),
+                &query,
+                others,
+                &on,
+            ))
         } else {
-            let head = list_head.take();
-            self.panes(&rows, &answers, &parts, &host, &on, handle, head, cx)
+            None
         };
-        let body = match list_head {
-            Some(head) => div()
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .flex_col()
-                .child(head)
-                .child(body)
-                .into_any_element(),
-            None => body,
+        let body = match alone {
+            Some(alone) => self.beside(list_head, alone, handle, cx),
+            None => self.panes(&rows, &answers, &parts, &host, &on, handle, list_head, cx),
         };
         // The first read's tints, over the panes' places; a plugin's rows already there stay in sight.
         let now = Instant::now();
@@ -270,6 +274,43 @@ impl InboxPage {
             .with_priority(1)
             .into_any_element(),
         ]
+    }
+
+    /// What stands in the list's place — nothing listed, Done, a read that failed — under the list's head, its
+    /// width, the preview's pane beside it empty; narrow (no `handle`), the page.
+    fn beside(
+        &self,
+        head: Option<AnyElement>,
+        list: AnyElement,
+        handle: Option<AnyElement>,
+        cx: &App,
+    ) -> AnyElement {
+        let Some(handle) = handle else {
+            return div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .children(head)
+                .child(list)
+                .into_any_element();
+        };
+        div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .child(
+                island()
+                    .w(px(self.frame.list_width(cx)))
+                    .flex_none()
+                    .relative()
+                    .child(self.widths.measure("inbox"))
+                    .children(head)
+                    .child(list),
+            )
+            .child(handle)
+            .child(island().flex_1().min_w_0())
+            .into_any_element()
     }
 
     /// The list, and the row selected previewed and answerable.

@@ -1,6 +1,8 @@
 //! Themes as data (#12, #275): a theme is the colours of Design's `design/system/linear/tokens.css` by name, read
 //! from JSON — the contract a theme plugin or a person's own file fills. Linear Dark and Linear Light ship inside the
-//! app (`assets/themes/`, written from `tokens.css` by Design's `design/system/linear/tools/export.py`); a user's
+//! app (`assets/themes/`, written from `tokens.css` by Design's `design/system/linear/tools/export.py`), and beside
+//! them Graphite and One Dark, each with its light one (Graphite's greys from Design's `design/system/themes.css`,
+//! Atom's One Dark and One Light on Linear's keys, every text raised to 4.5:1); a user's
 //! themes are the `.json` files in the data folder's `themes/`, a plugin's come through `add_plugin_themes`. A file:
 //!
 //! ```json
@@ -524,8 +526,8 @@ pub const BASE: &str = "linear-dark";
 /// The light one, chosen by the system when it is light.
 pub const LIGHT: &str = "linear-light";
 
-/// The built-in themes: (id, file), Linear's dark first.
-const BUILT_IN: [(&str, &str); 2] = [
+/// The built-in themes: (id, file), Linear's dark first; each dark one with its light one after it.
+const BUILT_IN: [(&str, &str); 6] = [
     (
         "linear-dark",
         include_str!("../../../assets/themes/linear-dark.json"),
@@ -533,6 +535,22 @@ const BUILT_IN: [(&str, &str); 2] = [
     (
         "linear-light",
         include_str!("../../../assets/themes/linear-light.json"),
+    ),
+    (
+        "graphite-dark",
+        include_str!("../../../assets/themes/graphite-dark.json"),
+    ),
+    (
+        "graphite-light",
+        include_str!("../../../assets/themes/graphite-light.json"),
+    ),
+    (
+        "one-dark",
+        include_str!("../../../assets/themes/one-dark.json"),
+    ),
+    (
+        "one-light",
+        include_str!("../../../assets/themes/one-light.json"),
     ),
 ];
 
@@ -781,6 +799,10 @@ fn label_of(id: &str) -> String {
     match id {
         "linear-dark" => "Linear Dark".into(),
         "linear-light" => "Linear Light".into(),
+        "graphite-dark" => "Graphite Dark".into(),
+        "graphite-light" => "Graphite Light".into(),
+        "one-dark" => "One Dark".into(),
+        "one-light" => "One Light".into(),
         other => other.to_owned(),
     }
 }
@@ -1269,8 +1291,17 @@ mod tests {
         }
         let light = themes.iter().find(|t| t.id == LIGHT).unwrap();
         assert!(light.light() && !themes[0].light());
-        // Every token is set: the light one extends nothing.
-        assert_eq!(light.own.len(), TOKENS.len());
+        // Every token is set: none extends another. Each dark one has its light one.
+        for (id, _) in BUILT_IN {
+            let t = themes.iter().find(|t| t.id == id).unwrap();
+            assert_eq!(t.own.len(), TOKENS.len(), "{id}");
+            assert_eq!(t.light(), id.ends_with("-light"), "{id}");
+            let pair = match id.strip_suffix("-dark") {
+                Some(family) => format!("{family}-light"),
+                None => id.replace("-light", "-dark"),
+            };
+            assert!(BUILT_IN.iter().any(|(p, _)| *p == pair), "{id}");
+        }
     }
 
     #[test]

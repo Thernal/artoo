@@ -319,20 +319,119 @@ impl Workspace {
 
     /// A plugin's row `id` done (E): the selection on to the next, the row kept done for the whole app so no read of its
     /// plugin lists it again and the Inbox's Done does, Undo in the toast (#263); done at its source too where its part
-    /// says how.
+    /// says how. Another project's (All projects) is done in its own tab, and said here.
     fn done_part(&mut self, id: u64, cx: &mut Context<Self>) {
-        let Some((lister, row)) = self.inbox_part(id, cx) else {
-            return self.inbox_step(true, cx);
-        };
         self.inbox_step(true, cx);
+        if self.inbox_part(id, cx).is_none()
+            && let Some((tab, key)) = self.elsewhere_row(id, cx)
+        {
+            return self.done_row_of(tab, key, cx);
+        }
+        let done = self.part_done(id, cx);
+        self.toast_done(done, cx);
+    }
+
+    /// Part row `id` done here: kept done, its part told; what the toast says.
+    fn part_done(
+        &mut self,
+        id: u64,
+        cx: &mut Context<Self>,
+    ) -> Option<artoo_requests_api::Dismissed> {
+        let (lister, row) = self.inbox_part(id, cx)?;
         if let Some(done) = lister.done {
             done(&row.key, cx);
         }
-        let dismissed = self
+        self.requests_api()?
+            .dismiss_part(row.key, row.says, row.about, cx)
+    }
+
+    /// An agent's answer `id` done (E), as any notice is (the owner, 2026-12-23): the selection on to the next, the
+    /// comment archived — off the Inbox, its line and the Agents window; a "done" resolved first —, kept under the
+    /// Inbox's Done, Undo in the toast. Its agent's next answer lists it again.
+    fn done_agent_row(&mut self, id: u64, cx: &mut Context<Self>) {
+        self.inbox_step(true, cx);
+        let done = self.agent_done(id, cx);
+        self.toast_done(done, cx);
+    }
+
+    /// Agent's answer `id` done here; what the toast says.
+    fn agent_done(
+        &mut self,
+        id: u64,
+        cx: &mut Context<Self>,
+    ) -> Option<artoo_requests_api::Dismissed> {
+        use crate::comment::State;
+        let c = self.comments(cx).iter().find(|c| c.id == id).cloned()?;
+        let addressed = c.state == State::Addressed;
+        if addressed {
+            self.resolve_agent_comment(id, cx);
+        }
+        self.agents.archive(id, true, cx);
+        self.refresh_rows(cx);
+        // Under Done as a part's row is: what happened, where and what was said.
+        let said = c.body.lines().next().unwrap_or_default().trim();
+        let about = format!("{} {said}", c.reads()).trim().to_owned();
+        let says = format!(
+            "{} {}",
+            self.agent_of(&c, cx).agent,
+            artoo_agents_api::comment::verb(&c)
+        );
+        let kept = self
             .requests_api()
-            .and_then(|r| r.dismiss_part(row.key, row.says, row.about, cx));
-        if let Some(done) = dismissed {
-            let words = artoo_ui_kit::toast::Words::new("Done").about(done.about);
+            .and_then(|r| r.dismiss_part(self.agent_done_key(id), says, about.clone(), cx));
+        let agents = self.agents.clone();
+        let undo: Rc<dyn Fn(&mut App)> = Rc::new(move |cx| {
+            if let Some(kept) = &kept {
+                (kept.undo)(cx);
+            }
+            if addressed {
+                agents.set_state(id, State::Addressed, cx);
+            }
+            agents.archive(id, false, cx);
+        });
+        Some(artoo_requests_api::Dismissed {
+            about: c.reads(),
+            undo,
+        })
+    }
+
+    /// The key an agent's answer done here is kept under Done by: its project's, as comments are numbered in each.
+    fn agent_done_key(&self, id: u64) -> String {
+        let root = (self.root.as_ref()).map_or(String::new(), |r| r.display().to_string());
+        format!("agent:{root}:{id}")
+    }
+
+    /// The row whose own key in tab `tab` is `key` (All projects) done there — its selection left as it is —, its toast
+    /// here.
+    fn done_row_of(&mut self, tab: u64, key: String, cx: &mut Context<Self>) {
+        let Some(shell) = self.shell.as_ref().and_then(gpui::WeakEntity::upgrade) else {
+            return;
+        };
+        let here = cx.entity().downgrade();
+        cx.defer(move |cx| {
+            let Some(ws) = shell.read(cx).tab_by_id(tab) else {
+                return;
+            };
+            let done = ws.update(cx, |ws, cx| {
+                let answers = ws.agents.inbox_answers(cx);
+                match ws.requests_api()?.inbox_row_of(&key, &answers, cx)? {
+                    InboxRow::Notice(ix) => ws.requests_api()?.dismiss_notice(ix, cx),
+                    InboxRow::Part(id) => ws.part_done(id, cx),
+                    InboxRow::Agent(id) => ws.agent_done(id, cx),
+                }
+            });
+            here.update(cx, |this, cx| this.toast_done(done, cx)).ok();
+        });
+    }
+
+    /// "Done", with Undo, for a row done (E); the list drawn again.
+    pub(super) fn toast_done(
+        &mut self,
+        done: Option<artoo_requests_api::Dismissed>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(done) = done {
+            let words = Words::new("Done").about(done.about);
             self.toasts
                 .update(cx, |t, cx| t.show_with(words, "Undo", done.undo, cx));
         }
@@ -359,6 +458,12 @@ impl Workspace {
             (lister.open)(&row.key, cx);
         } else if let Some((tab, key)) = self.elsewhere_row(id, cx) {
             self.go_to_row_of(tab, key, cx);
+        } else if let Some(note) = (self.comments(cx).iter())
+            .map(|c| c.id)
+            .find(|&c| artoo_shell_api::notices::row_id(&self.agent_done_key(c)) == id)
+        {
+            // An agent's answer under Done: the note it answered, as ↵ on its row opens it.
+            self.open_agent_note(note, cx);
         }
     }
 
@@ -485,20 +590,11 @@ impl Workspace {
         cx.notify();
     }
 
-    /// e in the Inbox: done with the notice; an agent's question for later (read, the next one
-    /// on), its "done" resolved.
+    /// e in the Inbox: done with the selected row, whatever it is — a request's notice, a part's row, an agent's answer
+    /// alike (the owner, 2026-12-23) —: gone from the list at once, kept under Done, Undo in the toast.
     pub(super) fn inbox_done(&mut self, cx: &mut Context<Self>) {
         match self.inbox_current(cx) {
-            Some(InboxRow::Agent(id)) => {
-                let addressed = self
-                    .comments(cx)
-                    .iter()
-                    .any(|c| c.id == id && c.state == crate::comment::State::Addressed);
-                if addressed {
-                    self.resolve_agent_comment(id, cx);
-                }
-                self.inbox_step(true, cx);
-            }
+            Some(InboxRow::Agent(id)) => self.done_agent_row(id, cx),
             Some(InboxRow::Notice(ix)) => self.dismiss_notice(ix, cx),
             Some(InboxRow::Part(id)) => self.done_part(id, cx),
             None => {}

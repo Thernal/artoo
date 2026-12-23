@@ -591,6 +591,8 @@ pub fn apply(comments: &mut [Comment], answers: &[Answer]) -> bool {
                         at: answer.at,
                         answered: None,
                     });
+                    // Archived (E in the Inbox, its menu's Archive): what the agent says next is news again.
+                    c.archived = false;
                     if answer.kind == Kind::Reply {
                         c.answer = None;
                     }
