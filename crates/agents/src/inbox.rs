@@ -147,7 +147,14 @@ pub fn answer_row(c: &Comment, from: From, look: AnswerLook, on: &OnAnswer) -> S
             })),
     )
     .row_tip(picked, tip.join("\n"))
-    .on_click(move |_: &ClickEvent, _, cx| on(AnswerEvent::Pick(id), cx))
+    .on_click(move |e: &ClickEvent, _, cx| {
+        let how = artoo_ui_kit::picks::Click::of(&e.modifiers());
+        if how.plain() {
+            on(AnswerEvent::Pick(id), cx)
+        } else {
+            on(AnswerEvent::PickMore(id, how), cx)
+        }
+    })
 }
 
 /// The answer to note `c` selected (Design round 90, A1 and A5): its pane's head — the agent's face, the request by

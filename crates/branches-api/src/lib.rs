@@ -591,6 +591,10 @@ pub trait Branches {
 
     /// ↑ ↓ in a Commits page: another commit picked, nothing opened; ↵ opens what is picked, a commit or a run.
     fn step_pick(&self, down: bool, cx: &mut App);
+    /// ⇧↑ ⇧↓ in a Commits page: the run picked grows or shrinks by one at its moving end, as a list's rows are picked
+    /// (`artoo_ui_kit::picks`); ⌘A: every commit, one run.
+    fn extend_pick(&self, down: bool, cx: &mut App);
+    fn pick_all(&self, cx: &mut App);
     /// A Commits page's order: the oldest first, or the newest (Design round 87, C1).
     fn oldest_first(&self, cx: &App) -> bool;
     fn set_oldest_first(&self, on: bool, cx: &mut App);
@@ -642,6 +646,16 @@ pub trait Branches {
         keep: Option<String>,
         cx: &mut App,
     ) -> bool;
+    /// ⇧↑ ⇧↓ there: the run picked grows or shrinks by one from where it began, shown; ⌘A: all of them, shown. Whether
+    /// it changed.
+    fn extend_compare(
+        &self,
+        route: Option<&Route>,
+        down: bool,
+        keep: Option<String>,
+        cx: &mut App,
+    ) -> bool;
+    fn pick_all_compare(&self, route: Option<&Route>, keep: Option<String>, cx: &mut App) -> bool;
 
     /// The title of `route`'s comparison narrowed to one of its commits: the commit's subject.
     fn compare_title(&self, route: &Route, cx: &App) -> Option<String>;

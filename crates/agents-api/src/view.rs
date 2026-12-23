@@ -110,6 +110,8 @@ pub type OnForm = Rc<dyn Fn(FormEvent, &mut App)>;
 pub enum AnswerEvent {
     /// Comment `0`'s row clicked: selected, or opened where the tab is narrow (#80).
     Pick(u64),
+    /// Comment `0`'s row clicked with shift or ⌘ (Ctrl elsewhere): picked along with others, nothing opened.
+    PickMore(u64, artoo_ui_kit::picks::Click),
     /// Comment `0` opened at its line.
     Open(u64),
     /// For later; its "done" resolved.

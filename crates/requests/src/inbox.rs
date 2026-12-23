@@ -347,6 +347,8 @@ pub struct InboxView {
     pub agent: Option<u64>,
     /// A part's row selected, by its key's id (#196).
     pub part: Option<u64>,
+    /// The rows picked with shift, ⌘ or ⌘A: lit in place of the one selected.
+    pub picks: artoo_ui_kit::picks::Picks<InboxRow>,
     /// Source ▾, while it is open, and where it was drawn: its list opens under it.
     pub sources: Option<SourcePick>,
     pub source_at: std::rc::Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,

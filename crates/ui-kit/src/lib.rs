@@ -26,6 +26,7 @@ pub mod monogram;
 pub mod motion;
 pub mod panel;
 pub mod people;
+pub mod picks;
 pub mod pictures;
 pub mod room;
 pub mod swipe;

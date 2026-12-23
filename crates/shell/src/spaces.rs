@@ -510,7 +510,7 @@ fn group_head(
                         .flex_1()
                         .min_w_0()
                         .map(|d| match narrowing {
-                            true => d.overflow_hidden().whitespace_nowrap(),
+                            true => d.overflow_hidden().whitespace_nowrap(), // clip: the moving edge
                             false => d.cut_in_tip(),
                         })
                         .child(open.label),
@@ -546,7 +546,7 @@ fn group_head(
             menu_row.row_menu(space, n, e.position, window, cx)
         })
         .on_click(move |e: &ClickEvent, window, cx| match e.click_count() {
-            1 => click.open(space, n, false, window, cx),
+            1 => click.open(space, n, Default::default(), window, cx),
             2 => click.rename(space, n, window, cx),
             _ => {}
         })
@@ -1653,12 +1653,13 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                         menu_opened(&menu_of, e.position);
                         menu_row.row_menu(space, n, e.position, window, cx)
                     })
-                    // Shift picks a run of them to close together with ⌘W.
+                    // Shift picks a run of them, ⌘ one more or one less, to close together with ⌘W or drag.
                     .on_click(move |e: &ClickEvent, window, cx| {
                         if e.click_count() >= 2 {
                             return rename.rename(space, n, window, cx);
                         }
-                        pick.open(space, n, e.modifiers().shift, window, cx)
+                        let how = artoo_ui_kit::picks::Click::of(&e.modifiers());
+                        pick.open(space, n, how, window, cx)
                     })
                     // Dragged among the pages and groups of its space (#246).
                     .when(drops.is_some(), |s| {

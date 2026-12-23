@@ -64,6 +64,25 @@ impl CompareCommits {
         }
     }
 
+    /// ⇧↑ ⇧↓: the run's moving end one on (listed newest first), from where it began; nothing picked, from the newest.
+    /// The commit it is at now.
+    pub fn extend(&mut self, down: bool) -> Option<usize> {
+        let len = self.list.as_ref().map_or(0, Vec::len);
+        let (picked, anchor, to) = extend_to(self.picked, self.anchor, down, len)?;
+        self.picked = Some(picked);
+        self.anchor = Some(anchor);
+        Some(to)
+    }
+
+    /// ⌘A: every commit, one run from the newest.
+    pub fn all(&mut self) {
+        let n = self.list.as_ref().map_or(0, Vec::len);
+        if n > 0 {
+            self.picked = Some((0, n - 1));
+            self.anchor = Some(0);
+        }
+    }
+
     /// ↑ ↓: the one commit to pick past the run, if any.
     pub fn step(&self, down: bool) -> Option<usize> {
         step_to(self.picked, down, self.list.as_ref().map_or(0, Vec::len))
@@ -141,6 +160,28 @@ fn run_to(anchor: Option<usize>, ix: usize, span: bool) -> (usize, usize) {
 
 /// ↑ ↓ from the run `picked` in a list of `len`, newest first: the one commit to pick — the first
 /// when none is, the one past the run's end the key points to, which stops at the list's ends.
+/// ⇧↑ ⇧↓ over `len` commits listed newest first: the run `picked` from `anchor` (one of its ends, else its newest)
+/// with its other end moved one on; the run, its anchor and the end moved to.
+fn extend_to(
+    picked: Option<(usize, usize)>,
+    anchor: Option<usize>,
+    down: bool,
+    len: usize,
+) -> Option<((usize, usize), usize, usize)> {
+    let last = len.checked_sub(1)?;
+    let (newest, oldest) = picked.unwrap_or((0, 0));
+    let anchor = anchor
+        .filter(|&a| a == newest || a == oldest)
+        .unwrap_or(newest);
+    let head = if anchor == newest { oldest } else { newest };
+    let to = if down {
+        (head + 1).min(last)
+    } else {
+        head.saturating_sub(1)
+    };
+    Some(((anchor.min(to), anchor.max(to)), anchor, to))
+}
+
 fn step_to(picked: Option<(usize, usize)>, down: bool, len: usize) -> Option<usize> {
     let last = len.checked_sub(1)?;
     match (picked, down) {
@@ -228,5 +269,39 @@ mod tests {
         assert_eq!(step_to(Some((4, 4)), true, 5), Some(4));
         assert_eq!(step_to(Some((0, 0)), false, 5), Some(0));
         assert_eq!(step_to(None, true, 0), None);
+    }
+
+    #[test]
+    fn shift_arrows_grow_and_shrink_the_run_from_where_it_began() {
+        // From commit 2 alone, down twice: 2 to 4.
+        assert_eq!(
+            extend_to(Some((2, 2)), Some(2), true, 6),
+            Some(((2, 3), 2, 3))
+        );
+        assert_eq!(
+            extend_to(Some((2, 3)), Some(2), true, 6),
+            Some(((2, 4), 2, 4))
+        );
+        // Back up past the anchor: the run turns to the other side of it.
+        assert_eq!(
+            extend_to(Some((2, 3)), Some(2), false, 6),
+            Some(((2, 2), 2, 2))
+        );
+        assert_eq!(
+            extend_to(Some((2, 2)), Some(2), false, 6),
+            Some(((1, 2), 2, 1))
+        );
+        // Begun from the oldest end, up grows it upwards.
+        assert_eq!(
+            extend_to(Some((3, 5)), Some(5), false, 6),
+            Some(((2, 5), 5, 2))
+        );
+        // At the last it stays; nothing picked begins at the newest.
+        assert_eq!(
+            extend_to(Some((4, 5)), Some(4), true, 6),
+            Some(((4, 5), 4, 5))
+        );
+        assert_eq!(extend_to(None, None, true, 6), Some(((0, 1), 0, 1)));
+        assert_eq!(extend_to(None, None, true, 0), None);
     }
 }

@@ -100,6 +100,38 @@ impl History {
         };
         self.pick = self.commits.get(to).map(|c| c.id);
         self.pick_to = None;
+        // In view in the page's list (drawn lazily: nothing scrolls it there but this).
+        let row = if self.oldest_first { n - 1 - to } else { to };
+        (self.page_scroll).scroll_to_item(row, gpui::ScrollStrategy::Nearest);
+    }
+
+    /// ⇧↑ ⇧↓: the run's moving end one row on, from the commit picked (where the run began); in view.
+    pub fn extend_pick(&mut self, down: bool) {
+        let n = self.commits.len();
+        let Some(from) = self.picked() else {
+            return;
+        };
+        if self.pick.is_none() {
+            self.pick = self.commits.get(from).map(|c| c.id);
+        }
+        let end = (self.pick_to)
+            .and_then(|id| self.commits.iter().position(|c| c.id == id))
+            .unwrap_or(from);
+        // Listed oldest first, ↓ goes to a newer one.
+        let to = if down != self.oldest_first {
+            (end + 1).min(n.saturating_sub(1))
+        } else {
+            end.saturating_sub(1)
+        };
+        self.pick_to = self.commits.get(to).map(|c| c.id);
+        let row = if self.oldest_first { n - 1 - to } else { to };
+        (self.page_scroll).scroll_to_item(row, gpui::ScrollStrategy::Nearest);
+    }
+
+    /// ⌘A: every commit, one run from the newest to the oldest.
+    pub fn pick_all_commits(&mut self) {
+        self.pick = self.commits.first().map(|c| c.id);
+        self.pick_to = self.commits.last().map(|c| c.id);
     }
 
     /// Commit `ix` clicked, with shift or not: picked, or the run from the one picked to it. Whether it opens:
@@ -121,6 +153,139 @@ impl History {
         self.pick = id;
         self.pick_to = None;
         false
+    }
+
+    /// Commit `ix`'s row on the page: picked when it is `picked` or in `run`; a click picks it (with shift a run), a
+    /// second opens it. The tooltip holds what the row cuts (#202): its whole message, its why, who, exactly when.
+    fn page_row(
+        &self,
+        ix: usize,
+        picked: Option<usize>,
+        run: Option<(usize, usize)>,
+        acts: &Acts,
+        this: gpui::WeakEntity<History>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let Some(c) = self.commits.get(ix) else {
+            return commit_row(("request-commit", ix), false);
+        };
+        let selected = match run {
+            Some((newest, oldest)) => (newest..=oldest).contains(&ix),
+            None => picked == Some(ix),
+        };
+        let (menu, open) = (acts.clone(), acts.clone());
+        // The subject and the author are cut to their room; the tip says them only when they were.
+        let [summary_cut, author_cut] = [(); 2].map(|_| hover::WasCut::default());
+        let mut tip: Vec<(Option<hover::WasCut>, SharedString)> =
+            vec![(Some(summary_cut.clone()), c.summary.clone().into())];
+        // The why, its body's first line (#188, Design A5): the row has one line.
+        tip.extend(first_line_of_body(&c.message).map(|line| (None, line.into())));
+        tip.push((Some(author_cut.clone()), c.author.clone().into()));
+        tip.push((None, hover::full_date(c.time).into()));
+        // Two lines (Design round 87, C1): its SHA and message, who under them; at the right its size over
+        // its time.
+        let stat = self.stats.get(&c.id).copied().flatten();
+        // Under its author, how many files it touches (Design round 87, C1).
+        let files = stat.map(|(files, ..)| match files {
+            1 => " · 1 file".to_owned(),
+            n => format!(" · {n} files"),
+        });
+        let stats = stat.map(|(_, added, removed)| {
+            div()
+                .flex()
+                .gap(px(6.))
+                .line_height(px(16.))
+                .child(div().text_color(theme::added()).child(format!("+{added}")))
+                .child(
+                    div()
+                        .text_color(theme::danger_text())
+                        .child(format!("−{removed}")),
+                )
+        });
+        // How much of it you viewed (#209).
+        let viewed = (self.viewed.get(&c.id))
+            .and_then(|&(done, total)| crate::side::viewed_word(done, total));
+        commit_row(("request-commit", ix), selected)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(18.))
+                            .line_height(px(20.))
+                            .child(sha_of(c.id))
+                            .child(
+                                hover::cut_in_row(
+                                    c.summary.clone(),
+                                    c.summary.clone(),
+                                    &summary_cut,
+                                )
+                                .flex_1()
+                                .min_w_0()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(theme::text()),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .min_w_0()
+                            .text_size(px(12.))
+                            .line_height(px(18.))
+                            .text_color(theme::muted())
+                            .child(
+                                hover::cut_in_row(c.author.clone(), c.author.clone(), &author_cut)
+                                    .min_w_0(),
+                            )
+                            .children(files.map(|f| div().flex_none().whitespace_nowrap().child(f)))
+                            .children(viewed.map(|w| {
+                                div()
+                                    .flex_none()
+                                    .flex()
+                                    .whitespace_nowrap()
+                                    .child("\u{a0}· ")
+                                    .child(w.text_size(px(12.)))
+                            })),
+                    ),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .flex_col()
+                    .items_end()
+                    .gap(px(4.))
+                    .text_size(px(12.))
+                    .children(stats)
+                    .child(
+                        format::time_cell(c.time)
+                            .line_height(px(20.))
+                            .text_color(theme::muted()),
+                    ),
+            )
+            .row_tip_cut(selected, tip)
+            // Its SHA, its message, its link (#162).
+            .on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, _, cx| {
+                menu(Act::CommitMenu { ix, at: e.position }, cx)
+            })
+            .on_click(move |event: &ClickEvent, _, cx| {
+                let (shift, clicks) = (event.modifiers().shift, event.click_count());
+                let opens = this
+                    .update(cx, |h, cx| {
+                        let opens = h.click_pick(ix, shift, clicks);
+                        cx.notify();
+                        opens
+                    })
+                    .unwrap_or(false);
+                if opens {
+                    open(Act::Commit(ix), cx)
+                }
+            })
     }
 
     /// Reads the +/− of the commits not read yet, off the frame, one read at a time.
@@ -176,142 +341,20 @@ impl History {
             vec![None; self.commits.len()]
         };
         self.want_stats(cx);
-        let picked = self.picked();
         // Shift picks a run of them, to review as one diff.
         let run = self.picked_run();
-        // The tooltip holds what the row cuts (#202): its whole message, its why, who, exactly when.
-        let this = cx.entity().downgrade();
-        let rows: Vec<_> =
-            self.commits
-                .iter()
-                .enumerate()
-                .map(|(ix, c)| {
-                    let selected = match run {
-                        Some((newest, oldest)) => (newest..=oldest).contains(&ix),
-                        None => picked == Some(ix),
-                    };
-                    let (menu, open, this) = (acts.clone(), acts.clone(), this.clone());
-                    // The subject and the author are cut to their room; the tip says them only when they were.
-                    let [summary_cut, author_cut] = [(); 2].map(|_| hover::WasCut::default());
-                    let mut tip: Vec<(Option<hover::WasCut>, SharedString)> =
-                        vec![(Some(summary_cut.clone()), c.summary.clone().into())];
-                    // The why, its body's first line (#188, Design A5): the row has one line.
-                    tip.extend(first_line_of_body(&c.message).map(|line| (None, line.into())));
-                    tip.push((Some(author_cut.clone()), c.author.clone().into()));
-                    tip.push((None, hover::full_date(c.time).into()));
-                    // Two lines (Design round 87, C1): its SHA and message, who under them; at the right its size over
-                    // its time.
-                    let stat = self.stats.get(&c.id).copied().flatten();
-                    // Under its author, how many files it touches (Design round 87, C1).
-                    let files = stat.map(|(files, ..)| match files {
-                        1 => " · 1 file".to_owned(),
-                        n => format!(" · {n} files"),
-                    });
-                    let stats = stat.map(|(_, added, removed)| {
-                        div()
-                            .flex()
-                            .gap(px(6.))
-                            .line_height(px(16.))
-                            .child(div().text_color(theme::added()).child(format!("+{added}")))
-                            .child(
-                                div()
-                                    .text_color(theme::danger_text())
-                                    .child(format!("−{removed}")),
-                            )
-                    });
-                    // How much of it you viewed (#209).
-                    let viewed = (self.viewed.get(&c.id))
-                        .and_then(|&(done, total)| crate::side::viewed_word(done, total));
-                    commit_row(("request-commit", ix), selected)
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .flex()
-                                .flex_col()
-                                .gap(px(4.))
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap(px(18.))
-                                        .line_height(px(20.))
-                                        .child(sha_of(c.id))
-                                        .child(
-                                            hover::cut_in_row(
-                                                c.summary.clone(),
-                                                c.summary.clone(),
-                                                &summary_cut,
-                                            )
-                                            .flex_1()
-                                            .min_w_0()
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .text_color(theme::text()),
-                                        ),
-                                )
-                                .child(
-                                    div()
-                                        .flex()
-                                        .min_w_0()
-                                        .text_size(px(12.))
-                                        .line_height(px(18.))
-                                        .text_color(theme::muted())
-                                        .child(
-                                            hover::cut_in_row(
-                                                c.author.clone(),
-                                                c.author.clone(),
-                                                &author_cut,
-                                            )
-                                            .min_w_0(),
-                                        )
-                                        .children(files.map(|f| {
-                                            div().flex_none().whitespace_nowrap().child(f)
-                                        }))
-                                        .children(viewed.map(|w| {
-                                            div()
-                                                .flex_none()
-                                                .flex()
-                                                .whitespace_nowrap()
-                                                .child("\u{a0}· ")
-                                                .child(w.text_size(px(12.)))
-                                        })),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .flex_none()
-                                .flex()
-                                .flex_col()
-                                .items_end()
-                                .gap(px(4.))
-                                .text_size(px(12.))
-                                .children(stats)
-                                .child(
-                                    format::time_cell(c.time)
-                                        .line_height(px(20.))
-                                        .text_color(theme::muted()),
-                                ),
-                        )
-                        .row_tip_cut(selected, tip)
-                        // Its SHA, its message, its link (#162).
-                        .on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, _, cx| {
-                            menu(Act::CommitMenu { ix, at: e.position }, cx)
-                        })
-                        .on_click(move |event: &ClickEvent, _, cx| {
-                            let (shift, clicks) = (event.modifiers().shift, event.click_count());
-                            let opens = this
-                                .update(cx, |h, cx| {
-                                    let opens = h.click_pick(ix, shift, clicks);
-                                    cx.notify();
-                                    opens
-                                })
-                                .unwrap_or(false);
-                            if opens {
-                                open(Act::Commit(ix), cx)
-                            }
-                        })
-                })
-                .collect::<Vec<_>>();
+        // A branch's are listed flat, as many as a page of history holds (a thousand): only the rows in view are drawn,
+        // so a swipe or a scroll over them draws no more than a screen (the owner, 2026-12-23: the swipe froze over a
+        // long list). A request's, under their versions, are few.
+        let flat = !versions || self.versions.is_empty();
+        let rows = if flat {
+            Vec::new()
+        } else {
+            let (picked, this) = (self.picked(), cx.entity().downgrade());
+            (0..self.commits.len())
+                .map(|ix| self.page_row(ix, picked, run, acts, this.clone()))
+                .collect::<Vec<_>>()
+        };
         let rows = self.by_version(rows, &came, acts);
         let order = acts.clone();
         let oldest = self.oldest_first;
@@ -372,7 +415,38 @@ impl History {
             .flex()
             .flex_col()
             .child(head)
-            .child(
+            .child(if flat {
+                let (acts, n) = (acts.clone(), self.commits.len());
+                let list = gpui::uniform_list(
+                    "request-commits",
+                    n,
+                    cx.processor(move |h, range: std::ops::Range<usize>, _, cx| {
+                        let (picked, run, this) =
+                            (h.picked(), h.picked_run(), cx.entity().downgrade());
+                        range
+                            .map(|row| {
+                                // Oldest first, the last of the list on top.
+                                let ix = if oldest { n - 1 - row } else { row };
+                                // The list lays a row out at its own width: it is stretched across.
+                                h.page_row(ix, picked, run, &acts, this.clone()).w_full()
+                            })
+                            .collect::<Vec<_>>()
+                    }),
+                )
+                .track_scroll(&self.page_scroll)
+                .flex_1()
+                .px(px(10.))
+                .py(px(4.));
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .child(self.widths.measure("commits"))
+                    .child(list)
+                    .into_any_element()
+            } else {
                 div()
                     .id("request-commits")
                     .relative()
@@ -382,8 +456,9 @@ impl History {
                     .px(px(10.))
                     .py(px(4.))
                     .child(self.widths.measure("commits"))
-                    .children(rows),
-            )
+                    .children(rows)
+                    .into_any_element()
+            })
             .into_any_element()
     }
 }

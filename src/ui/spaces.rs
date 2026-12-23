@@ -1082,7 +1082,14 @@ impl SpacesHost for Glue {
             .ok();
     }
 
-    fn open(&self, space: Space, n: usize, shift: bool, _: &mut Window, cx: &mut App) {
+    fn open(
+        &self,
+        space: Space,
+        n: usize,
+        how: artoo_ui_kit::picks::Click,
+        _: &mut Window,
+        cx: &mut App,
+    ) {
         let Some(item) = self.item(space, n) else {
             return;
         };
@@ -1099,7 +1106,7 @@ impl SpacesHost for Glue {
         self.tab.update(cx, |this, cx| this.end_visit(cx)).ok();
         self.tab
             .update(cx, |this, cx| match item {
-                Kind::Page(Some(item)) if shift => this.pick_open(item, cx),
+                Kind::Page(Some(item)) if !how.plain() => this.pick_open(item, how, cx),
                 Kind::Page(Some(item)) => {
                     this.nav.picked.clear();
                     this.show_open(&item, cx)

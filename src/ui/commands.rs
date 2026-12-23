@@ -628,6 +628,15 @@ pub(super) fn own() -> Vec<Action> {
             .heading(Heading::Move)
             .key("down", LISTS)
             .key("j", NOT_TYPING),
+        // A list's rows picked as in any Mac app (the owner, 2026-12-23): the run grows or shrinks by one.
+        Action::new("shell.pick-up", ExtendUp)
+            .heading(Heading::Move)
+            .key("shift-up", LISTS)
+            .key("shift-k", NOT_TYPING),
+        Action::new("shell.pick-down", ExtendDown)
+            .heading(Heading::Move)
+            .key("shift-down", LISTS)
+            .key("shift-j", NOT_TYPING),
         Action::new("shell.palette-up", PaletteUp)
             .heading(Heading::Move)
             .key("up", PALETTE),

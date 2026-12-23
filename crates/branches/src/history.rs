@@ -57,6 +57,8 @@ pub struct History {
     pub commit_scroll: UniformListScrollHandle,
     /// Where a comparison's commits are scrolled (#21).
     pub compare_scroll: UniformListScrollHandle,
+    /// The Commits page's own list (`commits_page`), drawn a screen at a time.
+    pub page_scroll: UniformListScrollHandle,
     /// Labels on commits: where branches, remote branches and tags point.
     pub decor: HashMap<git2::Oid, Vec<Deco>>,
     /// The commits' search (⌘⇧F).
@@ -205,6 +207,7 @@ impl Default for History {
             message_open: false,
             commit_scroll: UniformListScrollHandle::new(),
             compare_scroll: UniformListScrollHandle::new(),
+            page_scroll: UniformListScrollHandle::new(),
             decor: HashMap::new(),
             find: Find::default(),
             roots: Roots::default(),
@@ -890,6 +893,24 @@ impl artoo_branches_api::Branches for Handle {
         }
     }
 
+    fn extend_pick(&self, down: bool, cx: &mut gpui::App) {
+        if let Some(h) = self.0.upgrade() {
+            h.update(cx, |h, cx| {
+                h.extend_pick(down);
+                cx.notify()
+            });
+        }
+    }
+
+    fn pick_all(&self, cx: &mut gpui::App) {
+        if let Some(h) = self.0.upgrade() {
+            h.update(cx, |h, cx| {
+                h.pick_all_commits();
+                cx.notify()
+            });
+        }
+    }
+
     fn oldest_first(&self, cx: &gpui::App) -> bool {
         self.0.upgrade().is_some_and(|h| h.read(cx).oldest_first)
     }
@@ -1066,6 +1087,44 @@ impl artoo_branches_api::Branches for Handle {
             .compare_scroll
             .scroll_to_item(to, gpui::ScrollStrategy::Nearest);
         shown
+    }
+
+    fn extend_compare(
+        &self,
+        route: Option<&artoo_core::route::Route>,
+        down: bool,
+        keep: Option<String>,
+        cx: &mut gpui::App,
+    ) -> bool {
+        let (Some(h), Some(route)) = (self.0.upgrade(), route) else {
+            return false;
+        };
+        if h.read(cx).compare_of(route).is_none() {
+            return false;
+        }
+        let Some(to) = h.update(cx, |h, _| h.compare.as_mut().and_then(|c| c.extend(down))) else {
+            return false;
+        };
+        h.read(cx)
+            .compare_scroll
+            .scroll_to_item(to, gpui::ScrollStrategy::Nearest);
+        self.show_compare_pick(keep, cx)
+    }
+
+    fn pick_all_compare(
+        &self,
+        route: Option<&artoo_core::route::Route>,
+        keep: Option<String>,
+        cx: &mut gpui::App,
+    ) -> bool {
+        let (Some(h), Some(route)) = (self.0.upgrade(), route) else {
+            return false;
+        };
+        if h.read(cx).compare_of(route).is_none() {
+            return false;
+        }
+        let all = h.update(cx, |h, _| h.compare.as_mut().map(|c| c.all()));
+        all.is_some() && self.show_compare_pick(keep, cx)
     }
 
     fn compare_title(&self, route: &artoo_core::route::Route, cx: &gpui::App) -> Option<String> {

@@ -80,7 +80,27 @@ pub fn changes_left_open() -> bool {
     storage::value(storage::PANEL, OPEN_KEY, storage::LAYOUT).is_none_or(|v| v != "false")
 }
 
+/// A click on file `ix`'s row: it alone, or with shift or ⌘ (Ctrl elsewhere) picked along with others (the owner,
+/// 2026-12-23).
+fn file_click(ix: usize, e: &gpui::ClickEvent) -> ChangesEvent {
+    let how = artoo_ui_kit::picks::Click::of(&e.modifiers());
+    if how.plain() {
+        ChangesEvent::Pick(ix)
+    } else {
+        ChangesEvent::PickMore(ix, how)
+    }
+}
+
 impl Review {
+    /// Whether file `ix`'s row is lit in the tree: the one open, or one of those picked when several are.
+    fn file_lit(&self, ix: usize) -> bool {
+        if self.file_picks.is_empty() {
+            self.file == ix
+        } else {
+            self.file_picks.contains(&ix)
+        }
+    }
+
     /// Whether the keys are on this row of the files island: the folder or group `cursor` (None: the file shown, no
     /// folder under the cursor), the island having the keyboard and the keys having moved there.
     fn keyed(&self, cursor: Option<&str>) -> bool {
@@ -594,7 +614,7 @@ impl Review {
                     .h(px(28.))
                     .px(px(8.))
                     .child(
-                        row(("file", ix), self.file == ix)
+                        row(("file", ix), self.file_lit(ix))
                             .h(px(artoo_ui_kit::height::ROW))
                             .gap_2()
                             .pl(px(TREE_IN + *depth as f32 * TREE_STEP))
@@ -643,7 +663,9 @@ impl Review {
                                     )
                                 },
                             )
-                            .on_click(move |_, _, cx| pick.changes(ChangesEvent::Pick(ix), cx)),
+                            .on_click(move |e: &gpui::ClickEvent, _, cx| {
+                                pick.changes(file_click(ix, e), cx)
+                            }),
                     )
                     .into_any_element()
             }
@@ -806,7 +828,11 @@ impl Review {
         let (menu, pick) = (host.clone(), host.clone());
         // A new request's rows are Design's, as its commits over them: the name and its counts, its folder under them.
         let plain = self.plain.get();
-        let on = self.file == ix && self.lit.get();
+        let on = if self.file_picks.is_empty() {
+            self.file == ix && self.lit.get()
+        } else {
+            self.file_picks.contains(&ix)
+        };
         let height = if plain { 54. } else { FLAT_ROW };
         let item = row(("file", ix), on)
             .when(on && self.keyed(None), artoo_ui_kit::components::focus_ring)
@@ -867,7 +893,7 @@ impl Review {
                     cx,
                 )
             })
-            .on_click(move |_, _, cx| pick.changes(ChangesEvent::Pick(ix), cx));
+            .on_click(move |e: &gpui::ClickEvent, _, cx| pick.changes(file_click(ix, e), cx));
         div()
             .w_full()
             // The list puts a row 2 under the one before.

@@ -1595,6 +1595,21 @@ impl artoo_requests_api::Requests for Handle {
             .step(self.notices()?.read(cx), answers, &parts, query, down, cx)
     }
 
+    fn inbox_picks(&self, cx: &App) -> artoo_ui_kit::picks::Picks<InboxRow> {
+        self.inbox()
+            .map(|v| v.read(cx).picks.clone())
+            .unwrap_or_default()
+    }
+
+    fn set_inbox_picks(&self, picks: artoo_ui_kit::picks::Picks<InboxRow>, cx: &mut App) {
+        if let Some(view) = self.inbox() {
+            view.update(cx, |v, cx| {
+                v.picks = picks;
+                cx.notify();
+            });
+        }
+    }
+
     fn inbox_pick(&self, row: Option<InboxRow>, cx: &mut App) {
         let (Some(view), Some(notices)) = (self.inbox(), self.notices()) else {
             return;

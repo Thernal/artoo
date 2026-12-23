@@ -100,6 +100,8 @@ pub struct Review {
     pub jump_whole: bool,
     pub diff: Option<Arc<Diff>>,
     pub file: usize,
+    /// The files picked with shift, ⌘ or ⌘A, by their place in `diff`: lit in place of the one open.
+    pub file_picks: artoo_ui_kit::picks::Picks<usize>,
     /// Folders closed in the file tree.
     pub collapsed: HashSet<String>,
     /// The Changes list's rows as last built, and what they were built from (`Review::items`): a diff of thousands of
@@ -263,6 +265,7 @@ impl Review {
             jump_whole: false,
             diff: None,
             file: 0,
+            file_picks: Default::default(),
             collapsed: HashSet::new(),
             plain: Default::default(),
             lit: std::cell::Cell::new(true),
@@ -931,6 +934,7 @@ impl Review {
         self.diff_task = None;
         self.clear_file();
         self.file = 0;
+        self.file_picks.clear();
     }
 
     /// Shows what `source` is, read with the review's root and settings in its task (`load`); `keep` is the file
@@ -979,6 +983,8 @@ impl Review {
                 .or_else(|| diff.files.iter().position(|f| f.path() == path))
         });
         let empty = diff.files.is_empty();
+        // The files picked were the diff's it replaces, by their places.
+        self.file_picks.clear();
         self.diff = Some(Arc::new(diff));
         // The files of the diff it replaces are gone.
         self.stack = None;

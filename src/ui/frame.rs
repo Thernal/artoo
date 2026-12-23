@@ -477,6 +477,8 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::refresh))
             .on_action(cx.listener(Self::previous_commit))
             .on_action(cx.listener(Self::next_commit))
+            .on_action(cx.listener(Self::extend_up))
+            .on_action(cx.listener(Self::extend_down))
             .on_action(cx.listener(Self::previous_file))
             .on_action(cx.listener(Self::next_file))
             .on_action(cx.listener(Self::previous_step))

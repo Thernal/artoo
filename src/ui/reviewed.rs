@@ -83,22 +83,98 @@ impl Workspace {
         }
     }
 
-    /// `⇧V`: marks or unmarks the open file.
+    /// File `ix` clicked in Changes with shift or ⌘: picked along with others (`artoo_ui_kit::picks`), from the file
+    /// open when none were; nothing else opens.
+    pub(super) fn file_pick_more(
+        &mut self,
+        ix: usize,
+        how: artoo_ui_kit::picks::Click,
+        cx: &mut Context<Self>,
+    ) {
+        let order = self.rv().file_order(cx);
+        let mut picks = self.rv().file_picks(cx);
+        let open = self.diff_file(cx);
+        if picks.is_empty() && order.contains(&open) {
+            picks.only(open);
+        }
+        picks.click(&order, ix, how);
+        self.rv().set_file_picks(picks, cx);
+        cx.notify();
+    }
+
+    /// ⇧↑ ⇧↓ in Changes: the run of files picked grows or shrinks by one, from the file open.
+    pub(super) fn files_extend(&mut self, down: bool, cx: &mut Context<Self>) {
+        let order = self.rv().file_order(cx);
+        let mut picks = self.rv().file_picks(cx);
+        let open = self.diff_file(cx);
+        if let Some(to) = picks.step(&order, Some(&open), down) {
+            self.rv().set_file_picks(picks, cx);
+            self.rv().scroll_file_into_view(to, cx);
+        }
+        cx.notify();
+    }
+
+    /// ⌘A in Changes: every file it lists picked.
+    pub(super) fn files_pick_all(&mut self, cx: &mut Context<Self>) {
+        let order = self.rv().file_order(cx);
+        let mut picks = self.rv().file_picks(cx);
+        picks.all(&order);
+        self.rv().set_file_picks(picks, cx);
+        cx.notify();
+    }
+
+    /// esc with files picked: they let go, the one open stays. Whether there were any.
+    pub(super) fn files_let_go(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.rv().file_picks(cx).is_empty() {
+            return false;
+        }
+        self.rv().set_file_picks(Default::default(), cx);
+        cx.notify();
+        true
+    }
+
+    /// The files picked, taken: nothing picked after.
+    fn take_file_picks(&mut self, cx: &mut Context<Self>) -> Vec<usize> {
+        let mut picks = self.rv().file_picks(cx);
+        let set = picks.take();
+        if !set.is_empty() {
+            self.rv().set_file_picks(picks, cx);
+        }
+        set
+    }
+
+    /// `⇧V`: marks or unmarks the open file; with files picked, all of them — unmarked when every one was marked.
     pub(super) fn toggle_reviewed(&mut self, cx: &mut Context<Self>) {
         if !self.diff_on_screen(cx) {
             return;
+        }
+        let picked = self.take_file_picks(cx);
+        if !picked.is_empty() {
+            let all =
+                (picked.iter()).all(|&ix| self.rv().review_state(ix, cx) == Some(State::Done));
+            for ix in picked {
+                self.set_reviewed(ix, !all, cx);
+            }
+            return cx.notify();
         }
         let ix = self.diff_file(cx);
         let done = self.rv().review_state(ix, cx) == Some(State::Done);
         self.set_reviewed(ix, !done, cx);
     }
 
-    /// `v`: marks the open file read and opens the next one that is not.
+    /// `v`: marks the open file read (the files picked, when there are) and opens the next one that is not.
     pub(super) fn mark_and_advance(&mut self, cx: &mut Context<Self>) {
         if self.rv().review_scope(cx).is_none() || !self.diff_on_screen(cx) {
             return;
         }
-        self.set_reviewed(self.diff_file(cx), true, cx);
+        // With files picked, all of them.
+        let picked = self.take_file_picks(cx);
+        if picked.is_empty() {
+            self.set_reviewed(self.diff_file(cx), true, cx);
+        }
+        for ix in picked {
+            self.set_reviewed(ix, true, cx);
+        }
         self.next_unreviewed(cx);
     }
 

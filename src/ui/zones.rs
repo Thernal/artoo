@@ -193,6 +193,68 @@ impl Workspace {
         }
     }
 
+    /// ⇧↑ and ⇧↓ in the zone that has the keyboard: the rows picked grow or shrink by one where a list picks several
+    /// (the Inbox, a Commits page, a comparison's commits, Changes); elsewhere as ↑ ↓.
+    pub(super) fn zone_extend(&mut self, down: bool, cx: &mut Context<Self>) {
+        artoo_ui_kit::focus::keys_moved();
+        self.settle_zone(cx);
+        if self.inbox && self.zone != Zone::Tool {
+            return self.inbox_extend(down, cx);
+        }
+        if self.page_tab(cx) == Some(super::nav::Section::Commits) && self.zone != Zone::Tool {
+            if let Some(branches) = self.branches() {
+                branches.extend_pick(down, cx);
+            }
+            return;
+        }
+        if self.zone == Zone::Commits && self.shown_compare(cx) {
+            let (route, keep) = (self.nav_page().cloned(), self.current_path(cx));
+            if self.root.is_some()
+                && self
+                    .branches()
+                    .is_some_and(|b| b.extend_compare(route.as_ref(), down, keep, cx))
+            {
+                cx.notify();
+            }
+            return;
+        }
+        if self.zone == Zone::Files && self.diff_data(cx).is_some() {
+            return self.files_extend(down, cx);
+        }
+        self.zone_vertical(down, cx)
+    }
+
+    /// ⌘A on a list that picks several: every row of it. Whether one had the keyboard.
+    pub(super) fn pick_all_rows(&mut self, cx: &mut Context<Self>) -> bool {
+        artoo_ui_kit::focus::keys_moved();
+        if self.inbox && self.zone != Zone::Tool {
+            self.inbox_pick_all(cx);
+            return true;
+        }
+        if self.page_tab(cx) == Some(super::nav::Section::Commits) && self.zone != Zone::Tool {
+            if let Some(branches) = self.branches() {
+                branches.pick_all(cx);
+            }
+            return true;
+        }
+        if self.zone == Zone::Commits && self.shown_compare(cx) {
+            let (route, keep) = (self.nav_page().cloned(), self.current_path(cx));
+            if self.root.is_some()
+                && self
+                    .branches()
+                    .is_some_and(|b| b.pick_all_compare(route.as_ref(), keep, cx))
+            {
+                cx.notify();
+            }
+            return true;
+        }
+        if self.zone == Zone::Files && self.diff_data(cx).is_some() {
+            self.files_pick_all(cx);
+            return true;
+        }
+        false
+    }
+
     /// ↑ and ↓ in the zone that has the keyboard.
     pub(super) fn zone_vertical(&mut self, down: bool, cx: &mut Context<Self>) {
         artoo_ui_kit::focus::keys_moved();

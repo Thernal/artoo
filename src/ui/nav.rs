@@ -281,8 +281,8 @@ pub struct Nav {
     pub folded: HashSet<Space>,
     /// A space and page to show once the request list is in (a project reopened on one).
     pending_show: Option<(Space, Option<Route>)>,
-    /// The menu's open items picked with shift, the first the one it began from: ⌘W closes them.
-    pub picked: Vec<Route>,
+    /// The menu's open items picked with shift or ⌘ (`artoo_ui_kit::picks`): ⌘W closes them, a drag takes them along.
+    pub picked: artoo_ui_kit::picks::Picks<Route>,
     /// This project's pages pinned to every project (Design round 49): open here, drawn under Pinned and under no
     /// tab of its own.
     pub pinned: Vec<Route>,
@@ -307,7 +307,7 @@ impl Default for Nav {
             // Every place's pages shown at first, Branches' too, as The Design draws Open.
             folded: HashSet::new(),
             pending_show: None,
-            picked: Vec::new(),
+            picked: Default::default(),
             pinned: Vec::new(),
             restoring: false,
             tick: 0,
@@ -1792,9 +1792,14 @@ impl Workspace {
             .or_else(|| drawn.space(item))
     }
 
-    /// Shift and a click on an open item in the menu: the items of its space from the one it began
-    /// from (the first picked, else the one on screen) to this one, picked to close with ⌘W.
-    pub(super) fn pick_open(&mut self, item: Route, cx: &mut Context<Self>) {
+    /// Shift or ⌘ and a click on an open item in the menu: picked as a list's rows are (`artoo_ui_kit::picks`) among
+    /// the items of its space, from the one on screen when none was, to close with ⌘W or drag together.
+    pub(super) fn pick_open(
+        &mut self,
+        item: Route,
+        how: artoo_ui_kit::picks::Click,
+        cx: &mut Context<Self>,
+    ) {
         let Some(space) = self.item_space(&item) else {
             return;
         };
@@ -1803,18 +1808,17 @@ impl Workspace {
             .into_iter()
             .map(|o| o.item.clone())
             .collect();
-        let from = self
-            .nav
-            .picked
-            .first()
-            .cloned()
-            .or_else(|| self.page_of(space).and_then(|p| self.item_of(p)))
-            .filter(|f| items.contains(f))
-            .unwrap_or_else(|| item.clone());
-        if let Some(picked) = run(&items, &from, &item) {
-            self.nav.picked = picked;
-            cx.notify();
+        // Nothing picked yet: the picking begins at the page on screen, as a list's at its selected row.
+        if self.nav.picked.is_empty()
+            && let Some(shown) = self.page_of(space).and_then(|p| self.item_of(p))
+            && items.contains(&shown)
+        {
+            self.nav.picked.only(shown);
         }
+        // Another space's picked pages let go: the run is the menu's under one space.
+        self.nav.picked.keep(&items);
+        self.nav.picked.click(&items, item, how);
+        cx.notify();
     }
 
     /// ⌘W with open items picked in the menu: they all close.
@@ -1822,7 +1826,7 @@ impl Workspace {
         if self.nav.picked.is_empty() {
             return false;
         }
-        for item in std::mem::take(&mut self.nav.picked) {
+        for item in self.nav.picked.take() {
             self.close_open(&item, cx);
         }
         true
@@ -1860,29 +1864,9 @@ impl Workspace {
     }
 }
 
-/// The items from `from` to `to` in `items`' order, `from` first; None when either is missing.
-fn run<T: PartialEq + Clone>(items: &[T], from: &T, to: &T) -> Option<Vec<T>> {
-    let a = items.iter().position(|i| i == from)?;
-    let b = items.iter().position(|i| i == to)?;
-    let mut out = items[a.min(b)..=a.max(b)].to_vec();
-    if a > b {
-        out.reverse();
-    }
-    Some(out)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn shift_picks_the_run_from_where_it_began() {
-        let items = [1, 2, 3, 4, 5];
-        assert_eq!(run(&items, &2, &4), Some(vec![2, 3, 4]));
-        assert_eq!(run(&items, &4, &2), Some(vec![4, 3, 2]));
-        assert_eq!(run(&items, &3, &3), Some(vec![3]));
-        assert_eq!(run(&items, &9, &3), None);
-    }
 
     /// The tab's pages as their owners draw them (`Pages::parent`, `Pages::item`; each owner tests its own), and a
     /// plugin's space of its own.

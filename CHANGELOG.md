@@ -48,6 +48,14 @@ for someone using the app, not for someone reading the code; the commits follow 
   row's keys end as far in as its name starts; the theme editor's Save is as tall as Revert and Done.
 - **The swipe's light stays inside.** The line along the page's edge while two fingers pull keeps clear of the
   panel's round corners.
+- **Rows picked as in any Mac app.** In the Inbox, Changes, a Commits page and a comparison's commits, shift and a
+  click picks the run from the last row clicked, ⌘ and a click (Ctrl elsewhere) adds or takes away one, ⇧↑ ⇧↓ (⇧K
+  ⇧J) grow or shrink the run and ⌘A picks every row; esc lets them go. E marks every notification picked done, with
+  one Undo for them all; v and ⇧V mark every file picked. In the menu ⌘ and a click picks open pages too, for ⌘W or a
+  drag. A row's ⌘-click in the Inbox picks it now; its menu and its head's number open it in the browser.
+- **A branch's Commits draw a screen at a time.** Its thousand commits were all laid out at every frame, and a
+  two-finger swipe over them stalled; only the rows in view are drawn now, as Branches, Changes and the diff already
+  were.
 - **E is Done for every notification.** Your agent's question or answer leaves the Inbox as a merge request's notice
   and a Jira issue's news do: at once, kept under Done, with Undo in the toast; the agent's next answer brings it back.
   Another project's row under All projects is done in that project too, rather than only skipped.

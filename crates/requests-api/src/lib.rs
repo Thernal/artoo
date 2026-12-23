@@ -202,6 +202,8 @@ pub enum InboxEvent {
     Done(usize),
     /// A part's row clicked: selected, or opened where the tab is narrow.
     PickPart(u64),
+    /// A row clicked with shift or ⌘ (Ctrl elsewhere): picked along with others as a list's rows are, nothing opened.
+    PickMore(InboxRow, artoo_ui_kit::picks::Click),
     /// A part's row opened.
     OpenPart(u64),
     /// Done with a part's row, at its source too (E).
@@ -1158,6 +1160,10 @@ pub trait Requests {
     fn inbox_step(&self, answers: Answers, query: &str, down: bool, cx: &App) -> Option<InboxRow>;
     /// Row `row` selected (none: the first notice).
     fn inbox_pick(&self, row: Option<InboxRow>, cx: &mut App);
+    /// The rows picked with shift, ⌘ or ⌘A (`artoo_ui_kit::picks`): lit, E marks them all done; none while one row
+    /// is only selected.
+    fn inbox_picks(&self, cx: &App) -> artoo_ui_kit::picks::Picks<InboxRow>;
+    fn set_inbox_picks(&self, picks: artoo_ui_kit::picks::Picks<InboxRow>, cx: &mut App);
     /// The code the selected notice's discussion is on, read once, in the background.
     fn read_excerpt(&self, cx: &mut App);
     fn set_inbox_filter(&self, filter: InboxFilter, cx: &mut App);

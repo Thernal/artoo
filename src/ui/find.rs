@@ -126,6 +126,10 @@ impl Workspace {
             } else if !self.nav.picked.is_empty() {
                 self.nav.picked.clear();
                 cx.notify();
+            } else if self.inbox && self.inbox_let_go(cx) {
+                // The Inbox's rows picked let go, the one selected stays.
+            } else if !self.inbox && self.files_let_go(cx) {
+                // Changes' files picked let go, the one open stays.
             } else if self.close_setup(cx)
                 || (self.settings_open && self.settings_escape(self.settings_section, cx))
             {

@@ -297,6 +297,10 @@ impl Workspace {
         let Some(requests) = self.requests_api() else {
             return;
         };
+        // One row selected: the ones picked with it let go, as a plain click or step does in any list.
+        if !requests.inbox_picks(cx).is_empty() {
+            requests.set_inbox_picks(Default::default(), cx);
+        }
         requests.inbox_pick(Some(row), cx);
         match row {
             // The code its discussion is on, read once; looked at, it is read, as an answer and a part's row are
@@ -590,9 +594,137 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Row `row` clicked with shift or ⌘: picked along with others (`artoo_ui_kit::picks`), from the row selected when
+    /// none were; nothing opens or is read.
+    fn inbox_pick_more(
+        &mut self,
+        row: InboxRow,
+        how: artoo_ui_kit::picks::Click,
+        cx: &mut Context<Self>,
+    ) {
+        let rows = self.inbox_rows(cx);
+        let current = self.inbox_current(cx);
+        let Some(requests) = self.requests_api() else {
+            return;
+        };
+        let mut picks = requests.inbox_picks(cx);
+        if picks.is_empty()
+            && let Some(c) = current.filter(|c| rows.contains(c))
+        {
+            picks.only(c);
+        }
+        picks.click(&rows, row, how);
+        requests.set_inbox_picks(picks, cx);
+        self.drop_inbox_reply();
+        cx.notify();
+    }
+
+    /// ⇧↑ ⇧↓ (⇧K ⇧J) in the Inbox: the run of rows picked grows or shrinks by one, from the row selected.
+    pub(super) fn inbox_extend(&mut self, down: bool, cx: &mut Context<Self>) {
+        let rows = self.inbox_rows(cx);
+        let current = self.inbox_current(cx);
+        let Some(requests) = self.requests_api() else {
+            return;
+        };
+        let mut picks = requests.inbox_picks(cx);
+        if picks.step(&rows, current.as_ref(), down).is_some() {
+            requests.set_inbox_picks(picks, cx);
+            self.drop_inbox_reply();
+        }
+        cx.notify();
+    }
+
+    /// ⌘A in the Inbox: every row listed picked.
+    pub(super) fn inbox_pick_all(&mut self, cx: &mut Context<Self>) {
+        let rows = self.inbox_rows(cx);
+        if let Some(requests) = self.requests_api() {
+            let mut picks = requests.inbox_picks(cx);
+            picks.all(&rows);
+            requests.set_inbox_picks(picks, cx);
+        }
+        self.drop_inbox_reply();
+        cx.notify();
+    }
+
+    /// esc with rows picked in the Inbox: they let go, the row selected stays. Whether there were any.
+    pub(super) fn inbox_let_go(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(requests) = self.requests_api() else {
+            return false;
+        };
+        if requests.inbox_picks(cx).is_empty() {
+            return false;
+        }
+        requests.set_inbox_picks(Default::default(), cx);
+        cx.notify();
+        true
+    }
+
+    /// e with several rows picked: all of them done at once, one toast saying how many, its Undo bringing them all
+    /// back.
+    fn inbox_done_picked(&mut self, rows: Vec<InboxRow>, cx: &mut Context<Self>) {
+        if let Some(requests) = self.requests_api() {
+            requests.set_inbox_picks(Default::default(), cx);
+        }
+        // A notice is taken out of the list by its place: the last first, so the others' stay.
+        let mut notices: Vec<usize> = (rows.iter())
+            .filter_map(|r| match r {
+                InboxRow::Notice(ix) => Some(*ix),
+                _ => None,
+            })
+            .collect();
+        notices.sort_unstable_by(|a, b| b.cmp(a));
+        let mut done: Vec<artoo_requests_api::Dismissed> = Vec::new();
+        for ix in notices {
+            done.extend(self.requests_api().and_then(|r| r.dismiss_notice(ix, cx)));
+        }
+        for row in &rows {
+            match *row {
+                InboxRow::Agent(id) => done.extend(self.agent_done(id, cx)),
+                InboxRow::Part(id) if self.inbox_part(id, cx).is_some() => {
+                    done.extend(self.part_done(id, cx))
+                }
+                // Another project's (All projects), done in its own tab.
+                InboxRow::Part(id) => {
+                    if let Some((tab, key)) = self.elsewhere_row(id, cx) {
+                        self.done_row_of(tab, key, cx);
+                    }
+                }
+                InboxRow::Notice(_) => {}
+            }
+        }
+        // The first row left selected, as after one done.
+        if let Some(&first) = self.inbox_rows(cx).first() {
+            self.inbox_select(first, cx);
+        }
+        match done.len() {
+            0 => cx.notify(),
+            1 => self.toast_done(done.pop(), cx),
+            n => {
+                let undos: Vec<_> = done.into_iter().map(|d| d.undo).collect();
+                let undo: Rc<dyn Fn(&mut App)> = Rc::new(move |cx| {
+                    for u in undos.iter().rev() {
+                        u(cx);
+                    }
+                });
+                self.toast_done(
+                    Some(artoo_requests_api::Dismissed {
+                        about: format!("{n} notifications"),
+                        undo,
+                    }),
+                    cx,
+                );
+            }
+        }
+    }
+
     /// e in the Inbox: done with the selected row, whatever it is — a request's notice, a part's row, an agent's answer
-    /// alike (the owner, 2026-12-23) —: gone from the list at once, kept under Done, Undo in the toast.
+    /// alike (the owner, 2026-12-23) —: gone from the list at once, kept under Done, Undo in the toast. With several
+    /// picked, all of them.
     pub(super) fn inbox_done(&mut self, cx: &mut Context<Self>) {
+        let picks = self.requests_api().map(|r| r.inbox_picks(cx));
+        if let Some(picks) = picks.filter(|p| !p.is_empty()) {
+            return self.inbox_done_picked(picks.set().to_vec(), cx);
+        }
         match self.inbox_current(cx) {
             Some(InboxRow::Agent(id)) => self.done_agent_row(id, cx),
             Some(InboxRow::Notice(ix)) => self.dismiss_notice(ix, cx),
@@ -708,6 +840,7 @@ impl Workspace {
                 }
                 self.inbox_select(InboxRow::Part(id), cx)
             }
+            InboxEvent::PickMore(row, how) => self.inbox_pick_more(row, how, cx),
             InboxEvent::OpenPart(id) => self.open_inbox_part(id, cx),
             InboxEvent::DonePart(id) => self.done_part(id, cx),
             InboxEvent::Reply => self.reply_in_inbox(cx),
@@ -789,6 +922,9 @@ impl Workspace {
                         return this.open_agent_note(id, cx);
                     }
                     this.inbox_select(InboxRow::Agent(id), cx)
+                }
+                AnswerEvent::PickMore(id, how) => {
+                    this.inbox_pick_more(InboxRow::Agent(id), how, cx)
                 }
                 AnswerEvent::Open(id) => this.open_agent_note(id, cx),
                 AnswerEvent::Done => this.inbox_done(cx),

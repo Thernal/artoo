@@ -395,7 +395,12 @@ impl InboxPage {
             {
                 place(&mut list, was, gone_row(n));
             }
-            let picked = current == Some(row);
+            // Several picked: those lit, the one selected among them or not.
+            let picked = if view.picks.is_empty() {
+                current == Some(row)
+            } else {
+                view.picks.contains(&row)
+            };
             let drawn = match row {
                 InboxRow::Notice(ix) => {
                     let look = RowLook {
@@ -445,42 +450,70 @@ impl InboxPage {
         for (was, n) in gone {
             place(&mut list, was, gone_row(n));
         }
-        let preview = current
-            .filter(|r| rows.contains(r))
-            .and_then(|r| match r {
-                InboxRow::Notice(ix) => {
-                    let n = notices.list.get(ix)?;
-                    // A review request has nothing to answer: no composer is drawn for it.
-                    let answerable = n.kind.answerable();
-                    let rq = self.requests.read(cx);
-                    let look = NoticeLook {
-                        request: rq.find(n.iid),
-                        facts: rq.rows.facts(n.iid),
-                        thread: n.note.and_then(|note| notices.thread_of(n.iid, note)),
-                        view,
-                        waiting: &rq.waiting,
-                        me: rq.login.as_deref().unwrap_or_default(),
-                        rich: host.rich(cx),
-                        selecting: host.selecting(cx)?,
-                        writing: answerable.then(|| host.writing(cx)).flatten(),
-                    };
-                    // The notice's header stays over its pane as it scrolls (Design round 73 A2).
-                    let head = inbox_view::notice_head(n, notices.at, on);
-                    Some((
-                        Some(head),
-                        notice_preview(n, look, on, cx).into_any_element(),
-                    ))
-                }
-                // Its head over its pane too, Done and the way to its line in it (Design round 90, A1).
-                InboxRow::Agent(id) => host.answer_preview(id, cx).map(|(head, p)| (Some(head), p)),
-                // Its head over its pane as a notice's (Design round 90, A4).
-                InboxRow::Part(id) => part(id).map(|r| {
-                    let (mark, icon, _) = marked(r);
-                    (
-                        Some(inbox_view::part_head(r, source(r), &mark, on)),
-                        inbox_view::part_preview(r, source(r), (&mark, icon)),
-                    )
-                }),
+        // Several picked: how many, and what E does to them, in place of one's preview.
+        let many = view.picks.many().then(|| {
+            let n = view.picks.set().len();
+            let none = div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .gap(px(6.))
+                .items_center()
+                .justify_center()
+                .child(
+                    div()
+                        .text_color(theme::text())
+                        .font_weight(gpui::FontWeight::MEDIUM)
+                        .child(format!("{n} notifications picked")),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(theme::muted())
+                        .child("E marks them done · esc lets them go"),
+                )
+                .into_any_element();
+            (None, none)
+        });
+        let preview = many
+            .or_else(|| {
+                current.filter(|r| rows.contains(r)).and_then(|r| match r {
+                    InboxRow::Notice(ix) => {
+                        let n = notices.list.get(ix)?;
+                        // A review request has nothing to answer: no composer is drawn for it.
+                        let answerable = n.kind.answerable();
+                        let rq = self.requests.read(cx);
+                        let look = NoticeLook {
+                            request: rq.find(n.iid),
+                            facts: rq.rows.facts(n.iid),
+                            thread: n.note.and_then(|note| notices.thread_of(n.iid, note)),
+                            view,
+                            waiting: &rq.waiting,
+                            me: rq.login.as_deref().unwrap_or_default(),
+                            rich: host.rich(cx),
+                            selecting: host.selecting(cx)?,
+                            writing: answerable.then(|| host.writing(cx)).flatten(),
+                        };
+                        // The notice's header stays over its pane as it scrolls (Design round 73 A2).
+                        let head = inbox_view::notice_head(n, notices.at, on);
+                        Some((
+                            Some(head),
+                            notice_preview(n, look, on, cx).into_any_element(),
+                        ))
+                    }
+                    // Its head over its pane too, Done and the way to its line in it (Design round 90, A1).
+                    InboxRow::Agent(id) => {
+                        host.answer_preview(id, cx).map(|(head, p)| (Some(head), p))
+                    }
+                    // Its head over its pane as a notice's (Design round 90, A4).
+                    InboxRow::Part(id) => part(id).map(|r| {
+                        let (mark, icon, _) = marked(r);
+                        (
+                            Some(inbox_view::part_head(r, source(r), &mark, on)),
+                            inbox_view::part_preview(r, source(r), (&mark, icon)),
+                        )
+                    }),
+                })
             })
             .unwrap_or_else(|| {
                 let none = div()

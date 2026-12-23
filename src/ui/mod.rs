@@ -133,6 +133,8 @@ actions!(
         FoldMenu,
         Refresh,
         PreviousCommit,
+        ExtendUp,
+        ExtendDown,
         NextCommit,
         PreviousFile,
         NextFile,
@@ -2701,6 +2703,10 @@ impl Workspace {
         else {
             return;
         };
+        // One file opened: the ones picked with it let go, as a plain click or step does in any list.
+        if !self.rv().file_picks(cx).is_empty() {
+            self.rv().set_file_picks(Default::default(), cx);
+        }
         if self.wants_stack(cx) {
             return self.stack_select(ix, cx);
         }
@@ -3354,6 +3360,14 @@ impl Workspace {
         self.zone_vertical(true, cx);
     }
 
+    fn extend_up(&mut self, _: &ExtendUp, _: &mut Window, cx: &mut Context<Self>) {
+        self.zone_extend(false, cx);
+    }
+
+    fn extend_down(&mut self, _: &ExtendDown, _: &mut Window, cx: &mut Context<Self>) {
+        self.zone_extend(true, cx);
+    }
+
     fn previous_file(&mut self, _: &PreviousFile, _: &mut Window, cx: &mut Context<Self>) {
         self.zone_horizontal(false, cx);
     }
@@ -3994,6 +4008,7 @@ impl artoo_review_api::Host for TabHost {
                     }
                     this.jumping(cx, |this, cx| this.select_file(ix, cx))
                 }
+                ChangesEvent::PickMore(ix, how) => this.file_pick_more(ix, how, cx),
                 ChangesEvent::Menu { ix, at } => this.file_context(ix, at, cx),
                 ChangesEvent::Fold(path) => this.toggle_dir(&path, cx),
                 ChangesEvent::Section => this.fold_changes(cx),

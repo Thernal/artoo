@@ -352,8 +352,16 @@ pub trait SpacesHost {
     fn toggle(&self, space: Space, window: &mut Window, cx: &mut App);
     /// `from` dragged onto `to`: it takes that place.
     fn moved(&self, from: Space, to: Space, window: &mut Window, cx: &mut App);
-    /// Row `n` under `space` clicked; with shift it is picked, for ⌘W.
-    fn open(&self, space: Space, n: usize, shift: bool, window: &mut Window, cx: &mut App);
+    /// Row `n` under `space` clicked; with shift or ⌘ it is picked as a list's rows are (`artoo_ui_kit::picks`), for
+    /// ⌘W and a drag.
+    fn open(
+        &self,
+        space: Space,
+        n: usize,
+        how: artoo_ui_kit::picks::Click,
+        window: &mut Window,
+        cx: &mut App,
+    );
     /// Row `n` double-clicked: it is renamed in place.
     fn rename(&self, space: Space, n: usize, window: &mut Window, cx: &mut App);
     /// Row `n`'s ×.

@@ -4,7 +4,9 @@
 //! the code its discussion is on, the whole discussion, the reply. What the tab keeps comes in a look; a click asks
 //! it an `InboxEvent`.
 
-use crate::inbox::{Counts, InboxFilter, InboxView, SourcePick, SourceRow, picked_sources};
+use crate::inbox::{
+    Counts, InboxFilter, InboxRow, InboxView, SourcePick, SourceRow, picked_sources,
+};
 use crate::notices::Notice;
 use crate::waiting::{FADED, Waiting};
 use artoo_core::markdown::plain;
@@ -1023,11 +1025,13 @@ pub fn notice_row(
         )
     })
     .on_click(move |e: &ClickEvent, _, cx| {
-        // ⌘ (Ctrl elsewhere): the request in the browser.
-        if e.modifiers().secondary() {
-            pick(InboxEvent::OnWeb(iid), cx)
-        } else {
+        // Shift or ⌘ (Ctrl elsewhere): picked along with others, as in any list (the owner, 2026-12-23); the browser
+        // is in its menu and its head's number.
+        let how = artoo_ui_kit::picks::Click::of(&e.modifiers());
+        if how.plain() {
             pick(InboxEvent::Pick(ix), cx)
+        } else {
+            pick(InboxEvent::PickMore(InboxRow::Notice(ix), how), cx)
         }
     })
 }
@@ -1119,7 +1123,14 @@ pub fn part_row(
         ),
         look,
     })
-    .on_click(move |_: &ClickEvent, _, cx| pick(InboxEvent::PickPart(id), cx))
+    .on_click(move |e: &ClickEvent, _, cx| {
+        let how = artoo_ui_kit::picks::Click::of(&e.modifiers());
+        if how.plain() {
+            pick(InboxEvent::PickPart(id), cx)
+        } else {
+            pick(InboxEvent::PickMore(InboxRow::Part(id), how), cx)
+        }
+    })
 }
 
 /// The about line without the id the header says already (`PAY-412 Refund…` → `Refund…`).

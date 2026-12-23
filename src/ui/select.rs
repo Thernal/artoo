@@ -82,8 +82,12 @@ impl Workspace {
             .flatten()
     }
 
-    /// ⌘A: the whole side of the diff that is being read (the new one, unless the old is selected).
+    /// ⌘A: every row of a list that picks several when one has the keyboard (the owner, 2026-12-23), else the whole
+    /// side of the diff that is being read (the new one, unless the old is selected).
     pub(super) fn select_all(&mut self, _: &SelectAll, _: &mut Window, cx: &mut Context<Self>) {
+        if self.pick_all_rows(cx) {
+            return;
+        }
         let Some(data) = &self.diff_data(cx) else {
             return;
         };

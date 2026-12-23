@@ -683,6 +683,17 @@ impl artoo_review_api::Review for Handle {
         self.read(cx, |rv, _| rv.file_order())
     }
 
+    fn file_picks(&self, cx: &App) -> artoo_ui_kit::picks::Picks<usize> {
+        self.read(cx, |rv, _| rv.file_picks.clone())
+    }
+
+    fn set_file_picks(&self, picks: artoo_ui_kit::picks::Picks<usize>, cx: &mut App) {
+        self.with(cx, |rv, cx| {
+            rv.file_picks = picks;
+            cx.notify();
+        })
+    }
+
     fn next_unreviewed(&self, cx: &mut App) -> Option<usize> {
         self.with(cx, |rv, _| rv.next_unreviewed())
     }

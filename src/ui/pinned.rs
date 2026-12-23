@@ -1004,8 +1004,8 @@ impl Workspace {
         }
         match Unit::read(from) {
             Some(Unit::Page(item)) => {
-                // Several picked with shift go together.
-                let picked = self.nav.picked.clone();
+                // Several picked with shift or ⌘ go together.
+                let picked = self.nav.picked.set().to_vec();
                 if picked.len() > 1 && picked.contains(&item) {
                     for item in &picked {
                         self.pin_page(item, cx);

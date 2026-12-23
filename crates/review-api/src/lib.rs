@@ -455,6 +455,10 @@ pub trait Review {
 
     /// The files in the order the Changes list shows them.
     fn file_order(&self, cx: &App) -> Vec<usize>;
+    /// The files picked in Changes with shift, ⌘ or ⌘A (`artoo_ui_kit::picks`): lit, v and ⇧V mark them all; none
+    /// while one file is only open. A new diff lets them go.
+    fn file_picks(&self, cx: &App) -> artoo_ui_kit::picks::Picks<usize>;
+    fn set_file_picks(&self, picks: artoo_ui_kit::picks::Picks<usize>, cx: &mut App);
 
     /// The next file not reviewed, after the one shown.
     fn next_unreviewed(&self, cx: &mut App) -> Option<usize>;
@@ -766,6 +770,8 @@ pub enum ChangesEvent {
     ReviewAll,
     /// File `ix` picked.
     Pick(usize),
+    /// File `ix` clicked with shift or ⌘ (Ctrl elsewhere): picked along with others, as a list's rows are.
+    PickMore(usize, artoo_ui_kit::picks::Click),
     /// A right click on file `ix` at `at`: its menu.
     Menu {
         ix: usize,
