@@ -404,47 +404,67 @@ pub fn syntax_token(n: u32) -> Option<T> {
     })
 }
 
-/// A surface text is read on: a token, with an overlay laid over it for a row under the pointer or chosen (Design's
-/// `foundation.html` → Contrast).
+/// A surface text is read on: a token, with what is laid over it, in order — an overlay for a row under the pointer or
+/// chosen (Design's `foundation.html` → Contrast), a line's diff tint and its changed word's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Ground(pub T, pub Option<T>);
+pub struct Ground(pub T, pub &'static [T]);
 
 impl Ground {
     /// As the editor says it: `background-04`, `background-04 + overlay-05`.
     pub fn name(&self) -> String {
-        match self.1 {
-            Some(o) => format!("{} + {}", TOKENS[self.0 as usize].0, TOKENS[o as usize].0),
-            None => TOKENS[self.0 as usize].0.to_owned(),
-        }
+        std::iter::once(self.0)
+            .chain(self.1.iter().copied())
+            .map(|t| TOKENS[t as usize].0)
+            .collect::<Vec<_>>()
+            .join(" + ")
     }
 
     /// Its colour in `theme`, opaque.
     pub fn color(&self, theme: &Theme) -> u32 {
-        let ground = theme.get(self.0) | 0xff;
-        self.1.map_or(ground, |o| over(theme.get(o), ground))
+        self.color_on(theme, theme)
+    }
+
+    /// Its colour with its token from `base` and what is laid over it from `layers`: a window's page under a code
+    /// theme's diff tints (D16).
+    pub fn color_on(&self, base: &Theme, layers: &Theme) -> u32 {
+        (self.1.iter()).fold(base.get(self.0) | 0xff, |ground, &o| {
+            over(layers.get(o), ground)
+        })
     }
 }
 
 /// Every surface text sits on: the ground, a page, a card, a menu, a chosen menu row, a dialog, and the hovered and
 /// chosen rows of a page, a card and a menu.
 pub const GROUNDS: [Ground; 10] = [
-    Ground(T::Bg1, None),
-    Ground(T::Bg2, None),
-    Ground(T::Bg3, None),
-    Ground(T::Bg4, None),
-    Ground(T::Bg5, None),
-    Ground(T::Bg6, None),
-    Ground(T::Bg2, Some(T::O05)),
-    Ground(T::Bg2, Some(T::O07)),
-    Ground(T::Bg3, Some(T::O05)),
-    Ground(T::Bg4, Some(T::O05)),
+    Ground(T::Bg1, &[]),
+    Ground(T::Bg2, &[]),
+    Ground(T::Bg3, &[]),
+    Ground(T::Bg4, &[]),
+    Ground(T::Bg5, &[]),
+    Ground(T::Bg6, &[]),
+    Ground(T::Bg2, &[T::O05]),
+    Ground(T::Bg2, &[T::O07]),
+    Ground(T::Bg3, &[T::O05]),
+    Ground(T::Bg4, &[T::O05]),
 ];
 
 /// The quiet grey's: the page and the ground alone (`tokens.css`: it fails 4.5:1 on a menu).
-const QUIET_GROUNDS: [Ground; 2] = [Ground(T::Bg1, None), Ground(T::Bg2, None)];
+const QUIET_GROUNDS: [Ground; 2] = [Ground(T::Bg1, &[]), Ground(T::Bg2, &[])];
 
-/// Where code is read: the page (the diff, Code's file, a terminal) and a card (a suggestion in a comment).
-pub const CODE_GROUNDS: [Ground; 2] = [Ground(T::Bg2, None), Ground(T::Bg3, None)];
+/// Where code is read: the page (the diff, Code's file) and a card (a suggestion in a comment), and on either a changed
+/// word of an added or a removed line — its line's tint with the word's over it, the most a diff lays under code (the
+/// owner, 2026-12-23: code read under 4.5:1 there).
+pub const CODE_GROUNDS: [Ground; 6] = [
+    Ground(T::Bg2, &[]),
+    Ground(T::Bg3, &[]),
+    Ground(T::Bg2, &[T::Added1, T::Added2]),
+    Ground(T::Bg2, &[T::Removed1, T::Removed2]),
+    Ground(T::Bg3, &[T::Added1, T::Added2]),
+    Ground(T::Bg3, &[T::Removed1, T::Removed2]),
+];
+
+/// Where the terminal's colours are read: its page, and a card.
+pub const TERMINAL_GROUNDS: [Ground; 2] = [Ground(T::Bg2, &[]), Ground(T::Bg3, &[])];
 
 /// The tokens that are text or a mark read as text, each at 4.5:1 on every ground it sits on.
 pub const TEXT: [T; 21] = [
@@ -471,12 +491,16 @@ pub const TEXT: [T; 21] = [
     T::Agent,
 ];
 
-/// The grounds the token or role row `i` is read on (a role is code).
+/// The grounds the token or role row `i` is read on (a role is code): the terminal's colours and the diff's tints on
+/// the page and a card alone.
 pub fn grounds_of(i: usize) -> &'static [Ground] {
+    let syntax = T::Code1 as usize..T::Ansi0 as usize;
     if i == T::Text6 as usize {
         &QUIET_GROUNDS
-    } else if i == T::CodeText as usize || i >= T::Added1 as usize {
+    } else if i == T::CodeText as usize || syntax.contains(&i) || i >= TOKENS.len() {
         &CODE_GROUNDS
+    } else if i >= T::Added1 as usize {
+        &TERMINAL_GROUNDS
     } else {
         &GROUNDS
     }
@@ -1112,15 +1136,15 @@ pub fn ansi_text(light: bool) -> impl Iterator<Item = T> {
     ANSI.into_iter().filter(move |t| !ground.contains(t))
 }
 
-/// The syntax and terminal colours of `code` under 4.5:1 where the Code choice draws them (D16): on `window`'s
-/// code grounds. (token, its lowest ratio)
+/// The syntax and terminal colours of `code` under 4.5:1 where the Code choice draws them (D16): on `window`'s page and
+/// card, under `code`'s own diff tints. (token, its lowest ratio)
 pub fn code_on(code: &Theme, window: &Theme) -> Vec<(T, f32)> {
     (SYNTAX.into_iter())
         .chain(ansi_text(window.light()))
         .map(|t| {
-            let worst = CODE_GROUNDS
+            let worst = grounds_of(t as usize)
                 .iter()
-                .map(|g| contrast(code.get(t), g.color(window)))
+                .map(|g| contrast(code.get(t), g.color_on(window, code)))
                 .fold(f32::MAX, f32::min);
             (t, worst)
         })
@@ -1448,10 +1472,17 @@ mod tests {
     fn the_quiet_grey_is_read_on_the_page_and_the_ground_alone() {
         assert_eq!(grounds_of(T::Text6 as usize), &QUIET_GROUNDS);
         assert_eq!(grounds_of(T::Code1 as usize), &CODE_GROUNDS);
+        assert_eq!(grounds_of(T::CodeText as usize), &CODE_GROUNDS);
+        assert_eq!(grounds_of(T::Ansi1 as usize), &TERMINAL_GROUNDS);
+        assert_eq!(grounds_of(TOKENS.len()), &CODE_GROUNDS);
         assert_eq!(grounds_of(T::Text5 as usize).len(), GROUNDS.len());
         assert_eq!(
-            Ground(T::Bg4, Some(T::O05)).name(),
+            Ground(T::Bg4, &[T::O05]).name(),
             "background-04 + overlay-05"
+        );
+        assert_eq!(
+            CODE_GROUNDS[2].name(),
+            "background-02 + diff-added-01 + diff-added-02"
         );
     }
 

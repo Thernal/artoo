@@ -30,7 +30,10 @@ for someone using the app, not for someone reading the code; the commits follow 
   with the place, the notes and a line to reply on, all on the same edge.
 - **Graphite and One Dark, each with its light one.** Besides Linear's two, Appearance offers Graphite Dark and
   Graphite Light (neutral greys, one indigo accent) and One Dark and One Light (Atom's colours); all their text reads
-  at 4.5:1 or more.
+  at 4.5:1 or more. Graphite's and One Dark's code is in the colours the two had before Linear.
+- **Code reads on a changed word.** A diff's changed word lays its tint over its line's, and code there fell under
+  4.5:1 in Linear: its comments and punctuation in the dark, nearly every colour in the light. They are a step stronger
+  now, and Appearance's check and the theme editor count that ground too.
 - **E is Done for every notification.** Your agent's question or answer leaves the Inbox as a merge request's notice
   and a Jira issue's news do: at once, kept under Done, with Undo in the toast; the agent's next answer brings it back.
   Another project's row under All projects is done in that project too, rather than only skipped.
