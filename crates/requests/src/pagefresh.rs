@@ -332,6 +332,9 @@ impl Requests {
                 self.page.read_at = None;
                 self.page.side_in = false;
                 self.page.reading = true;
+                // The host has not said yet how it stands: Approve and Merge as tints.
+                self.approvals = None;
+                self.merge = None;
                 self.page.fresh = Freshness::default();
                 self.page.fresh.begin(true, long);
             }
