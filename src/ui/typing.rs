@@ -269,9 +269,8 @@ pub(super) fn field_box_out<E: InteractiveElement>(
 mod tests {
     /// The key handlers `find_key` routes to by `Input`: the only places a key may edit a text, a part's field
     /// through its own (`part_input_key`).
-    const ROUTED: [&str; 8] = [
+    const ROUTED: [&str; 7] = [
         "palette_key",
-        "beside_key",
         "merge_key",
         "reaction_key",
         "submit_key",
