@@ -223,6 +223,21 @@ impl Workspace {
         )
     }
 
+    /// A snapshot's state of the fetch mark (`ARTOO_SNAPSHOT_VIEW=fetch-<state>`), no remote asked.
+    #[cfg(feature = "snapshot")]
+    pub(super) fn snapshot_fetch(&mut self, state: &str, cx: &mut Context<Self>) {
+        self.fetch.enabled = true;
+        self.fetch.remote = Some("origin".to_owned());
+        self.fetch.running = state == "running";
+        self.fetch.last = (state != "waiting").then(|| now() - 5 * 60);
+        self.fetch.error = match state {
+            "offline" => Some("Can't reach origin — the network is down".to_owned()),
+            "failed" => Some("origin refused the key".to_owned()),
+            _ => None,
+        };
+        cx.notify();
+    }
+
     pub(super) fn render_fetch(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
         if let Some(age) = self.render_list_age(cx) {
             return Some(age);

@@ -423,7 +423,8 @@ fn window_size() -> (f32, f32) {
 }
 
 #[cfg(feature = "snapshot")]
-/// A snapshot's click, `x,y` in window points: `cmd:x,y` with ⌘ held, `right:x,y` a right click. None: not a click.
+/// A snapshot's click, `x,y` in window points: `cmd:x,y` with ⌘ held, `shift:x,y` with ⇧, `right:x,y` a right click.
+/// None: not a click.
 fn click_at(
     step: &str,
 ) -> Option<(
@@ -435,9 +436,12 @@ fn click_at(
         Some(at) => (at, gpui::MouseButton::Right),
         None => (step.trim(), gpui::MouseButton::Left),
     };
-    let (at, modifiers) = match at.strip_prefix("cmd:") {
-        Some(at) => (at, gpui::Modifiers::command()),
-        None => (at, gpui::Modifiers::default()),
+    let (at, modifiers) = if let Some(at) = at.strip_prefix("cmd:") {
+        (at, gpui::Modifiers::command())
+    } else if let Some(at) = at.strip_prefix("shift:") {
+        (at, gpui::Modifiers::shift())
+    } else {
+        (at, gpui::Modifiers::default())
     };
     let (x, y) = at.split_once(',')?;
     let (x, y) = (x.trim().parse::<f32>().ok()?, y.trim().parse::<f32>().ok()?);
@@ -691,6 +695,11 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                             tried.window = id.to_owned();
                             theme::preview(&tried);
                         }
+                        continue;
+                    }
+                    // The fetch mark by the search, no remote asked: `fetch-running`, `-done`, `-offline`, `-failed`.
+                    if let Some(state) = name.trim().strip_prefix("fetch-") {
+                        this.snapshot_fetch(state, cx);
                         continue;
                     }
                     if let Some(id) = name.trim().strip_prefix("code-theme:") {
@@ -1525,9 +1534,33 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
         // Clicks and keys in any order (`ARTOO_SNAPSHOT_STEPS`, F61): steps apart by `;`, each a click as
         // `ARTOO_SNAPSHOT_CLICK` takes one, `wait`, or keys as `ARTOO_SNAPSHOT_KEYS` — `620,410; f i x; cmd-enter`
         // clicks a field, types in it and sends it, what keys before clicks could not; `drag:…` drags, `scroll:…`
-        // turns the wheel, `hover:x,y` moves the pointer there (a key then acts on what is under it).
+        // turns the wheel, `hover:x,y` moves the pointer there (a key then acts on what is under it), `git:…` runs git in
+        // the project.
         if let Ok(steps) = std::env::var("ARTOO_SNAPSHOT_STEPS") {
             for step in steps.split(';').map(str::trim).filter(|s| !s.is_empty()) {
+                // `git:commit --allow-empty -m Later`: git run in the project, as someone else's hand there.
+                if let Some(args) = step.strip_prefix("git:") {
+                    let root = ws.read_with(cx, |this, _| this.root.clone());
+                    if let Some(root) = root {
+                        let ran = std::process::Command::new("git")
+                            .arg("-C")
+                            .arg(&root)
+                            .args(args.split_whitespace())
+                            // An invented hand's, at the picture's own time: the same picture on every computer.
+                            .envs([
+                                ("GIT_AUTHOR_NAME", "Kestrel Okafor"),
+                                ("GIT_AUTHOR_EMAIL", "kestrel@example.com"),
+                                ("GIT_COMMITTER_NAME", "Kestrel Okafor"),
+                                ("GIT_COMMITTER_EMAIL", "kestrel@example.com"),
+                            ])
+                            .envs(["GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"].map(|k| (k, format!("{} +0000", artoo_core::clock::now()))))
+                            .output();
+                        if !ran.is_ok_and(|o| o.status.success()) {
+                            eprintln!("snapshot: git {args} did not run");
+                        }
+                    }
+                    continue;
+                }
                 if let Some((x, y)) = (step.strip_prefix("hover:"))
                     .and_then(|at| at.split_once(','))
                     .and_then(|(x, y)| Some((x.trim().parse::<f32>().ok()?, y.trim().parse::<f32>().ok()?)))
