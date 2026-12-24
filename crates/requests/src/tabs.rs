@@ -150,7 +150,7 @@ impl Tabs {
             composer,
             // A draft's title without its "Draft:": its state says it (Design round 69 B3).
             title: markdown::body(
-                &crate::bar::bare_title(m),
+                &artoo_core::emoji::shown(&crate::bar::bare_title(m)),
                 false,
                 format!("title-{}", m.iid),
                 None,

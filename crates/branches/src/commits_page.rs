@@ -175,10 +175,15 @@ impl History {
         let (menu, open) = (acts.clone(), acts.clone());
         // The subject and the author are cut to their room; the tip says them only when they were.
         let [summary_cut, author_cut] = [(); 2].map(|_| hover::WasCut::default());
-        let mut tip: Vec<(Option<hover::WasCut>, SharedString)> =
-            vec![(Some(summary_cut.clone()), c.summary.clone().into())];
+        let mut tip: Vec<(Option<hover::WasCut>, SharedString)> = vec![(
+            Some(summary_cut.clone()),
+            artoo_core::emoji::shown(&c.summary).into(),
+        )];
         // The why, its body's first line (#188, Design A5): the row has one line.
-        tip.extend(first_line_of_body(&c.message).map(|line| (None, line.into())));
+        tip.extend(
+            first_line_of_body(&artoo_core::emoji::shown(&c.message))
+                .map(|line| (None, line.into())),
+        );
         tip.push((Some(author_cut.clone()), c.author.clone().into()));
         tip.push((None, hover::full_date(c.time).into()));
         // Two lines (Design round 87, C1): its SHA and message, who under them; at the right its size over
@@ -221,8 +226,8 @@ impl History {
                             .child(sha_of(c.id))
                             .child(
                                 hover::cut_in_row(
-                                    c.summary.clone(),
-                                    c.summary.clone(),
+                                    artoo_core::emoji::shown(&c.summary),
+                                    artoo_core::emoji::shown(&c.summary),
                                     &summary_cut,
                                 )
                                 .flex_1()
@@ -683,10 +688,13 @@ impl History {
                                     .line_height(px(20.))
                                     .child(sha_of(c.id))
                                     .child(
-                                        hover::cut(("replaced-summary", n), c.summary.clone())
-                                            .flex_1()
-                                            .min_w_0()
-                                            .text_color(theme::quiet_on_card()),
+                                        hover::cut(
+                                            ("replaced-summary", n),
+                                            artoo_core::emoji::shown(&c.summary),
+                                        )
+                                        .flex_1()
+                                        .min_w_0()
+                                        .text_color(theme::quiet_on_card()),
                                     ),
                             )
                             .child(

@@ -422,7 +422,11 @@ fn switch_finds(
             let (done, said) = state(Oid::from_str(&m.head).ok());
             let iid = m.iid;
             let open = doing(tab, move |this, cx| this.open_request(iid, cx));
-            let label = format!("{} {}", super::words::number(m.iid), m.title);
+            let label = format!(
+                "{} {}",
+                super::words::number(m.iid),
+                artoo_core::emoji::shown(&m.title)
+            );
             let detail = format!("{} · {said}", m.source);
             (!(open_only && done)).then(|| Find::new("Merge requests", label, detail, open))
         });

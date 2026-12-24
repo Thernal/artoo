@@ -518,7 +518,7 @@ formed from the app; when the owner asks for a change the design does not draw, 
 - **A request's Changes is its bar, one toolbar row, then the cards** (#188, Design A3–A7): the bar reads `!398 Refactor
   the login screen state  Description ▾ | Overview Commits Changes | ✗ lint  Submit review  Approve 1/2  Merge · needs 1
   approval ▾` — the title after the id (`PagePath::title`, on Since too), the pipeline the job that failed
-  (Overview's pipeline and jobs and Merge's menu open the Pipelines window, ⌘-clicked the host's page, `Fix::Page` in `go_fix`; the Pipelines tool window — #257, `crates/requests/src/pipelines.rs`, in
+  (Overview says the pipeline once, in a line of its facts — `Failed at lint`, `3 jobs` —, its jobs only in the window; it and Merge's menu open the Pipelines window, ⌘-clicked the host's page, `Fix::Page` in `go_fix`; the Pipelines tool window — #257, `crates/requests/src/pipelines.rs`, in
   Branches and Merge requests on a page, ⌘K "Show or hide the Pipelines window" — lists the branch's runs on screen,
   a request's source branch or a branch's own (`RunsHost`, `Workspace::runs_branch`), newest first, the newest open to
   its jobs by stage, with Run pipeline (GitHub: each workflow whose file takes `workflow_dispatch`), retry, cancel, a

@@ -198,7 +198,10 @@ impl Workspace {
             requests.read_preview(&m, cx);
         }
         if let Some(m) = self.find_request(iid, cx) {
-            let (label, detail) = (m.title.clone(), super::words::number(iid));
+            let (label, detail) = (
+                artoo_core::emoji::shown(&m.title),
+                super::words::number(iid),
+            );
             self.remember_place(super::recents::Key::Request(iid), label, detail);
         }
         if let Some(branches) = self.branches() {

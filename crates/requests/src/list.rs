@@ -1378,8 +1378,10 @@ fn row(
     tip.extend(turn.as_ref().map(|t| t.words(mine)));
     tip.push(format!("updated {}", hover::full_date(m.updated)));
     let title_cut = hover::WasCut::default();
-    let mut lines: Vec<(Option<hover::WasCut>, SharedString)> =
-        vec![(Some(title_cut.clone()), m.title.clone().into())];
+    let mut lines: Vec<(Option<hover::WasCut>, SharedString)> = vec![(
+        Some(title_cut.clone()),
+        artoo_core::emoji::shown(&m.title).into(),
+    )];
     lines.extend(tip.into_iter().map(|line| (None, line.into())));
     let glyph = |id: &'static str, name: &'static str, color, said: String| {
         div()
@@ -1999,7 +2001,7 @@ fn reach_words(error: &str) -> (&'static str, String, String) {
 /// reads them), as the row's tag says it.
 fn shown_title(m: &Mr) -> String {
     if !m.draft {
-        return m.title.clone();
+        return artoo_core::emoji::shown(&m.title);
     }
     let mut rest = m.title.trim_start();
     while let Some(p) = ["draft:", "[draft]", "(draft)", "wip:", "[wip]"]
@@ -2011,7 +2013,7 @@ fn shown_title(m: &Mr) -> String {
     {
         rest = rest[p.len()..].trim_start();
     }
-    rest.to_owned()
+    artoo_core::emoji::shown(rest)
 }
 
 #[cfg(test)]

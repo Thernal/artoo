@@ -385,7 +385,8 @@ fn path(route: &Route, drawing: &Drawing, services: &Services, cx: &App) -> Opti
         let requests = services.get::<Rc<dyn Requests>>();
         let request = requests.as_ref().and_then(|r| {
             let (number, _) = r.of_branch(&list[ix], cx)?;
-            r.find(number, cx).map(|m| (m.iid, m.title))
+            r.find(number, cx)
+                .map(|m| (m.iid, artoo_core::emoji::shown(&m.title)))
         });
         branches.branch_card(ix, request, cx).map(NameHover::Card)
     };

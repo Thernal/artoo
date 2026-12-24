@@ -73,7 +73,8 @@ impl Render for CommitOverview {
                     .trim()
                     .to_owned()
             })
-            .filter(|b| !b.is_empty());
+            .filter(|b| !b.is_empty())
+            .map(|b| artoo_core::emoji::shown(&b));
         let selecting = frame.selecting(cx);
         let cx: &App = cx;
         let text = |key: String, text: &str| {
@@ -97,7 +98,7 @@ impl Render for CommitOverview {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(text(
                         format!("commit-summary-{}", commit.id),
-                        &commit.summary,
+                        &artoo_core::emoji::shown(&commit.summary),
                     )),
             )
             .child(

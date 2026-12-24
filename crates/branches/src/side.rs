@@ -291,7 +291,7 @@ pub fn commit_row(
                 )
         })
         // Its card on a long hover; F1 opens its whole message (#184).
-        .row_whole(selected, commit.message.trim().to_owned())
+        .row_whole(selected, artoo_core::emoji::shown(commit.message.trim()))
         .h(px(crate::panel::COMMIT_ROW))
         .flex_col()
         .items_start()
@@ -313,7 +313,7 @@ pub fn commit_row(
                         .when(!selected && !picked, |s| s.text_color(theme::body()))
                         .cut_in_tip()
                         .child(summary_text(
-                            commit.summary.clone().into(),
+                            artoo_core::emoji::shown(&commit.summary).into(),
                             h.find.query.words(),
                         )),
                 )
@@ -475,7 +475,7 @@ pub fn compare_row(
                         .when(on, |s| s.font_weight(FontWeight::MEDIUM))
                         .when(!on, |s| s.text_color(theme::body()))
                         .cut_in_tip()
-                        .child(info.summary.clone()),
+                        .child(artoo_core::emoji::shown(&info.summary)),
                 )
                 .child(
                     format::time_cell(info.time)

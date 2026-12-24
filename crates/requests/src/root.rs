@@ -330,7 +330,10 @@ fn row(item: &Route, services: &Services, cx: &App) -> Option<ItemRow> {
     let number = RequestRoute::from_route(item)?.number;
     let requests = services.get::<Rc<dyn artoo_requests_api::Requests>>();
     let m = requests.as_ref().and_then(|r| r.find(number, cx));
-    let title = m.as_ref().map(|m| m.title.clone()).unwrap_or_default();
+    let title = m
+        .as_ref()
+        .map(|m| artoo_core::emoji::shown(&m.title))
+        .unwrap_or_default();
     // One merged or closed since stays here, saying so, until closed (#114).
     let state = (m.as_ref())
         .map(|m| m.state)
@@ -399,7 +402,9 @@ fn path(
         mono: false,
         hover: tip(number),
         count: None,
-        title: requests.find(number).map(|m| m.title.clone()),
+        title: requests
+            .find(number)
+            .map(|m| artoo_core::emoji::shown(&m.title)),
     };
     let (up, name, mono, hover) = match route.kind.as_str() {
         RequestRoute::KIND => {

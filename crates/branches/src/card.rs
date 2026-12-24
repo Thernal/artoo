@@ -145,7 +145,7 @@ impl CommitCard {
             .skip(1)
             .skip_while(|l| l.trim().is_empty())
             .take(4)
-            .map(str::to_owned)
+            .map(artoo_core::emoji::shown)
             .collect();
         let sha = c.id.to_string();
         let url = self.url.clone();
@@ -179,7 +179,10 @@ impl CommitCard {
                             .on_click(move |_: &ClickEvent, _, cx| cx.open_url(&url))
                     })),
             )
-            .child(card_title("card-message", c.summary.clone()))
+            .child(card_title(
+                "card-message",
+                artoo_core::emoji::shown(&c.summary),
+            ))
             .children(
                 (!body.is_empty())
                     .then(|| quiet().children(body.into_iter().map(|l| div().child(l)))),
@@ -310,17 +313,21 @@ impl BranchCard {
                     .map(|r| div().text_color(theme::accent_text()).child(r)),
             )
             .children(self.last.as_ref().map(|c| {
-                div().flex().flex_col().child(c.summary.clone()).child(
-                    div()
-                        .text_size(px(11.))
-                        .text_color(theme::faint())
-                        .child(format!(
-                            "{} · {} · {}",
-                            format::short(c.id),
-                            c.author,
-                            full_date(c.time)
-                        )),
-                )
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(artoo_core::emoji::shown(&c.summary))
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(theme::faint())
+                            .child(format!(
+                                "{} · {} · {}",
+                                format::short(c.id),
+                                c.author,
+                                full_date(c.time)
+                            )),
+                    )
             }))
     }
 }

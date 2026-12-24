@@ -187,7 +187,11 @@ fn stamp_of(root: &std::path::Path, rev: Option<Oid>) -> Option<(String, String,
         None => repo.resolve("HEAD").ok()?,
     };
     let commit = repo.commit(id).ok()?;
-    Some((format::short(id), commit.summary, commit.time))
+    Some((
+        format::short(id),
+        artoo_core::emoji::shown(&commit.summary),
+        commit.time,
+    ))
 }
 
 /// What the bar then says: the last commit that touched `path` at the revision (HEAD for the working tree).
@@ -202,7 +206,11 @@ fn own_stamp_of(
         None => repo.resolve("HEAD").ok()?,
     };
     let commit = repo.last_commit_of(at, path)?;
-    Some((format::short(commit.id), commit.summary, commit.time))
+    Some((
+        format::short(commit.id),
+        artoo_core::emoji::shown(&commit.summary),
+        commit.time,
+    ))
 }
 
 impl Review {

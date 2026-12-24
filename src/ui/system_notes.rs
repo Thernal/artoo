@@ -163,7 +163,11 @@ impl Workspace {
         for n in fresh {
             let toast = artoo_shell_api::Toast::new(n.says.clone())
                 .kind(n.kind)
-                .about(format!("{} {}", super::words::number(n.iid), n.title))
+                .about(format!(
+                    "{} {}",
+                    super::words::number(n.iid),
+                    artoo_core::emoji::shown(&n.title)
+                ))
                 .button("Open", OpenNotice { key: n.key.clone() });
             self.show_notice_toast(toast, cx);
         }
@@ -187,7 +191,7 @@ impl Workspace {
         }
         for n in fresh {
             let title = format!("{} · {}", n.says, super::words::number(n.iid));
-            let body = format!("{}\n{project}", n.title);
+            let body = format!("{}\n{project}", artoo_core::emoji::shown(&n.title));
             self.notify_system(n.key.clone(), title, body, Open::Notice(n.key.clone()), cx);
         }
     }

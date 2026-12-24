@@ -629,9 +629,12 @@ fn done_list(
                                     .child(artoo_ui_kit::words::number(iid)),
                             )
                             .child(
-                                artoo_ui_kit::hover::cut(("inbox-done-title", n), d.title.clone())
-                                    .min_w_0()
-                                    .font_weight(FontWeight::MEDIUM),
+                                artoo_ui_kit::hover::cut(
+                                    ("inbox-done-title", n),
+                                    artoo_core::emoji::shown(&d.title),
+                                )
+                                .min_w_0()
+                                .font_weight(FontWeight::MEDIUM),
                             ),
                     )
                     .child(

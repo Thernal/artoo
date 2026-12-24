@@ -1066,8 +1066,8 @@ fn branch_preview(
     // seldom changes, read whole, never cut (the owner, 2026-12-22).
     if let Some(f) = fact {
         let message = match f.message.is_empty() {
-            true => f.summary.clone(),
-            false => f.message.clone(),
+            true => artoo_core::emoji::shown(&f.summary),
+            false => artoo_core::emoji::shown(&f.message),
         };
         rows.push(fact_row(
             "Last commit",

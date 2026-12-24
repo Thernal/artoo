@@ -106,7 +106,12 @@ fn find_commits(ask: Ask, branches: &dyn Branches, cx: &App) -> Vec<Find> {
             let at = branches.commit_of(c.id, cx)?;
             let open = Opens::Route(branches.route_of(Selection::Commit(at), cx)?);
             let detail = format!("{} · {}", format::short(c.id), c.author);
-            Some(Find::new(group, c.summary.clone(), detail, open))
+            Some(Find::new(
+                group,
+                artoo_core::emoji::shown(&c.summary),
+                detail,
+                open,
+            ))
         })
         .collect()
 }

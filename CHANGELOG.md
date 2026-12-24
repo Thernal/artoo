@@ -6,6 +6,8 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **A request's pipeline is one line on its Overview**, how it went and of how many jobs; its jobs are in the Pipelines window, a click away.
+- **`:art:` and the like show as 🎨** in the titles of requests and in commit messages too, as they do in comments.
 - **An archived chat's comments leave the count** on the Agents icon; taken out of the archive, they are counted again.
 - **A comment with your agent is a comment like any other.** Under its line, in the Inbox and in the Agents window it is
   the same card as a merge request's discussion: everything said in its order, Reply… at its foot that grows into the

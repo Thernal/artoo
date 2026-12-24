@@ -31,11 +31,15 @@ impl CompareCommits {
         Some(match self.picked {
             // One commit alone: its subject, as the comparison's Changes tab folds it (Design round 89).
             Some((newest, oldest)) if newest == oldest && newest < list.len() => {
-                list[newest].summary.clone()
+                artoo_core::emoji::shown(&list[newest].summary)
             }
             Some((newest, oldest)) => format!("{} of {}", oldest - newest + 1, list.len()),
-            None if list.len() > 1 => format!("{} +{}", list[0].summary, list.len() - 1),
-            None => list[0].summary.clone(),
+            None if list.len() > 1 => format!(
+                "{} +{}",
+                artoo_core::emoji::shown(&list[0].summary),
+                list.len() - 1
+            ),
+            None => artoo_core::emoji::shown(&list[0].summary),
         })
     }
 
@@ -111,9 +115,9 @@ impl History {
             .compare_of(route)
             .filter(|_| self.selection == Selection::None)?;
         match c.picked? {
-            (newest, oldest) if newest == oldest => {
-                Some(c.list.as_ref()?.get(newest)?.summary.clone())
-            }
+            (newest, oldest) if newest == oldest => Some(artoo_core::emoji::shown(
+                &c.list.as_ref()?.get(newest)?.summary,
+            )),
             _ => None,
         }
     }

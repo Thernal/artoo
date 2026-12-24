@@ -3839,7 +3839,11 @@ impl Workspace {
             .filter(|_| self.showing_request(cx))
             .and_then(|iid| self.find_request(iid, cx))
         {
-            return format!("{} {}", words::number(m.iid), m.title);
+            return format!(
+                "{} {}",
+                words::number(m.iid),
+                artoo_core::emoji::shown(&m.title)
+            );
         }
         let route = self.nav_page().cloned();
         self.branches()

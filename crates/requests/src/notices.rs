@@ -1163,7 +1163,11 @@ impl Requests {
             cx.notify();
             ns.dismiss(ix)
         })?;
-        let about = format!("{} {}", words::number(n.iid), n.title);
+        let about = format!(
+            "{} {}",
+            words::number(n.iid),
+            artoo_core::emoji::shown(&n.title)
+        );
         let host = n.todo.and_then(|id| Some((id, self.host(cx)?)));
         // Taken by whichever comes first: the toast gone, or the app quitting.
         let work = Rc::new(Cell::new(Some(host)));

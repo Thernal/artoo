@@ -373,12 +373,14 @@ pub fn what(diff: &Diff, history: &History, narrowed: bool, acts: &Acts) -> Opti
 /// commit's subject (`compare_title`).
 pub fn title(diff: &Diff, compare_title: Option<String>) -> String {
     match &diff.header {
-        Header::Commit(c) => c.summary.clone(),
+        Header::Commit(c) => artoo_core::emoji::shown(&c.summary),
         Header::WorkingTree { .. } => "Working tree".to_owned(),
         Header::Compare { base, head, .. } => {
             compare_title.unwrap_or_else(|| format!("{} … {}", base.0, head.0))
         }
-        Header::Interdiff { new, .. } => format!("Interdiff · {}", new.summary),
+        Header::Interdiff { new, .. } => {
+            format!("Interdiff · {}", artoo_core::emoji::shown(&new.summary))
+        }
         Header::Versions { from, to, .. } => format!("v{} → v{}", from.number, to.number),
     }
 }
@@ -441,7 +443,8 @@ fn summary(diff: &Diff, look: &HeadLook, text: Selectable, acts: &Acts) -> gpui:
                         .trim()
                         .to_owned()
                 })
-                .filter(|b| !b.is_empty());
+                .filter(|b| !b.is_empty())
+                .map(|b| artoo_core::emoji::shown(&b));
             let (full, short) = (commit.id.to_string(), format::short(commit.id));
             header
                 // A long hover: the whole id, who and when in full, the message when it is
@@ -465,7 +468,7 @@ fn summary(diff: &Diff, look: &HeadLook, text: Selectable, acts: &Acts) -> gpui:
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(text(
                             format!("commit-summary-{}", commit.id),
-                            &commit.summary,
+                            &artoo_core::emoji::shown(&commit.summary),
                         ))
                         .tip(tip.join("\n"))
                 })
@@ -698,7 +701,10 @@ fn summary(diff: &Diff, look: &HeadLook, text: Selectable, acts: &Acts) -> gpui:
                         div()
                             .text_size(px(15.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(format!("Interdiff · {}", new.summary)),
+                            .child(format!(
+                                "Interdiff · {}",
+                                artoo_core::emoji::shown(&new.summary)
+                            )),
                     ),
             )
             .child(

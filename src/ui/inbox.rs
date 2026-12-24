@@ -884,7 +884,7 @@ impl Workspace {
             .find(|m| m.source == branch)
             .map(|m| About {
                 number: m.iid,
-                title: m.title,
+                title: artoo_core::emoji::shown(&m.title),
                 author: m.author,
             })
     }

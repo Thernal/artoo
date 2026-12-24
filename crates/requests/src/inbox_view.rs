@@ -1006,7 +1006,11 @@ pub fn notice_row(
         id: ("inbox-row", ix).into(),
         key: &n.key,
         lead: lead(face, badge, ROW_FACE),
-        title: format!("{} {}", words::number(n.iid), n.title),
+        title: format!(
+            "{} {}",
+            words::number(n.iid),
+            artoo_core::emoji::shown(&n.title)
+        ),
         at: n.created,
         gist,
         tip,
@@ -1758,7 +1762,7 @@ pub fn notice_head(n: &Notice, ix: usize, on: &OnInbox) -> AnyElement {
                 }),
         )
         .child(
-            hover::cut("inbox-head-title", n.title.clone())
+            hover::cut("inbox-head-title", artoo_core::emoji::shown(&n.title))
                 .flex_1()
                 .min_w_0()
                 .font_weight(FontWeight::MEDIUM)

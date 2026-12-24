@@ -86,7 +86,7 @@ impl Workspace {
                 self.remember_at(key, name, file_detail(&owner, line), owner, line);
             } else if let Some(iid) = place.strip_prefix("request:").and_then(|i| i.parse().ok()) {
                 if let Some(m) = self.find_request(iid, cx) {
-                    let label = m.title.clone();
+                    let label = artoo_core::emoji::shown(&m.title);
                     self.remember_place(Key::Request(iid), label, super::words::number(iid));
                 }
             } else if let Some((sha, summary)) = place

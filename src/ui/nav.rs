@@ -1339,7 +1339,7 @@ impl Workspace {
     pub(super) fn remember_commit(&mut self, commit: &artoo_core::git::CommitInfo) {
         self.remember_place(
             recents::Key::Commit(commit.id),
-            commit.summary.clone(),
+            artoo_core::emoji::shown(&commit.summary),
             format!("commit {}", format::short(commit.id)),
         );
     }

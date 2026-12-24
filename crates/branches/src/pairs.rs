@@ -49,7 +49,7 @@ pub fn pairs(diff: &Diff, on: OnPair) -> impl IntoElement {
                         .new
                         .as_ref()
                         .or(p.old.as_ref())
-                        .map(|c| c.summary.clone())
+                        .map(|c| artoo_core::emoji::shown(&c.summary))
                         .unwrap_or_default();
                     let moved = match p.moved {
                         0 => String::new(),

@@ -435,8 +435,11 @@ impl Requests {
                     None => format!("removed it in v{}", s.version),
                 };
                 // The commit on a line of its own, whole: the heading is never cut (the owner, 2026-11-27).
-                let commit = (!s.sha.is_empty())
-                    .then(|| format!("{} {}", s.sha, s.summary).trim_end().to_owned());
+                let commit = (!s.sha.is_empty()).then(|| {
+                    format!("{} {}", s.sha, artoo_core::emoji::shown(&s.summary))
+                        .trim_end()
+                        .to_owned()
+                });
                 on_line(discussion::change_note(
                     format!("outdated-{ix}-{tag}"),
                     if s.who.is_empty() {

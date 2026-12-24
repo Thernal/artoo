@@ -1419,7 +1419,11 @@ impl artoo_requests_api::Requests for Handle {
                 let n = notices.read(cx).list.get(ix)?;
                 (
                     n.key.clone(),
-                    format!("{} {}", artoo_ui_kit::words::number(n.iid), n.title),
+                    format!(
+                        "{} {}",
+                        artoo_ui_kit::words::number(n.iid),
+                        artoo_core::emoji::shown(&n.title)
+                    ),
                 )
             }
             InboxRow::Agent(id) => {

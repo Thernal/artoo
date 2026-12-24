@@ -51,7 +51,7 @@ fn items(notices: &Notices, answers: Answers, parts: &[Listed], cx: &App) -> Vec
                 "{}\n{} {}\n{}",
                 n.says(),
                 artoo_ui_kit::words::number(n.iid),
-                n.title,
+                artoo_core::emoji::shown(&n.title),
                 n.text
             ),
         })
@@ -107,7 +107,11 @@ pub fn listed_for(
             kind: n.kind.id(),
             key: elsewhere_key(tab, &n.key),
             says: n.says(),
-            about: format!("{} {}", artoo_ui_kit::words::number(n.iid), n.title),
+            about: format!(
+                "{} {}",
+                artoo_ui_kit::words::number(n.iid),
+                artoo_core::emoji::shown(&n.title)
+            ),
             text: n.text.clone(),
             at: n.created,
             tag: artoo_ui_kit::words::number(n.iid),

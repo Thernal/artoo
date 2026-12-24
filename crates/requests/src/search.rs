@@ -62,7 +62,11 @@ fn find(ask: Ask, services: &Services, cx: &App) -> Vec<Find> {
         .take(60)
         .map(|m| {
             let open = Opens::Route(RequestRoute { number: m.iid }.route());
-            let label = format!("{} {}", words::number(m.iid), m.title);
+            let label = format!(
+                "{} {}",
+                words::number(m.iid),
+                artoo_core::emoji::shown(&m.title)
+            );
             // By a key, what the request is to the issue in place of its author: Design's `closes it`.
             match key {
                 Some(key) => {

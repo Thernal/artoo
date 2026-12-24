@@ -145,7 +145,10 @@ impl Render for Card {
         motion::appear(
             card_frame()
                 .child(head)
-                .child(card_title("request-card-title", m.title.clone()))
+                .child(card_title(
+                    "request-card-title",
+                    artoo_core::emoji::shown(&m.title),
+                ))
                 .child(who)
                 .child(branches)
                 .children(foot),

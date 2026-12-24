@@ -169,7 +169,7 @@ impl Requests {
             true => (props, None),
             false => (None, props),
         };
-        let head = self.overview_head(m, title, edit, &look.facts, &look.show);
+        let head = self.overview_head(m, title, edit, &look.facts);
         // The description bare, at the reading size, its pencil at its corner while it is yours to edit: under the
         // pointer a box round it and the pencil lit.
         let edits = can_edit && !editing && !loading;
@@ -253,15 +253,8 @@ impl Requests {
     }
 
     /// Overview's head (Design round 86): the title; whose it is, how many commits, from where into what; then its
-    /// facts as pills — its state, the pipeline, the approvals, the files you viewed, the version.
-    fn overview_head(
-        &self,
-        m: &Mr,
-        title: Title,
-        edit: Option<Acts>,
-        facts: &Facts,
-        show: &Acts,
-    ) -> Div {
+    /// facts as pills — its state, the approvals, the files you viewed, the version.
+    fn overview_head(&self, m: &Mr, title: Title, edit: Option<Acts>, facts: &Facts) -> Div {
         let mine = self.login.as_deref().is_some_and(|me| me == m.author_login);
         let author = if mine { "You" } else { m.author.as_str() };
         let commits = self.size_of(m.iid).map_or(facts.commits, |size| size.3);
@@ -317,31 +310,6 @@ impl Requests {
             .items_center()
             .gap(px(6.))
             .child(state_pill(m, edit.clone()));
-        if let Some(p) = &self.pipeline {
-            // Running is a ring, quiet: its jobs say how far it is.
-            let (icon, color) = match p.status.as_str() {
-                "running" => ("loader", theme::muted()),
-                _ => pipeline_icon(p),
-            };
-            let (_, said, _) = pipeline_word(p);
-            let failed = p.status == "failed";
-            let url = p.url.clone();
-            pills = pills.child(
-                pill("overview-pipeline")
-                    .when(failed, |s| s.text_color(theme::removed()))
-                    .child(glyph(icon, color))
-                    .child(pipeline_pill_word(p))
-                    .when(!url.is_empty(), |s| {
-                        s.cursor_pointer().on_click(to_runs(url, show))
-                    })
-                    .tip(match &p.progress {
-                        Some(g) if p.status == "running" => {
-                            format!("Pipeline {said} \u{b7} {} of {}", g.done, g.total)
-                        }
-                        _ => format!("Pipeline {said}"),
-                    }),
-            );
-        }
         if let Some(a) = &self.approvals {
             let words = if a.required > 0 {
                 let done = a.required - a.left.min(a.required);
@@ -457,7 +425,7 @@ impl Requests {
             .collect()
     }
 
-    /// Overview's facts (Design round 86): who reviews and where each stands, the pipeline's jobs, the labels, the
+    /// Overview's facts (Design round 86): who reviews and where each stands, the pipeline in a line, the labels, the
     /// milestone and the size, each a section under a small head. `beside`: a column 300 px wide behind a rule at the
     /// page's right; else a band under the head, its sections side by side.
     fn overview_props(
@@ -541,71 +509,35 @@ impl Requests {
                 .filter(|(iid, _)| *iid == m.iid)
                 .map(|(_, jobs)| jobs.as_slice())
                 .unwrap_or_default();
-            let row = |id: (&'static str, usize),
-                       status: &str,
-                       name: String,
-                       url: String,
-                       took: Option<u64>| {
-                // A job skipped is a dash, as Design draws it beside the others.
-                let (icon, color) = match status {
-                    "skipped" => ("minus", theme::faint()),
-                    "running" => ("loader", theme::warning()),
-                    "pending" | "created" | "waiting_for_resource" | "preparing" | "scheduled" => {
-                        ("minus", theme::faint())
-                    }
-                    _ => crate::pipelines::status_icon(status),
-                };
-                let word = match crate::pipelines::status_word(status) {
-                    "pending" => "waiting",
-                    word => word,
-                };
-                let quiet = matches!(word, "skipped" | "canceled" | "waiting" | "manual");
-                let said = match took {
-                    Some(took) if took > 0 => {
-                        format!("{word} \u{b7} {}", crate::pipelines::took(took))
-                    }
-                    _ => word.to_owned(),
-                };
+            // One line (the owner, 2026-12-24): how it went and of how many jobs; the jobs are the Pipelines window's,
+            // which a click opens.
+            let (icon, color) = match p.status.as_str() {
+                "running" => ("loader", theme::warning()),
+                _ => pipeline_icon(p),
+            };
+            let of = match (&p.progress, jobs.len()) {
+                (Some(g), _) if p.status == "running" => format!("{} of {}", g.done, g.total),
+                (_, 0) => String::new(),
+                (_, n) => plural(n, "job"),
+            };
+            let url = p.url.clone();
+            let body = div().child(
                 line()
-                    .id(id)
+                    .id("overview-run")
                     .child(
                         icons::icon(icon)
                             .flex_none()
                             .size(px(14.))
                             .text_color(color),
                     )
-                    .child(
-                        hover::cut(id, name)
-                            .min_w_0()
-                            .when(quiet, |s| s.text_color(theme::muted())),
-                    )
-                    .child(end(said, theme::muted()))
+                    .child(hover::cut("overview-run-word", run_word(p)).min_w_0())
+                    .child(end(of, theme::muted()))
                     .when(!url.is_empty(), |s| {
-                        s.cursor_pointer().on_click(to_runs(url, show))
-                    })
-            };
-            let body = match jobs {
-                [] => div().child(row(
-                    ("overview-run", 0),
-                    &p.status,
-                    "Pipeline".to_owned(),
-                    p.url.clone(),
-                    None,
-                )),
-                jobs => div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(6.))
-                    .children(jobs.iter().enumerate().map(|(ix, j)| {
-                        row(
-                            ("overview-job", ix),
-                            &j.status,
-                            j.name.clone(),
-                            j.url.clone(),
-                            j.took,
-                        )
-                    })),
-            };
+                        s.cursor_pointer()
+                            .on_click(to_runs(url, show))
+                            .tip("Show its jobs")
+                    }),
+            );
             sections.push(section("Pipeline", body));
         }
         if !d.labels.is_empty() {
@@ -695,7 +627,11 @@ impl Requests {
     pub fn request_tip(&self, iid: u64) -> Option<String> {
         let m = self.find(iid)?;
         let mut lines = vec![
-            format!("{} {}", words::number(iid), m.title),
+            format!(
+                "{} {}",
+                words::number(iid),
+                artoo_core::emoji::shown(&m.title)
+            ),
             format!("{} wants to merge {} → {}", m.author, m.source, m.target),
         ];
         let mut facts = Vec::new();
@@ -761,6 +697,16 @@ pub(crate) fn pipeline_pill_word(p: &artoo_hosts_api::Pipeline) -> String {
         "success" => "Pipeline passed".to_owned(),
         "running" => "Pipeline running".to_owned(),
         _ => capital(&pipeline_word(p).1),
+    }
+}
+
+/// The same under a head that says Pipeline already: `Passed`, `Failed at lint +1`.
+fn run_word(p: &artoo_hosts_api::Pipeline) -> String {
+    match (p.status.as_str(), p.failed.len()) {
+        ("success", _) => "Passed".to_owned(),
+        ("running", _) => "Running".to_owned(),
+        ("failed", n) if n > 1 => format!("{} +{}", pipeline_pill_word(p), n - 1),
+        _ => pipeline_pill_word(p),
     }
 }
 

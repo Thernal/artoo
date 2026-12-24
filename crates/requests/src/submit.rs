@@ -229,7 +229,10 @@ impl Requests {
     ) -> Option<(gpui::Stateful<gpui::Div>, gpui::Div)> {
         let s = self.submitting.as_ref()?;
         let iid = self.current?;
-        let title = self.find(iid).map(|m| m.title.clone()).unwrap_or_default();
+        let title = self
+            .find(iid)
+            .map(|m| artoo_core::emoji::shown(&m.title))
+            .unwrap_or_default();
         // What Approve does to the approvals: "1 / 2 → 2 / 2" where rules count them.
         let approve = match &self.approvals {
             Some(a) if a.mine => "approved already".to_owned(),

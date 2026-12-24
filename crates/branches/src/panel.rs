@@ -527,7 +527,7 @@ impl History {
             _ => self.commits.first(),
         };
         // Folded, its head says the commit on the page and nothing else (Design round 72, B3).
-        let summary = first.map(|c| c.summary.clone());
+        let summary = first.map(|c| artoo_core::emoji::shown(&c.summary));
         // The branch checked out: its page is the Working tree already, its commits as tall as their rows (#209).
         let checked_out = self.checked_out().is_some();
         let mut end: Vec<AnyElement> = Vec::new();

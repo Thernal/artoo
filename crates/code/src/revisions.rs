@@ -123,7 +123,10 @@ fn finds(code: &WeakEntity<CodeSpace>, text: &str, cx: &App) -> Vec<Find> {
         && !out.iter().any(|f| f.label == text)
         && let Ok(id) = repo.resolve(text)
     {
-        let summary = repo.commit(id).map(|c| c.summary).unwrap_or_default();
+        let summary = repo
+            .commit(id)
+            .map(|c| artoo_core::emoji::shown(&c.summary))
+            .unwrap_or_default();
         let short = format::short(id);
         out.push(read_at(
             "Commit".to_owned(),

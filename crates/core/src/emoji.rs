@@ -119,6 +119,11 @@ pub fn shortcodes(text: &str) -> std::borrow::Cow<'_, str> {
     out.into()
 }
 
+/// A title or a commit's message as it is shown: its `:name:`s as emoji. What is edited, copied or sent keeps the words.
+pub fn shown(text: &str) -> String {
+    shortcodes(text).into_owned()
+}
+
 /// Whether `name` could be a reaction GitLab has that this list does not (a custom one, or one
 /// newer): the letters, digits and `_ - +` GitLab's names are made of.
 pub fn could_be_name(name: &str) -> bool {
@@ -172,5 +177,11 @@ mod tests {
         assert_eq!(github_name("thumbsup"), Some("+1"));
         assert_eq!(from_github("HOORAY"), Some("tada"));
         assert_eq!(github_name("bug"), None);
+    }
+
+    #[test]
+    fn a_title_shows_its_names_as_emoji() {
+        assert_eq!(shown(":art: Tidy the README"), "🎨 Tidy the README");
+        assert_eq!(shown("fix: a:b, :nope:"), "fix: a:b, :nope:");
     }
 }

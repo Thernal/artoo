@@ -80,9 +80,12 @@ pub fn done(requests: Entity<Requests>, services: Rc<Services>) -> Piece {
                 files,
                 request: Some(iid),
                 submit: (pending > 0 || may_approve).then_some(pending),
-                next: next
-                    .as_ref()
-                    .map(|m| (format!("Next: !{} {}", m.iid, m.title), "⌥↓")),
+                next: next.as_ref().map(|m| {
+                    (
+                        format!("Next: !{} {}", m.iid, artoo_core::emoji::shown(&m.title)),
+                        "⌥↓",
+                    )
+                }),
             };
             let next = next.map(|m| m.iid);
             Some(render_done_card(

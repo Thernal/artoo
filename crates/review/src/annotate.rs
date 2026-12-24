@@ -52,7 +52,7 @@ pub fn blame_text(lines: &[Option<BlameLine>], line: u32) -> SharedString {
     match line.checked_sub(1).and_then(|i| lines.get(i as usize)) {
         Some(Some(b)) => format!(
             "{}\n{} · {} · {}",
-            b.summary,
+            artoo_core::emoji::shown(&b.summary),
             format::short(b.id),
             b.author,
             artoo_ui_kit::hover::full_date(b.time)
@@ -252,7 +252,7 @@ impl Review {
                     }),
                     tip: SharedString::from(format!(
                         "{} · {} · {} · {}\nclick to open the commit",
-                        line.summary,
+                        artoo_core::emoji::shown(&line.summary),
                         format::short(line.id),
                         line.author,
                         format::ago(line.time)
