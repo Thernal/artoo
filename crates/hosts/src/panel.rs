@@ -1854,12 +1854,17 @@ fn input(fields: &Fields) -> Input {
     }
 }
 
-/// Settings → Accounts' field (Add an account, a project's own token) as the tab's input.
-fn account_input(accounts: gpui::WeakEntity<Accounts>) -> Input {
-    let (open, key, left) = (accounts.clone(), accounts.clone(), accounts);
+/// Settings → Accounts' field (Add an account, a project's own token) as the tab's input. Whether it is open is noted
+/// each time the accounts change: the tab asks it also while they draw (`Frame::typing`), when they cannot be read.
+fn account_input(accounts: &Entity<Accounts>, cx: &mut App) -> Input {
+    let open = Rc::new(Cell::new(accounts.read(cx).is_typing()));
+    let noted = open.clone();
+    cx.observe(accounts, move |a, cx| noted.set(a.read(cx).is_typing()))
+        .detach();
+    let (key, left) = (accounts.downgrade(), accounts.downgrade());
     Input {
         id: crate::accounts::INPUT,
-        open: Rc::new(move |cx| open.upgrade().is_some_and(|a| a.read(cx).is_typing())),
+        open: Rc::new(move |_| open.get()),
         key: Rc::new(move |event, _, cx| {
             key.update(cx, |a, cx| a.key(&event.keystroke, cx))
                 .unwrap_or(Typed::Leave)
@@ -1890,7 +1895,7 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, cx: &mut App) -> artoo_shell_api::Part
         .set::<Rc<dyn Connect>>(Rc::new(Handle(panel.clone(), fields.clone())));
     let accounts = cx.new(|_| Accounts::new(frame.clone(), panel.clone(), fields.clone()));
     let make = panel.downgrade();
-    let typed = accounts.downgrade();
+    let account_input = account_input(&accounts, cx);
     let (open, pick, read) = (
         accounts.downgrade(),
         accounts.downgrade(),
@@ -1910,7 +1915,7 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, cx: &mut App) -> artoo_shell_api::Part
                 read.update(cx, |a, cx| a.read_again(cx)).ok();
             }),
         ],
-        inputs: vec![input(&fields), account_input(typed)],
+        inputs: vec![input(&fields), account_input],
         snapshots: vec![
             (
                 "ssh-make",
