@@ -420,6 +420,13 @@ impl History {
             .flex()
             .flex_col()
             .child(head)
+            // What came on the branch while it is read, as beside the main line's commits.
+            .children(
+                (!versions)
+                    .then(|| self.pill(acts))
+                    .flatten()
+                    .map(|pill| pill.mt(px(6.)).mb(px(0.))),
+            )
             .child(if flat {
                 let (acts, n) = (acts.clone(), self.commits.len());
                 let list = gpui::uniform_list(

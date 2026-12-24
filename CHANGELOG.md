@@ -10,6 +10,8 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **`:art:` and the like show as 🎨** in the titles of requests and in commit messages too, as they do in comments.
 - **An archived chat's comments leave the count** on the Agents icon; taken out of the archive, they are counted again.
 - **Add an account no longer closes Artoo**, nor does a project's own token: the field in Settings → Accounts opens again.
+- **New commits on a branch say so on its Commits page**, too: a line over them, and a click shows them. They waited unsaid
+  there until ⌘R.
 - **A link's card stays with its link**: clicked before its card came, the page it opens is not covered by it.
 - **A comment with your agent is a comment like any other.** Under its line, in the Inbox and in the Agents window it is
   the same card as a merge request's discussion: everything said in its order, Reply… at its foot that grows into the
