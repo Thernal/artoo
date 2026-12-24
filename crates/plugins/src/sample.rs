@@ -140,9 +140,8 @@ impl artoo_shell_api::issues::Tracker for Tracker {
 
 /// What the samples list, minutes ago: PagerDuty has nothing new.
 fn rows() -> Vec<Listed> {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs() as i64);
+    // The snapshot's clock (`ARTOO_SNAPSHOT_NOW`), so "9 min" reads as 9 min in a picture of any day.
+    let now = artoo_core::clock::now();
     // A person's face when the row names who it came from (`Kestrel Okafor mentioned you`).
     let row = |kind, key: &str, says: &str, about: &str, text: &str, minutes: i64| Listed {
         kind,
@@ -174,14 +173,25 @@ fn rows() -> Vec<Listed> {
             "@you is the refund fix in today's release?",
             22,
         ),
-        row(
-            "jira.assigned",
-            "PAY-412:assigned",
-            "Assigned to you",
-            "PAY-412 Refund rounds down on partial captures",
-            "",
-            30,
-        ),
+        // An issue's row as a tracker gives it whole: its id, the way to it, its facts under The issue.
+        Listed {
+            tag: "PAY-412".into(),
+            open: "Open issue".into(),
+            who: "Juniper Hale".into(),
+            facts: vec![
+                ("Status".into(), "In progress".into()),
+                ("Priority".into(), "High".into()),
+                ("Sprint".into(), "Sprint 48".into()),
+            ],
+            ..row(
+                "jira.assigned",
+                "PAY-412:assigned",
+                "Juniper Hale assigned it to you",
+                "PAY-412 Refund rounds down on partial captures",
+                "A partial capture of 10.05 refunds 10.04: the remainder is floored, not rounded half-even.",
+                30,
+            )
+        },
         row(
             "jenkins.failed",
             "payments-service#1288",

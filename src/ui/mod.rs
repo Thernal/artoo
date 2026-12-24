@@ -1158,26 +1158,6 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
             });
             wait(1500).await;
         }
-        // A state of the requests list, as `requests.html?s=<state>` (round 41), with no host asked.
-        if let Ok(state) = std::env::var("ARTOO_SNAPSHOT_FRESH") {
-            ws.update(cx, |this, cx| {
-                if let Some(requests) = this.requests_api() {
-                    if this.nav.space == spaces::INBOX {
-                        requests.force_inbox_fresh(&state, cx);
-                        cx.notify();
-                        return;
-                    }
-                    match this.shown_page() {
-                        Some(crate::ui::nav::Page::Request(_)) => {
-                            requests.force_page_fresh(&state, cx)
-                        }
-                        _ => requests.force_fresh(&state, cx),
-                    }
-                }
-                cx.notify();
-            });
-            wait(600).await;
-        }
         if let Ok(text) = std::env::var("ARTOO_SNAPSHOT_FIND") {
             ws.update(cx, |this, cx| {
                 this.start_dfind(cx);
@@ -1262,6 +1242,30 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                 }
             });
             wait(2000).await;
+        }
+        // A state of the requests list, as `requests.html?s=<state>` (round 41), with no host asked. After the request
+        // `ARTOO_SNAPSHOT_MR` opened: opening it reads its page, which would answer over the state.
+        if let Ok(state) = std::env::var("ARTOO_SNAPSHOT_FRESH") {
+            ws.update(cx, |this, cx| {
+                if let Some(requests) = this.requests_api() {
+                    if this.nav.space == spaces::INBOX {
+                        requests.force_inbox_fresh(&state, cx);
+                        cx.notify();
+                        return;
+                    }
+                    match this.shown_page() {
+                        // One the list does not have: what its page says is the list's own state.
+                        Some(crate::ui::nav::Page::Request(iid))
+                            if this.find_request(iid, cx).is_some() =>
+                        {
+                            requests.force_page_fresh(&state, cx)
+                        }
+                        _ => requests.force_fresh(&state, cx),
+                    }
+                }
+                cx.notify();
+            });
+            wait(600).await;
         }
         // Places opened lately, newest first, for ⌘E and ⌘K's Recent: `file:<path>@<request>:<line>` (a branch's file
         // without `@`), `request:<iid>`, `commit:<sha>|<summary>`, `;` between them.
