@@ -1586,7 +1586,7 @@ impl Page {
             Some(Read::Got(Detail {
                 readme: Some(text), ..
             })) => Some(markdown::body(
-                text,
+                without_own_title(text, &item.name),
                 true,
                 format!("plugin-readme-{}", item.id),
                 None,
@@ -2537,9 +2537,47 @@ impl Render for Nothing {
     }
 }
 
+/// A README without its first heading when that only names the plugin (`# Terminal`, `# Terminal — …`): the page's
+/// head says it already.
+fn without_own_title<'a>(text: &'a str, name: &str) -> &'a str {
+    let rest = text.trim_start();
+    let Some(line) = rest.lines().next() else {
+        return text;
+    };
+    let Some(title) = line.strip_prefix("# ") else {
+        return text;
+    };
+    let title = title.split(" — ").next().unwrap_or(title).trim();
+    if !title.eq_ignore_ascii_case(name.trim()) {
+        return text;
+    }
+    rest[line.len()..].trim_start()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_readme_leaves_out_the_heading_that_only_names_it() {
+        assert_eq!(
+            without_own_title("# Terminal\n\nTerminals.", "Terminal"),
+            "Terminals."
+        );
+        assert_eq!(
+            without_own_title("\n# Tasks — task management\n\nBoards.", "Tasks"),
+            "Boards."
+        );
+        assert_eq!(
+            without_own_title("# Other\n\nText.", "Tasks"),
+            "# Other\n\nText."
+        );
+        assert_eq!(
+            without_own_title("## Tasks\n\nText.", "Tasks"),
+            "## Tasks\n\nText."
+        );
+        assert_eq!(without_own_title("", "Tasks"), "");
+    }
 
     #[test]
     fn counts_are_short_and_grouped() {
