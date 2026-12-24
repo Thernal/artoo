@@ -460,12 +460,18 @@ async fn snapshot_click(window: gpui::AnyWindowHandle, at: &str, cx: &mut gpui::
     let wait = |ms| executor.timer(std::time::Duration::from_millis(ms));
     cx.update_window(window, |_, window, cx| window.draw(cx).clear(cx))
         .ok();
-    let events = [
+    let come = |x: f32| {
         gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent {
-            position,
+            position: position + gpui::point(gpui::px(x), gpui::px(0.)),
             pressed_button: None,
             modifiers: Default::default(),
-        }),
+        })
+    };
+    // It comes in two moves, as a hand's many: a press right after the pointer's first one is lost on some pages
+    // (Settings → Accounts).
+    let events = [
+        come(-1.),
+        come(0.),
         gpui::PlatformInput::MouseDown(gpui::MouseDownEvent {
             button,
             position,
