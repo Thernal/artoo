@@ -851,6 +851,18 @@ impl artoo_branches_api::Branches for Handle {
         }
     }
 
+    fn compare_changes(&self, cx: &gpui::App) -> bool {
+        self.0
+            .upgrade()
+            .is_some_and(|h| h.read(cx).sections.compare_changes)
+    }
+
+    fn set_compare_changes(&self, on: bool, cx: &mut gpui::App) {
+        if let Some(h) = self.0.upgrade() {
+            h.update(cx, |h, cx| h.turn_compare(on, cx));
+        }
+    }
+
     fn compare_count(&self, cx: &gpui::App) -> Option<usize> {
         let h = self.0.upgrade()?;
         let h = h.read(cx);

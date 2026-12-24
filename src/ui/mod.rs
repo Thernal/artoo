@@ -3299,7 +3299,7 @@ impl Workspace {
     /// The side panel's Changes is open and has the files as a zone.
     pub(super) fn files_zone(&self, cx: &App) -> bool {
         self.side_open()
-            && self.rv().changes_open(cx)
+            && (self.compare_tab(cx)).unwrap_or_else(|| self.rv().changes_open(cx))
             && self
                 .shown_diff(cx)
                 .as_ref()
@@ -3407,6 +3407,9 @@ impl Workspace {
         }
         self.zone = zones::Zone::Files;
         let keep = self.zen.is_none();
+        if self.compare_tab(cx) == Some(false) {
+            self.turn_compare(true, cx);
+        }
         self.rv().open_filter(keep, cx);
         self.take_keyboard(typing::Input::Part(artoo_review_api::FILTER_INPUT), cx);
         cx.notify();

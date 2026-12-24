@@ -649,8 +649,8 @@ pub struct ItemView(pub gpui::AnyView);
 pub struct ChangesAsk {
     /// The keyboard's mark on its title.
     pub tag: String,
-    /// Folded (`Some(true)`) or open whatever it was left, as a comparison's is, folded while its commits are open
-    /// (Design round 89, its tabs).
+    /// Folded (`Some(true)`) or open whatever it was left, with no head to fold it by: a comparison's, which its
+    /// Changes tab names, counts and opens.
     pub held: Option<bool>,
     /// A new request's: one flat list with no boxes, as Design draws it.
     pub plain: bool,

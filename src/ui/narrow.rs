@@ -210,6 +210,7 @@ impl Workspace {
                 self.set_tool(None, cx);
             }
             if let Some(zone) = zone {
+                self.turn_to(zone, cx);
                 self.set_zone(zone, cx);
             }
         }
@@ -223,7 +224,16 @@ impl Workspace {
         if self.side_folded() && !self.side_icons(cx).is_empty() {
             return self.toggle_drawer(Some(zone), cx);
         }
+        self.turn_to(zone, cx);
         self.set_zone(zone, cx)
+    }
+
+    /// A comparison's page on the tab that holds `zone`'s list, asked for by its key or its icon.
+    fn turn_to(&mut self, zone: Zone, cx: &mut Context<Self>) {
+        let changes = zone == Zone::Files;
+        if (changes || zone == Zone::Commits) && self.compare_tab(cx) == Some(!changes) {
+            self.turn_compare(changes, cx);
+        }
     }
 
     /// The drawer closes: esc, or what was picked in it is on screen.

@@ -138,20 +138,7 @@ impl Review {
         // One file's opens too, its file an item (round 72 B3).
         let one = diff.files.len() == 1;
         let folded = look.ask.held.unwrap_or(!self.changes_open);
-        // A comparison's, folded under its commits: the file the diff stands on (its Design session, 2026-12-16).
-        let at = look
-            .ask
-            .held
-            .is_some()
-            .then(|| diff.files.get(self.file))
-            .flatten();
-        let summary = if let Some(file) = at {
-            file.path()
-                .rsplit('/')
-                .next()
-                .unwrap_or_default()
-                .to_owned()
-        } else if one {
+        let summary = if one && look.ask.held.is_none() {
             diff.files[0].path().to_owned()
         } else {
             match self.review_progress() {
@@ -181,6 +168,17 @@ impl Review {
                 .child(switch("changes-list", "List", list, true))
                 .into_any_element()
         });
+        // A comparison's tab names and counts it already: its list has a line, not a head (the owner, 2026-12-24).
+        let mut files_as = files_as;
+        let line = look.ask.held.map(|_| {
+            let done = if self.all_reviewed() { " ✓" } else { "" };
+            let said = artoo_ui_kit::hover::cut("changes-said", format!("{summary}{done}"));
+            panel::line(
+                said.into_any_element(),
+                &look.ask.tag,
+                files_as.take().into_iter().collect(),
+            )
+        });
         let header = Head {
             title: format!(
                 "Changes{}{}",
@@ -206,9 +204,13 @@ impl Review {
             .on_mouse_down(MouseButton::Left, move |_: &MouseDownEvent, _, cx| {
                 press.changes(ChangesEvent::Pressed, cx)
             })
-            .child(panel::head("fold-changes", header, move |cx| {
-                fold.changes(ChangesEvent::Section, cx)
-            }))
+            .child(match line {
+                Some(line) => line.into_any_element(),
+                None => panel::head("fold-changes", header, move |cx| {
+                    fold.changes(ChangesEvent::Section, cx)
+                })
+                .into_any_element(),
+            })
             .when(rows, |s| {
                 s.child(self.render_changes(look.list, look.ask.foot, host, cx))
             });
@@ -227,7 +229,7 @@ impl Review {
         if self.diff.is_some() || self.diff_task.is_none() {
             return None;
         }
-        let folded = !self.changes_open;
+        let folded = look.ask.held.unwrap_or(!self.changes_open);
         let header = Head {
             title: format!("Changes{}", look.ask.tag),
             count: None,
@@ -242,9 +244,14 @@ impl Review {
             .flex()
             .flex_col()
             .overflow_hidden()
-            .child(panel::head("fold-changes", header, move |cx| {
-                host.changes(ChangesEvent::Section, cx)
-            }))
+            .child(match look.ask.held {
+                Some(_) => panel::line(div().into_any_element(), &look.ask.tag, Vec::new())
+                    .into_any_element(),
+                None => panel::head("fold-changes", header, move |cx| {
+                    host.changes(ChangesEvent::Section, cx)
+                })
+                .into_any_element(),
+            })
             .when(!folded, |s| {
                 s.child(
                     div()

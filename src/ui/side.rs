@@ -72,15 +72,9 @@ impl Workspace {
     /// ⌥⌘2, Changes' header: the review folds or opens it, kept as the user leaves it outside zen.
     /// A folded section gives the keyboard back to the diff as the tab is drawn.
     pub(super) fn fold_changes(&mut self, cx: &mut Context<Self>) {
-        // A comparison's Changes takes turns with its commits (Design round 89, its tabs): its head turns them.
-        if matches!(self.shown_page(), Some(super::nav::Page::Compare(..)))
-            && !self.creating(cx)
-            && let Some(b) = self.branches()
-        {
-            let to_changes = !b.commits_folded(cx);
-            b.set_commits_folded(to_changes, cx);
-            self.rv().open_changes(to_changes, true, true, cx);
-            return;
+        // A comparison's Changes is a tab beside its Commits: the key turns them over.
+        if let Some(changes) = self.compare_tab(cx) {
+            return self.turn_compare(!changes, cx);
         }
         let (open, keep) = (!self.rv().changes_open(cx), self.zen.is_none());
         self.rv().open_changes(open, keep, true, cx);

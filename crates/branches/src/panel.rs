@@ -49,6 +49,18 @@ fn key(fold: Fold) -> &'static str {
     }
 }
 
+/// The key a comparison's tab is kept under, and its turning's mark.
+const COMPARE_CHANGES: &str = "compare_changes";
+
+/// What is compared, base → head (Design round 89, B2).
+fn compare_range(c: &crate::compare::CompareCommits) -> Stateful<Div> {
+    let ((base, _), (tip, _), _) = &c.of;
+    artoo_ui_kit::hover::cut("compare-range", format!("{base} → {tip}"))
+        .min_w_0()
+        .font_family(theme::code_font())
+        .text_size(px(11.))
+}
+
 /// Section `fold`'s header (`artoo_ui_kit::panel::head`), a click on it asking `Act::Fold`.
 pub fn head(fold: Fold, h: Head, acts: &Acts) -> Stateful<Div> {
     let acts = acts.clone();
@@ -63,6 +75,8 @@ pub struct Sections {
     pub versions: bool,
     /// Commits folded to its header.
     pub commits: bool,
+    /// A comparison's page is on its Changes tab, not its Commits.
+    pub compare_changes: bool,
     motion: Marks,
     folds: Folds,
     heights: Heights,
@@ -77,6 +91,8 @@ impl Sections {
         Self {
             versions: folded(Fold::Versions),
             commits: folded(Fold::Commits),
+            compare_changes: storage::value(storage::PANEL, COMPARE_CHANGES, storage::LAYOUT)
+                .is_some_and(|v| v == "true"),
             ..Default::default()
         }
     }
@@ -188,19 +204,29 @@ impl Render for Panel {
             );
         }
 
-        // A comparison's own commits over its changes, as tall as their rows (#21).
-        if shows.compare {
+        // A comparison's Commits and Changes are its tabs, as the main line's (#208): the one it is on is the whole
+        // column, with no head to fold (the owner, 2026-12-24). A new request's pair keeps both, one over the other
+        // (Design round 71): its tabs are Request · Changes.
+        let tab =
+            (shows.compare && !creating).then(|| self.history.read(cx).sections.compare_changes);
+        if tab == Some(false) {
+            let (tag, acts) = (tag(ListZone::Commits), acts.clone());
+            let list = self
+                .history
+                .update(cx, |h, cx| h.compare_list(&tag, web, acts, cx));
+            return panel::panel(self.width, list.into_iter().collect(), 1);
+        }
+        if shows.compare && creating {
             if !sections.is_empty() {
                 sections.push(gap(false).into_any_element());
             }
             let (tag, acts) = (tag(ListZone::Commits), acts.clone());
-            sections.extend(self.history.update(cx, |h, cx| {
-                h.compare_section(&tag, web, creating, form, acts, cx)
-            }));
+            sections.extend(
+                self.history
+                    .update(cx, |h, cx| h.compare_section(&tag, web, form, acts, cx)),
+            );
         }
 
-        // A comparison's two sections take turns, as its tabs say (Design round 89): Changes folded while its commits
-        // are open. A new request's pair keeps both open (Design round 71): its tabs are Request · Changes.
         // Under the main line's commits they are the panel's foot, the commits over them taking the room (round 72, B1);
         // under its folded head, all that is left.
         let (foot, under_band) = {
@@ -211,17 +237,16 @@ impl Render for Panel {
                 shows.commits && folded,
             )
         };
-        let held = (shows.compare && !creating).then(|| !self.history.read(cx).sections.commits);
         let changes = services
             .get::<Rc<dyn artoo_review_api::Review>>()
             .zip(services.get::<Rc<dyn artoo_review_api::Host>>())
             .and_then(|(review, host)| {
                 let ask = artoo_review_api::ChangesAsk {
                     tag: tag(ListZone::Files),
-                    held,
+                    held: tab.map(|_| false),
                     plain: creating,
                     lit: !form,
-                    band: match (under_band, foot || held == Some(true)) {
+                    band: match (under_band, foot) {
                         (true, _) => Some(true),
                         (_, true) => Some(false),
                         _ => None,
@@ -233,14 +258,17 @@ impl Render for Panel {
         if let Some((changes, open)) = changes.filter(|_| !shows.no_changes) {
             if open {
                 open_lists += 1;
-            } else if held == Some(true) {
-                // Folded under its commits, at the panel's foot (Design round 89).
-                sections.push(div().flex_1().into_any_element());
-                open_lists += 1;
+            }
+            if tab.is_some() {
+                let changes = self
+                    .history
+                    .read(cx)
+                    .turned_in("compare-changes-in", changes);
+                return panel::panel(self.width, vec![changes], 1);
             }
             sections.push(gap(under_band).into_any_element());
             sections.push(changes);
-            if foot || held == Some(true) {
+            if foot {
                 // The foot stands 10 off the panel's end, less what is under its rows or its band.
                 let under = if open { 2. } else { 8. };
                 sections.push(div().flex_none().h(px(under)).into_any_element());
@@ -377,6 +405,55 @@ impl History {
         self.sections.motion.mark(id(fold));
         motion::redraw_after(cx);
         cx.notify();
+    }
+
+    /// A comparison's page turned to its Changes tab (`changes`) or its Commits, kept as the user leaves it; the list
+    /// it turns to fades in.
+    pub fn turn_compare(&mut self, changes: bool, cx: &mut Context<Self>) {
+        if self.sections.compare_changes == changes {
+            return;
+        }
+        self.sections.compare_changes = changes;
+        storage::set_value(storage::PANEL, COMPARE_CHANGES, &changes.to_string());
+        self.sections.motion.mark(COMPARE_CHANGES);
+        motion::redraw_after(cx);
+        cx.notify();
+    }
+
+    /// The list of the tab a comparison's page is on, all of the panel, fading in as the tab was turned.
+    fn turned_in(&self, id: &'static str, list: AnyElement) -> AnyElement {
+        motion::toward(
+            div().flex_1().min_h_0().flex().flex_col().child(list),
+            id,
+            true,
+            self.sections.motion.recent(COMPARE_CHANGES),
+            motion::BASE,
+            |list, v| list.opacity(v),
+        )
+    }
+
+    /// A comparison's Commits tab: its range, then its commits, the whole column; a press in it gives its list the
+    /// keyboard. `None` until they are read.
+    fn compare_list(
+        &self,
+        tag: &str,
+        web: Option<WebRemote>,
+        acts: Acts,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let range = compare_range(self.compare.as_ref()?).into_any_element();
+        let rows = self.render_compare_commits(false, true, web, acts.clone(), cx)?;
+        let list = div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .on_mouse_down(MouseButton::Left, move |_: &MouseDownEvent, _, cx| {
+                acts(Act::CommitsZone, cx)
+            })
+            .child(panel::line(range, tag, Vec::new()))
+            .child(rows);
+        Some(self.turned_in("compare-commits-in", list.into_any_element()))
     }
 
     /// The Commits section's rows are drawn: open, or folding shut a moment ago.
@@ -542,13 +619,12 @@ impl History {
         open_share(section, "commits-open", !folded).into_any_element()
     }
 
-    /// A comparison's own commits over its changes, as tall as their rows (#21), folded with Commits or open, `tag`
-    /// the keyboard's mark on its title; a press in it gives its list the keyboard. `None` until they are read.
+    /// A new request's commits over its changes, as tall as their rows (#21), folded with Commits or open, `tag` the
+    /// keyboard's mark on its title; a press in it gives its list the keyboard. `None` until they are read.
     pub fn compare_section(
         &self,
         tag: &str,
         web: Option<WebRemote>,
-        creating: bool,
         form: bool,
         acts: Acts,
         cx: &mut Context<Self>,
@@ -556,30 +632,17 @@ impl History {
         let c = self.compare.as_ref()?;
         let n = c.list.as_ref()?.len();
         let folded = self.sections.commits;
-        // Open, its head says what is compared, base → head (Design round 89, B2); folded, what it holds.
-        let ((base, _), (tip, _), _) = &c.of;
-        let range = artoo_ui_kit::hover::cut("compare-range", format!("{base} → {tip}"))
-            .min_w_0()
-            .max_w(px(240.))
-            .font_family(theme::code_font())
-            .text_size(px(11.))
-            .text_color(theme::faint())
-            .into_any_element();
+        // Its page says the two sides over its title, as its pickers: its head has no range (Design).
         let header = Head {
             title: format!("Commits{tag}"),
             count: Some(n.to_string()),
             summary: c.summary(),
-            // A new request's page says the two over its title, as its pickers: its head has no range (Design).
-            end: if folded || creating {
-                Vec::new()
-            } else {
-                vec![range]
-            },
+            end: Vec::new(),
             folded,
             opens: true,
             band: None,
         };
-        let rows = self.render_compare_commits(form, web, acts.clone(), cx);
+        let rows = self.render_compare_commits(form, false, web, acts.clone(), cx);
         let press = acts.clone();
         Some(
             div()

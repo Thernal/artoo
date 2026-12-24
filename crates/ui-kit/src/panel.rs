@@ -112,6 +112,30 @@ pub fn head(id: &'static str, h: Head, fold: impl Fn(&mut App) + 'static) -> Sta
     inside.child(band)
 }
 
+/// The line over a list a page's tab opened: what the tab does not say (`said`: a comparison's range, how far the
+/// review is), the key of `tag` (a title's, `Head`), its controls at the right. No name, no count and no fold: the tab
+/// has them. As tall as a section's header, its words on the rows' line.
+pub fn line(said: AnyElement, tag: &str, end: Vec<AnyElement>) -> Div {
+    div()
+        .flex_none()
+        .h(px(HEADER))
+        .pt(px(3.))
+        .pl(px(16.))
+        .pr(px(12.))
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .text_size(px(tokens::FONT_SIZE_SMALL))
+        .text_color(theme::muted())
+        .child(div().flex_1().min_w_0().flex().child(said))
+        .children(
+            split_key(tag)
+                .1
+                .map(|key| crate::keys::caps(&key, crate::keys::On::Plain)),
+        )
+        .children(end)
+}
+
 /// A title and the key at its end, `Commits · ⌃2` (`Ctrl+2` off a Mac): the key apart.
 fn split_key(title: &str) -> (String, Option<String>) {
     match title.rsplit_once(" · ") {

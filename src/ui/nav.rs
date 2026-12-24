@@ -970,6 +970,10 @@ impl Workspace {
             let changes = !b.main_changes(cx);
             return self.main_tab(changes, cx);
         }
+        // And a comparison's.
+        if let Some(changes) = self.compare_tab(cx) {
+            return self.turn_compare(!changes, cx);
+        }
         let (sections, Some(at)) = (self.item_sections(cx), self.page_section(cx)) else {
             return;
         };

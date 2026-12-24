@@ -210,6 +210,7 @@ impl History {
     pub fn render_compare_commits(
         &self,
         newest: bool,
+        whole: bool,
         web: Option<WebRemote>,
         acts: Acts,
         cx: &mut Context<Self>,
@@ -231,7 +232,7 @@ impl History {
             }),
         )
         .track_scroll(&self.compare_scroll);
-        Some(compare_commits(list, n))
+        Some(compare_commits(list, n, whole))
     }
 
     /// A page more of history read once this frame is drawn, unless one is on its way or none is left.
@@ -420,13 +421,17 @@ pub fn viewed_word(done: usize, total: usize) -> Option<gpui::Stateful<Div>> {
     })
 }
 
-/// A comparison's commits (#21, B): its `n` rows in `list`, at most `COMPARE_ROWS` before it scrolls, and how they
-/// are picked.
-pub fn compare_commits(list: UniformList, n: usize) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .child(list.h(px(n.min(COMPARE_ROWS) as f32 * COMPARE_ROW)))
+/// A comparison's commits (#21, B): its `n` rows in `list`, at most `COMPARE_ROWS` before it scrolls or,
+/// `whole`, all the room there is, and how they are picked.
+pub fn compare_commits(list: UniformList, n: usize, whole: bool) -> Div {
+    let rows = div().flex().flex_col();
+    if whole {
+        return rows
+            .flex_1()
+            .min_h_0()
+            .child(list.flex_1().min_h_0().pb(px(6.)));
+    }
+    rows.child(list.h(px(n.min(COMPARE_ROWS) as f32 * COMPARE_ROW)))
 }
 
 /// Commit `ix` of the comparison's commits `c`: its id, subject and age, `card` on a long hover; `lit` beside those picked.

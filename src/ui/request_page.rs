@@ -156,76 +156,54 @@ impl Workspace {
         )
     }
 
-    /// A comparison's tabs, `Commits 5 · Changes 1` (Design round 89, B2; its Design session, 2026-12-16): as the main
-    /// line's (#208), which section fills the side panel, the diff staying the range or the commits picked. Commits
-    /// opens its commits and folds Changes at the foot; Changes folds the commits at the top and opens the files. The
-    /// lit one is the section open, so folding a section by its head turns the tabs too. Changes counts the files the
-    /// diff shows.
+    /// A comparison's tabs, `Commits 5 · Changes 1` (Design round 89, B2), as the main line's (#208): which of the two
+    /// is the side panel's column, the diff staying the range or the commits picked. The tabs alone turn it: the lists
+    /// have no heads that fold (the owner, 2026-12-24). None before its commits are read and with none: then its files
+    /// are all there is.
     fn compare_tabs(&self, cx: &mut Context<Self>) -> Option<gpui::Div> {
-        if !matches!(self.shown_page(), Some(Page::Compare(..))) {
+        let changes = self.compare_tab(cx)?;
+        let commits = self.branches()?.compare_count(cx);
+        let files = self.shown_diff(cx).map(|d| d.file_count());
+        Some(two_tabs(
+            "compare",
+            (commits, files),
+            changes,
+            Self::turn_compare,
+            cx,
+        ))
+    }
+
+    /// The tab a comparison's page is on, its Changes or not, where it has tabs.
+    pub(super) fn compare_tab(&self, cx: &gpui::App) -> Option<bool> {
+        if !matches!(self.shown_page(), Some(Page::Compare(..)))
+            || self.creating(cx)
+            || !self.shown_compare(cx)
+        {
             return None;
         }
         let b = self.branches()?;
-        let commits = b.compare_count(cx)?;
-        let changes = b.commits_folded(cx);
-        let files = self.shown_diff(cx).map(|d| d.file_count());
-        Some(
-            [(false, "Commits", Some(commits)), (true, "Changes", files)]
-                .into_iter()
-                .fold(artoo_ui_kit::components::tabs(), |group, (on, name, n)| {
-                    group.child(
-                        artoo_ui_kit::components::tab(
-                            SharedString::from(format!("compare-{name}")),
-                            on == changes,
-                        )
-                        .child(artoo_ui_kit::components::tab_words(name, n))
-                        .on_click(cx.listener(
-                            move |this, _: &ClickEvent, _, cx| {
-                                if let Some(b) = this.branches() {
-                                    b.set_commits_folded(on, cx);
-                                }
-                                this.rv().open_changes(on, true, true, cx);
-                                cx.notify();
-                            },
-                        )),
-                    )
-                }),
-        )
+        (b.compare_count(cx)? > 0).then(|| b.compare_changes(cx))
+    }
+
+    /// A comparison's page turned to its Changes or its Commits; the keyboard goes along from the list that leaves.
+    pub(super) fn turn_compare(&mut self, changes: bool, cx: &mut Context<Self>) {
+        use super::zones::Zone;
+        let Some(b) = self.branches() else { return };
+        b.set_compare_changes(changes, cx);
+        match self.zone {
+            Zone::Commits if changes => self.zone = Zone::Files,
+            Zone::Files if !changes => self.zone = Zone::Commits,
+            _ => {}
+        }
+        cx.notify();
     }
 
     /// The main line's tabs, `Commits 10 · Changes 3` (#208): which of the two fills the side panel's column, the
     /// diff staying the commit picked; ⌃⇥ turns them over.
     fn main_tabs(&self, changes: bool, cx: &mut Context<Self>) -> gpui::Div {
         let files = self.shown_diff(cx).map(|d| d.files.len());
-        [
-            (false, "Commits", Some(self.commit_count(cx)), "Commits ⌃⇥"),
-            (true, "Changes", files, "Changes ⌃⇥"),
-        ]
-        .into_iter()
-        .fold(
-            artoo_ui_kit::components::tabs(),
-            |group, (on, name, n, tip)| {
-                group.child(
-                    artoo_ui_kit::components::tab(
-                        SharedString::from(format!("section-{name}")),
-                        on == changes,
-                    )
-                    .child(artoo_ui_kit::components::tab_words(name, n))
-                    // ⌘ held: ⌃⇥ over the one it turns to (#193).
-                    .relative()
-                    .children(
-                        (on != changes)
-                            .then(|| artoo_ui_kit::keys::held_cap("⌃⇥"))
-                            .flatten(),
-                    )
-                    .tooltip_show_delay(artoo_ui_kit::hover::LONG)
-                    .tooltip(move |_, cx| cx.new(|_| artoo_ui_kit::hover::Tip(tip)).into())
-                    .on_click(
-                        cx.listener(move |this, _: &ClickEvent, _, cx| this.main_tab(on, cx)),
-                    ),
-                )
-            },
-        )
+        let counts = (Some(self.commit_count(cx)), files);
+        two_tabs("section", counts, changes, Self::main_tab, cx)
     }
 
     /// The main line's Changes tab or its Commits.
@@ -272,4 +250,42 @@ impl Workspace {
         }
         true
     }
+}
+
+/// `Commits 10 · Changes 3`, the two lists that take turns in the side panel's column (`counts`), `changes` the one
+/// lit; a click and ⌃⇥ turn them over (`turn`).
+fn two_tabs(
+    id: &'static str,
+    counts: (Option<usize>, Option<usize>),
+    changes: bool,
+    turn: fn(&mut Workspace, bool, &mut Context<Workspace>),
+    cx: &mut Context<Workspace>,
+) -> gpui::Div {
+    [
+        (false, "Commits", counts.0, "Commits ⌃⇥"),
+        (true, "Changes", counts.1, "Changes ⌃⇥"),
+    ]
+    .into_iter()
+    .fold(
+        artoo_ui_kit::components::tabs(),
+        |group, (on, name, n, tip)| {
+            group.child(
+                artoo_ui_kit::components::tab(
+                    SharedString::from(format!("{id}-{name}")),
+                    on == changes,
+                )
+                .child(artoo_ui_kit::components::tab_words(name, n))
+                // ⌘ held: ⌃⇥ over the one it turns to (#193).
+                .relative()
+                .children(
+                    (on != changes)
+                        .then(|| artoo_ui_kit::keys::held_cap("⌃⇥"))
+                        .flatten(),
+                )
+                .tooltip_show_delay(artoo_ui_kit::hover::LONG)
+                .tooltip(move |_, cx| cx.new(|_| artoo_ui_kit::hover::Tip(tip)).into())
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| turn(this, on, cx))),
+            )
+        },
+    )
 }

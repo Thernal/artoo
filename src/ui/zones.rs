@@ -57,6 +57,12 @@ impl Workspace {
         }
     }
 
+    /// The panel's commits are not to be seen: a comparison on its Changes tab, else their section folded.
+    pub(super) fn commits_away(&self, cx: &App) -> bool {
+        self.compare_tab(cx)
+            .unwrap_or_else(|| self.branches().is_some_and(|b| b.commits_folded(cx)))
+    }
+
     /// The zones that exist right now, in Tab order.
     fn zones(&self, cx: &App) -> Vec<Zone> {
         let mut out = Vec::new();
@@ -78,7 +84,7 @@ impl Workspace {
         }
         // A tabbed item's commits are its Commits tab, not a section of the panel (#73, #74).
         if self.side_open()
-            && !self.branches().is_some_and(|b| b.commits_folded(cx))
+            && !self.commits_away(cx)
             && (self.panel_shows(cx).commits || self.shown_compare(cx))
         {
             out.push(Zone::Commits);
