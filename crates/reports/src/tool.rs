@@ -1087,7 +1087,7 @@ impl Report {
                 div()
                     .px(px(12.))
                     .pb(px(8.))
-                    .child(note("warning", theme::removed(), why))
+                    .child(note("triangle-alert", theme::removed(), why))
             }))
             .into_any_element()
     }
