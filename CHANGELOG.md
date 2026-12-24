@@ -6,6 +6,7 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **An archived chat's comments leave the count** on the Agents icon; taken out of the archive, they are counted again.
 - **A comment with your agent is a comment like any other.** Under its line, in the Inbox and in the Agents window it is
   the same card as a merge request's discussion: everything said in its order, Reply… at its foot that grows into the
   words you write, Resolve beside it. ⌘↵ sends the reply to its chat at once, ⇧⌘↵ keeps it with your drafts; what you

@@ -176,6 +176,7 @@ pub fn tool(
         window.downgrade(),
     );
     let typing = window.read(cx).typing.clone();
+    let badged = window.downgrade();
     Tool {
         id: WINDOW,
         icon: "bot",
@@ -189,7 +190,11 @@ pub fn tool(
         stripe: true,
         // After what is about the page, before Report a problem.
         order: 20,
-        badge: Some(Rc::new(move |cx| badge(&chats, &comments, cx))),
+        badge: Some(Rc::new(move |cx| {
+            let window = badged.upgrade();
+            let archived = window.map(|w| w.read(cx).archived.clone());
+            badge(&chats, &comments, &archived.unwrap_or_default(), cx)
+        })),
         // Nothing after its title: the sections count their own (Drafts 2), and the stripe's icon says what needs you
         // (#201; the owner, 2026-12-22: "2 drafts" by the title said it twice).
         count: Some(Rc::new(|_| None)),
@@ -236,20 +241,17 @@ pub fn tool(
 }
 
 /// The stripe's icon: what needs you — the questions an agent asks, the drafts, the notes a gone chat never took —
-/// (#201). Nothing under it (the owner, 2026-11-27: a dot per listening chat swelled the stripe once there were many).
-fn badge(chats: &Entity<Chats>, comments: &Entity<AgentComments>, cx: &App) -> Badge {
+/// (#201), but those of a chat you archived (the owner, 2026-12-24), counted again once it is out of the archive. Nothing under it (the owner, 2026-11-27: a dot per listening chat swelled the stripe once there were many).
+fn badge(
+    chats: &Entity<Chats>,
+    comments: &Entity<AgentComments>,
+    archived: &std::collections::HashSet<String>,
+    cx: &App,
+) -> Badge {
     let chats = chats.read(cx);
     let listening = chats.listening();
     let alive = |s: &str| listening.contains(s);
-    let (mut asks, mut drafts, mut waiting) = (0, 0, 0);
-    for c in comments.read(cx).list.iter().filter(|c| !c.archived) {
-        match kind_of(c, &alive) {
-            Kind::Asks => asks += 1,
-            Kind::Draft => drafts += 1,
-            Kind::Waiting => waiting += 1,
-            _ => {}
-        }
-    }
+    let (asks, drafts, waiting) = needing(&comments.read(cx).list, archived, &alive);
     let what = [
         (asks > 0).then(|| plural(asks, "question")),
         (drafts > 0).then(|| plural(drafts, "draft")),
@@ -265,6 +267,28 @@ fn badge(chats: &Entity<Chats>, comments: &Entity<AgentComments>, cx: &App) -> B
         what,
         under: None,
     }
+}
+
+/// How many of `comments` need you: questions, drafts, notes a gone chat never took. An archived comment does not, nor
+/// one of a chat in `archived`.
+fn needing(
+    comments: &[crate::review::Comment],
+    archived: &std::collections::HashSet<String>,
+    alive: &dyn Fn(&str) -> bool,
+) -> (usize, usize, usize) {
+    let away = |c: &crate::review::Comment| {
+        c.archived || (c.sent.as_ref()).is_some_and(|s| archived.contains(&s.session))
+    };
+    let (mut asks, mut drafts, mut waiting) = (0, 0, 0);
+    for c in comments.iter().filter(|c| !away(c)) {
+        match kind_of(c, alive) {
+            Kind::Asks => asks += 1,
+            Kind::Draft => drafts += 1,
+            Kind::Waiting => waiting += 1,
+            _ => {}
+        }
+    }
+    (asks, drafts, waiting)
 }
 
 impl AgentsWindow {
@@ -1605,5 +1629,47 @@ impl Render for AgentsWindow {
             self.list(&list, cx)
         };
         div().flex_1().min_h_0().flex().flex_col().child(body)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::needing;
+    use crate::review::{Comment, Reply, State};
+    use artoo_agents_api::comment::Sent;
+    use std::collections::HashSet;
+
+    #[test]
+    fn an_archived_chats_comments_are_not_counted_until_it_is_back() {
+        let in_chat = |session: &str, delivered: bool, replies: Vec<Reply>| Comment {
+            state: State::Sent,
+            replies,
+            sent: Some(Sent {
+                session: session.into(),
+                delivered,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let said = || {
+            vec![Reply {
+                uid: "r".into(),
+                body: "Which?".into(),
+                form: None,
+                at: 1,
+                answered: None,
+            }]
+        };
+        let list = [
+            in_chat("old", true, said()),
+            in_chat("old", false, Vec::new()),
+            in_chat("here", true, said()),
+            // A draft for no chat yet.
+            Comment::default(),
+        ];
+        let gone = |_: &str| false;
+        let archived = HashSet::from(["old".to_owned()]);
+        assert_eq!(needing(&list, &archived, &gone), (1, 1, 0));
+        assert_eq!(needing(&list, &HashSet::new(), &gone), (2, 1, 1));
     }
 }
