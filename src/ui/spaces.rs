@@ -937,15 +937,17 @@ impl Workspace {
                 .flex()
                 .when(over, |s| s.w(px(super::narrow::MENU_ICONS)))
                 .when(peeks, |s| {
-                    s.on_hover(
-                        cx.listener(|this, over: &bool, _, cx| this.peek_hover(true, *over, cx)),
-                    )
+                    s.on_hover(cx.listener(|this, over: &bool, window, cx| {
+                        this.rail_hover(*over, window, cx)
+                    }))
                 })
                 .child(match over {
                     true => gpui::deferred(super::motion::toward(
                         div()
                             .id("menu-peek-panel")
                             .absolute()
+                            // Over the page, a press on it is its own, never the page's under it.
+                            .occlude()
                             // Its ring a pixel out of the folded column's rows, which stand where they stood; its
                             // top over the head, the head's row where the folded one is.
                             // The ring is a pixel at every interface size: the rest is measured without it, or the

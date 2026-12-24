@@ -56,7 +56,7 @@ pub struct PageFresh {
 pub(crate) struct Folding {
     pub(crate) marks: motion::Marks,
     folds: motion::Folds,
-    heights: artoo_ui_kit::room::Heights,
+    pub(crate) heights: artoo_ui_kit::room::Heights,
 }
 
 impl Folding {
@@ -67,10 +67,21 @@ impl Folding {
         open: bool,
         content: impl IntoElement + 'static,
     ) -> Option<AnyElement> {
+        self.draw_with(key, key, open, content)
+    }
+
+    /// `content` as fold `key` draws it, on its way while `mark` is fresh: a part of what folds together.
+    pub(crate) fn draw_with(
+        &self,
+        key: &str,
+        mark: &str,
+        open: bool,
+        content: impl IntoElement + 'static,
+    ) -> Option<AnyElement> {
         motion::folding(
             &self.folds,
             &self.heights,
-            self.marks.recent(key),
+            self.marks.recent(mark),
             key,
             open,
             content,

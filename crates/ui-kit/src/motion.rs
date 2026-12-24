@@ -549,7 +549,8 @@ pub fn folding(
                 let fold = if v >= 0.999 {
                     fold
                 } else {
-                    fold.max_h(crate::px(height * v))
+                    // Measured as drawn, the interface's size in it already.
+                    fold.max_h(gpui::px(height * v))
                 };
                 fold.opacity(v)
             },

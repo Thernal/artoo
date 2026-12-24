@@ -114,6 +114,18 @@ impl Workspace {
         }));
     }
 
+    /// The pointer on the folded menu's glyphs or off them. The menu it opened lies over them and takes the pointer
+    /// for itself: under that one it is not gone.
+    pub(super) fn rail_hover(&mut self, over: bool, window: &Window, cx: &mut Context<Self>) {
+        if !over
+            && self.peek.open
+            && (self.peek.bounds.get()).is_some_and(|b| b.contains(&window.mouse_position()))
+        {
+            self.peek.panel = true;
+        }
+        self.peek_hover(true, over, cx);
+    }
+
     /// The menu that held the peek open closed: it stays only while the pointer is on it.
     pub(super) fn peek_menu_closed(&mut self, window: &Window, cx: &mut Context<Self>) {
         self.peek.held = false;

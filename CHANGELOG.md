@@ -24,6 +24,14 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **The folded menu's sections** are closer: their rule, clearer now, has as much room over it as under it. A hover's
   menu and ⌘B from it no longer step sideways.
 - **A folder shut in Code stays shut:** it could show its files again for a moment at the end.
+- **A discussion folds into itself.** On Overview and in the diff its first comment stays where it is, face, name and
+  time, its words closing to their first line and the rest folding away under it; one chevron, always at the same place,
+  folds it and opens it again (an open one in the diff had none). Folded, it says how many replied, and a click
+  anywhere opens it. There is as much room under a comment as over it.
+- **The menu a hover opens keeps its clicks:** a press on it no longer reaches the page under it, nor does one on a tool
+  window over the page.
+- **Text reads clearer in every theme.** Graphite's and One Dark's words were dimmer than Linear's and their greys nearly
+  one: what is said is brighter now, and each quieter step is told from the next.
 - **One way to show projects.** The project heads the menu, a click lists the others and ⌃ + scroll steps through
   them; the project rail, the title bar's tabs and Settings' "Show projects as" are gone, and so is Panes: the window's
   panes are always islands.

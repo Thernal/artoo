@@ -1151,7 +1151,7 @@ impl Requests {
         cx: &App,
     ) -> Div {
         let author = (self.current.and_then(|iid| self.find(iid))).map(|m| m.author.as_str());
-        let note = |k: usize| {
+        let note = |k: usize, room: (f32, f32)| {
             let n = &t.notes[k];
             let (_, going) = self.note_time(n.id, n.created);
             let mine = self.mine(n);
@@ -1171,12 +1171,15 @@ impl Requests {
                 key: format!("opened-{}-{k}", t.id),
                 said: &said,
                 author: author == Some(n.author.as_str()),
-                one_line: false,
+                room,
+                folded: None,
                 more,
                 base: look.base.as_deref(),
             };
             cards::note_menu(cards::note_row(drawn, cx), ix, n.id, acts)
         };
+        // The first of a run, at the card's edge or a band's, and those after it.
+        let after = |first: bool| (if first { cards::EDGE } else { cards::NEXT }, cards::EDGE);
         let n = t.notes.len();
         let hidden = n.saturating_sub(2 * KEPT);
         // One note alone is not worth a band.
@@ -1186,8 +1189,7 @@ impl Requests {
             let notes = div()
                 .flex()
                 .flex_col()
-                .pb(px(4.))
-                .children((head..tail).map(note));
+                .children((head..tail).map(|k| note(k, cards::between_room(k - head, hidden))));
             let (on_fold, id) = (on_fold.clone(), t.id.clone());
             div()
                 .flex()
@@ -1200,8 +1202,7 @@ impl Requests {
                 .children(folds.folding.draw(&key, open, notes))
         });
         let me = self.login.as_deref().unwrap_or("You");
-        let foot =
-            replying.map(|editor| cards::reply_open(me, editor).mt(px(8.)).into_any_element());
+        let foot = replying.map(|editor| cards::reply_open(me, editor).into_any_element());
         let foot = foot.or_else(|| {
             let (reply, resolve) = (acts.clone(), acts.clone());
             let row = cards::reply_row(
@@ -1211,7 +1212,7 @@ impl Requests {
                 move |cx| reply(Act::Reply(ix), cx),
                 move |cx| resolve(Act::ToggleResolved(ix), cx),
             );
-            Some(row.mt(px(8.)).into_any_element())
+            Some(row.into_any_element())
         });
         div()
             .flex()
@@ -1220,9 +1221,9 @@ impl Requests {
             .border_1()
             .border_color(theme::island_border())
             .bg(theme::card())
-            .children((0..head).map(note))
+            .children((0..head).map(|k| note(k, after(k == 0))))
             .children(band)
-            .children((tail..n).map(note))
+            .children((tail..n).map(|k| note(k, after(k == tail))))
             .children(foot)
     }
 }

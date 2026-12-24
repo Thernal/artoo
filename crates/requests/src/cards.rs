@@ -10,7 +10,7 @@ use artoo_hosts_api::{Draft, Note, Thread};
 use artoo_ui_kit::format;
 use artoo_ui_kit::hover::{self, Hover};
 use artoo_ui_kit::markdown;
-use artoo_ui_kit::{discussion, icons, px, theme};
+use artoo_ui_kit::{discussion, icons, motion, px, theme};
 use gpui::{
     AnyElement, App, ClickEvent, Div, FontWeight, MouseButton, MouseDownEvent, div, prelude::*,
 };
@@ -49,7 +49,7 @@ pub(crate) fn more_band(
     div()
         .id(id)
         .h(px(34.))
-        .mt(px(8.))
+        .flex_none()
         .flex()
         .items_center()
         .gap(px(9.))
@@ -71,6 +71,130 @@ pub(crate) fn more_band(
         .child(said)
 }
 
+/// The room over a card's first note, or one after a band, and under its last: as much over the words as under them.
+pub(crate) const EDGE: f32 = 12.;
+/// The room over a note that follows another, whose own room under it is `EDGE`.
+pub(crate) const NEXT: f32 = 4.;
+/// A line of a note's words.
+const LINE: f32 = 21.;
+
+/// How a part of a card folds: its key, the mark its toggle set, whether it is open, and what it holds.
+pub(crate) type DrawFold<'a> = &'a dyn Fn(String, &str, bool, AnyElement) -> Option<AnyElement>;
+
+/// A discussion folding (the owner, 2026-12-24): its first note stays where it is, face, name and time; its words
+/// close to one line and the rest of the card folds under them.
+#[derive(Clone, Copy)]
+pub(crate) struct Folded<'a> {
+    pub open: bool,
+    /// Folded or opened a moment ago.
+    pub moving: bool,
+    /// The mark its toggle sets.
+    pub mark: &'a str,
+    pub draw: DrawFold<'a>,
+    /// How tall what grows is.
+    pub heights: &'a artoo_ui_kit::room::Heights,
+}
+
+impl Folded<'_> {
+    /// The first note's words: folded, their first line; opened, they grow from it, the same words in the same place.
+    /// Those that begin with something other than a line of text (a heading, a list, a picture) are `line` when
+    /// folded, one gone before the other comes.
+    pub(crate) fn words(self, key: &str, body: &str, line: Div, full: AnyElement) -> Div {
+        let key = format!("{key}-words");
+        let same = starts_as_a_line(body);
+        let height = self.heights.get(&key).max(LINE);
+        let inner = div()
+            .relative()
+            .flex_none()
+            .child(full)
+            .child(self.heights.measure(key.clone()));
+        let full = motion::toward(
+            div().min_h(px(LINE)).overflow_hidden().child(inner),
+            gpui::SharedString::from(key.clone()),
+            self.open,
+            self.moving,
+            motion::BASE,
+            move |el, v| {
+                let el = el.when(!same, |el| el.opacity((2. * v - 1.).clamp(0., 1.)));
+                match v >= 0.999 {
+                    true => el,
+                    false => el.max_h(gpui::px(motion::mix(f32::from(px(LINE)), height, v))),
+                }
+            },
+        );
+        let line = (!same && (!self.open || self.moving)).then(|| {
+            motion::toward(
+                div().absolute().top_0().left_0().right_0().child(line),
+                gpui::SharedString::from(format!("{key}-line")),
+                !self.open,
+                self.moving,
+                motion::BASE,
+                |el, v| el.opacity((2. * v - 1.).clamp(0., 1.)),
+            )
+        });
+        div().relative().child(full).children(line)
+    }
+
+    /// What only the folded card shows, fading as it opens.
+    pub(crate) fn shut(self, key: String, el: Div) -> Option<AnyElement> {
+        (!self.open || self.moving).then(|| {
+            motion::toward(
+                el,
+                gpui::SharedString::from(key),
+                !self.open,
+                self.moving,
+                motion::BASE,
+                |el, v| el.opacity(v),
+            )
+        })
+    }
+
+    /// The rest of the card, under the first note.
+    pub(crate) fn rest(self, key: &str, rest: impl FnOnce() -> AnyElement) -> Option<AnyElement> {
+        (self.open || self.moving)
+            .then(|| (self.draw)(format!("{key}-rest"), self.mark, self.open, rest()))
+            .flatten()
+    }
+}
+
+/// Whether `body`'s markdown begins with a plain line of text, which reads the same alone.
+fn starts_as_a_line(body: &str) -> bool {
+    let line = body.trim_start().lines().next().unwrap_or_default();
+    let marked = line.starts_with(['#', '>', '-', '*', '+', '|', '!', '<', '~'])
+        || line.starts_with("```")
+        || line.starts_with(|c: char| c.is_ascii_digit());
+    !line.is_empty() && !marked
+}
+
+/// How many answers a folded discussion holds, before its chevron.
+pub(crate) fn replies(count: usize) -> Option<Div> {
+    (count > 0).then(|| {
+        div()
+            .flex_none()
+            .text_size(px(12.))
+            .text_color(theme::faint())
+            .child(format::plural(count, "reply"))
+    })
+}
+
+/// The chevron that folds a discussion and opens it, in one place in both (the owner, 2026-12-24).
+pub(crate) fn fold_button(
+    id: impl Into<gpui::ElementId>,
+    open: bool,
+    key: Option<&'static str>,
+) -> gpui::Stateful<Div> {
+    let said = if open { "Fold" } else { "Expand" };
+    div()
+        .id(id)
+        .flex_none()
+        .cursor_pointer()
+        .child(discussion::fold_chevron(open))
+        .tip(match key {
+            Some(key) => format!("{said}  {key}"),
+            None => said.to_owned(),
+        })
+}
+
 /// A note as a discussion's card draws it, on Overview and in the Discussions window.
 pub(crate) struct NoteDraw<'a> {
     /// Its key among the window's elements.
@@ -78,8 +202,10 @@ pub(crate) struct NoteDraw<'a> {
     pub said: &'a Said,
     /// The request's author wrote it: tagged.
     pub author: bool,
-    /// One quiet line of it, its card folded.
-    pub one_line: bool,
+    /// The room over it and under it.
+    pub room: (f32, f32),
+    /// The card's first note, which folds to a line of it.
+    pub folded: Option<Folded<'a>>,
     /// The ⋯ at its line's end.
     pub more: Option<AnyElement>,
     /// Where its links start from.
@@ -92,22 +218,25 @@ pub(crate) fn note_row(n: NoteDraw, cx: &App) -> Div {
     let (name, mine, when, body) = n.said;
     let key = gpui::SharedString::from(n.key);
     let part = |part: &'static str| gpui::ElementId::from((key.clone().into(), part));
-    let said = if n.one_line {
-        hover::cut(part("folded"), format::one_line(body, true))
-            .text_color(theme::muted())
-            .into_any_element()
-    } else {
+    let full = || {
         div()
-            .text_color(theme::body())
             .child(markdown::body(body, true, key.clone(), n.base, None, cx))
             .into_any_element()
     };
+    let said = match n.folded {
+        Some(folded) => {
+            let line = hover::cut(part("folded"), format::one_line(body, true));
+            folded.words(&key, body, div().child(line), full())
+        }
+        None => div().child(full()),
+    }
+    .text_color(theme::body());
     div()
         .flex()
         .gap(px(10.))
-        .pt(px(12.))
+        .pt(px(n.room.0))
         .px(px(14.))
-        .pb(px(4.))
+        .pb(px(n.room.1))
         .child(discussion::avatar(name, *mine, 20.))
         .child(
             div()
@@ -528,7 +657,20 @@ impl Requests {
             resolved,
             writing,
         } = card;
-        // No fold of its own in Design's head: a click on the head folds the card or unfolds it.
+        // A reply being written keeps its card open.
+        let shown = !folded || writing.is_some();
+        let draw = |part: String, mark: &str, open: bool, content: AnyElement| {
+            self.page.folding.draw_with(&part, mark, open, content)
+        };
+        let folded = Folded {
+            open: shown,
+            moving: self.page.folding.marks.recent(&key),
+            mark: &key,
+            draw: &draw,
+            heights: &self.page.folding.heights,
+        };
+        let count = between.len() + usize::from(last.is_some());
+        // A click on the head folds the card or unfolds it, its chevron saying so.
         let fold = {
             let (acts, key) = (acts.clone(), key.clone());
             move |_: &ClickEvent, _: &mut gpui::Window, cx: &mut App| {
@@ -548,12 +690,13 @@ impl Requests {
             Some((thread, note)) => note_menu(el, thread, note, acts),
             None => el,
         };
-        let mut note = |n: usize, said: &Said, one_line: bool| {
+        let mut note = |n: usize, said: &Said, room: (f32, f32)| {
             let drawn = NoteDraw {
                 key: format!("overview-card-{key}-{n}"),
                 said,
                 author: author.as_deref() == Some(said.0.as_str()),
-                one_line,
+                room,
+                folded: (n == 0).then_some(folded),
                 more: if n == 0 { more.take() } else { None },
                 base,
             };
@@ -623,12 +766,13 @@ impl Requests {
             );
         }
         let head = head
+            .children(replies(count).and_then(|n| folded.shut(format!("{key}-replies"), n)))
+            .child(fold_button(("overview-fold", id.1), shown, None))
             .id(("overview-head", id.1))
-            .on_click(fold)
-            .when(!folded || thread.is_some(), |h| {
-                h.border_b_1().border_color(theme::island_border())
-            });
-        let mut el = div()
+            .on_click(fold.clone())
+            .border_b_1()
+            .border_color(theme::island_border());
+        let el = div()
             .id(id)
             .flex()
             .flex_col()
@@ -639,8 +783,10 @@ impl Requests {
             .cursor_pointer()
             .when(waits, |s| s.opacity(FADED))
             .child(head)
-            .child(menu_on(note(0, &first, folded), ids[0]));
-        if !folded {
+            .child(menu_on(note(0, &first, (EDGE, EDGE)), ids[0]));
+        // The rest folds away under the first note: the other notes, and the foot.
+        let rest = || {
+            let mut rest = div().flex().flex_col();
             // Those between the two stand behind a band that says how many they are; a click grows them in here, in
             // their place, and folds them again (the owner, 2026-12-20; The Design's `.tfold`).
             if !between.is_empty() {
@@ -648,15 +794,14 @@ impl Requests {
                 let notes = div()
                     .flex()
                     .flex_col()
-                    .children(
-                        between
-                            .iter()
-                            .enumerate()
-                            .map(|(at, (id, said))| menu_on(note(2 + at, said, false), Some(*id))),
-                    )
-                    .pb(px(4.));
+                    .children(between.iter().enumerate().map(|(at, (id, said))| {
+                        menu_on(
+                            note(2 + at, said, between_room(at, between.len())),
+                            Some(*id),
+                        )
+                    }));
                 let notes = self.page.folding.draw(&between_id, whole, notes);
-                el = el
+                rest = rest
                     .child(
                         more_band(("overview-between", id.1), between.len(), whole).on_click(
                             move |_: &ClickEvent, _, cx| {
@@ -668,14 +813,13 @@ impl Requests {
                     .children(notes);
             }
             if let Some(last) = &last {
-                el = el.child(menu_on(note(1, last, false), ids[1]));
+                let over = if between.is_empty() { NEXT } else { EDGE };
+                rest = rest.child(menu_on(note(1, last, (over, EDGE)), ids[1]));
             }
-        }
-        el
             // As a general discussion is in the Discussions window (the owner, 2026-12-03): your face, a quiet Reply…
             // line, which becomes the words being written (#255), and Resolve beside it (Design round 86). Whether it
             // waits on you is the head's tag.
-            .children(thread.map(|ix| {
+            rest.children(thread.map(|ix| {
                 let (reply, resolve) = (acts.clone(), acts.clone());
                 let me = self.login.as_deref().unwrap_or("You");
                 if let Some(editor) = writing {
@@ -690,7 +834,55 @@ impl Requests {
                 )
                 .into_any_element()
             }))
-            .when(thread.is_none(), |el| el.pb(px(8.)))
-            .on_click(move |_: &ClickEvent, _, cx| open(cx))
+            .into_any_element()
+        };
+        el.children(folded.rest(&key, rest))
+            // Folded, a click anywhere opens it; open, it goes to its place.
+            .on_click(move |e: &ClickEvent, window, cx| match shown {
+                true => open(cx),
+                false => fold(e, window, cx),
+            })
+    }
+}
+
+/// The room over and under note `at` of the `count` a band opens: the first after the band, the last before a note
+/// that keeps its own room over it.
+pub(crate) fn between_room(at: usize, count: usize) -> (f32, f32) {
+    let over = if at == 0 { EDGE } else { NEXT };
+    let under = if at + 1 == count { NEXT } else { EDGE };
+    (over, under)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folded_notes_first_line_is_its_own_words_where_they_are_a_line() {
+        assert!(starts_as_a_line("If `message` is null\n\nmore"));
+        assert!(starts_as_a_line("@ember moved it"));
+        for body in [
+            "# Head",
+            "- one",
+            "> said",
+            "![shot](a.png)",
+            "```rs\nx",
+            "1. first",
+            "",
+        ] {
+            assert!(!starts_as_a_line(body), "{body}");
+        }
+    }
+
+    #[test]
+    fn notes_keep_one_gap_between_them_and_one_edge() {
+        // Two notes in a row: the room under the one and over the next.
+        let gap = |a: (f32, f32), b: (f32, f32)| a.1 + b.0;
+        let rooms: Vec<_> = (0..3).map(|at| between_room(at, 3)).collect();
+        assert_eq!(rooms[0].0, EDGE);
+        assert_eq!(gap(rooms[0], rooms[1]), EDGE + NEXT);
+        assert_eq!(gap(rooms[1], rooms[2]), EDGE + NEXT);
+        // The note after the band's last keeps the edge's room over it, folded or not.
+        assert_eq!(gap(rooms[2], (EDGE, EDGE)), EDGE + NEXT);
     }
 }

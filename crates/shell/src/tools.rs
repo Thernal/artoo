@@ -134,7 +134,8 @@ fn window(view: ToolView, place: Place, close: OnClose) -> impl IntoElement {
         .right(px(0.))
         .w(px(room))
         .flex()
-        .when(over, |s| s.shadow_lg())
+        // Over the page, a press on it is its own, never the page's under it.
+        .when(over, |s| s.shadow_lg().occlude())
         .children(place.handle)
         .child(
             island_frame()

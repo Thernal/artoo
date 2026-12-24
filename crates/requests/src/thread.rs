@@ -9,22 +9,19 @@ use crate::waiting::{FADED, is_temp, is_temp_thread};
 use artoo_core::markdown as text;
 use artoo_requests_api::Suggestion;
 use artoo_ui_kit::discussion::{self, Kind, Source, icon_button};
-use artoo_ui_kit::format::{self, plural};
+use artoo_ui_kit::format;
 use artoo_ui_kit::hover::{self, CutInTip, Hover};
 use artoo_ui_kit::markdown;
 use artoo_ui_kit::{ROW_RADIUS, keys, px, theme, words};
-use gpui::{AnyElement, App, ClickEvent, Entity, FontWeight, SharedString, div, prelude::*};
+use gpui::{AnyElement, App, ClickEvent, Entity, SharedString, div, prelude::*};
 
+use crate::cards::{EDGE, Folded, NEXT};
 pub use artoo_requests_api::{DraftEvent, DraftLook, OnDraft, OnThread, ThreadEvent, ThreadLook};
 
 /// Where an open discussion's notes start: at the card's padding, no fold chevron before them (Design's `.thread`).
 pub(crate) const GUTTER: f32 = 0.;
 /// A card's parts from its edge.
 const PAD: f32 = 14.;
-/// The room over a note that follows another, and under each (Design's `.note`).
-const BETWEEN: f32 = 12.;
-const UNDER: f32 = 4.;
-
 /// Discussion `ix` of the request open, as `look` says, `requests` its entity.
 pub fn render_thread(
     requests: &Entity<Requests>,
@@ -98,26 +95,22 @@ pub fn render_thread(
         ))
     };
     let author = request.map(|m| m.author.clone());
-    let fold = on.clone();
-    // Folded, one row stands for it: the source, its first writer and what they wrote. Open, there is no head row:
-    // the chevron stands before the first note's avatar (#236).
-    let bar = (!open).then(|| {
-        discussion::bar(("thread-bar", ix), false)
-            .child(discussion::source_pill(Source::GitLab))
-            .child(
-                div()
-                    .flex_none()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(theme::text())
-                    .child(first.author.clone()),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .cut_in_tip()
-                    .child(format::one_line(&first.body, look.rich)),
-            )
+    // Folded, its first note stays as it is, its words one line; the rest folds away under it (the owner, 2026-12-24).
+    let mark = format!("thread-{ix}");
+    let folded = Folded {
+        open,
+        moving: look.moving,
+        mark: &mark,
+        draw: look.fold,
+        heights: &rq.page.folding.heights,
+    };
+    // What the folded one says at its line's end: how many answered, resolved or not, what waits on the host.
+    let facts = || {
+        div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .children(crate::cards::replies(t.notes.len() - 1))
             .children(t.resolvable.then(|| {
                 discussion::state(t.resolved)
                     .when(waits.is_some() && !sending, |s| s.opacity(FADED))
@@ -127,38 +120,34 @@ pub fn render_thread(
                     .filter(|_| !sending)
                     .map(|word| div().flex_none().text_color(theme::muted()).child(word)),
             )
-            .tooltip_show_delay(hover::LONG)
-            // Folded, a long hover reads its start and how many replied (X59).
-            .tooltip({
-                let text = text::plain(&first.body);
-                let start = match text.char_indices().nth(280) {
-                    Some((at, _)) => format!("{}…", &text[..at]),
-                    None => text,
-                };
-                let replies = match t.notes.len() - 1 {
-                    0 => "no replies".to_owned(),
-                    n => plural(n, "reply"),
-                };
-                let said: SharedString =
-                    format!("{start}\n{} · {replies}\nExpand  O", first.author).into();
-                move |_, cx| cx.new(|_| hover::TipOwned(said.clone())).into()
-            })
-            // A double click opens it once, as one click does.
-            .on_click({
-                let fold = fold.clone();
-                move |e: &ClickEvent, _, cx| {
-                    if e.click_count() > 1 {
-                        return;
-                    }
-                    fold(ThreadEvent::Fold(true), cx);
-                }
-            })
-    });
+    };
+    // Its first line of words; a long hover reads its start (X59).
+    let line = || {
+        let text = text::plain(&first.body);
+        let start: SharedString = match text.char_indices().nth(280) {
+            Some((at, _)) => format!("{}…", &text[..at]),
+            None => text,
+        }
+        .into();
+        div().child(
+            div()
+                .id(("thread-line", ix))
+                .min_w_0()
+                .cut_in_tip()
+                .child(format::one_line(&first.body, look.rich))
+                .tip(start),
+        )
+    };
     let mut editing = look.editing;
     let notes: Vec<AnyElement> = t
         .notes
         .iter()
         .enumerate()
+        .take(if open || look.moving {
+            t.notes.len()
+        } else {
+            1
+        })
         .map(|(n, note)| {
             let edit_box = editing
                 .take_if(|(id, _)| *id == note.id)
@@ -187,7 +176,7 @@ pub fn render_thread(
                 hovered: look.hovered == Some(note.id),
                 github: look.github,
             };
-            let bar = can_act
+            let bar = (can_act && open)
                 .then(|| rq.hover_bar(at, requests.downgrade(), acts.clone()))
                 .flatten();
             let note_id = note.id;
@@ -196,30 +185,45 @@ pub fn render_thread(
                 own,
                 (author.as_deref() == Some(note.author.as_str())).then_some("Author"),
                 time,
-                div()
-                    .child(match edit_box {
-                        Some(edit_box) => edit_box,
-                        None => markdown::body_suggesting(
-                            &note.body,
-                            look.rich,
-                            format!("md-note-{ix}-{n}"),
-                            look.link_base,
-                            Some(look.selecting.clone()),
-                            &replaced,
-                            Some(&foot),
-                            cx,
-                        ),
-                    })
-                    .children(pills)
-                    .into_any_element(),
+                {
+                    let full = || {
+                        div()
+                            .child(match edit_box {
+                                Some(edit_box) => edit_box,
+                                None => markdown::body_suggesting(
+                                    &note.body,
+                                    look.rich,
+                                    format!("md-note-{ix}-{n}"),
+                                    look.link_base,
+                                    Some(look.selecting.clone()),
+                                    &replaced,
+                                    Some(&foot),
+                                    cx,
+                                ),
+                            })
+                            .children(pills)
+                            .into_any_element()
+                    };
+                    match n {
+                        0 => folded
+                            .words(&format!("thread-{ix}"), &note.body, line(), full())
+                            .into_any_element(),
+                        _ => full(),
+                    }
+                },
                 (bar.is_some() || (editable && reveal) || n == 0).then(|| {
                     // `e` edits the last of one's notes in the discussion with the keyboard.
                     let key = (focused && look.mine == Some(note_id)).then_some("e");
-                    let (edit, more) = (on.clone(), on.clone());
+                    let (edit, more, fold) = (on.clone(), on.clone(), on.clone());
                     div()
                         .flex()
                         .items_center()
                         .gap_2()
+                        .children(
+                            (n == 0)
+                                .then(|| folded.shut(format!("thread-facts-{ix}"), facts()))
+                                .flatten(),
+                        )
                         .children(bar)
                         .children((editable && reveal).then(|| {
                             icon_button(
@@ -261,6 +265,21 @@ pub fn render_thread(
                                 );
                             })
                         }))
+                        // The chevron that folds it, in one place folded or open.
+                        .children((n == 0).then(|| {
+                            crate::cards::fold_button(
+                                ("thread-fold", ix),
+                                open,
+                                focused.then_some("O"),
+                            )
+                            .on_click(move |e: &ClickEvent, _, cx| {
+                                cx.stop_propagation();
+                                // A double click turns it once, as one click does.
+                                if e.click_count() < 2 {
+                                    fold(ThreadEvent::Fold(!open), cx);
+                                }
+                            })
+                        }))
                         .into_any_element()
                 }),
                 (!own).then(|| ((look.card)(&note.author, &note.login), note.created)),
@@ -271,9 +290,9 @@ pub fn render_thread(
                 .id(("note-hover", note_id as usize))
                 .relative()
                 .pl(px(GUTTER))
-                .when(n > 0, |s| s.pt(px(BETWEEN)))
+                .when(n > 0, |s| s.pt(px(NEXT)))
                 .when(note_waits && !sending, |s| s.opacity(FADED))
-                .child(note_el.pb(px(UNDER)))
+                .child(note_el.pb(px(EDGE)))
                 .on_mouse_down(
                     gpui::MouseButton::Right,
                     move |e: &gpui::MouseDownEvent, _, cx| {
@@ -305,14 +324,12 @@ pub fn render_thread(
     let reply_row = match look.replying {
         Some(editor) => editor.map(|editor| {
             let me = rq.login.as_deref().unwrap_or("you");
-            div().mt(px(6.)).child(crate::cards::reply_open(me, editor))
+            div().child(crate::cards::reply_open(me, editor))
         }),
         None => can_act.then(|| {
             let (reply, resolve) = (on.clone(), on.clone());
-            // Design's `.reply`: under a rule across the card, your face, a quiet Reply…, Resolve as a plain button; a
-            // little room between the words and the rule (the owner, 2026-12-22).
+            // Design's `.reply`: under a rule across the card, your face, a quiet Reply…, Resolve as a plain button.
             div()
-                .mt(px(6.))
                 .pl(px(PAD))
                 .pr(px(8.))
                 .py(px(6.))
@@ -364,7 +381,31 @@ pub fn render_thread(
                 }))
         }),
     };
-    let pick = on;
+    let (pick, unfold) = (on.clone(), on);
+    let mut notes = notes.into_iter();
+    let head = notes.next();
+    // The code's history closes with the room a note has under it.
+    let told = history.len();
+    let rest = || {
+        div()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .px(px(PAD))
+                    .flex()
+                    .flex_col()
+                    .children(notes)
+                    .children(history.into_iter().enumerate().map(|(n, note)| {
+                        div()
+                            .pt(px(if n == 0 { NEXT } else { EDGE }))
+                            .when(n + 1 == told, |s| s.pb(px(EDGE - NEXT)))
+                            .child(note)
+                    })),
+            )
+            .children(reply_row)
+            .into_any_element()
+    };
     div()
         .w_full()
         .pl(px(indent))
@@ -381,36 +422,17 @@ pub fn render_thread(
                 .on_mouse_down(gpui::MouseButton::Left, move |_, _, cx| {
                     pick(ThreadEvent::Pick, cx)
                 })
-                .children(bar.map(|bar| div().px(px(PAD)).child(bar)))
-                // Its notes open and fold in size and alpha (#56, 10; #110).
-                // Built only while it shows: a folded one draws no notes.
-                .children(
-                    (open || look.moving)
-                        .then(|| {
-                            (look.fold)(
-                                format!("thread-body-{ix}"),
-                                &format!("thread-{ix}"),
-                                open,
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .child(
-                                        div()
-                                            .px(px(PAD))
-                                            .flex()
-                                            .flex_col()
-                                            .children(notes)
-                                            .children(
-                                                (history.into_iter())
-                                                    .map(|note| div().pt(px(BETWEEN)).child(note)),
-                                            ),
-                                    )
-                                    .children(reply_row)
-                                    .into_any_element(),
-                            )
-                        })
-                        .flatten(),
-                ),
+                // Folded, a click anywhere opens it.
+                .when(!open, |s| {
+                    s.cursor_pointer().on_click(move |e: &ClickEvent, _, cx| {
+                        if e.click_count() < 2 {
+                            unfold(ThreadEvent::Fold(true), cx);
+                        }
+                    })
+                })
+                .children(head.map(|head| div().px(px(PAD)).child(head)))
+                // Built only while it shows: a folded one draws no other notes.
+                .children(folded.rest(&format!("thread-{ix}"), rest)),
         )
         .into_any_element()
 }
