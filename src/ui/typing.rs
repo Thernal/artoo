@@ -24,8 +24,6 @@ pub enum Input {
     /// A feature's card over the window (`artoo_shell_api::Overlay`): the new version's (#135),
     /// which chat a note goes to (`Agents::pick_chat`).
     Overlay,
-    /// What is beside a folder of Code's path (`beside.rs`).
-    Beside,
     /// The card before a merge goes, its message (`merging.rs`, #164).
     Merge,
     /// A one-line field: a list's filter, Settings → Keyboard's, a name being given —
@@ -44,12 +42,11 @@ pub enum Input {
 }
 
 impl Input {
-    const ALL: [Input; 10] = [
+    const ALL: [Input; 9] = [
         Input::Palette,
         Input::OpenAsk,
         Input::Reactions,
         Input::Overlay,
-        Input::Beside,
         Input::Merge,
         Input::Field,
         Input::Compose,
@@ -62,12 +59,7 @@ impl keyboard::Input for Input {
     fn modal(self) -> bool {
         matches!(
             self,
-            Input::Palette
-                | Input::OpenAsk
-                | Input::Reactions
-                | Input::Overlay
-                | Input::Beside
-                | Input::Merge
+            Input::Palette | Input::OpenAsk | Input::Reactions | Input::Overlay | Input::Merge
         )
     }
 
@@ -128,7 +120,6 @@ impl Keys for Workspace {
                     || self.compose.as_ref().is_some_and(|c| c.emoji.is_some())
             }
             Input::Overlay => self.overlay_open(),
-            Input::Beside => self.beside.is_some(),
             Input::Merge => self.requests_api().is_some_and(|r| r.merge_card_open(cx)),
             Input::Field => self.field.is_some(),
             Input::Compose => self.compose.is_some(),

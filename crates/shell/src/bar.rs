@@ -2,7 +2,6 @@
 //! id, each part above it a way up, no ‹ before it (two fingers and ⌘[ go back) — and the page's
 //! own 44 px header over the page, its view switch and its actions. What the path is and what a click does are the tab's (`artoo_shell_api::bar`, its contract).
 
-use artoo_shell_api::MenuItem;
 use artoo_shell_api::bar::{BarAction, BarHost, BarPath, BarRenderer, BarRoom, PageBar};
 use artoo_ui_kit::hover::{self, Hover, Tip};
 use artoo_ui_kit::{ROW_RADIUS, icons, island, px, theme, words};
@@ -17,9 +16,8 @@ const ACTIONS_GAP: f32 = 8.;
 
 /// Whether `actions` are drawn short, and which fold into `⋯`, by the widths the bar was last drawn at: labels
 /// shorten first (#187), then they fold by their `order`, the last first among the same (#186, #188), until what
-/// stays fits beside the view. The first `lead` are drawn before the view. Nothing shortens or folds
-/// before the bar was measured.
-fn folded(actions: &[BarAction], lead: usize, room: &BarRoom) -> (bool, Vec<bool>) {
+/// stays fits beside the view. Nothing shortens or folds before the bar was measured.
+fn folded(actions: &[BarAction], room: &BarRoom) -> (bool, Vec<bool>) {
     let mut folded = vec![false; actions.len()];
     let width = room.width.get();
     if width <= 0. {
@@ -38,25 +36,17 @@ fn folded(actions: &[BarAction], lead: usize, room: &BarRoom) -> (bool, Vec<bool
         }
     };
     let need = |short: bool, folded: &[bool]| {
-        let kept = |range: std::ops::Range<usize>| -> Vec<f32> {
-            range
-                .filter(|&ix| !folded[ix])
-                .map(|ix| wide(&actions[ix], short))
-                .collect()
-        };
-        let sum = |kept: &[f32]| {
-            kept.iter().sum::<f32>()
-                + f32::from(px(ACTIONS_GAP)) * kept.len().saturating_sub(1) as f32
-        };
-        let (on_left, on_right) = (kept(0..lead), kept(lead..actions.len()));
+        let kept: Vec<f32> = (0..actions.len())
+            .filter(|&ix| !folded[ix])
+            .map(|ix| wide(&actions[ix], short))
+            .collect();
+        let gaps = f32::from(px(ACTIONS_GAP)) * kept.len().saturating_sub(1) as f32;
         let more = if folded.contains(&true) {
             f32::from(px(MORE + ACTIONS_GAP))
         } else {
             0.
         };
-        // The lead's group stands apart from the view by the island's gap.
-        let gap = if on_left.is_empty() { 0. } else { 12. };
-        sum(&on_left) + gap + sum(&on_right) + more
+        kept.iter().sum::<f32>() + gaps + more
     };
     if need(false, &folded) <= room_left {
         return (false, folded);
@@ -112,25 +102,21 @@ fn sep() -> impl IntoElement {
 struct Sized {
     text: String,
     mono: bool,
-    /// A note's dot follows its words.
-    dot: bool,
 }
 
-/// A canvas over the path that sets how many of the `foldable` crumbs fold into `…`: the fewest with which the path,
-/// the title and the count fit the room the path has (`BarRoom::avail`, as last drawn); with every one folded
-/// and still no room, the count gives way (`BarRoom::count_gone`) before the title is cut. The bar is drawn again on
-/// the next frame when either changed. It draws nothing and takes no pointer.
+/// A canvas over the path that sets whether its count gives way (`BarRoom::count_gone`), before the title is cut: when
+/// the path, the title and the count have no room (`BarRoom::avail`, as last drawn). The bar is drawn again on the
+/// next frame when it changed. It draws nothing and takes no pointer.
 fn fit(
     room: Rc<BarRoom>,
     crumbs: Vec<Sized>,
-    foldable: Vec<usize>,
     title: String,
     count: Option<String>,
 ) -> impl IntoElement {
     canvas(
         move |_, window, _| {
             let avail = room.avail.get();
-            if (foldable.is_empty() && count.is_none()) || avail <= 0. {
+            if count.is_none() || avail <= 0. {
                 return;
             }
             let style = window.text_style();
@@ -151,29 +137,16 @@ fn fit(
                         .width,
                 )
             };
-            // Each crumb: its words, a note's dot, the gap, `›`, and the path's gap after it.
+            // Each crumb: its words, the gap, `›`, and the path's gap after it.
             let sep = SEP + 2. * SEP_GAP;
-            let own = |c: &Sized| {
-                width(&c.text, c.mono, false, size) + if c.dot { 10. } else { 0. } + sep
-            };
-            let mut fixed = width(&title, false, true, size);
+            let own = |c: &Sized| width(&c.text, c.mono, false, size) + sep;
             let count_width = (count.as_ref())
                 .map_or(0., |count| 10. + width(count, false, false, gpui::px(12.)));
-            fixed += count_width;
-            let dots = width("…", false, false, size) + sep;
-            let all: f32 = crumbs.iter().map(own).sum();
-            let mut need = fixed + all;
-            let mut k = 0;
-            while need > avail - 4. && k < foldable.len() {
-                need -= own(&crumbs[foldable[k]]);
-                if k == 0 {
-                    need += dots;
-                }
-                k += 1;
-            }
-            // Only when it does not fit: the folders' margin would take a count that just fits.
+            let need = width(&title, false, true, size)
+                + count_width
+                + crumbs.iter().map(own).sum::<f32>();
             let gone = count_width > 0. && need > avail + 0.5;
-            if room.folded.replace(k) != k || room.count_gone.replace(gone) != gone {
+            if room.count_gone.replace(gone) != gone {
                 window.request_animation_frame();
             }
         },
@@ -198,146 +171,56 @@ impl BarRenderer for Renderer {
     }
 }
 
-/// The path, in the window's header: it takes the room it is given there, its middle folders folding into `…` and
-/// its words cut to it.
+/// The path, in the window's header: it takes the room it is given there, its words cut to it.
 fn page_path(bar: BarPath, host: Rc<dyn BarHost>) -> AnyElement {
-    // The folders between the repository and the last folder fold into one `…` as the bar narrows, before any name is
-    // cut (#16); `fit` decides how many from the widths.
-    let last_folder = bar.crumbs.iter().rposition(|c| c.folder);
-    let foldable: Vec<usize> = (0..bar.crumbs.len())
-        .filter(|&n| bar.crumbs[n].folder && Some(n) != last_folder)
-        .collect();
-    let gone = bar.room.folded.get().min(foldable.len());
     let count_gone = bar.room.count_gone.get();
-    let gone: Vec<usize> = foldable[..gone].to_vec();
     let sized: Vec<Sized> = bar
         .crumbs
         .iter()
         .map(|c| Sized {
             text: words::say(&c.label).into_owned(),
             mono: c.mono,
-            dot: c.noted,
         })
         .collect();
     let fit_room = bar.room.clone();
-    let fit = fit(
-        fit_room,
-        sized,
-        foldable,
-        bar.title_text.clone(),
-        bar.count.clone(),
-    );
-    // A click on `…` lists the folded folders, each opening as its crumb does (#225).
-    let fold_items: Vec<MenuItem> = gone
-        .iter()
-        .map(|&n| {
-            let host = host.clone();
-            MenuItem::new(
-                words::say(&bar.crumbs[n].label).into_owned(),
-                move |w, cx| host.folder(n, w, cx),
-            )
-        })
-        .collect();
-    let dots = (!gone.is_empty()).then(|| {
-        let whole = gone
-            .iter()
-            .map(|&n| words::say(&bar.crumbs[n].label).into_owned())
-            .collect::<Vec<_>>()
-            .join("/");
-        let at = gone[0];
-        (at, whole)
-    });
-    let crumbs = bar.crumbs.into_iter().enumerate().filter_map(|(n, crumb)| {
-        if let Some((_, whole)) = dots.as_ref().filter(|(at, _)| *at == n) {
-            return Some(
-                div()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(px(SEP_GAP))
-                    .child(
-                        div()
-                            .id("crumb-fold")
-                            .child("…")
-                            .cursor_pointer()
-                            .hover(|s| s.text_color(theme::accent_text()))
-                            .on_click({
-                                let (host, items) = (host.clone(), fold_items.clone());
-                                move |e: &ClickEvent, window, cx| {
-                                    host.menu(e.position(), vec![items.clone()], window, cx)
-                                }
-                            })
-                            .tooltip_show_delay(hover::LONG)
-                            .tooltip({
-                                let whole = SharedString::from(whole.clone());
-                                move |_, cx| cx.new(|_| hover::TipOwned(whole.clone())).into()
-                            }),
-                    )
-                    .child(sep()),
-            );
-        }
-        if gone.contains(&n) {
-            return None;
-        }
-        let (link, folder, menu) = (host.clone(), host.clone(), host.clone());
-        let menu_link = host.clone();
+    let fit = fit(fit_room, sized, bar.title_text.clone(), bar.count.clone());
+    let crumbs = bar.crumbs.into_iter().enumerate().map(|(n, crumb)| {
+        let (link, menu) = (host.clone(), host.clone());
         // A crumb too long for the bar is cut, a branch or a path in its middle, never clipped (#184).
         let label = words::say(&crumb.label).into_owned();
         let label = hover::name(SharedString::from(format!("crumb-label-{n}")), label);
-        Some(
-            div()
-                .min_w_0()
-                .flex()
-                .items_center()
-                .gap(px(SEP_GAP))
-                .child(
-                    div()
-                        .id(SharedString::from(format!("crumb-{n}")))
-                        .relative()
-                        .min_w_0()
-                        .flex()
-                        .items_center()
-                        .gap(px(4.))
-                        .when(crumb.mono, |s| s.font_family(theme::code_font()))
-                        .when(crumb.open, |s| s.text_color(theme::accent_text()))
-                        .child(label)
-                        .when(crumb.noted, |s| {
-                            s.child(div().size(px(6.)).rounded_full().bg(theme::agent()))
-                        })
-                        .when(crumb.link && !crumb.folder, |s| {
-                            s.cursor_pointer()
-                                .hover(|s| s.text_color(theme::accent_text()))
-                                .on_click(move |_: &ClickEvent, window, cx| {
-                                    link.up_to(n, window, cx)
-                                })
-                                // A request's crumb: its menu; the host leaves any other.
-                                .on_mouse_down(
-                                    MouseButton::Right,
-                                    move |e: &MouseDownEvent, window, cx| {
-                                        menu_link.folder_menu(n, e.position, window, cx)
-                                    },
-                                )
-                        })
-                        .when(crumb.folder, |s| {
-                            s.cursor_pointer()
-                                .hover(|s| s.text_color(theme::accent_text()))
-                                .on_click(move |_: &ClickEvent, window, cx| {
-                                    folder.folder(n, window, cx)
-                                })
-                                .on_mouse_down(
-                                    MouseButton::Right,
-                                    move |e: &MouseDownEvent, window, cx| {
-                                        menu.folder_menu(n, e.position, window, cx)
-                                    },
-                                )
-                        })
-                        .children(crumb.list),
-                )
-                .child(sep()),
-        )
+        div()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap(px(SEP_GAP))
+            .child(
+                div()
+                    .id(SharedString::from(format!("crumb-{n}")))
+                    .relative()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .when(crumb.mono, |s| s.font_family(theme::code_font()))
+                    .child(label)
+                    .when(crumb.link, |s| {
+                        s.cursor_pointer()
+                            .hover(|s| s.text_color(theme::accent_text()))
+                            .on_click(move |_: &ClickEvent, window, cx| link.up_to(n, window, cx))
+                            // A request's crumb: its menu; the host leaves any other.
+                            .on_mouse_down(
+                                MouseButton::Right,
+                                move |e: &MouseDownEvent, window, cx| {
+                                    menu.crumb_menu(n, e.position, window, cx)
+                                },
+                            )
+                    }),
+            )
+            .child(sep())
     });
     let room = bar.room.clone();
-    // clip: the header's room; its folders fold into `…` and its crumbs cut with an ellipsis (#184), so nothing reaches
+    // clip: the header's room; its crumbs are cut with an ellipsis (#184), so nothing reaches
     // its edge.
     div()
         .id("page-path")
@@ -380,7 +263,7 @@ fn page_path(bar: BarPath, host: Rc<dyn BarHost>) -> AnyElement {
                 .gap(px(SEP_GAP))
                 .overflow_hidden()
                 .text_color(theme::muted())
-                // The room it has: the folders folded into `…` are fitted to it.
+                // The room it has: the count is fitted to it.
                 .child(measure(move |w| room.avail.replace(w) != w))
                 .child(fit)
                 .children(crumbs)
@@ -405,16 +288,13 @@ fn page_bar(bar: PageBar, host: Rc<dyn BarHost>) -> AnyElement {
     if bar.view.is_none() {
         room.view.set(0.);
     }
-    let lead = bar.lead.len();
-    let actions: Vec<BarAction> = bar.lead.into_iter().chain(bar.actions).collect();
-    let (short, folds) = folded(&actions, lead, &room);
+    let actions = bar.actions;
+    let (short, folds) = folded(&actions, &room);
     // `⋯` lists what folded in the order it folds.
     let sequence = fold_sequence(&actions);
-    let (mut items, mut shown, mut leading, mut folded) =
-        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut items, mut shown, mut folded) = (Vec::new(), Vec::new(), Vec::new());
     for (ix, (action, fold)) in actions.into_iter().zip(folds).enumerate() {
         let id = action.id;
-        let shown = if ix < lead { &mut leading } else { &mut shown };
         let drawn = |element: AnyElement, short: bool| {
             let keep = room.clone();
             div()
@@ -506,16 +386,6 @@ fn page_bar(bar: PageBar, host: Rc<dyn BarHost>) -> AnyElement {
         .pl(px(if bar.list { 16. } else { 14. }))
         .pr(px(12.))
         .whitespace_nowrap()
-        .when(!leading.is_empty(), |s| {
-            s.child(
-                div()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(px(ACTIONS_GAP))
-                    .children(leading),
-            )
-        })
         .children(bar.view.map(|v| {
             div()
                 .relative()

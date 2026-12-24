@@ -120,7 +120,7 @@ fn body(
             .on_click(move |_: &ClickEvent, _, cx| {
                 let provider = artoo_agents_api::provider::all(cx)
                     .into_iter()
-                    .find(|p| p.name() == name && p.connects().is_some());
+                    .find(|p| p.name() == name);
                 if let Some(provider) = provider {
                     connect.update(cx, |c, cx| c.connect(provider, cx));
                 }

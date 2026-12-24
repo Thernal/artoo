@@ -5,7 +5,7 @@ pub(crate) use artoo_ui_kit::{apply_ui_zoom, px, ui_zoom};
 mod hover;
 use artoo_ui_kit::format::plural;
 use artoo_ui_kit::{
-    ISLAND_RADIUS, ROW_RADIUS, discussion, format, icons, island, keys, markdown, room, row, theme,
+    ISLAND_RADIUS, ROW_RADIUS, discussion, format, icons, island, keys, markdown, room, theme,
     words,
 };
 mod agent;
@@ -17,7 +17,6 @@ mod annotate;
 mod attachments;
 mod bar;
 mod bar_custom;
-mod beside;
 mod bookmarks;
 mod code;
 mod commands;
@@ -1296,18 +1295,6 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
             });
             wait(1500).await;
         }
-        // What is beside a folder of Code's path, its list open under the folder of the last file open
-        // (`ARTOO_SNAPSHOT_CODE`), or under `src/ui` (#132).
-        if std::env::var("ARTOO_SNAPSHOT_VIEW").is_ok_and(|v| v.contains("code-beside")) {
-            let file = (code.as_deref().and_then(|c| c.rsplit(',').next()))
-                .map_or("src/ui/bar.rs".to_owned(), |f| f.trim().to_owned());
-            let folder = (file.rsplit_once('/')).map_or(String::new(), |(dir, _)| dir.to_owned());
-            ws.update(cx, |this, cx| {
-                this.open_code_file(file, true, cx);
-                this.open_beside(folder, cx);
-            });
-            wait(1500).await;
-        }
         // The keyboard helpers as a held ⌘ (`cmd`) or ⌃⌘ (`ctrl-cmd`) shows them (#193).
         if let Ok(held) = std::env::var("ARTOO_SNAPSHOT_HELD") {
             use artoo_ui_kit::keys::Held;
@@ -1755,8 +1742,6 @@ pub struct Workspace {
     window: gpui::AnyWindowHandle,
     /// The "this tab or a new tab?" card (`opening.rs`).
     open_ask: Option<opening::OpenAsk>,
-    /// What is beside a folder of Code's path, listed under it (`beside.rs`, #132).
-    beside: Option<beside::Beside>,
     /// Its agents (`artoo_agents_api::tab`): the chats of this repository, read on every beat, the
     /// review comments to them, their notes on the lines of their changes (#151), the "send to which
     /// chat?" card, Settings → Agents' connecting.
@@ -2044,7 +2029,6 @@ impl Workspace {
             spot: None,
             window: window.window_handle(),
             open_ask: None,
-            beside: None,
             agents: artoo_agents_api::tab::tab(cx),
             agent_fresh: HashSet::new(),
             confirm_note: None,
@@ -3701,16 +3685,10 @@ impl Workspace {
     }
 
     fn palette_up(&mut self, _: &PaletteUp, _: &mut Window, cx: &mut Context<Self>) {
-        if self.beside.is_some() {
-            return self.step_beside(false, cx);
-        }
         self.palette_step(false, cx);
     }
 
     fn palette_down(&mut self, _: &PaletteDown, _: &mut Window, cx: &mut Context<Self>) {
-        if self.beside.is_some() {
-            return self.step_beside(true, cx);
-        }
         self.palette_step(true, cx);
     }
 

@@ -44,7 +44,6 @@ mod tabs;
 mod thread;
 mod turn;
 mod waiting;
-mod why;
 
 use artoo_shell_api::spaces::{self, Space, SpaceInfo};
 use artoo_shell_api::{Action, Frame, Heading, Menu, Parts, when};

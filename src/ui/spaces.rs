@@ -904,9 +904,6 @@ impl Workspace {
                     _ => Drops::default(),
                 },
                 top,
-                // The projects inside the menu of spaces went (#205).
-                projects: Vec::new(),
-                tabs: self.tabs_host(cx),
                 panel_icons: self.render_panel_icons(cx),
                 zen: self.zen.is_some(),
                 zen_moving: self.motion.recent("zen"),

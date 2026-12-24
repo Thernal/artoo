@@ -951,10 +951,6 @@ pub trait Requests {
     /// The request open's approval chip and Merge's control, on its bar; `compact` in a narrow window.
     fn approval_chip(&self, compact: bool, cx: &mut App) -> Option<AnyElement>;
     fn merge_control(&self, github: bool, cx: &mut App) -> Option<AnyElement>;
-    /// `Description ▾` after the request open's title, its card under it while open; none when it says nothing
-    /// (#188). Its card closed: `true` when it was open.
-    fn description_button(&self, selecting: Option<Selecting>, cx: &mut App) -> Option<AnyElement>;
-    fn close_description(&self, cx: &mut App) -> bool;
 
     /// The repository open and its remote's web address: what the requests read and ask their host.
     fn set_repository(&self, root: Option<PathBuf>, web: Option<WebRemote>, cx: &mut App);

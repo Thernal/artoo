@@ -478,7 +478,7 @@ impl Render for Workspace {
             } else {
                 match self.typing(cx) {
                     None => "Workspace",
-                    Some(Input::Palette | Input::Beside) => "Workspace Typing Palette",
+                    Some(Input::Palette) => "Workspace Typing Palette",
                     // ↑ ↓ belong to the field: they move its caret or its line. The new
                     // version's card scrolls with them (#135).
                     Some(Input::Compose | Input::Submit | Input::Tool | Input::Overlay) => {
@@ -986,7 +986,6 @@ impl Render for Workspace {
             .children(self.render_whole(cx))
             .children(self.rv().render_blame_tip(cx))
             .children(self.render_open_ask(cx))
-            .children(self.render_beside_backdrop(cx))
             .children(self.render_label_card(cx))
             .children(self.overlay_view())
             .children(self.render_merge_card(cx))

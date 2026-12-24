@@ -4,7 +4,6 @@
 //! tab's; the frame draws it.
 
 use crate::render;
-use crate::tabs::{TabInfo, TabsHost};
 use artoo_ui_kit::motion::Folds;
 use artoo_ui_kit::room::Heights;
 use gpui::{AnyElement, App, Pixels, Point, SharedString, Window, div, prelude::*};
@@ -329,9 +328,6 @@ pub struct SpacesMenu<'a> {
     /// The menu's top, over its first row, while nothing is pinned and a row dragged there would be (Design round
     /// 49): an insertion line, nothing moving; dropped, the row is pinned (`SpacesHost::dropped_on` with `PINNED`).
     pub top: Drops,
-    /// Menu mode: the window's projects, the spaces under the active one's row (X13).
-    pub projects: Vec<(usize, TabInfo)>,
-    pub tabs: Rc<dyn TabsHost>,
     /// A narrow window's side panel, folded into this column (#80).
     pub panel_icons: Option<AnyElement>,
     /// Zen: it slides away (#56, 16), `zen_moving` while it does.

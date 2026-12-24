@@ -50,7 +50,7 @@ impl BarAction {
         }
     }
 
-    /// When it folds among the others (`order`): a request's Merge first, then its Description, then its pipeline.
+    /// When it folds among the others (`order`): a request's Merge first, then its pipeline.
     pub fn fold_order(self, order: u8) -> Self {
         Self { order, ..self }
     }
@@ -69,8 +69,6 @@ pub struct BarRoom {
     pub shorts: RefCell<HashMap<&'static str, f32>>,
     /// The room the path has in the window's header, as last drawn.
     pub avail: Cell<f32>,
-    /// How many of the path's middle folders are folded into `…` (#16).
-    pub folded: Cell<usize>,
     /// The faint count after a root's name gave way, the path having no room for both: the name is never cut for it
     /// (the owner, 2026-12-05: the Inbox clipped for "Nothing new").
     pub count_gone: Cell<bool>,
@@ -94,14 +92,6 @@ pub struct Crumb {
     pub mono: bool,
     /// It goes up to its page.
     pub link: bool,
-    /// A folder of Code: a click lists what is beside it, a right click its menu (#132, B).
-    pub folder: bool,
-    /// Its list is open.
-    pub open: bool,
-    /// A note for the agent waits on it: its dot.
-    pub noted: bool,
-    /// What is beside it, listed under it.
-    pub list: Option<AnyElement>,
 }
 
 /// Where you are: the path of the page on screen, in the window's header (Design round 66, A1: the window's header
@@ -116,17 +106,15 @@ pub struct BarPath {
     pub crumbs: Vec<Crumb>,
     /// The page's title, with what its long hover says.
     pub title: AnyElement,
-    /// The words of `title`, measured to see how many folders of the path fold into `…`.
+    /// The words of `title`, measured to see whether the count has room.
     pub title_text: String,
     pub count: Option<String>,
-    /// Its widths as last drawn: the room it has, how many folders folded.
+    /// Its widths as last drawn: the room it has.
     pub room: Rc<BarRoom>,
 }
 
 /// The page's own header, on the page: its tabs and its actions.
 pub struct PageBar {
-    /// Actions at its start, before the view, folding into `⋯` as the others do: a request's Description ▾ (#188).
-    pub lead: Vec<BarAction>,
     pub view: Option<AnyElement>,
     pub actions: Vec<BarAction>,
     /// Rows only `⋯` holds, after the actions folded into it: Open in GitLab, Copy link. `⋯` shows only when an action
@@ -148,10 +136,8 @@ pub struct PageBar {
 pub trait BarHost {
     /// Crumb `n` clicked: up to its page.
     fn up_to(&self, n: usize, window: &mut Window, cx: &mut App);
-    /// Folder crumb `n` clicked: what is beside it.
-    fn folder(&self, n: usize, window: &mut Window, cx: &mut App);
-    /// Crumb `n`'s right click, at `at`: a folder's menu, a request's; any other crumb has none.
-    fn folder_menu(&self, n: usize, at: Point<Pixels>, window: &mut Window, cx: &mut App);
+    /// Crumb `n`'s right click, at `at`: a request's menu; any other crumb has none.
+    fn crumb_menu(&self, n: usize, at: Point<Pixels>, window: &mut Window, cx: &mut App);
     /// `⋯` clicked: what folded into it, then `more`, a rule between, at `at`.
     fn menu(
         &self,

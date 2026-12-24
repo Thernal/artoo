@@ -1,15 +1,13 @@
 //! The menu on the left drawn (#70): the four spaces of the shell — Inbox, Code, Branches and Merge requests — with
 //! what waits in each, and what is open under each; a space the project cannot have is greyed, with the line that says
-//! what it needs. In Menu mode the spaces nest under the active project's row (X13); folded, the menu is icons (D2).
+//! what it needs. Folded, the menu is icons (D2).
 //! What is open, what waits and what a click does are the tab's (the contract `artoo_shell_api::spaces`).
 
-use crate::rail::project_hue;
 use artoo_shell_api::spaces::{
     DropAt, Drops, Head, Open, Places, Space, SpaceRow, SpacesHost, SpacesMenu, SpacesRenderer,
 };
 use artoo_ui_kit::controls::DragLabel;
 use artoo_ui_kit::hover::{self, CutInTip, Hover, Tip, TipOwned, TipTwo};
-use artoo_ui_kit::monogram::{initials, monogram};
 use artoo_ui_kit::motion::{self};
 use artoo_ui_kit::{ROW_RADIUS, icons, px, theme, words};
 use gpui::{
@@ -37,12 +35,9 @@ const GLYPH: f32 = 16.;
 /// owner, 2026-12-22; The Design's open one is 15).
 const ROW_GLYPH: f32 = GLYPH;
 /// A space's icon from its row's start: centred in the folded row, as far in open — ⌘B moves no icon sideways (the
-/// owner, 2026-12-05: a pixel's shift was felt) —, and further under a project.
+/// owner, 2026-12-05: a pixel's shift was felt).
 const CENTRED: f32 = (FOLDED_ROW - GLYPH) / 2.;
 const INSET: f32 = CENTRED;
-const NESTED: f32 = 28.;
-/// What is open under a space, its tree's line, from where the space's icon starts.
-const UNDER: f32 = 7.;
 /// A section's title row, open.
 const SECTION_H: f32 = 28.;
 /// The same row folded: its rule, 8 over it and under it.
@@ -436,7 +431,6 @@ fn group_head(
     space: Space,
     id: &SharedString,
     n: usize,
-    nested: bool,
     head: Head,
     open: Open,
     fold: Folding,
@@ -475,7 +469,6 @@ fn group_head(
         .when(hot && !open.on, |s| s.bg(theme::hover()))
         // The Design's `.ni.grp`: its glyph where a row's glyph is (`step` further under Open, as its pages), its
         // name as a row's, no tree's line; its start set below, with the menu's fold.
-        .when(nested, |s| s.ml(px(UNDER + NESTED)))
         .pr(px(8.))
         .flex()
         .items_center()
@@ -1006,7 +999,6 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
     let (moving, narrowing) = (menu.moving, menu.narrowing);
     let named = !folded || moving;
     let here = menu.here;
-    let nested = !menu.projects.is_empty();
     // The sections holding the page on screen as a row of theirs (Pinned, Groups, a place's own).
     let lit_in: Vec<Space> = (menu.rows.iter())
         .filter(|r| r.opens.iter().any(|o| o.on))
@@ -1249,24 +1241,13 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                     }
                 }
             });
-        // The icon's place: centred in the folded menu, after the indent open; it moves only
-        // with the menu's own motion.
-        let line = motion::toward(
-            line,
-            (id.clone(), 7usize),
-            !folded,
-            moving,
-            motion::BASE,
-            move |line, v| {
-                let open = if nested { NESTED } else { INSET };
-                line.pl(px(motion::mix(CENTRED, open, v)))
-            },
-        );
+        // The icon's place, the same folded and open.
+        let line = line.pl(px(CENTRED));
         let why = missing.filter(|_| !folded).map(|m| {
             div()
                 .flex_none()
                 .pt(px(2.))
-                .pl(px(if nested { 55. } else { 37. }))
+                .pl(px(37.))
                 .pr(px(8.))
                 .pb(px(6.))
                 .text_size(px(11.))
@@ -1299,7 +1280,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                         moving,
                         narrowing,
                     };
-                    return group_head(&host, space, &id, n, nested, head, open, fold);
+                    return group_head(&host, space, &id, n, head, open, fold);
                 }
                 let order = open.order;
                 let row = row_id(&id, &open);
@@ -1365,7 +1346,6 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                     .min_h(px(ROW_H))
                     // The Design: a page as a place's row, its glyph where the places' are; under its place's head
                     // (by space) a step in (`step`), folded under the places' (`at`, below).
-                    .when(nested, |s| s.ml(px(UNDER + NESTED)))
                     .pr(px(6.))
                     .relative()
                     .flex()
@@ -1777,7 +1757,6 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
         groups_lit,
         &host,
     ));
-    let mut drawn: Option<Vec<AnyElement>> = None;
     // After the last space, while a group dragged there would go to the Groups tab (Design round 48, M3).
     let end = menu.end.onto.then(|| {
         let host = host.clone();
@@ -1830,7 +1809,6 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                 )
             })
     });
-    let tabs = menu.tabs;
     let list = div()
         .id("places")
         .flex_1()
@@ -1845,96 +1823,6 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
         // Taller than the window, it scrolls (#146).
         .overflow_y_scroll()
         .track_scroll(&menu.places.scroll)
-        .when(nested, |s| {
-            s.child(if folded {
-                div()
-                    .flex_none()
-                    .h(px(1.))
-                    .mx(px(8.))
-                    .my(px(10.))
-                    .bg(theme::island_border())
-            } else {
-                div()
-                    .flex_none()
-                    .px(px(8.))
-                    .pt(px(10.))
-                    .pb(px(4.))
-                    .text_size(px(11.))
-                    .text_color(theme::faint())
-                    .child("Projects")
-            })
-        })
-        .children(menu.projects.into_iter().flat_map(move |(ix, tab)| {
-            let mark = initials(&tab.title);
-            let tint = project_hue(tab.root.as_deref(), &tab.title);
-            let active = tab.active;
-            let (select, project_menu) = (tabs.clone(), tabs.clone());
-            let project = div()
-                .id(("menu-project", ix))
-                // The rail's right click: name and colour, move, show, a window, close.
-                .on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, window, cx| {
-                    project_menu.menu(ix, e.position, window, cx)
-                })
-                .h(px(32.))
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(px(10.))
-                .pr(px(6.))
-                .rounded(px(ROW_RADIUS))
-                .cursor_pointer()
-                .when(tab.active, |s| s.bg(theme::hover()))
-                .hover(|s| s.bg(theme::hover()))
-                .child(monogram(&mark, tint, 22.))
-                .when(named, |s| {
-                    s.child(motion::toward(
-                        hover::cut(("menu-project-title", ix), tab.title.clone())
-                            .flex_1()
-                            .font_weight(FontWeight::MEDIUM),
-                        ("menu-project-name", ix),
-                        !folded,
-                        moving,
-                        motion::FAST,
-                        |name, v| name.opacity(v),
-                    ))
-                    .children((!tab.active && tab.unread > 0).then(|| {
-                        div()
-                            .flex_none()
-                            .text_size(px(11.))
-                            .text_color(theme::accent_text())
-                            .child(tab.unread.to_string())
-                    }))
-                    // Open (its spaces under it) or another one to switch to.
-                    .child(
-                        icons::icon(if tab.active {
-                            "chevron"
-                        } else {
-                            "chevron-right"
-                        })
-                        .size(px(14.))
-                        .text_color(theme::faint()),
-                    )
-                })
-                .on_click(move |_: &ClickEvent, window, cx| select.select(ix, window, cx));
-            // Its mark (22 px) centred folded, near the edge open; it moves with the menu.
-            let project = motion::toward(
-                project,
-                ("menu-project-place", ix),
-                !folded,
-                moving,
-                motion::BASE,
-                |project, v| {
-                    let centred = (FOLDED_ROW - 22.) / 2.;
-                    project.pl(px(motion::mix(centred, 6., v)))
-                },
-            )
-            .into_any_element();
-            let mut rows = vec![project];
-            if active {
-                rows.extend(drawn.take().into_iter().flatten());
-            }
-            rows
-        }))
         .children(under.into_iter().flatten())
         .children(end)
         .children(top)

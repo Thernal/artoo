@@ -18,14 +18,6 @@ use gpui::{
 };
 use std::rc::Rc;
 
-/// The folder of Code a part of the path goes up to, for its right click and its note's dot.
-fn code_folder(up: &PathUp) -> Option<String> {
-    match up.to.as_ref().and_then(Page::from_route) {
-        Some(Page::Folder(path)) => Some(path),
-        _ => None,
-    }
-}
-
 impl Workspace {
     /// The two headers' parts of the page on screen (Design round 66, A1): its path, where you are, for the window's
     /// header, and its own header over it, its tabs and actions — None when it has neither, and in zen, which has
@@ -79,7 +71,7 @@ impl Workspace {
             Some(Page::RequestVersions(..)) => !self.on_request_changes(cx),
             _ => true,
         });
-        // Narrow, the path keeps its crumbs, its middle folders folded into `…` as the bar narrows (#16). No ‹ before it at
+        // Narrow, the path keeps its crumbs, cut to their room. No ‹ before it at
         // any width (the owner, 2026-12-20): two fingers and ⌘[ go back, esc one level up.
         // A space the project lacks git or a remote for is its name alone; its middle says what is missing (#210).
         let lacking = self.missing_page(space, cx).is_some();
@@ -87,26 +79,12 @@ impl Workspace {
         // its tabs' (Design round 89, A2).
         let count = count.filter(|_| !lacking);
         let links: Vec<Option<Route>> = path.iter().map(|c| c.to.clone()).collect();
-        let folders: Vec<Option<String>> = path.iter().map(code_folder).collect();
         let crumbs = path
             .into_iter()
-            .map(|crumb| {
-                // A folder of Code: its right click writes a note for your agent on it, and a note
-                // waiting there is its dot, as in the tree (A, 2026-10-23).
-                let folder = code_folder(&crumb);
-                bar::Crumb {
-                    noted: folder
-                        .as_deref()
-                        .is_some_and(|f| self.agents.folder_waits(f, cx)),
-                    open: folder
-                        .as_deref()
-                        .is_some_and(|f| self.beside.as_ref().is_some_and(|b| b.folder == f)),
-                    list: folder.as_deref().and_then(|f| self.render_beside(f, cx)),
-                    link: true,
-                    folder: folder.is_some(),
-                    label: crumb.label,
-                    mono: crumb.mono,
-                }
+            .map(|crumb| bar::Crumb {
+                link: true,
+                label: crumb.label,
+                mono: crumb.mono,
             })
             .collect();
         // Another page's left is another width (#186).
@@ -116,7 +94,6 @@ impl Workspace {
             tab: cx.weak_entity(),
             space,
             links,
-            folders,
         });
         // Pin to every project, or Unpin, in ⋯ (Design round 49).
         // Not while a request is written: there is no page to pin yet, and Design's bar has no ⋯ there.
@@ -214,7 +191,6 @@ impl Workspace {
         }
         let bar = bar::page_bar(
             bar::PageBar {
-                lead: Vec::new(),
                 view,
                 actions,
                 more_shown,
@@ -252,10 +228,6 @@ impl Workspace {
                     label: "Settings".to_owned(),
                     mono: false,
                     link: false,
-                    folder: false,
-                    open: false,
-                    noted: false,
-                    list: None,
                 }],
                 title: div()
                     .flex_none()
@@ -335,37 +307,6 @@ impl Workspace {
             vec![folders.collect(), vec![open]],
             // The Design's proxy menu: 252 wide.
             252.,
-            cx,
-        )
-    }
-
-    /// A folder of the path's right click: a note for your agent on it, its path, Finder.
-    fn crumb_menu(
-        &mut self,
-        folder: String,
-        at: gpui::Point<gpui::Pixels>,
-        cx: &mut Context<Self>,
-    ) {
-        use super::menu::{Act, Entry};
-        let mut place = vec![Entry::new("Copy path", Act::copy(folder.clone()))];
-        if let Some(root) = &self.root {
-            place.push(Entry::new(
-                artoo_ui_kit::controls::REVEAL,
-                Act::reveal(root.join(&folder)),
-            ));
-        }
-        self.open_menu(
-            at,
-            vec![
-                vec![Entry::new(
-                    "A note for your agent on this folder",
-                    Act::new(move |this, _, cx| {
-                        this.open_folder_page(folder.clone(), cx);
-                        this.start_folder_comment(&folder, cx);
-                    }),
-                )],
-                place,
-            ],
             cx,
         )
     }
@@ -1177,8 +1118,7 @@ struct Still;
 
 impl bar::BarHost for Still {
     fn up_to(&self, _: usize, _: &mut Window, _: &mut App) {}
-    fn folder(&self, _: usize, _: &mut Window, _: &mut App) {}
-    fn folder_menu(&self, _: usize, _: gpui::Point<gpui::Pixels>, _: &mut Window, _: &mut App) {}
+    fn crumb_menu(&self, _: usize, _: gpui::Point<gpui::Pixels>, _: &mut Window, _: &mut App) {}
     fn menu(
         &self,
         _: gpui::Point<gpui::Pixels>,
@@ -1193,9 +1133,8 @@ impl bar::BarHost for Still {
 struct BarGlue {
     tab: WeakEntity<Workspace>,
     space: Space,
-    /// Where each crumb goes, and the folder of Code it is.
+    /// Where each crumb goes.
     links: Vec<Option<Route>>,
-    folders: Vec<Option<String>>,
 }
 
 impl BarGlue {
@@ -1226,15 +1165,7 @@ impl bar::BarHost for BarGlue {
         }
     }
 
-    fn folder(&self, n: usize, _: &mut Window, cx: &mut App) {
-        if let Some(Some(folder)) = self.folders.get(n).cloned() {
-            self.tab
-                .update(cx, |this, cx| this.open_beside(folder, cx))
-                .ok();
-        }
-    }
-
-    fn folder_menu(&self, n: usize, at: Point<Pixels>, _: &mut Window, cx: &mut App) {
+    fn crumb_menu(&self, n: usize, at: Point<Pixels>, _: &mut Window, cx: &mut App) {
         // A request's crumb: the request's menu.
         if let Some(Some(iid)) = self.links.get(n).map(|to| {
             to.as_ref()
@@ -1243,12 +1174,6 @@ impl bar::BarHost for BarGlue {
         }) {
             self.tab
                 .update(cx, |this, cx| this.request_context(iid, at, cx))
-                .ok();
-            return;
-        }
-        if let Some(Some(folder)) = self.folders.get(n).cloned() {
-            self.tab
-                .update(cx, |this, cx| this.crumb_menu(folder, at, cx))
                 .ok();
         }
     }

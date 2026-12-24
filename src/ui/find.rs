@@ -73,7 +73,6 @@ impl Workspace {
             Some(Input::Palette) => return self.palette_key(event, window, cx),
             Some(Input::OpenAsk) => return self.open_ask_key(event, cx),
             Some(Input::Overlay) => return self.overlay_key(event, window, cx),
-            Some(Input::Beside) => return self.beside_key(event, cx),
             Some(Input::Merge) => return self.merge_key(event, cx),
             Some(Input::Reactions) => return self.reaction_key(event, cx),
             Some(Input::Submit) => return self.submit_key(event, cx),
@@ -102,8 +101,6 @@ impl Workspace {
                 // The toast on top goes first, then what was open (round 40).
             } else if self.rv().done_open(cx) {
                 self.rv().close_done(cx);
-                cx.notify();
-            } else if self.requests_api().is_some_and(|r| r.close_description(cx)) {
                 cx.notify();
             } else if self.label_edit.is_some() {
                 self.close_label(cx);

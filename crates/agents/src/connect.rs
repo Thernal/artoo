@@ -292,60 +292,7 @@ impl Render for AgentsSettings {
             }
             let (name, word) = (provider.name(), word(provider.name()));
             let by_hand = provider.add_command(&server);
-            let Some(about) = provider.connects() else {
-                // Connected by hand (Codex): its limit on its row, its command to copy.
-                let on = word == "codex" && crate::codex::connected();
-                let facts = match (on, provider.limits()) {
-                    (true, _) => "connected".to_owned(),
-                    (false, Some(_)) => "limited · Only a Codex running in a terminal".to_owned(),
-                    (false, None) => "not yet".to_owned(),
-                };
-                // Connected: the ok glyph; else a half ring (limited) or the dashed one, its sentence the tooltip, and
-                // Look again, which reads whether Codex has it now; its command to copy is under the row.
-                let mut end = Vec::new();
-                if on {
-                    end.push(state(
-                        "agents-state-codex",
-                        "circle-check",
-                        "Connected: a Codex running in a terminal listens by itself".into(),
-                    ));
-                } else {
-                    end.push(state(
-                        "agents-state-codex",
-                        match provider.limits() {
-                            Some(_) => "circle-half",
-                            None => "circle-dashed",
-                        },
-                        match provider.limits() {
-                            Some(_) => {
-                                "Not found: a Codex session open here listens by itself".into()
-                            }
-                            None => "Not connected yet".into(),
-                        },
-                    ));
-                    end.push(
-                        text_button("agents-look-codex", "Look again")
-                            .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.notify()))
-                            .into_any_element(),
-                    );
-                }
-                card.push(
-                    row(format!("agents-row-{word}"), name.to_owned(), facts, end)
-                        .into_any_element(),
-                );
-                let folded = self.folded.contains(&word);
-                card.push(
-                    by_hand_block(
-                        word.clone(),
-                        vec![(format!("agents-cmd-{word}-hand"), by_hand.clone())],
-                        folded,
-                        cx,
-                    )
-                    .into_any_element(),
-                );
-                rows = rows.child(framed(card));
-                continue;
-            };
+            let about = provider.connects();
             // Claude Code: each profile, connected or not yet.
             let profiles: Vec<Profile> = if word == "claude" {
                 (crate::claude::profiles().iter())

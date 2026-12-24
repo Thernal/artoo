@@ -51,8 +51,8 @@ impl Provider for Codex {
     }
 
     /// Artoo runs `codex mcp add` itself, as it connects Claude Code (Design round 73 B4).
-    fn connects(&self) -> Option<&'static str> {
-        Some("Adds Artoo's MCP server to Codex's config; a Codex already running needs a restart.")
+    fn connects(&self) -> &'static str {
+        "Adds Artoo's MCP server to Codex's config; a Codex already running needs a restart."
     }
 
     fn connect(&self) -> Result<String, String> {

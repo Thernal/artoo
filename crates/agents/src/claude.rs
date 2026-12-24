@@ -29,10 +29,8 @@ impl Provider for ClaudeCode {
             .unwrap_or_default()
     }
 
-    fn connects(&self) -> Option<&'static str> {
-        Some(
-            "Adds Artoo's MCP server, its skill and its hook to every Claude Code profile; a chat already open needs a restart.",
-        )
+    fn connects(&self) -> &'static str {
+        "Adds Artoo's MCP server, its skill and its hook to every Claude Code profile; a chat already open needs a restart."
     }
 
     fn connect(&self) -> Result<String, String> {

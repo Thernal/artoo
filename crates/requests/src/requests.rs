@@ -72,8 +72,6 @@ pub use artoo_requests_api::{Act, Acts};
 pub struct Requests {
     /// The tab's services the requests were made in: the image viewer is asked there (#211).
     pub services: std::rc::Weak<artoo_shell_api::Services>,
-    /// The open request's description is open over its Changes (#188).
-    pub description_open: bool,
     /// The repository open and its remote's web address: what is read, and the host asked.
     pub root: Option<std::path::PathBuf>,
     pub web: Option<artoo_core::git::WebRemote>,
@@ -730,19 +728,6 @@ impl artoo_requests_api::Requests for Handle {
             .upgrade()?
             .read(cx)
             .render_merge_control(github, acts)
-    }
-
-    fn description_button(
-        &self,
-        selecting: Option<artoo_ui_kit::markdown::Selecting>,
-        cx: &mut App,
-    ) -> Option<gpui::AnyElement> {
-        self.update(cx, |rq, cx| rq.render_description(selecting, cx))?
-    }
-
-    fn close_description(&self, cx: &mut App) -> bool {
-        self.update(cx, |rq, cx| rq.close_description(cx))
-            .unwrap_or(false)
     }
 
     fn set_repository(
@@ -1733,7 +1718,6 @@ impl artoo_requests_api::Requests for Handle {
         self.update(cx, |rq, _| {
             if number != rq.current {
                 rq.forget_open();
-                rq.description_open = false;
             }
             rq.current = number;
             if let Some(iid) = number {

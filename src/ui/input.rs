@@ -5,7 +5,7 @@
 use super::Workspace;
 use crate::textedit::TextEdit;
 pub(super) use artoo_ui_kit::input::*;
-use gpui::{Context, Div, WeakEntity};
+use gpui::{Div, WeakEntity};
 use std::rc::Rc;
 
 /// Where a click in the field showing `text` goes: the caret to it, ⇧ or a drag selecting, a
@@ -27,25 +27,8 @@ fn place_field(text: &str, this: WeakEntity<Workspace>) -> Place {
 }
 
 impl Workspace {
-    /// The inside of a one-line field: its text with the caret and selection while it has the
-    /// keyboard (`active`), the text alone while not, or the placeholder.
-    pub(super) fn field_text(
-        &self,
-        text: &str,
-        active: bool,
-        placeholder: &'static str,
-        cx: &Context<Self>,
-    ) -> Div {
-        self.field_look(
-            text,
-            active,
-            placeholder,
-            Look::default(),
-            cx.entity().downgrade(),
-        )
-    }
-
-    /// `field_text` drawn as `look` says (wrapping, or masked), for a view without its context.
+    /// The inside of a one-line field, drawn as `look` says (wrapping, or masked): its text with the caret and
+    /// selection while it has the keyboard (`active`), the text alone while not, or the placeholder.
     pub(super) fn field_look(
         &self,
         text: &str,

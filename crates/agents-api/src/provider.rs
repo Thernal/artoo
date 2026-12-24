@@ -32,15 +32,11 @@ pub trait Provider: Send + Sync {
         String::new()
     }
 
-    /// What Connect does, when Artoo connects it itself (Settings → Agents, Set up); none when it is connected by hand.
-    fn connects(&self) -> Option<&'static str> {
-        None
-    }
+    /// What Connect does (Settings → Agents, Set up).
+    fn connects(&self) -> &'static str;
 
     /// Connects it to Artoo's MCP server: what happened, or why it did not.
-    fn connect(&self) -> Result<String, String> {
-        Err(format!("{} is connected by hand", self.name()))
-    }
+    fn connect(&self) -> Result<String, String>;
 
     /// Takes back all that `connect` added: what happened, or why it did not.
     fn disconnect(&self) -> Result<String, String> {
