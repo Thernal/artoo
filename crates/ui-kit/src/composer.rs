@@ -546,6 +546,16 @@ impl Compose {
     /// preview), and along its bottom edge `lead`, the markdown `tools`, Preview, then `tail`. The tab wraps it in
     /// the box that gives it the keyboard.
     pub fn render_input(&self, look: Look, act: ComposeActs, cx: &App) -> Div {
+        self.render_boxed(look, true, act, cx)
+    }
+
+    /// The same written inside a discussion's card, in the place of its Reply… line: no box and no ground of its own,
+    /// the card is them; its words start where Reply… did.
+    pub fn render_in_card(&self, look: Look, act: ComposeActs, cx: &App) -> Div {
+        self.render_boxed(look, false, act, cx)
+    }
+
+    fn render_boxed(&self, look: Look, framed: bool, act: ComposeActs, cx: &App) -> Div {
         let Look {
             tone,
             placeholder,
@@ -565,6 +575,7 @@ impl Compose {
         let compose = self;
         // The Design's `.ntext`: a comment on the request as a whole has room for a few lines, another grows.
         let pads = match compose.overview().is_some() {
+            _ if !framed => (0., 4., 28.),
             true => (12., 10., 64.),
             false => (12., 12., 44.),
         };
@@ -732,9 +743,11 @@ impl Compose {
             .flex()
             .items_center()
             .gap(px(8.))
-            .px(px(6.))
-            .pt(px(4.))
-            .pb(px(6.))
+            // In a card its first tool's glyph stands under the words.
+            .map(|s| match framed {
+                true => s.px(px(6.)).pt(px(4.)).pb(px(6.)),
+                false => s.ml(px(-4.)).pt(px(4.)),
+            })
             .child(helpers)
             .child(div().flex_1().min_w_0())
             .child(
@@ -751,9 +764,11 @@ impl Compose {
             .min_w_0()
             .flex()
             .flex_col()
-            .map(|s| lit_frame(s, tone, self.source() == Source::Agent, focused))
-            .bg(theme::floating())
-            .overflow_hidden()
+            .when(framed, |s| {
+                lit_frame(s, tone, self.source() == Source::Agent, focused)
+                    .bg(theme::floating())
+                    .overflow_hidden()
+            })
             .font_family(theme::ui_font())
             .text_size(px(13.))
             .line_height(px(20.))
@@ -770,7 +785,7 @@ impl Compose {
                     .child(head)
             }))
             .child(text)
-            .children(self.tiles(act.clone(), 12.))
+            .children(self.tiles(act.clone(), pads.0))
             .children(completion)
             .children(compose.error.clone().map(|e| {
                 div()
@@ -899,7 +914,6 @@ impl Compose {
             .flex()
             .flex_col()
             .map(|s| lit_frame(s, tone, false, focused))
-            // Its ring is a shadow, which shows through a box with no ground of its own.
             .bg(theme::panel())
             .overflow_hidden()
             .font_family(theme::ui_font())
@@ -1177,22 +1191,16 @@ impl Compose {
     }
 }
 
-/// An open writer's frame (The Design's `.ocomp`, `.ncomp`): its edge in its tone, and round it, while it has the
-/// keys, a soft ring of the same.
+/// An open writer's frame (The Design's `.ocomp`, `.ncomp`): one hairline, in its tone while it has the keys. No ring
+/// round it: the caret says where the keys go (the owner, 2026-12-24).
 fn lit_frame(frame: Div, tone: Rgba, agent: bool, focused: bool) -> Div {
-    let (edge, ring) = if agent { (0.45, 0.10) } else { (0.60, 0.14) };
+    let edge = if agent { 0.45 } else { 0.50 };
     frame
         .rounded(px(crate::tokens::RADIUS_LG))
         .border_1()
-        .border_color(Rgba { a: edge, ..tone })
-        .when(focused, |s| {
-            s.shadow(vec![gpui::BoxShadow {
-                color: Rgba { a: ring, ..tone }.into(),
-                offset: gpui::point(px(0.), px(0.)),
-                blur_radius: px(0.),
-                spread_radius: px(3.),
-                inset: false,
-            }])
+        .border_color(match focused {
+            true => Rgba { a: edge, ..tone },
+            false => theme::border(),
         })
 }
 

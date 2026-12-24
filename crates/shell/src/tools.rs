@@ -128,16 +128,13 @@ fn window(view: ToolView, place: Place, close: OnClose) -> impl IntoElement {
     let over = place.over;
     let room = place.width + place.handle_width;
     let pane = div()
-        .flex_none()
+        .absolute()
+        .top(px(0.))
+        .bottom(px(0.))
+        .right(px(0.))
+        .w(px(room))
         .flex()
-        .overflow_hidden()
-        .when(over, |s| {
-            s.absolute()
-                .top(px(0.))
-                .bottom(px(0.))
-                .right(px(0.))
-                .shadow_lg()
-        })
+        .when(over, |s| s.shadow_lg())
         .children(place.handle)
         .child(
             island_frame()
@@ -193,17 +190,28 @@ fn window(view: ToolView, place: Place, close: OnClose) -> impl IntoElement {
                         .map(|foot| artoo_ui_kit::controls::tool_foot().child(foot)),
                 ),
         );
-    // It comes out of the stripe and goes back into it; its content shows once it is half out.
+    // It stands where it will be, as wide as it is, and fades in or out there: the page alone moves, off it and back
+    // over it (the owner, 2026-12-24: its width never changes on the way).
+    let (shown, recent) = (place.shown, place.recent);
+    let pane = motion::toward(pane, "tool-pane", shown, recent, motion::BASE, |pane, v| {
+        pane.opacity(v)
+    });
+    if over {
+        return pane;
+    }
+    // Its room beside the page, whose edge uncovers it.
     motion::toward(
-        pane,
-        "tool-pane",
-        place.shown,
-        place.recent,
+        div()
+            .relative()
+            .flex_none()
+            .h_full()
+            .overflow_hidden()
+            .child(pane),
+        "tool-room",
+        shown,
+        recent,
         motion::BASE,
-        move |pane, v| {
-            pane.max_w(px(room * v))
-                .opacity(((v - 0.4) / 0.6).clamp(0., 1.))
-        },
+        move |slot, v| slot.w(px(room * v)),
     )
 }
 

@@ -720,8 +720,7 @@ impl Requests {
                 .flex_col()
                 .gap(px(8.))
                 .child(self.opened_meta(ix, t, &acts))
-                .child(self.opened(ix, t, &look, folds, &on_fold, composer.is_some(), &acts, cx))
-                .children(composer);
+                .child(self.opened(ix, t, &look, folds, &on_fold, composer, &acts, cx));
             return DiscussionsWindow {
                 body: body.into_any_element(),
                 foot: None,
@@ -1147,7 +1146,7 @@ impl Requests {
         look: &Listing,
         folds: &Folds,
         on_fold: &OnFold,
-        replying: bool,
+        replying: Option<AnyElement>,
         acts: &Acts,
         cx: &App,
     ) -> Div {
@@ -1200,16 +1199,19 @@ impl Requests {
                 )
                 .children(folds.folding.draw(&key, open, notes))
         });
-        let foot = (!replying).then(|| {
+        let me = self.login.as_deref().unwrap_or("You");
+        let foot =
+            replying.map(|editor| cards::reply_open(me, editor).mt(px(8.)).into_any_element());
+        let foot = foot.or_else(|| {
             let (reply, resolve) = (acts.clone(), acts.clone());
-            cards::reply_row(
+            let row = cards::reply_row(
                 ("general-reply", ix),
-                self.login.as_deref().unwrap_or("You"),
+                me,
                 t.resolvable.then_some(t.resolved),
                 move |cx| reply(Act::Reply(ix), cx),
                 move |cx| resolve(Act::ToggleResolved(ix), cx),
-            )
-            .mt(px(8.))
+            );
+            Some(row.mt(px(8.)).into_any_element())
         });
         div()
             .flex()
@@ -1218,7 +1220,6 @@ impl Requests {
             .border_1()
             .border_color(theme::island_border())
             .bg(theme::card())
-            .when(replying, |s| s.pb(px(8.)))
             .children((0..head).map(note))
             .children(band)
             .children((tail..n).map(note))

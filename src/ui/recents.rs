@@ -92,11 +92,10 @@ impl Workspace {
             } else if let Some((sha, summary)) = place
                 .strip_prefix("commit:")
                 .and_then(|c| c.split_once('|'))
+                && let Ok(id) = Oid::from_str(sha)
             {
-                if let Ok(id) = Oid::from_str(sha) {
-                    let detail = format!("commit {}", super::format::short(id));
-                    self.remember_place(Key::Commit(id), summary.to_owned(), detail);
-                }
+                let detail = format!("commit {}", super::format::short(id));
+                self.remember_place(Key::Commit(id), summary.to_owned(), detail);
             }
         }
     }

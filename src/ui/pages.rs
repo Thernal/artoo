@@ -100,7 +100,7 @@ impl Workspace {
                 let left = self.page_left.clone();
                 gpui::canvas(
                     move |bounds, window, _| {
-                        let x = f32::from(bounds.origin.x);
+                        let x = f32::from(bounds.origin.x) / super::ui_zoom();
                         if left.replace(x) != x {
                             window.request_animation_frame();
                         }

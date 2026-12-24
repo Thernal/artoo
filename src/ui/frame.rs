@@ -204,6 +204,9 @@ impl Workspace {
     }
 }
 
+/// The least room between the window's buttons and the path.
+const PATH_GAP: f32 = 12.;
+
 /// The project head's room over the menu: 11 above its row, the row (32), 9 under it (`project_head`).
 const HEAD_ROOM: f32 = 52.;
 
@@ -377,8 +380,40 @@ impl Render for Workspace {
             None => (None, None),
             Some(_) => self.render_bars(cx),
         };
-        // The path starts 12 px into the page's panel, as the page's own header does.
-        let path_at = self.page_left.get() + 12.;
+        // The path starts at the page's left line: the menu's width, by its own spring while it folds, and what is
+        // beside it (`page_lead`), so it never runs a frame behind the panel under it.
+        let menu_wide = |folded: bool| match folded {
+            true => super::narrow::MENU_ICONS,
+            false => self.layout.menu,
+        };
+        let folded = self.menu_folded();
+        if !self.motion.recent("places-fold") && !self.motion.recent("zen") {
+            self.page_lead.set(self.page_left.get() - menu_wide(folded));
+        }
+        let lead = self.page_lead.get();
+        let path_at = lead + menu_wide(folded);
+        // Settings' says where you are right after the window's buttons.
+        let room = |folded: bool| match self.settings_open {
+            true => PATH_GAP,
+            false => (lead + menu_wide(folded) - crate::platform::TITLEBAR_INSET).max(PATH_GAP),
+        };
+        let (shut, open) = (room(true), room(false));
+        let path = path.map(|path| {
+            super::motion::toward(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .flex()
+                    .items_center()
+                    .child(path),
+                "title-path-at",
+                !folded,
+                false,
+                super::motion::BASE,
+                move |path, v| path.pl(px(super::motion::mix(shut, open, v))),
+            )
+        });
         let title = match (&host, &self.root) {
             (Some(host), _) => host.read(cx).title.clone(),
             (None, Some(root)) => format!(

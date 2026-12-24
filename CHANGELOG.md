@@ -6,6 +6,24 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **The path lines up with the page.** In the window's header where you are starts at the page's left line at every
+  interface size (at 110 % it stood further in) and moves with the menu as it folds; a double click anywhere empty in
+  the header, left of the path too, zooms the window.
+- **Merge's menu opens under Merge** at every interface size, a second click on its ▾ closes it, and Merge is green
+  only when you can merge: something in the way, or no right to, leaves it outlined.
+- **A tool window never changes its width as it opens.** It fades in where it stands and the page moves off it, and
+  back over it as it goes. Two fingers over the Agents window go back from a chat to the chats, as over Discussions.
+- **Replying is one thing everywhere.** On Overview, in the diff and in the Discussions window Reply… becomes the words
+  you write, inside the discussion's card, with no box in a box; a composer's frame is one line, without a ring.
+- **Pipelines stay in the app.** A request's pipeline or one of its jobs, and what Merge says of them, opens the
+  Pipelines window, where they are run, retried and canceled (⌘-click opens the host's page); a GitLab request's own
+  pipelines are listed there too.
+- **A request's title is whole** on its Overview, on as many lines as it takes.
+- **Images' sizes are no longer words.** `{width=597 height=600}` after an image, as GitLab writes it, is not shown;
+  an alert (`> [!NOTE]`) says its name.
+- **The folded menu's sections** are closer: their rule, clearer now, has as much room over it as under it. A hover's
+  menu and ⌘B from it no longer step sideways.
+- **A folder shut in Code stays shut:** it could show its files again for a moment at the end.
 - **One way to show projects.** The project heads the menu, a click lists the others and ⌃ + scroll steps through
   them; the project rail, the title bar's tabs and Settings' "Show projects as" are gone, and so is Panes: the window's
   panes are always islands.

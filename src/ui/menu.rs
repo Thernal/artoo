@@ -117,7 +117,7 @@ impl Placed {
         let bounds = *self.0.borrow().get(id)?;
         let scale = f32::from(artoo_ui_kit::px(1.));
         Some((
-            width - f32::from(bounds.right()) / scale,
+            (width - f32::from(bounds.right())) / scale,
             f32::from(bounds.bottom()) / scale + 6.,
         ))
     }

@@ -12,6 +12,13 @@ use gpui::{Context, KeyDownEvent, Pixels, Point};
 /// Rebase's ▾, its rows two lines each (Design `mg-rbmenu`).
 const REBASE_WAYS_WIDTH: f32 = 300.;
 
+/// Whether `url` is a pipeline's page on the host, or one of its jobs'.
+fn runs_page(url: &str) -> bool {
+    ["/pipelines/", "/jobs/", "/actions/runs/"]
+        .iter()
+        .any(|part| url.contains(part))
+}
+
 impl Workspace {
     /// The open repository's host is GitHub: its words in what an action writes, before a frame
     /// has said them (`words::github` is the workspace drawn last).
@@ -31,16 +38,36 @@ impl Workspace {
         match fix {
             Fix::Nowhere => {}
             Fix::Discussions => self.set_tool(Some(artoo_requests_api::DISCUSSIONS), cx),
+            // A pipeline's: its runs are in the app, where they are retried, canceled and started.
+            Fix::Page(url) if runs_page(&url) => {
+                self.shut_merge_menu(cx);
+                self.set_tool(Some(artoo_requests_api::PIPELINES), cx)
+            }
             Fix::Page(url) => cx.open_url(&url),
             // A comment begun with their names, yours to finish and send.
             Fix::Remind(logins) => {
                 let names: String = logins.iter().map(|l| format!("@{l} ")).collect();
-                if let Some(requests) = self.requests_api() {
-                    requests.drop_merge(cx);
-                }
+                self.shut_merge_menu(cx);
                 self.show_section(super::nav::Section::Overview, cx);
                 self.start_overview_comment_with(&names, cx);
             }
+        }
+    }
+
+    /// Merge's menu closed, where the merge stands kept (`drop_merge` forgets that too).
+    fn shut_merge_menu(&self, cx: &mut Context<Self>) {
+        if let Some(requests) = self.requests_api()
+            && requests.merge_card_open(cx)
+        {
+            let esc = KeyDownEvent {
+                keystroke: gpui::Keystroke {
+                    key: "escape".to_owned(),
+                    ..Default::default()
+                },
+                is_held: false,
+                prefer_character_input: false,
+            };
+            requests.merge_key(&esc, cx);
         }
     }
 
@@ -160,5 +187,21 @@ impl Workspace {
             at: self.placed.corner("merge", self.win_width),
         };
         self.requests_api()?.merge_card(look, cx)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::runs_page;
+
+    #[test]
+    fn a_pipelines_pages_are_told_from_the_hosts_others() {
+        assert!(runs_page("https://gitlab.example.com/a/b/-/pipelines/12"));
+        assert!(runs_page("https://gitlab.example.com/a/b/-/jobs/7"));
+        assert!(runs_page("https://github.com/a/b/actions/runs/9/job/3"));
+        assert!(!runs_page(
+            "https://gitlab.example.com/a/b/-/merge_requests/1"
+        ));
+        assert!(!runs_page("https://github.com/a/b/pull/1/conflicts"));
     }
 }

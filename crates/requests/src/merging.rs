@@ -548,19 +548,25 @@ impl Requests {
             .child(
                 icons::icon("merge")
                     .size(px(14.))
-                    .text_color(theme::added()),
+                    // Green only when it merges now.
+                    .text_color(match holds {
+                        0 => theme::added(),
+                        _ => theme::muted(),
+                    }),
             )
             .child(div().flex_1().text_color(theme::text()).child(go))
             .tip(into)
             .on_click(move |_: &ClickEvent, _, cx| acts(Act::RunMerge, cx));
         // Where the host can set it to merge by itself; else there is nothing to press until it is ready.
-        let foot = (holds == 0 || host.auto_allowed).then_some(foot);
+        let foot = (holds == 0 || (host.can && host.auto_allowed)).then_some(foot);
         let (right, top) = look.at.unwrap_or((MENU_RIGHT, MENU_TOP));
         let width = if holds > 0 { HELD_WIDTH } else { READY_WIDTH };
         Some(
             // A menu under the bar's Merge ▾ (Design round 86 C1); a press beside it closes it.
             div()
                 .id("merge-backdrop")
+                // The press that closes it is its own: on Merge or its ▾ it would open it again.
+                .occlude()
                 .absolute()
                 .size_full()
                 .on_mouse_down(

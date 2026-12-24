@@ -24,8 +24,6 @@ const PAD: f32 = 14.;
 /// The room over a note that follows another, and under each (Design's `.note`).
 const BETWEEN: f32 = 12.;
 const UNDER: f32 = 4.;
-/// Where the notes' text starts: the 20 px face and the gap after it.
-const TEXT_COLUMN: f32 = GUTTER + 30.;
 
 /// Discussion `ix` of the request open, as `look` says, `requests` its entity.
 pub fn render_thread(
@@ -306,9 +304,8 @@ pub fn render_thread(
     // inside its own outline.
     let reply_row = match look.replying {
         Some(editor) => editor.map(|editor| {
-            div()
-                .px(px(PAD))
-                .child(div().pl(px(TEXT_COLUMN)).child(editor))
+            let me = rq.login.as_deref().unwrap_or("you");
+            div().mt(px(6.)).child(crate::cards::reply_open(me, editor))
         }),
         None => can_act.then(|| {
             let (reply, resolve) = (on.clone(), on.clone());

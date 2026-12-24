@@ -1677,10 +1677,12 @@ impl artoo_requests_api::DiscussionsHost for DiscussionsHost {
         let compose = this.compose.as_ref()?;
         let which = match compose.target {
             // A general discussion's reply: no line in the diff holds it (#199).
-            super::composer::Target::Reply(ix)
+            // The same as on Overview and in the diff, a note for your agent (⇥) too.
+            super::composer::Target::Reply(ix) | super::composer::Target::ThreadNote(ix)
                 if compose.path.is_empty() && this.overview_reply != Some(ix) =>
             {
-                Some(ix)
+                let editor = this.reply_editor(self.0.clone(), cx)?;
+                return Some((Some(ix), editor.into_any_element()));
             }
             super::composer::Target::InboxReply if !this.at_inbox() => None,
             _ => return None,

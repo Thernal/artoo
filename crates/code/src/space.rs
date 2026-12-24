@@ -926,12 +926,19 @@ impl CodeSpace {
             })
             .clone();
         let shut = self.files_shut;
-        // A folder on its way shut keeps its rows a moment, fading out.
-        let rows = match self.moving() {
+        // A folder on its way shut keeps its rows a moment, fading out. Asked once a frame: the time up between two
+        // askings left its rows in with no fold to hide them, the folder open again for a moment.
+        let moving = (self.moving()).map(|(path, open, v)| (path.to_owned(), open, v));
+        let rows = match &moving {
             Some((path, false, _)) => {
                 let mut open = self.code.open.clone();
-                open.insert(path.to_owned());
-                files::rows(&self.code.files, &open)
+                open.insert(path.clone());
+                let mut rows = files::rows(&self.code.files, &open);
+                // Its chevron says at once what it is.
+                if let Some(row) = rows.iter_mut().find(|r| r.path == *path) {
+                    row.folder = Some(false);
+                }
+                rows
             }
             _ => files::rows(&self.code.files, &self.code.open),
         };
@@ -944,7 +951,7 @@ impl CodeSpace {
         // rows under them move with that edge, so the tree's size changes all the way, not at the end (the owner,
         // 2026-12-23). The list gives every row the same slot, so the rows under the block are moved by what of it is
         // hidden, and the last row drawn brings those that move up into view with it.
-        let fold = self.moving().map(|(folder, open, v)| {
+        let fold = moving.map(|(folder, open, v)| {
             let prefix = format!("{folder}/");
             let first =
                 (rows.iter().position(|r| r.path.starts_with(&prefix))).unwrap_or(rows.len());

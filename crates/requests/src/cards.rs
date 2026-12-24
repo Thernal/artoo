@@ -227,6 +227,27 @@ pub(crate) fn reply_row(
     }))
 }
 
+/// A discussion's foot while a reply is written, on Overview, in the diff and in the Discussions window alike: your face
+/// where it stood, the words in place of Reply…, the card its only box (the owner, 2026-12-24).
+pub(crate) fn reply_open(me: &str, editor: AnyElement) -> gpui::Stateful<Div> {
+    div()
+        .id("reply-open")
+        .py(px(8.))
+        .pl(px(14.))
+        .pr(px(8.))
+        .border_t_1()
+        .border_color(theme::island_border())
+        .flex()
+        .items_start()
+        .gap(px(10.))
+        .cursor_default()
+        // In line with the first line of words.
+        .child(div().pt(px(5.)).child(discussion::avatar(me, true, 18.)))
+        .child(div().flex_1().min_w_0().flex().child(editor))
+        // A press in it is not the card's, which goes to its line.
+        .on_click(|_: &ClickEvent, _, cx| cx.stop_propagation())
+}
+
 /// A card to draw.
 struct Card {
     id: String,
@@ -250,6 +271,8 @@ struct Card {
     /// It may be resolved, and is.
     resolvable: bool,
     resolved: bool,
+    /// The reply being written to it, in the place of its Reply… line (#255).
+    writing: Option<AnyElement>,
 }
 
 impl Requests {
@@ -328,22 +351,13 @@ impl Requests {
                 on_you: self.on_you(t),
                 resolvable: t.resolvable,
                 resolved: t.resolved,
+                writing: reply.take_if(|(r, _)| Some(*r) == at).map(|(_, e)| e),
             };
-            let card = self
+            let el = self
                 .draw_card(("overview-thread", ix), card, &show, base, cx)
                 .relative()
-                .child(mark(t.id.clone(), &self.page));
-            // The reply being written to it, right under it (#255).
-            let el = match reply.take_if(|(r, _)| Some(*r) == at) {
-                Some((_, composer)) => div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(6.))
-                    .child(card)
-                    .child(div().pl(px(24.)).child(composer))
-                    .into_any_element(),
-                None => card.into_any_element(),
-            };
+                .child(mark(t.id.clone(), &self.page))
+                .into_any_element();
             if ix < open_shown.len() {
                 cards.push(el);
             } else {
@@ -385,6 +399,7 @@ impl Requests {
                 on_you: false,
                 resolvable: false,
                 resolved: false,
+                writing: None,
             };
             cards.push(
                 self.draw_card(("overview-pending", ix), card, &show, base, cx)
@@ -511,6 +526,7 @@ impl Requests {
             on_you,
             resolvable,
             resolved,
+            writing,
         } = card;
         // No fold of its own in Design's head: a click on the head folds the card or unfolds it.
         let fold = {
@@ -657,11 +673,14 @@ impl Requests {
         }
         el
             // As a general discussion is in the Discussions window (the owner, 2026-12-03): your face, a quiet Reply…
-            // line, whose composer opens under the card (#255), and Resolve beside it (Design round 86). Whether it
+            // line, which becomes the words being written (#255), and Resolve beside it (Design round 86). Whether it
             // waits on you is the head's tag.
             .children(thread.map(|ix| {
                 let (reply, resolve) = (acts.clone(), acts.clone());
                 let me = self.login.as_deref().unwrap_or("You");
+                if let Some(editor) = writing {
+                    return reply_open(me, editor).into_any_element();
+                }
                 reply_row(
                     ("overview-reply", id.1),
                     me,
@@ -669,6 +688,7 @@ impl Requests {
                     move |cx| reply(Act::OverviewReply(ix), cx),
                     move |cx| resolve(Act::ToggleResolved(ix), cx),
                 )
+                .into_any_element()
             }))
             .when(thread.is_none(), |el| el.pb(px(8.)))
             .on_click(move |_: &ClickEvent, _, cx| open(cx))

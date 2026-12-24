@@ -43,6 +43,10 @@ const INSET: f32 = CENTRED;
 const NESTED: f32 = 28.;
 /// What is open under a space, its tree's line, from where the space's icon starts.
 const UNDER: f32 = 7.;
+/// A section's title row, open.
+const SECTION_H: f32 = 28.;
+/// The same row folded: its rule, 8 over it and under it.
+const FOLDED_RULE: f32 = 17.;
 /// A place's head under Open, open; folded it takes no room.
 const PLACE_HEAD: f32 = 24.;
 
@@ -701,22 +705,24 @@ fn sections(
                         .absolute()
                         .left(px(8.))
                         .w(px(FOLDED_ROW - 16.))
-                        .top(px(13.5))
                         .h(px(1.))
-                        .bg(theme::island_border()),
+                        // Alone in the column, it has to read: a step over the panels' own rules.
+                        .bg(theme::overlay(20)),
                     (id, 2usize),
                     folded,
                     moving,
-                    motion::FAST,
-                    |rule, v| rule.opacity(v),
+                    motion::BASE,
+                    // In the middle of its row, whatever the row's height on the way.
+                    |rule, v| {
+                        rule.top(px((motion::mix(SECTION_H, FOLDED_RULE, v) - 1.) / 2.))
+                            .opacity(v)
+                    },
                 )
             });
             div()
                 .id(id)
                 .relative()
                 .flex_none()
-                .h(px(28.))
-                .mt(px(13.))
                 .pl(px(INSET))
                 .pr(px(8.))
                 .flex()
@@ -735,6 +741,32 @@ fn sections(
                         .on_click(move |_: &ClickEvent, window, cx| host.toggle(space, window, cx))
                 })
         };
+    // The room over a section and its title's row, open; folded, the rule alone with as much over it as under it (the
+    // owner, 2026-12-24). Both move with the menu.
+    let settled = |title: gpui::Stateful<gpui::Div>, id: &'static str, over: f32| {
+        motion::toward(
+            title,
+            (id, 3usize),
+            !folded,
+            moving,
+            motion::BASE,
+            move |title, v| {
+                title
+                    .h(px(motion::mix(FOLDED_RULE, SECTION_H, v)))
+                    .mt(px(motion::mix(0., over, v)))
+            },
+        )
+    };
+    let boxed = |part: gpui::Div, id: &'static str| {
+        motion::toward(
+            part,
+            (id, 4usize),
+            !folded,
+            moving,
+            motion::BASE,
+            |part, v| part.mt(px(motion::mix(0., 12., v))),
+        )
+    };
     let mut places = Vec::new();
     let mut pinned_part = Vec::new();
     let mut open_part = Vec::new();
@@ -750,11 +782,8 @@ fn sections(
             // Each head at its box's top, the room above it the box's own (it lights on a drag): Open's 13 for both,
             // its border's pixel in (the owner, 2026-12-24: The Design's 10 more over Groups read as a hole, folded
             // worse).
-            part.push(
-                section(id, title, Some((d.shut, host.clone(), d.space)))
-                    .mt(px(0.))
-                    .into_any_element(),
-            );
+            let head = section(id, title, Some((d.shut, host.clone(), d.space)));
+            part.push(settled(head, id, 0.));
             part.extend(d.opens);
             continue;
         }
@@ -856,14 +885,13 @@ fn sections(
     // A page from elsewhere over Pinned lights the whole section (The Design's 17, `.pinsec.drop`): the accent faint,
     // ringed. Its own rows reordered light none.
     if !pinned_part.is_empty() {
-        out.push(
+        out.push(boxed(
             div()
                 .flex()
                 .flex_col()
                 .gap(px(1.))
                 .mx(px(-1.))
                 .mb(px(-1.))
-                .mt(px(12.))
                 .border_1()
                 .border_color(gpui::transparent_black())
                 .rounded(px(7.))
@@ -875,9 +903,9 @@ fn sections(
                             .border_color(theme::tint(theme::T::Accent, 45))
                     }
                 })
-                .children(pinned_part)
-                .into_any_element(),
-        );
+                .children(pinned_part),
+            "menu-section-pinned",
+        ));
     }
     if flat {
         flat_rows.sort_by_key(|(order, _)| *order);
@@ -889,7 +917,7 @@ fn sections(
         let more = host.clone();
         let its_menu = menu_at
             .is_some_and(|at| MORE_AT.with(std::cell::Cell::get).map(more_menu_at) == Some(at));
-        out.push(
+        out.push(settled(
             section("menu-section-open", "Open", None)
                 .group("menu-section-open")
                 .child(div().flex_1())
@@ -923,22 +951,22 @@ fn sections(
                             more.opens_menu(at, window, cx)
                         }),
                     )
-                })
-                .into_any_element(),
-        );
+                }),
+            "menu-section-open",
+            13.,
+        ));
         out.extend(open_part);
     }
     // A group dragged to the list's end lights the whole section, the line at its end where it would go (The Design's
     // 33, `.gsec.lz-drop` and `.lz-line`).
     if !groups_part.is_empty() {
-        out.push(
+        out.push(boxed(
             div()
                 .flex()
                 .flex_col()
                 .gap(px(1.))
                 .mx(px(-1.))
                 .mb(px(-1.))
-                .mt(px(12.))
                 .border_1()
                 .border_color(gpui::transparent_black())
                 .rounded(px(7.))
@@ -956,9 +984,9 @@ fn sections(
                                 .rounded(px(1.))
                                 .bg(theme::accent_mark()),
                         )
-                })
-                .into_any_element(),
-        );
+                }),
+            "menu-section-groups",
+        ));
     }
     out
 }
@@ -1952,7 +1980,8 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
         div().flex_none().flex().overflow_hidden().child(list),
         "places-fold",
         !folded,
-        false,
+        // A peek open is another element: ⌘B from it still opens the column from its glyphs, not at once.
+        narrowing,
         motion::BASE,
         move |menu, v| menu.w(px(motion::mix(ICONS, open, v))),
     );

@@ -948,10 +948,15 @@ impl Workspace {
                             .absolute()
                             // Its ring a pixel out of the folded column's rows, which stand where they stood; its
                             // top over the head, the head's row where the folded one is.
-                            .top(px(if raised { -PEEK_HEAD } else { -1. }))
+                            // The ring is a pixel at every interface size: the rest is measured without it, or the
+                            // glyphs step as the peek opens.
+                            .top(match raised {
+                                true => px(1. - PEEK_HEAD) - gpui::px(1.),
+                                false => gpui::px(-1.),
+                            })
                             .bottom_0()
                             .left(px(-PEEK_IN))
-                            .pl(px(PEEK_IN - 1.))
+                            .pl(px(PEEK_IN) - gpui::px(1.))
                             .flex()
                             .flex_col()
                             .bg(theme::panel())

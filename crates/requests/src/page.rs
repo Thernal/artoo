@@ -163,12 +163,13 @@ impl Requests {
         let widths = self.page.widths.clone();
         let room = widths.width("overview");
         let beside = room == 0. || room >= BESIDE;
-        let props = (!side_loading).then(|| self.overview_props(m, &d, &look.facts, beside));
+        let props =
+            (!side_loading).then(|| self.overview_props(m, &d, &look.facts, beside, &look.show));
         let (side, under) = match beside {
             true => (props, None),
             false => (None, props),
         };
-        let head = self.overview_head(m, title, edit, &look.facts);
+        let head = self.overview_head(m, title, edit, &look.facts, &look.show);
         // The description bare, at the reading size, its pencil at its corner while it is yours to edit: under the
         // pointer a box round it and the pencil lit.
         let edits = can_edit && !editing && !loading;
@@ -253,7 +254,14 @@ impl Requests {
 
     /// Overview's head (Design round 86): the title; whose it is, how many commits, from where into what; then its
     /// facts as pills — its state, the pipeline, the approvals, the files you viewed, the version.
-    fn overview_head(&self, m: &Mr, title: Title, edit: Option<Acts>, facts: &Facts) -> Div {
+    fn overview_head(
+        &self,
+        m: &Mr,
+        title: Title,
+        edit: Option<Acts>,
+        facts: &Facts,
+        show: &Acts,
+    ) -> Div {
         let mine = self.login.as_deref().is_some_and(|me| me == m.author_login);
         let author = if mine { "You" } else { m.author.as_str() };
         let commits = self.size_of(m.iid).map_or(facts.commits, |size| size.3);
@@ -324,8 +332,7 @@ impl Requests {
                     .child(glyph(icon, color))
                     .child(pipeline_pill_word(p))
                     .when(!url.is_empty(), |s| {
-                        s.cursor_pointer()
-                            .on_click(move |_: &ClickEvent, _, cx| cx.open_url(&url))
+                        s.cursor_pointer().on_click(to_runs(url, show))
                     })
                     .tip(match &p.progress {
                         Some(g) if p.status == "running" => {
@@ -405,7 +412,7 @@ impl Requests {
             .flex()
             .flex_col()
             .gap(px(10.))
-            .child(title_row(m, title, edit))
+            .child(title_row(title, edit))
             .child(summary)
             // Merged: into what, by whom, when and its commit.
             .children((m.state == MrState::Merged).then(|| {
@@ -453,7 +460,14 @@ impl Requests {
     /// Overview's facts (Design round 86): who reviews and where each stands, the pipeline's jobs, the labels, the
     /// milestone and the size, each a section under a small head. `beside`: a column 300 px wide behind a rule at the
     /// page's right; else a band under the head, its sections side by side.
-    fn overview_props(&self, m: &Mr, d: &Details, facts: &Facts, beside: bool) -> AnyElement {
+    fn overview_props(
+        &self,
+        m: &Mr,
+        d: &Details,
+        facts: &Facts,
+        beside: bool,
+        show: &Acts,
+    ) -> AnyElement {
         let section = |title: &'static str, body: Div| {
             div()
                 .py(px(14.))
@@ -567,8 +581,7 @@ impl Requests {
                     )
                     .child(end(said, theme::muted()))
                     .when(!url.is_empty(), |s| {
-                        s.cursor_pointer()
-                            .on_click(move |_: &ClickEvent, _, cx| cx.open_url(&url))
+                        s.cursor_pointer().on_click(to_runs(url, show))
                     })
             };
             let body = match jobs {
@@ -823,6 +836,19 @@ fn card(title: &str, count: Option<usize>, body: impl IntoElement) -> Div {
         )
 }
 
+/// A click on a pipeline or a job: the Pipelines window, where it is retried, canceled or started; ⌘/Ctrl-clicked its
+/// page `url` on the host.
+fn to_runs(
+    url: String,
+    show: &Acts,
+) -> impl Fn(&ClickEvent, &mut gpui::Window, &mut App) + 'static {
+    let show = show.clone();
+    move |e, _, cx| match e.modifiers().secondary() {
+        true => cx.open_url(&url),
+        false => show(Act::GoFix(artoo_requests_api::Fix::Page(url.clone())), cx),
+    }
+}
+
 /// The title as Overview has it: its words, or the field it is edited in.
 enum Title {
     Words(AnyElement),
@@ -831,8 +857,9 @@ enum Title {
 
 /// The title with the request's state after it. Where you may edit it (`edit`): a pencil beside the words under
 /// the pointer, or a double click, edits it where it stands, and the state is a control — `Draft ▾`.
-fn title_row(m: &Mr, title: Title, edit: Option<Acts>) -> Div {
-    let row = div().flex().items_center().gap(px(10.));
+fn title_row(title: Title, edit: Option<Acts>) -> Div {
+    // On as many lines as it takes, never cut (the owner, 2026-12-24); the pencil by its first.
+    let row = div().flex().items_start().gap(px(10.));
     let size = |d: Div| d.text_size(px(TITLE)).font_weight(FontWeight::SEMIBOLD);
     let words = match title {
         Title::Field(field) => {
@@ -841,8 +868,10 @@ fn title_row(m: &Mr, title: Title, edit: Option<Acts>) -> Div {
         }
         Title::Words(words) => words,
     };
-    let words = hover::cut_with("overview-title", m.title.clone(), words)
+    let words = div()
+        .id("overview-title")
         .min_w_0()
+        .child(words)
         .text_size(px(TITLE))
         .line_height(px(30.))
         .font_weight(FontWeight::SEMIBOLD);

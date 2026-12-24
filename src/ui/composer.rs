@@ -1152,22 +1152,52 @@ impl Workspace {
                 })
             }
             _ => None,
+        };
+        // In its discussion's card it has no box: who reads it is the glyph that leads its tools, its words in its hover.
+        if let Some(audience) = head {
+            let agent = compose.source() == artoo_ui_kit::discussion::Source::Agent;
+            // A general discussion's reply stays everyone's (`offers_audience`).
+            let switch = match offers_audience(compose.target, &compose.path) {
+                true => "  ·  ⇥ switches",
+                false => "",
+            };
+            let said = format!("{} reads it{switch}", audience.words);
+            let readers = artoo_ui_kit::components::icon_button(
+                "reply-readers",
+                if agent { "bot" } else { "users" },
+                artoo_ui_kit::components::Size::Row,
+            )
+            .when(agent, |s| {
+                s.bg(artoo_ui_kit::theme::tint(artoo_ui_kit::theme::T::Agent, 16))
+            })
+            .tooltip_show_delay(artoo_ui_kit::hover::LONG)
+            .tooltip(move |_, cx| {
+                let said = said.clone();
+                cx.new(|_| artoo_ui_kit::hover::TipOwned(said.into()))
+                    .into()
+            })
+            .on_click(move |e: &gpui::ClickEvent, _, cx| on(FootEvent::Readers(e.position()), cx))
+            .into_any_element();
+            let look = self.look_of(
+                compose,
+                compose.tone(),
+                placeholder.into(),
+                None,
+                Some(readers),
+                &REPLY_TOOLS,
+                tail,
+                cx,
+            );
+            let input = compose.render_in_card(look, self.compose_acts(this.clone()), cx);
+            return Some(typing::input_box_of(input, Input::Compose, this));
         }
-        .map(|audience| compose.audience_chip(&audience, on));
         Some(self.open_input(
             compose,
             compose.tone(),
             placeholder.into(),
-            head,
             None,
-            // Design's composer tools: Bold, Code, Link, List, Mention (the clip after them).
-            &[
-                Helper::Bold,
-                Helper::Code,
-                Helper::Link,
-                Helper::Bullet,
-                Helper::Mention,
-            ],
+            None,
+            &REPLY_TOOLS,
             tail,
             this,
             cx,
@@ -1363,6 +1393,15 @@ impl Workspace {
         act
     }
 }
+
+/// Design's composer tools: Bold, Code, Link, List, Mention (the clip after them).
+const REPLY_TOOLS: [Helper; 5] = [
+    Helper::Bold,
+    Helper::Code,
+    Helper::Link,
+    Helper::Bullet,
+    Helper::Mention,
+];
 
 /// The folded helpers' menu: `tools`, then Preview, on when `preview`.
 fn format_menu(tools: &[Helper], preview: bool) -> Vec<Vec<super::menu::Entry>> {

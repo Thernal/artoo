@@ -70,8 +70,9 @@ impl Workspace {
             _ => Some(self.idle_composer(iid, this.clone(), cx)),
         };
         let reply = match (compose.map(|c| c.target), self.overview_reply) {
-            (Some(Target::Reply(ix)), Some(here)) if ix == here => self
-                .compose_box(this.clone(), cx)
+            // The same as in the diff and the Discussions window, a note for your agent (⇥) too.
+            (Some(Target::Reply(ix) | Target::ThreadNote(ix)), Some(here)) if ix == here => self
+                .reply_editor(this.clone(), cx)
                 .map(|boxed| (ix, boxed.into_any_element())),
             _ => None,
         };

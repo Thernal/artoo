@@ -54,16 +54,38 @@ pub mod gitlab {
     use crate::gitlab::call;
 
     pub fn runs(remote: &WebRemote, branch: &str) -> Result<Vec<Run>> {
-        let value = match fixture_file(&format!("runs-{}.json", file_name(branch))) {
-            Some(v) => v,
-            None => call(
-                remote,
-                &format!("pipelines?ref={}&per_page={RUNS}", query(branch)),
-                "GET",
-                &[],
-            )?,
+        if let Some(v) = fixture_file(&format!("runs-{}.json", file_name(branch))) {
+            return Ok(parse_runs(&v));
+        }
+        let get = |path: String| call(remote, &path, "GET", &[]);
+        // A request's own pipelines run on its ref, not the branch's: a project with those alone would show none.
+        let requests = || -> Vec<Run> {
+            let open = get(format!(
+                "merge_requests?source_branch={}&state=opened&per_page=1",
+                query(branch)
+            ));
+            let Some(iid) = open.ok().and_then(|v| v[0]["iid"].as_u64()) else {
+                return Vec::new();
+            };
+            get(format!("merge_requests/{iid}/pipelines?per_page={RUNS}"))
+                .map(|v| parse_runs(&v))
+                .unwrap_or_default()
         };
-        Ok(parse_runs(&value))
+        let (of_branch, of_request) = std::thread::scope(|s| {
+            let request = s.spawn(requests);
+            let branch = get(format!("pipelines?ref={}&per_page={RUNS}", query(branch)));
+            (branch, request.join().unwrap_or_default())
+        });
+        Ok(together(parse_runs(&of_branch?), of_request))
+    }
+
+    /// The branch's runs and its request's, each once, the newest first.
+    fn together(mut runs: Vec<Run>, more: Vec<Run>) -> Vec<Run> {
+        runs.extend(more);
+        runs.sort_by_key(|r| std::cmp::Reverse(r.id));
+        runs.dedup_by_key(|r| r.id);
+        runs.truncate(RUNS);
+        runs
     }
 
     pub fn parse_runs(value: &Value) -> Vec<Run> {

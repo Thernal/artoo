@@ -314,16 +314,13 @@ fn title_bar(bar: TitleBar, host: Rc<dyn TitleHost>) -> impl IntoElement {
     let controls = !bar.settings;
     let search = host.clone();
     let inset = artoo_core::platform::TITLEBAR_INSET;
-    // The path starts over the page's panel when the left has room for it: the fold and the project as wide as the
-    // menu under them, less the gap after them.
-    let left_at = (bar.path_at - inset - 12.).max(0.);
+    // The path brings its own room, from the inset to the page's left line (the tab's, moving with the menu).
+    let left_at = (bar.path_at - inset).max(0.);
     div()
         .h(px(TITLE_BAR))
         .flex_none()
         .flex()
         .items_center()
-        .gap_3()
-        .pl(px(inset))
         // Over the stripe's column nothing: the header ends 4 inside the page's end (The Design's, the owner,
         // 2026-12-19).
         .pr(px(if bar.stripe && controls {
@@ -331,13 +328,14 @@ fn title_bar(bar: TitleBar, host: Rc<dyn TitleHost>) -> impl IntoElement {
         } else {
             GAP
         }))
+        // Round the window's buttons: empty, a double click zooms here too.
         .child(
             div()
+                .id("title-inset")
                 .flex_none()
-                .flex()
-                .items_center()
-                .gap_3()
-                .when(controls && bar.path.is_some(), |s| s.min_w(px(left_at))),
+                .h_full()
+                .w(px(inset))
+                .on_click(zoom),
         )
         .child(
             // Where you are, then the empty part of the bar: a double click zooms the window, as in other apps. The
@@ -345,22 +343,22 @@ fn title_bar(bar: TitleBar, host: Rc<dyn TitleHost>) -> impl IntoElement {
             div()
                 .id("title-bar")
                 .flex_1()
-                .min_w(px(if bar.path.is_some() { 120. } else { 0. }))
+                .min_w(px(match bar.path.is_some() {
+                    true => left_at + 120.,
+                    false => 0.,
+                }))
                 .overflow_hidden()
                 .h_full()
                 .flex()
                 .items_center()
-                .on_click(|event, window, _| {
-                    if event.click_count() == 2 {
-                        window.titlebar_double_click();
-                    }
-                })
+                .on_click(zoom)
                 .children(bar.path),
         )
         // The right end: its items give way (the fetch status cut, #186), then search's field; the gear never does.
         .when(controls, |s| {
             s.child(
                 div()
+                    .ml_3()
                     .flex_shrink(1.)
                     .min_w_0()
                     .flex()
@@ -415,6 +413,13 @@ fn title_bar(bar: TitleBar, host: Rc<dyn TitleHost>) -> impl IntoElement {
                     })),
             )
         })
+}
+
+/// A double click on the bar's empty part: the window zooms, as in other apps.
+fn zoom(event: &gpui::ClickEvent, window: &mut gpui::Window, _: &mut gpui::App) {
+    if event.click_count() == 2 {
+        window.titlebar_double_click();
+    }
 }
 
 /// A square icon button for the title bar; the tooltip names it and its shortcut.

@@ -168,10 +168,11 @@ pub fn tool(
             find_area: Area::default(),
         }
     });
-    let (opened, keys, typed, headed) = (
+    let (opened, keys, typed, headed, leveled) = (
         window.clone(),
         window.clone(),
         window.clone(),
+        window.downgrade(),
         window.downgrade(),
     );
     let typing = window.read(cx).typing.clone();
@@ -204,7 +205,28 @@ pub fn tool(
         list_key: Some(Rc::new(move |key, cx| {
             keys.update(cx, |w, cx| w.list_key(key, cx))
         })),
-        level: None,
+        // The chat open goes back to the chats with two fingers and ⌘[; its head is its own (`head`).
+        level: Some(Rc::new(move |cx| {
+            let window = leveled.upgrade()?;
+            let w = window.read(cx);
+            let list = w.sessions(cx);
+            let name = w.open_session(&list)?.chat.title.clone();
+            let window = leveled.clone();
+            Some(artoo_shell_api::Level {
+                name,
+                icon: None,
+                place: false,
+                back: Rc::new(move |cx| {
+                    window
+                        .update(cx, |w, cx| {
+                            w.level = Level::List;
+                            w.pop = false;
+                            cx.notify();
+                        })
+                        .ok();
+                }),
+            })
+        })),
         actions: None,
         head: Some(Rc::new(move |cx| {
             let window = headed.upgrade()?;

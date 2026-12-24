@@ -154,6 +154,8 @@ struct Builder {
     strike: u32,
     image: u32,
     links: Vec<String>,
+    /// An image just ended: what the hosts write on it may follow (`{width=597 height=600}`).
+    after_image: bool,
 }
 
 impl Builder {
@@ -211,9 +213,27 @@ impl Builder {
                 self.heading = Some(level as u8);
                 self.inline = Some(Inline::default());
             }
-            Tag::BlockQuote(_) => {
+            Tag::BlockQuote(kind) => {
                 self.close_loose();
-                self.push(Frame::Quote(Vec::new()), false);
+                // An alert (`> [!NOTE]`) starts with its name, as the hosts head it.
+                let name = kind.map(|kind| {
+                    use pulldown_cmark::BlockQuoteKind as K;
+                    let mut name = Inline::default();
+                    let word = match kind {
+                        K::Note => "Note",
+                        K::Tip => "Tip",
+                        K::Important => "Important",
+                        K::Warning => "Warning",
+                        K::Caution => "Caution",
+                    };
+                    let bold = Style {
+                        bold: true,
+                        ..Style::default()
+                    };
+                    name.push(word, bold, None);
+                    Block::Paragraph(name)
+                });
+                self.push(Frame::Quote(name.into_iter().collect()), false);
             }
             Tag::CodeBlock(kind) => {
                 self.close_loose();
@@ -757,8 +777,40 @@ const OPTIONS: Options = Options::ENABLE_TABLES
     .union(Options::ENABLE_TASKLISTS)
     .union(Options::ENABLE_GFM);
 
+/// What is left of `text`, right after an image, past the attributes the hosts let it have — `{width=597 height=600}`,
+/// `{.wide #shot}` —; `text` whole when it starts with none.
+fn past_attributes(text: &str) -> &str {
+    let Some((inner, rest)) = text.strip_prefix('{').and_then(|t| t.split_once('}')) else {
+        return text;
+    };
+    let mut parts = inner.trim_start_matches(':').split_whitespace().peekable();
+    let one = |part: &str| match part.split_once('=') {
+        Some((name, value)) => {
+            !value.is_empty()
+                && !name.is_empty()
+                && (name.chars()).all(|c| c.is_ascii_alphanumeric() || c == '-')
+        }
+        None => part.len() > 1 && part.starts_with(['.', '#']),
+    };
+    match parts.peek().is_some() && parts.all(one) {
+        true => rest,
+        false => text,
+    }
+}
+
 impl Builder {
     fn event(&mut self, event: Event<'_>) {
+        // The image may stand in a link, whose end keeps it the last thing read.
+        let after = std::mem::take(&mut self.after_image);
+        self.after_image = matches!(event, Event::End(TagEnd::Image))
+            || after && matches!(event, Event::End(TagEnd::Link));
+        let event = match event {
+            Event::Text(t) if after && self.code.is_none() => match past_attributes(&t) {
+                rest if rest.len() == t.len() => Event::Text(t),
+                rest => Event::Text(rest.to_owned().into()),
+            },
+            event => event,
+        };
         match event {
             Event::Start(tag) => self.start(tag),
             Event::End(tag) => self.end(tag),
@@ -807,7 +859,8 @@ pub fn parse_lines(source: &str) -> Vec<(Block, (u32, u32))> {
     let mut b = Builder::default();
     let mut ranges: Vec<Range<usize>> = Vec::new();
     let (mut depth, mut start) = (0usize, 0usize);
-    for (event, range) in Parser::new_ext(source, OPTIONS).into_offset_iter() {
+    let events = Parser::new_ext(source, OPTIONS).into_offset_iter();
+    for (event, range) in pulldown_cmark::TextMergeWithOffset::new(events) {
         if depth == 0 && b.frames.is_empty() {
             start = range.start;
         }
@@ -1381,6 +1434,34 @@ mod tests {
             images("![logo](docs/logo.png) and ![](b.gif)"),
             ["docs/logo.png", "b.gif"]
         );
+    }
+
+    #[test]
+    fn an_images_attributes_are_not_its_words() {
+        let words = |src: &str| {
+            let i = para(&parse(src)).clone();
+            assert_eq!(i, para(&[parse_lines(src)[0].0.clone()]).clone(), "{src}");
+            i.text
+        };
+        assert_eq!(
+            words("![Shot](/uploads/a.png){width=597 height=600}"),
+            "🖼 Shot"
+        );
+        assert_eq!(words("![Shot](a.png){width=50% .wide} then"), "🖼 Shot then");
+        assert_eq!(words("[![Shot](a.png)](b){width=20}"), "🖼 Shot");
+        // Words in braces stay, and attributes away from an image are words.
+        assert_eq!(words("![Shot](a.png){see below}"), "🖼 Shot{see below}");
+        assert_eq!(words("size {width=597}"), "size {width=597}");
+    }
+
+    #[test]
+    fn an_alert_starts_with_its_name() {
+        let blocks = parse("> [!WARNING]\n> Mind the gap");
+        let Block::Quote(inside) = &blocks[0] else {
+            panic!("a quote")
+        };
+        assert_eq!(para(inside).text, "Warning");
+        assert_eq!(inside.len(), 2);
     }
 
     #[test]

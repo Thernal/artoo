@@ -196,20 +196,20 @@ impl Requests {
             );
         }
         Some(match stand {
-            // What holds it is its menu's first rows, the sentences its tooltip too; outlined until that menu is open
-            // (Design round 69 B1).
+            // What holds it is its menu's first rows, the sentences its tooltip too; outlined, its menu open
+            // too: green says it can merge now (the owner, 2026-12-24).
             Stand::InTheWay(blocks) => {
                 let tip = (blocks.iter())
                     .map(|b| format!("{}: {}", b.what, b.detail))
                     .collect::<Vec<_>>()
                     .join("\n");
                 let open = (self.merging.as_ref()).is_some_and(|c| Some(c.iid) == self.current);
-                merge_split(open, (!open).then_some(tip), acts).into_any_element()
+                merge_split(false, (!open).then_some(tip), acts).into_any_element()
             }
             Stand::Running => {
                 let open = (self.merging.as_ref()).is_some_and(|c| Some(c.iid) == self.current);
                 let tip = (!open).then(|| "The pipeline is running".to_owned());
-                merge_split(open, tip, acts).into_any_element()
+                merge_split(false, tip, acts).into_any_element()
             }
             Stand::Checking => word(
                 format!(
