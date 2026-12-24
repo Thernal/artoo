@@ -192,6 +192,10 @@ impl Workspace {
 
     /// `input` takes the keyboard: from a press in its box, or the action that opens it.
     pub(super) fn take_keyboard(&mut self, input: Input, cx: &App) {
+        // A comment's field just opened grows into its place (`render_composer`).
+        if matches!(input, Input::Compose) {
+            self.motion.mark("composer");
+        }
         self.keyboard_take(input, cx)
     }
 

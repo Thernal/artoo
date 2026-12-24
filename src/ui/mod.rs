@@ -1722,6 +1722,8 @@ pub struct Workspace {
     /// The side panel last drawn folded for room, and when that last changed: it slides out as the tool window takes
     /// its room, and back in (the owner, 2026-12-03: it vanished in one frame).
     side_room: std::cell::Cell<(bool, Option<std::time::Instant>)>,
+    /// The page drawn last and when it came, which fades in (`page_in`).
+    page_came: std::cell::RefCell<(String, Option<std::time::Instant>)>,
     /// Back and forward as a swipe on the page, and back over a tool window (`swipe.rs`).
     swipe: std::rc::Rc<std::cell::RefCell<swipe::Swipe>>,
     tool_swipe: std::rc::Rc<std::cell::RefCell<swipe::Swipe>>,
@@ -2005,6 +2007,7 @@ impl Workspace {
             zen: None,
             zen_one: false,
             side_room: Default::default(),
+            page_came: Default::default(),
             swipe: Default::default(),
             tool_swipe: Default::default(),
             recording: None,
@@ -2386,6 +2389,7 @@ impl Workspace {
                         this.project = Some(project.clone());
                         this.host = web.as_ref().map(|w| host_of(w, cx));
                         this.web = web;
+                        artoo_ui_kit::people::set_me(me.clone());
                         this.me = me.unwrap_or_else(|| "You".to_owned());
                         this.recent = storage::remember(&root);
                         if this.root.as_ref() != Some(&root) {

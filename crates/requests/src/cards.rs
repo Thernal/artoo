@@ -302,34 +302,65 @@ pub(crate) fn note_more(
         })
 }
 
-/// A discussion's foot, on Overview and in the Discussions window: your face, a quiet Reply… line, and Resolve beside
-/// it (`resolved`: whether it is, none where it cannot be); a resolved one has Reopen alone (Design round 88, A6).
-pub(crate) fn reply_row(
-    id: (&'static str, usize),
+/// A discussion's foot, on Overview, in the diff, in the Discussions window and the Inbox alike: your face, which stays
+/// where it is, and `line` (a quiet Reply…, Resolve beside it), which grows into the reply being written (`writing`)
+/// and back (the owner, 2026-12-24). The card is the only box.
+pub(crate) fn reply_foot(
+    heights: &artoo_ui_kit::room::Heights,
+    key: &str,
     me: &str,
-    resolved: Option<bool>,
-    reply: impl Fn(&mut App) + 'static,
-    resolve: impl Fn(&mut App) + 'static,
+    line: AnyElement,
+    writing: Option<AnyElement>,
 ) -> Div {
-    use artoo_ui_kit::components::{Kind, Size, button_with};
-    let done = resolved == Some(true);
-    let row = div()
+    let on = writing.is_some();
+    let (now, was) = match writing {
+        Some(editor) => {
+            let editor = div()
+                .id("reply-open")
+                .flex()
+                .cursor_default()
+                .child(editor)
+                // A press in it is not the card's, which goes to its line.
+                .on_click(|_: &ClickEvent, _, cx| cx.stop_propagation());
+            (editor.into_any_element(), Some(line))
+        }
+        None => (line, None),
+    };
+    let swap = artoo_ui_kit::motion::swap(heights, format!("reply-{key}"), on, now, was);
+    div()
         .py(px(6.))
         .pl(px(14.))
-        .pr(px(if done { 14. } else { 8. }))
+        .pr(px(8.))
         .border_t_1()
         .border_color(theme::island_border())
         .flex()
+        .items_start()
+        .gap(px(10.))
+        // In line with the first line of words.
+        .child(div().pt(px(5.)).child(discussion::avatar(me, true, 18.)))
+        .child(div().flex_1().min_w_0().child(swap))
+}
+
+/// `reply_foot`'s line on Overview and in the Discussions window: Reply…, and Resolve at its end (`resolved`: whether it
+/// is, none where it cannot be).
+pub(crate) fn reply_line(
+    id: (&'static str, usize),
+    resolved: Option<bool>,
+    reply: impl Fn(&mut App) + 'static,
+    resolve: impl Fn(&mut App) + 'static,
+) -> AnyElement {
+    div()
+        .flex()
         .items_center()
-        .gap(px(10.));
-    let row = match done {
-        true => row,
-        false => row.child(discussion::avatar(me, true, 18.)).child(
+        .gap(px(10.))
+        .child(
             div()
                 .id(id)
                 .flex_1()
                 .min_w_0()
                 .h(px(28.))
+                // Where the field's own words stand, after its caret.
+                .pl(px(1.))
                 .flex()
                 .items_center()
                 .cursor_text()
@@ -341,42 +372,41 @@ pub(crate) fn reply_row(
                     cx.stop_propagation();
                     reply(cx)
                 }),
-        ),
-    };
-    row.children(resolved.map(|done| {
-        let (glyph, said) = match done {
-            true => ("undo", "Reopen"),
-            false => ("check", "Resolve"),
-        };
-        let id = gpui::ElementId::from((gpui::ElementId::from(id), "resolve"));
-        button_with(id, Kind::Outlined, Size::Bar, Some(glyph), said).on_click(
-            move |_: &ClickEvent, _, cx| {
-                cx.stop_propagation();
-                resolve(cx)
-            },
         )
-    }))
+        .children(resolved.map(|done| resolve_button(id, done, resolve)))
+        .into_any_element()
 }
 
-/// A discussion's foot while a reply is written, on Overview, in the diff and in the Discussions window alike: your face
-/// where it stood, the words in place of Reply…, the card its only box (the owner, 2026-12-24).
-pub(crate) fn reply_open(me: &str, editor: AnyElement) -> gpui::Stateful<Div> {
+/// Resolve, or Reopen, at the end of a discussion's foot.
+fn resolve_button(
+    id: (&'static str, usize),
+    done: bool,
+    resolve: impl Fn(&mut App) + 'static,
+) -> impl IntoElement {
+    use artoo_ui_kit::components::{Kind, Size, button_with};
+    let (glyph, said) = match done {
+        true => ("undo", "Reopen"),
+        false => ("check", "Resolve"),
+    };
+    let id = gpui::ElementId::from((gpui::ElementId::from(id), "resolve"));
+    button_with(id, Kind::Outlined, Size::Bar, Some(glyph), said).on_click(
+        move |_: &ClickEvent, _, cx| {
+            cx.stop_propagation();
+            resolve(cx)
+        },
+    )
+}
+
+/// A resolved discussion's foot: Reopen alone (Design round 88, A6).
+pub(crate) fn reopen_foot(id: (&'static str, usize), resolve: impl Fn(&mut App) + 'static) -> Div {
     div()
-        .id("reply-open")
-        .py(px(8.))
-        .pl(px(14.))
-        .pr(px(8.))
+        .py(px(6.))
+        .px(px(14.))
         .border_t_1()
         .border_color(theme::island_border())
         .flex()
-        .items_start()
-        .gap(px(10.))
-        .cursor_default()
-        // In line with the first line of words.
-        .child(div().pt(px(5.)).child(discussion::avatar(me, true, 18.)))
-        .child(div().flex_1().min_w_0().flex().child(editor))
-        // A press in it is not the card's, which goes to its line.
-        .on_click(|_: &ClickEvent, _, cx| cx.stop_propagation())
+        .items_center()
+        .child(resolve_button(id, true, resolve))
 }
 
 /// A card to draw.
@@ -824,15 +854,23 @@ impl Requests {
             rest.children(thread.map(|ix| {
                 let (reply, resolve) = (acts.clone(), acts.clone());
                 let me = self.login.as_deref().unwrap_or("You");
-                if let Some(editor) = writing {
-                    return reply_open(me, editor).into_any_element();
+                let foot = ("overview-reply", id.1);
+                let resolve = move |cx: &mut App| resolve(Act::ToggleResolved(ix), cx);
+                if resolved && writing.is_none() {
+                    return reopen_foot(foot, resolve).into_any_element();
                 }
-                reply_row(
-                    ("overview-reply", id.1),
-                    me,
+                let line = reply_line(
+                    foot,
                     resolvable.then_some(resolved),
                     move |cx| reply(Act::OverviewReply(ix), cx),
-                    move |cx| resolve(Act::ToggleResolved(ix), cx),
+                    resolve,
+                );
+                reply_foot(
+                    &self.page.folding.heights,
+                    &format!("overview-{key}"),
+                    me,
+                    line,
+                    writing,
                 )
                 .into_any_element()
             }))

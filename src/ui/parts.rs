@@ -422,6 +422,7 @@ impl Workspace {
                 .into_any_element(),
             None => pages.view.clone().into_any_element(),
         };
+        let view = self.page_in(view, cx);
         // The tool window is beside the page's panel, not in it (`render_page_row`).
         div()
             .relative()
@@ -455,6 +456,46 @@ impl Workspace {
                     .and_then(|side| side(route.as_ref(), width, cx))
                     .map(|side| self.drawer(side)),
             )
+    }
+
+    /// The page's own pane, fading in when it is another page or another of an item's tabs than drawn last, so the eye
+    /// is led from one to the next (the owner, 2026-12-24). It keeps its place in the tree: nothing in it starts anew.
+    fn page_in(&self, view: AnyElement, cx: &App) -> AnyElement {
+        let page = format!(
+            "{:?} {:?} {:?}",
+            self.nav.space,
+            self.nav_page(),
+            self.item_tab(cx)
+        );
+        let mut came = self.page_came.borrow_mut();
+        if came.0 != page {
+            // The first page of a window is simply there.
+            let at = (!came.0.is_empty()).then(std::time::Instant::now);
+            *came = (page, at);
+        }
+        let share = came.1.map_or(1., |at| {
+            (at.elapsed().as_secs_f32() / motion::BASE.as_secs_f32()).min(1.)
+        });
+        let moving = share < 1. && !cx.reduce_motion();
+        div()
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .flex()
+            .when(moving, |s| {
+                s.opacity(motion::mix(0.2, 1., motion::ease_curve(share)))
+            })
+            .child(view)
+            .children(moving.then(|| {
+                gpui::canvas(
+                    |_, window, _| window.request_animation_frame(),
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .size_0()
+            }))
+            .into_any_element()
     }
 
     /// The parts' tool windows, in the order the features were installed.

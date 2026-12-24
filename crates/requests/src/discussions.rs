@@ -1202,18 +1202,21 @@ impl Requests {
                 .children(folds.folding.draw(&key, open, notes))
         });
         let me = self.login.as_deref().unwrap_or("You");
-        let foot = replying.map(|editor| cards::reply_open(me, editor).into_any_element());
-        let foot = foot.or_else(|| {
-            let (reply, resolve) = (acts.clone(), acts.clone());
-            let row = cards::reply_row(
-                ("general-reply", ix),
-                me,
+        let (reply, resolve) = (acts.clone(), acts.clone());
+        let id = ("general-reply", ix);
+        let resolve = move |cx: &mut App| resolve(Act::ToggleResolved(ix), cx);
+        let foot = if t.resolved && replying.is_none() {
+            cards::reopen_foot(id, resolve)
+        } else {
+            let line = cards::reply_line(
+                id,
                 t.resolvable.then_some(t.resolved),
                 move |cx| reply(Act::Reply(ix), cx),
-                move |cx| resolve(Act::ToggleResolved(ix), cx),
+                resolve,
             );
-            Some(row.into_any_element())
-        });
+            let key = format!("window-{}", t.id);
+            cards::reply_foot(&folds.folding.heights, &key, me, line, replying)
+        };
         div()
             .flex()
             .flex_col()
@@ -1224,7 +1227,7 @@ impl Requests {
             .children((0..head).map(|k| note(k, after(k == 0))))
             .children(band)
             .children((tail..n).map(|k| note(k, after(k == tail))))
-            .children(foot)
+            .child(foot)
     }
 }
 

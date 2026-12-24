@@ -29,6 +29,11 @@ for someone using the app, not for someone reading the code; the commits follow 
   folds it and opens it again (an open one in the diff had none). Folded, it says how many replied, and a click
   anywhere opens it. There is as much room under a comment as over it, and a
   little between its name and its words, so the reactions a hover brings stay clear of them.
+- **What opens in place grows there.** Reply… grows into the field and back, your face staying where it is, the same on
+  Overview, in the diff, in the Discussions window and the Inbox; Start a discussion… too, and a comment on a line comes
+  out from under it. Another page, or another tab of one, fades in.
+- **Your own face is one everywhere:** your picture, or your name's first letter. It was your username's in a reply, a
+  digit for some.
 - **The menu a hover opens keeps its clicks:** a press on it no longer reaches the page under it, nor does one on a tool
   window over the page.
 - **Text reads clearer in every theme.** Graphite's and One Dark's words were dimmer than Linear's and their greys nearly

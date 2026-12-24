@@ -493,6 +493,7 @@ impl InboxPage {
                             rich: host.rich(cx),
                             selecting: host.selecting(cx)?,
                             writing: answerable.then(|| host.writing(cx)).flatten(),
+                            heights: &rq.page.folding.heights,
                         };
                         // The notice's header stays over its pane as it scrolls (Design round 73 A2).
                         let head = inbox_view::notice_head(n, notices.at, on);

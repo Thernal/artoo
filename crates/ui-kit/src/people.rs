@@ -3,7 +3,7 @@
 //! like what they learn, so an avatar is drawn without the app at hand. Without one provided, an avatar is the
 //! name's initial on the name's colour.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, RwLock};
 
 /// People named by the hosts.
 pub trait People: Send + Sync {
@@ -18,6 +18,19 @@ static PEOPLE: OnceLock<Arc<dyn People>> = OnceLock::new();
 /// Sets who draws people (hosts' `install`); the first one stays.
 pub fn provide(people: Arc<dyn People>) {
     let _ = PEOPLE.set(people);
+}
+
+/// Your own name, once known.
+static ME: RwLock<Option<String>> = RwLock::new(None);
+
+/// Says what you are called: every face of yours is drawn from it, whatever the caller has at hand (a username, "You").
+pub fn set_me(name: Option<String>) {
+    *ME.write().unwrap_or_else(|e| e.into_inner()) = name.filter(|n| !n.trim().is_empty());
+}
+
+/// Your own name, once known.
+pub fn me() -> Option<String> {
+    ME.read().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// The picture of `who`, once it is in.

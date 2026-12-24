@@ -559,6 +559,55 @@ pub fn folding(
     )
 }
 
+/// One thing that becomes another in its place: a quiet line the field it opens (`on`), and back. The box goes from the
+/// height of the one to the other's (`heights`) as `now` fades in; `was`, what leaves, fades out over it where the
+/// caller still has it. Still, `now` alone, as tall as it is.
+pub fn swap(
+    heights: &crate::room::Heights,
+    key: impl Into<String>,
+    on: bool,
+    now: impl IntoElement + 'static,
+    was: Option<AnyElement>,
+) -> AnyElement {
+    use gpui::{div, prelude::*};
+    let key: String = key.into();
+    let side = |on: bool| format!("{key}-{}", if on { "open" } else { "shut" });
+    let (from, to) = (heights.get(&side(!on)), heights.get(&side(on)));
+    let now = div()
+        .relative()
+        .flex_none()
+        .w_full()
+        .child(now)
+        .child(heights.measure(side(on)));
+    toward(
+        div().relative().w_full().flex().flex_col(),
+        gpui::SharedString::from(format!("swap-{key}")),
+        on,
+        false,
+        BASE,
+        move |el, v| {
+            let share = if on { v } else { 1. - v };
+            if share >= 0.999 {
+                return el.child(now);
+            }
+            // Measured as drawn; one not measured yet starts at the height of what it follows.
+            let to = if to > 0. { to } else { from };
+            el.overflow_hidden()
+                .when(from > 0., |el| el.h(gpui::px(mix(from, to, share))))
+                .child(now.opacity(share.clamp(0., 1.)))
+                .children(was.map(|was| {
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right_0()
+                        .opacity((1. - 2. * share).clamp(0., 1.))
+                        .child(was)
+                }))
+        },
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

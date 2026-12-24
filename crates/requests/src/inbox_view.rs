@@ -1357,6 +1357,8 @@ pub struct NoticeLook<'a> {
     pub selecting: Selecting,
     /// A reply being written to it: the composer, in Reply…'s place.
     pub writing: Option<AnyElement>,
+    /// How tall Reply… and the composer are, for the one growing into the other.
+    pub heights: &'a artoo_ui_kit::room::Heights,
 }
 
 /// The notice selected: its request, the code, the discussion, the reply.
@@ -1370,7 +1372,8 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
         me,
         rich,
         selecting,
-        writing,
+        mut writing,
+        heights,
     } = look;
     let what = what_happened(n, thread);
     let code = thread.and_then(|t| {
@@ -1384,41 +1387,37 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
     });
     // The discussion, or what the notice says when there is none (a mention in a description).
     let answerable = n.kind.answerable();
-    let typing = writing.is_some();
-    let mut composer = answerable.then(|| match writing {
-        Some(editor) => editor,
-        None => {
-            let placeholder = if thread.is_some() {
-                // The first name, as Design's composer says it.
-                let first = n.who.split_whitespace().next().unwrap_or(&n.who);
-                format!("Reply to {first}…")
-            } else {
-                format!("Comment on {}…", words::number(n.iid))
-            };
-            let on = on.clone();
-            // On a thread's card, a quiet line (Design round 73 A2); alone, a field of its own.
-            let quiet = thread.is_some();
-            div()
-                .id("inbox-reply")
-                .max_w(px(720.))
-                .h(px(if quiet { 28. } else { 36. }))
-                .px(px(if quiet { 0. } else { 12. }))
-                .flex()
-                .items_center()
-                .gap_2()
-                .when(!quiet, |s| {
-                    s.rounded(px(8.))
-                        .border_1()
-                        .border_color(theme::island_border())
-                        .bg(theme::panel())
-                })
-                .cursor_text()
-                .text_color(theme::faint())
-                .child(div().flex_1().child(placeholder))
-                .child(keys::caps("R", On::Plain))
-                .on_click(move |_: &ClickEvent, _, cx| on(InboxEvent::Reply, cx))
-                .into_any_element()
-        }
+    let mut line = answerable.then(|| {
+        let placeholder = if thread.is_some() {
+            // The first name, as Design's composer says it.
+            let first = n.who.split_whitespace().next().unwrap_or(&n.who);
+            format!("Reply to {first}…")
+        } else {
+            format!("Comment on {}…", words::number(n.iid))
+        };
+        let on = on.clone();
+        // On a thread's card, a quiet line (Design round 73 A2); alone, a field of its own.
+        let quiet = thread.is_some();
+        div()
+            .id("inbox-reply")
+            .max_w(px(720.))
+            .h(px(if quiet { 28. } else { 36. }))
+            .px(px(if quiet { 0. } else { 12. }))
+            .flex()
+            .items_center()
+            .gap_2()
+            .when(!quiet, |s| {
+                s.rounded(px(8.))
+                    .border_1()
+                    .border_color(theme::island_border())
+                    .bg(theme::panel())
+            })
+            .cursor_text()
+            .text_color(theme::faint())
+            .child(div().flex_1().child(placeholder))
+            .child(keys::caps("R", On::Plain))
+            .on_click(move |_: &ClickEvent, _, cx| on(InboxEvent::Reply, cx))
+            .into_any_element()
     });
     let talk =
         match thread {
@@ -1478,7 +1477,7 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
                         .gap(px(10.))
                         .pt(px(12.))
                         .px(px(14.))
-                        .pb(px(4.))
+                        .pb(px(12.))
                         // Its right click: the comment's menu, as in the diff.
                         .on_mouse_down(MouseButton::Right, move |e: &MouseDownEvent, _, cx| {
                             cx.stop_propagation();
@@ -1498,6 +1497,8 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
                                 .min_w_0()
                                 .flex()
                                 .flex_col()
+                                // As every card's note has it (`discussion::note`).
+                                .gap(px(6.))
                                 .text_size(px(13.))
                                 .child(
                                     div()
@@ -1542,31 +1543,34 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
                 let (iid, id, resolved) = (n.iid, t.id.clone(), t.resolved);
                 let resolving = waiting.thread(iid, u64::MAX, &id).filter(|_| t.resolvable);
                 let on = on.clone();
-                let reply = composer.take();
-                let resolve = t.resolvable.then(|| {
-                    artoo_ui_kit::components::button_with(
-                        "inbox-resolve",
-                        artoo_ui_kit::components::Kind::Outlined,
-                        artoo_ui_kit::components::Size::Row,
-                        (!resolved && resolving.is_none()).then_some("check"),
-                        match resolving {
-                            Some(word) => word,
-                            None if resolved => "Reopen",
-                            None => "Resolve",
-                        },
-                    )
-                    .when(resolving.is_some(), |s| s.opacity(FADED))
-                    .on_click(move |_: &ClickEvent, _, cx| {
-                        on(
-                            InboxEvent::Resolve {
-                                iid,
-                                id: id.clone(),
-                                resolved: !resolved,
+                let reply = line.take();
+                let resolve = || {
+                    t.resolvable.then(|| {
+                        let (on, id) = (on.clone(), id.clone());
+                        artoo_ui_kit::components::button_with(
+                            "inbox-resolve",
+                            artoo_ui_kit::components::Kind::Outlined,
+                            artoo_ui_kit::components::Size::Row,
+                            (!resolved && resolving.is_none()).then_some("check"),
+                            match resolving {
+                                Some(word) => word,
+                                None if resolved => "Reopen",
+                                None => "Resolve",
                             },
-                            cx,
                         )
+                        .when(resolving.is_some(), |s| s.opacity(FADED))
+                        .on_click(move |_: &ClickEvent, _, cx| {
+                            on(
+                                InboxEvent::Resolve {
+                                    iid,
+                                    id: id.clone(),
+                                    resolved: !resolved,
+                                },
+                                cx,
+                            )
+                        })
                     })
-                });
+                };
                 // Its place heads it, a band (Design round 73 A2): the file and line; a discussion on the request, none.
                 let place =
                     t.path.as_ref().map(|path| {
@@ -1593,33 +1597,45 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
                             ))
                             .tip(path.clone())
                     });
-                // The reply on the card's last line, Resolve at its end (Design round 73 A2); the composer in its place
-                // while it is open, Resolve under it.
-                let foot = (reply.is_some() || resolve.is_some()).then(|| {
-                    let row = div()
-                        .flex()
-                        .border_t_1()
-                        .border_color(theme::island_border())
-                        .mt(px(8.));
-                    if typing {
-                        row.flex_col()
-                            .gap(px(6.))
-                            .p(px(8.))
-                            .children(reply)
-                            .children(resolve.map(|r| div().flex().justify_end().child(r)))
-                    } else {
-                        let lone = reply.is_none();
-                        row.items_center()
+                // The reply on the card's last line, Resolve at its end (Design round 73 A2), which grows into the composer
+                // as in every discussion's card.
+                let foot = match reply {
+                    Some(reply) => {
+                        let line = div()
+                            .flex()
+                            .items_center()
                             .gap(px(10.))
-                            .pl(px(14.))
-                            .pr(px(8.))
-                            .py(px(6.))
-                            .child(discussion::avatar(me, true, 18.))
-                            .children(reply.map(|r| div().flex_1().min_w_0().child(r)))
-                            .when(lone, |s| s.child(div().flex_1()))
-                            .children(resolve)
+                            .child(div().flex_1().min_w_0().child(reply))
+                            .children(resolve())
+                            .into_any_element();
+                        // Its composer has no Reply and resolve: Resolve stays, under it.
+                        let writing = writing.take().map(|editor| {
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .gap(px(6.))
+                                .child(editor)
+                                .children(resolve().map(|r| div().flex().justify_end().child(r)))
+                                .into_any_element()
+                        });
+                        let key = format!("inbox-{}", t.id);
+                        let foot = crate::cards::reply_foot(heights, &key, me, line, writing);
+                        Some(foot)
                     }
-                });
+                    None => resolve().map(|resolve| {
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_end()
+                            .border_t_1()
+                            .border_color(theme::island_border())
+                            .px(px(8.))
+                            .py(px(6.))
+                            .child(resolve)
+                    }),
+                };
                 div()
                     .max_w(px(720.))
                     .flex()
@@ -1630,7 +1646,6 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
                     .bg(theme::card())
                     .children(place)
                     .children(notes)
-                    .when(foot.is_none(), |s| s.pb(px(10.)))
                     .children(foot)
                     .into_any_element()
             }
@@ -1664,7 +1679,26 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
         .child(what)
         .children(code)
         .child(talk)
-        .children(composer)
+        // On its own, no card round it: the field grows in its place.
+        .children(line.map(|line| {
+            let (on, now, was) = match writing {
+                // No card holds it: a box of its own, as the quiet line's.
+                Some(editor) => {
+                    let boxed = div()
+                        .max_w(px(720.))
+                        .px(px(12.))
+                        .py(px(4.))
+                        .rounded(px(8.))
+                        .border_1()
+                        .border_color(theme::island_border())
+                        .bg(theme::panel())
+                        .child(editor);
+                    (true, boxed.into_any_element(), Some(line))
+                }
+                None => (false, line, None),
+            };
+            motion::swap(heights, format!("inbox-{}", n.key), on, now, was)
+        }))
         .children(request.map(|m| request_facts(m, facts)))
 }
 

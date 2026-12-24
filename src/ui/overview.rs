@@ -66,9 +66,14 @@ impl Workspace {
         let end = match compose.and_then(Compose::overview) {
             Some(i) if i == iid => self
                 .compose_box(this.clone(), cx)
-                .map(gpui::IntoElement::into_any_element),
-            _ => Some(self.idle_composer(iid, this.clone(), cx)),
+                .map(|boxed| (true, boxed.into_any_element())),
+            _ => Some((false, self.idle_composer(iid, this.clone(), cx))),
         };
+        // The quiet line grows into the field and back.
+        let end = end.map(|(open, now)| {
+            let was = open.then(|| self.idle_composer(iid, this.clone(), cx));
+            super::motion::swap(&self.heights, "overview-composer", open, now, was)
+        });
         let reply = match (compose.map(|c| c.target), self.overview_reply) {
             // The same as in the diff and the Discussions window, a note for your agent (⇥) too.
             (Some(Target::Reply(ix) | Target::ThreadNote(ix)), Some(here)) if ix == here => self

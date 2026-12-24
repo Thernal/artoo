@@ -318,36 +318,25 @@ pub fn render_thread(
                 .into_any_element()
         })
         .collect();
-    // Replying: the box opens where "Reply…" was, inside the discussion.
-    // The reply row, on the notes' text column: one input — closed, one line with Resolve beside it; open, grown
-    // inside its own outline.
-    let reply_row = match look.replying {
-        Some(editor) => editor.map(|editor| {
-            let me = rq.login.as_deref().unwrap_or("you");
-            div().child(crate::cards::reply_open(me, editor))
-        }),
-        None => can_act.then(|| {
+    // The reply row: under a rule across the card, your face, a quiet Reply… with Resolve beside it, which grows into the
+    // reply written there (Design's `.reply`).
+    let writing = look.replying;
+    let reply_row = match writing {
+        // Replying, its field drawn elsewhere.
+        Some(None) => None,
+        None if !can_act => None,
+        writing => {
             let (reply, resolve) = (on.clone(), on.clone());
-            // Design's `.reply`: under a rule across the card, your face, a quiet Reply…, Resolve as a plain button.
-            div()
-                .pl(px(PAD))
-                .pr(px(8.))
-                .py(px(6.))
+            let line = div()
                 .flex()
                 .items_center()
                 .gap(px(10.))
-                .border_t_1()
-                .border_color(theme::island_border())
-                .child(discussion::avatar(
-                    rq.login.as_deref().unwrap_or("you"),
-                    true,
-                    18.,
-                ))
                 .child(
                     div()
                         .id(("thread-reply", ix))
                         .flex_1()
                         .h(px(28.))
+                        .pl(px(1.))
                         .flex()
                         .items_center()
                         .text_color(theme::faint())
@@ -378,8 +367,15 @@ pub fn render_thread(
                     )
                     .children(focused.then(|| keys::caps("x", keys::On::Plain)))
                     .on_click(move |_, _, cx| resolve(ThreadEvent::Resolve, cx))
-                }))
-        }),
+                }));
+            Some(crate::cards::reply_foot(
+                &rq.page.folding.heights,
+                &format!("diff-{}", t.id),
+                rq.login.as_deref().unwrap_or("You"),
+                line.into_any_element(),
+                writing.flatten(),
+            ))
+        }
     };
     let (pick, unfold) = (on.clone(), on);
     let mut notes = notes.into_iter();

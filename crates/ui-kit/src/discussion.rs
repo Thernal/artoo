@@ -175,8 +175,13 @@ pub fn state(resolved: bool) -> Div {
 
 /// A round avatar: the name's first letter in its hue, on the hue's faint disc (`theme::identity`).
 pub fn avatar(name: &str, me: bool, size: f32) -> Div {
+    // You are one face everywhere: a username may begin with a digit, "You" is no name (the owner, 2026-12-24).
+    let mine = me.then(crate::people::me).flatten();
     // Their picture once it is in (#89).
-    if let Some(picture) = crate::people::picture(name) {
+    let picture =
+        crate::people::picture(name).or_else(|| mine.as_deref().and_then(crate::people::picture));
+    let name = mine.as_deref().unwrap_or(name);
+    if let Some(picture) = picture {
         return div()
             .size(px(size))
             .flex_none()

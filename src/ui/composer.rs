@@ -908,7 +908,7 @@ impl Workspace {
         // (Design shell rounds 4 and 6, #129).
         let row = self.widths.width("composer-row");
         let roomy = row == 0. || row >= 520.;
-        div()
+        let field = div()
             .relative()
             .w_full()
             .child(self.widths.measure("composer-row"))
@@ -924,8 +924,10 @@ impl Workspace {
                     .gap(px(12.))
                     .children(roomy.then(|| discussion::avatar(&self.me, true, 28.).mt(px(3.))))
                     .child(boxed),
-            )
-            .into_any_element()
+            );
+        // It grows from under its line, just opened (`take_keyboard`'s mark).
+        self.folding("line-composer", "composer", true, field)
+            .unwrap_or_else(|| div().into_any_element())
     }
 
     /// The new comment's input: the one input component (variant D), who reads it in its `To:` chip over the text,
@@ -1184,6 +1186,21 @@ impl Workspace {
                 placeholder.into(),
                 None,
                 Some(readers),
+                &REPLY_TOOLS,
+                tail,
+                cx,
+            );
+            let input = compose.render_in_card(look, self.compose_acts(this.clone()), cx);
+            return Some(typing::input_box_of(input, Input::Compose, this));
+        }
+        // In the Inbox too, in its discussion's card (no reader to choose there).
+        if compose.target == Target::InboxReply {
+            let look = self.look_of(
+                compose,
+                compose.tone(),
+                placeholder.into(),
+                None,
+                None,
                 &REPLY_TOOLS,
                 tail,
                 cx,
