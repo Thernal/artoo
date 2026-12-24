@@ -990,6 +990,8 @@ impl Workspace {
             return;
         };
         self.keep_place(cx);
+        // A link clicked on the page left: its card does not come over this one.
+        self.mention_hover = None;
         // Shown for another tab, the pinned page went elsewhere in its project: the project switches (O1).
         if self.host_tab.is_some()
             && !drawn
