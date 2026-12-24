@@ -27,7 +27,8 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **A discussion folds into itself.** On Overview and in the diff its first comment stays where it is, face, name and
   time, its words closing to their first line and the rest folding away under it; one chevron, always at the same place,
   folds it and opens it again (an open one in the diff had none). Folded, it says how many replied, and a click
-  anywhere opens it. There is as much room under a comment as over it.
+  anywhere opens it. There is as much room under a comment as over it, and a
+  little between its name and its words, so the reactions a hover brings stay clear of them.
 - **The menu a hover opens keeps its clicks:** a press on it no longer reaches the page under it, nor does one on a tool
   window over the page.
 - **Text reads clearer in every theme.** Graphite's and One Dark's words were dimmer than Linear's and their greys nearly

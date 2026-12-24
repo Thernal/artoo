@@ -261,7 +261,7 @@ impl Requests {
         let cell = |id: (&'static str, usize), child: AnyElement| {
             div()
                 .id(id)
-                .size(px(26.))
+                .size(px(22.))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -342,7 +342,7 @@ impl Requests {
                 .child(
                     div()
                         .id(("bar-reply", note as usize))
-                        .h(px(artoo_ui_kit::height::TOOL))
+                        .h(px(22.))
                         .px(px(8.))
                         .flex()
                         .items_center()

@@ -308,6 +308,8 @@ pub fn note(
                 .min_w_0()
                 .flex()
                 .flex_col()
+                // Clear of the reaction bar, which overhangs the name's line.
+                .gap(px(6.))
                 .child(
                     div()
                         .h(px(20.))

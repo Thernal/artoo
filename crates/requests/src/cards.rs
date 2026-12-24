@@ -244,6 +244,8 @@ pub(crate) fn note_row(n: NoteDraw, cx: &App) -> Div {
                 .min_w_0()
                 .flex()
                 .flex_col()
+                // As the diff's note has it (`discussion::note`).
+                .gap(px(6.))
                 .text_size(px(13.))
                 .child(
                     div()
