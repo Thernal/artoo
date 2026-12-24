@@ -291,10 +291,28 @@ pub fn note(
             author.to_owned()
         })
         .when_some(card, |s, card| s.card(move |w, cx| card(w, cx)));
+    let tags = what
+        .map(|w| role(w).into_any_element())
+        .into_iter()
+        .collect();
+    note_of(face, name, tags, time, when, body, action)
+}
+
+/// A note as `note` lays it out, whoever wrote it: its `face` and `name`, what stands after the name (`tags`), when.
+pub fn note_of(
+    face: impl IntoElement,
+    name: impl IntoElement,
+    tags: Vec<AnyElement>,
+    time: String,
+    when: Option<i64>,
+    body: AnyElement,
+    action: Option<AnyElement>,
+) -> Div {
+    use crate::hover::Hover;
     // None for a pending comment: its pill says so.
     let stamp = (!time.is_empty()).then(|| {
         div()
-            .id(SharedString::from(format!("who-time-{key}")))
+            .id(SharedString::from(format!("who-time-{time}")))
             .flex_none()
             .text_size(px(12.))
             .text_color(theme::faint())
@@ -323,7 +341,7 @@ pub fn note(
                         .gap(px(8.))
                         .min_w_0()
                         .child(name)
-                        .children(what.map(role))
+                        .children(tags)
                         .children(stamp)
                         // As tall as the name's line: the reaction bar coming on a hover
                         // overhangs it rather than pushing the note down.

@@ -127,6 +127,11 @@ pub fn conversation(
         }
         let at = if sent.at > 0 { sent.at } else { c.written };
         out.push(Entry::Comment { at, id: c.id });
+        out.extend(c.yours.iter().map(|y| Entry::You {
+            at: y.at,
+            text: y.body.clone(),
+            carried: Vec::new(),
+        }));
         let last_form = c.replies.iter().rposition(|r| r.form.is_some());
         for (i, r) in c.replies.iter().enumerate() {
             let on = match r.form.as_ref().map(|f| f.kind) {
@@ -174,7 +179,7 @@ pub fn conversation(
 pub fn working_on(comments: &[Comment], session: &str) -> Vec<u64> {
     comments
         .iter()
-        .filter(|c| c.state == State::Sent && c.replies.is_empty())
+        .filter(|c| c.state == State::Sent && (c.replies.is_empty() || c.answered()))
         .filter(|c| c.sent.as_ref().is_some_and(|s| is_for(&s.session, session)))
         .map(|c| c.id)
         .collect()

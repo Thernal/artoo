@@ -213,6 +213,30 @@ impl AgentComments {
         })
     }
 
+    /// `words` said by the reviewer in comment `id`'s thread, a note of its own; a draft until sent. Whether it is one;
+    /// not saved.
+    pub fn say(&mut self, id: u64, words: &str) -> bool {
+        !words.trim().is_empty() && self.change(id, |c| c.say(words, artoo_agents_api::bus::now()))
+    }
+
+    /// The reviewer's note `ix` in comment `id`'s thread, its words now `words`; empty, it goes, and a draft that was
+    /// only for it is sent as it was before. Not saved.
+    pub fn say_again(&mut self, id: u64, ix: usize, words: &str) -> bool {
+        self.change(id, |c| match words.trim() {
+            "" if ix < c.yours.len() => {
+                c.yours.remove(ix);
+                if c.state == State::Draft && !c.replies.is_empty() && !c.answered() {
+                    c.state = State::Addressed;
+                }
+            }
+            words => {
+                if let Some(y) = c.yours.get_mut(ix) {
+                    y.body = words.to_owned();
+                }
+            }
+        })
+    }
+
     /// Whether folder `path` has a note for the agent not yet resolved or put away (#97).
     pub fn folder_waits(&self, path: &str) -> bool {
         self.list.iter().any(|c| {
@@ -329,7 +353,7 @@ impl AgentComments {
                     Kind::Asks => lists(ASKS).then_some(true),
                     Kind::Addressed => lists(DONE).then_some(false),
                     Kind::Draft => {
-                        (c.answer.is_some() && !c.replies.is_empty() && lists(ASKS)).then_some(true)
+                        (c.answered() && !c.replies.is_empty() && lists(ASKS)).then_some(true)
                     }
                     _ => None,
                 }?;

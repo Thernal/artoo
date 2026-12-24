@@ -29,6 +29,12 @@ pub trait AgentsHost {
         None
     }
 
+    /// Comment `id`'s thread as the tab draws it under its line: the same card, answered in the same way. None where
+    /// nothing draws it.
+    fn thread(&self, _id: u64, _cx: &App) -> Option<AnyElement> {
+        None
+    }
+
     /// When an agent's own comment on its changes was left on line `line` of `path`, the last such time (#220).
     fn commented(&self, _path: &str, _line: u32, _cx: &App) -> Option<i64> {
         None

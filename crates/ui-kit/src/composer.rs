@@ -44,6 +44,8 @@ pub enum Target {
 pub enum Change {
     /// A comment for the agent, by its id.
     Agent(u64),
+    /// The reviewer's reply `ix` in the thread of comment `id` for the agent.
+    AgentReply { id: u64, ix: usize },
     /// Note `note` of discussion number `thread` of the open merge request.
     Note { thread: usize, note: u64 },
     /// One's pending comment `0` on the open merge request, before the review is sent (#200).
@@ -1275,7 +1277,7 @@ impl Compose {
         match self.target {
             Target::Agent
             | Target::Overview(..)
-            | Target::Edit(Change::Agent(_))
+            | Target::Edit(Change::Agent(_) | Change::AgentReply { .. })
             | Target::ThreadNote(_)
             | Target::Answer(_)
             | Target::AnswerValue(_) => Source::Agent,
@@ -1476,7 +1478,11 @@ impl Compose {
         let on = waiting_foot(waits, on);
         // ⇥ turned it into a note for the agent: purple, and it stays on this Mac (#50 G).
         let agent = self.source() == Source::Agent;
-        let tone = self.tone();
+        // In an agent's thread a reply is a reply, as on a request.
+        let tone = match self.target {
+            Target::Answer(_) => theme::accent(),
+            _ => self.tone(),
+        };
         let (cancel, review) = (on.clone(), on.clone());
         // Narrow, Cancel is its ×.
         let narrow = room != Room::L;
@@ -1519,6 +1525,25 @@ impl Compose {
                 .into_any_element(),
             );
         }
+        // One for the agent can wait with the drafts, as that waits for the review.
+        if matches!(self.target, Target::Answer(_)) {
+            let keep = on.clone();
+            tail.push(
+                discussion::icon_button(
+                    "reply-keep",
+                    "layers",
+                    "Add to drafts",
+                    Some("⇧⌘↵"),
+                    Some("Waits until you send your drafts"),
+                    if narrow { Kind::Quiet } else { Kind::Plain },
+                    narrow,
+                )
+                .h(px(24.))
+                .px(px(if narrow { 6. } else { 10. }))
+                .on_click(move |_, _, cx| keep(FootEvent::AddToReview, cx))
+                .into_any_element(),
+            );
+        }
         let (send, more) = (on.clone(), on.clone());
         // A reply on a discussion has its own ▾: Reply and resolve ⌥⌘↵, or Reply and reopen (#199); under L the
         // room it takes is its key's, said in the tooltip.
@@ -1526,8 +1551,8 @@ impl Compose {
         let cap = room == Room::L || (room == Room::M && !with_more);
         let reply = discussion::button(
             "reply-send",
-            if agent && inbox && matches!(self.target, Target::Answer(_)) {
-                "Send answer"
+            if matches!(self.target, Target::Answer(_)) {
+                "Reply"
             } else if agent {
                 "Add to drafts"
             } else {
@@ -1579,8 +1604,6 @@ impl Compose {
         });
         let placeholder = match (self.target, room) {
             (Target::ThreadNote(_), _) => "Note for your agent",
-            (Target::Answer(_), Room::S) => "Note with your answer",
-            (Target::Answer(_), _) => "A note for the agent with your answer",
             (Target::AnswerValue(_), _) => "Your own value",
             _ => "Reply…",
         };

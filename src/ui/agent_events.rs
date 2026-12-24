@@ -277,7 +277,10 @@ impl Workspace {
             return;
         };
         let (agent, count) = (event.agent, comments.len());
-        for c in comments {
+        let written = page.route().text();
+        for mut c in comments {
+            // Its page is kept with it: a click on it comes back here.
+            c.route = Some(written.clone());
             self.agents.add_comment(c, cx);
         }
         self.map_agent_comments(cx);

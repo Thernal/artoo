@@ -12,6 +12,7 @@ use super::typing::Input;
 use super::{Workspace, theme};
 use crate::comment::{Comment, Place, State};
 use crate::textedit::TextEdit;
+use artoo_ui_kit::thread::{self, Folded};
 use gpui::{App, ClipboardItem, Context, WeakEntity, div, prelude::*};
 
 impl Workspace {
@@ -95,23 +96,29 @@ impl Workspace {
         }
     }
 
-    /// The note answering the agent on comment `id` (⇥ Add a note under its form).
-    pub(super) fn start_answer(&mut self, id: u64, cx: &mut Context<Self>) {
+    /// A reply on comment `id`, written in its card on `at`, as one on a request's discussion is.
+    pub(super) fn start_answer(&mut self, id: u64, at: Shown, cx: &mut Context<Self>) {
         let Some(c) = self.comments(cx).iter().find(|c| c.id == id) else {
             return;
         };
-        let note = c
-            .answer
-            .as_ref()
-            .map(|a| a.note.clone())
-            .unwrap_or_default();
+        // Being written on another surface: it goes on here.
+        if (self.compose.as_ref()).is_some_and(|c| c.target == Target::Answer(id)) {
+            self.answer_in = at;
+            self.take_keyboard(Input::Compose, cx);
+            return cx.notify();
+        }
+        // Resolved, it is folded: it opens to be written in.
+        if c.state == State::Resolved && !self.toggled_agent.contains(&id) {
+            self.toggled_agent.insert(id);
+        }
+        self.answer_in = at;
         self.compose = Some(Compose {
             path: c.path.clone(),
             old: c.old,
             first: None,
             line: c.line,
             code: c.code.clone(),
-            edit: TextEdit::new(note),
+            edit: TextEdit::default(),
             at: String::new(),
             target: Target::Answer(id),
             error: None,
@@ -130,7 +137,7 @@ impl Workspace {
     }
 
     /// Text's own value on the agent's form of comment `id`, in a field of its own.
-    pub(super) fn start_answer_value(&mut self, id: u64, cx: &mut Context<Self>) {
+    pub(super) fn start_answer_value(&mut self, id: u64, at: Shown, cx: &mut Context<Self>) {
         let value = self
             .comments(cx)
             .iter()
@@ -138,7 +145,7 @@ impl Workspace {
             .and_then(|c| c.answer.as_ref())
             .map(|a| a.value.clone())
             .unwrap_or_default();
-        self.start_answer(id, cx);
+        self.start_answer(id, at, cx);
         if let Some(c) = self.compose.as_mut() {
             c.target = Target::AnswerValue(id);
             c.edit = TextEdit::new(value);
@@ -155,20 +162,28 @@ impl Workspace {
         cx.notify();
     }
 
-    /// The answer's note goes to the drafts with the comment, for the next send.
-    pub(super) fn save_answer_note(&mut self, id: u64, cx: &mut Context<Self>) {
+    /// The reply on comment `id` said in its thread and sent to its chat, as one on a request goes to everyone; with
+    /// `keep` it waits with the drafts. No chat to take it: it waits, and the card asks which.
+    pub(super) fn save_answer_note(&mut self, id: u64, keep: bool, cx: &mut Context<Self>) {
         if self.compose_waits() {
             return;
         }
         let Some(compose) = self.compose.take() else {
             return;
         };
-        self.agents.answer_note(id, compose.edit.text(), cx);
+        if compose.edit.text().trim().is_empty() {
+            self.compose = Some(compose);
+            return;
+        }
+        self.agents.say(id, compose.edit.text(), cx);
+        self.copied = false;
         self.refresh_rows(cx);
         cx.notify();
-        // Written in the Inbox: it goes to the chat now (#116).
-        if self.inbox && self.zone != super::zones::Zone::Tool {
-            self.inbox_answered(id, cx);
+        match self.answer_in {
+            _ if keep => {}
+            // Written in the Inbox: the next row comes after it (#116).
+            Shown::Inbox => self.inbox_answered(id, cx),
+            _ => self.send_agent(vec![id], cx),
         }
     }
 
@@ -209,6 +224,8 @@ impl Workspace {
             at: compose.at,
             thread: Some(thread),
             branch: self.page_branch(cx),
+            page: Some(self.diff_section(cx)),
+            route: self.nav_page().map(|page| page.text()),
             sent: aim.bound(),
             ..Default::default()
         };
@@ -283,7 +300,7 @@ impl Workspace {
         this: WeakEntity<Self>,
         cx: &gpui::App,
     ) -> gpui::AnyElement {
-        self.thread_card(id, indent, false, this, cx)
+        self.thread_card(id, indent, Shown::Diff, this, cx)
     }
 
     /// The thread of comment `id` as the Inbox previews its answer: the card's head says who, where and what
@@ -294,7 +311,7 @@ impl Workspace {
         this: WeakEntity<Self>,
         cx: &gpui::App,
     ) -> gpui::AnyElement {
-        self.thread_card(id, 0., true, this, cx)
+        self.thread_card(id, 0., Shown::Inbox, this, cx)
     }
 
     /// The agent comment `c` is for or from, by its name: `Claude`, not `Claude Code`; `None` when no chat of
@@ -316,558 +333,650 @@ impl Workspace {
             .filter(|n| !n.is_empty())
     }
 
-    fn thread_card(
+    /// The thread of comment `id`, one card wherever it is (the owner, 2026-12-24: a comment looks and answers alike
+    /// everywhere), as a request's discussion is drawn: the notes in the order they were said, the first staying as
+    /// the card folds; a quiet Reply… at its foot that grows into the reply, Resolve beside it.
+    pub(super) fn thread_card(
         &self,
         id: u64,
         indent: f32,
-        answer: bool,
+        at: Shown,
         this: WeakEntity<Self>,
         cx: &gpui::App,
     ) -> gpui::AnyElement {
-        let Some(comment) = self.comments(cx).iter().find(|c| c.id == id) else {
+        let Some(c) = self.comments(cx).iter().find(|c| c.id == id) else {
             return div().into_any_element();
         };
+        let resolved = c.state == State::Resolved;
         // A resolved comment starts folded; a click flips either.
-        let resolved = comment.state == State::Resolved;
         let open = self.toggled_agent.contains(&id) == resolved;
-        let selecting = self.selecting(this.clone());
-        let (fold, delete, raw) = (this.clone(), this.clone(), this.clone());
-        let (editing, edits, menu) = (this.clone(), this.clone(), this.clone());
-        let asking = this;
-        let draft = comment.state == State::Draft;
-        // The far end: when it went, or that it did not, with its own send (A8, K1a).
-        let sent_at = comment
-            .sent
-            .as_ref()
-            .map(|s| if s.at > 0 { s.at } else { comment.written })
-            .filter(|t| *t > 0)
-            .map(artoo_ui_kit::format::clock);
-        // Begun by the agent (the owner, 2026-12-22): its words lead, yours answer them.
-        let begun = comment.by.clone();
-        let opening = comment.opening().map(|r| (r.body.clone(), r.at));
-        let erase_kind = match comment.state {
-            _ if begun.is_some() => Erase::Archive,
-            State::Draft => Erase::Delete,
-            State::Sent if comment.replies.is_empty() => Erase::Withdraw,
-            _ => Erase::Archive,
+        let mark = format!("agent-thread-{id}");
+        let key = format!("agent-{}-{id}", at.word());
+        let moving = self.motion.recent(&mark);
+        let folded = Folded {
+            open,
+            moving,
+            mark: &mark,
+            draw: &|key, mark, open, el| self.folding(key, mark, open, el),
+            heights: &self.heights,
         };
-        let marked = open
-            && markdown::has_markdown(match &opening {
-                Some((words, _)) if comment.body.trim().is_empty() => words,
-                _ => &comment.body,
-            });
-        let hover = gpui::SharedString::from(format!("agent-head-{id}"));
-        let (erase, send, chip) = (delete.clone(), delete.clone(), delete.clone());
-        // Its own send names the chat it goes to.
-        let send_says = match artoo_agents::aim_of(&self.agents, comment, cx).chat() {
-            Some(chat) => format!("Send only this one to {}", Self::chat_words(chat)),
-            None => "Send only this one: you choose the chat".to_owned(),
-        };
-        // In the Inbox the thread is headed by where it is, as a discussion's is, and the notes say whose each is
-        // (Design round 90, A5).
-        let head = if answer {
-            // A band across the card's top, a shade over it, a line under it (Design round 90, A5: a thread's head).
-            // A merge request's thread's band (the owner, 2026-12-22: the same design): 34 high, the place in the body's
-            // colour, no line under it.
+        let said = self.said_on(c, cx);
+        let count = said.len();
+        let facts = || {
             div()
-                .id(("agent-bar", id))
-                .mt(px(-12.))
-                .px(px(14.))
-                .h(px(34.))
                 .flex()
                 .items_center()
-                .gap(px(6.))
-                .bg(theme::overlay(4))
-                .rounded_t(px(7.))
-                .text_size(px(12.))
-                .text_color(theme::body())
-                .when(!comment.is_folder() && comment.on.is_none(), |s| {
-                    s.child(super::icons::file_icon(&comment.path, 13.))
-                })
-                .child(
-                    super::hover::cut("answer-place", comment.reads())
-                        .min_w_0()
-                        .font_family(theme::code_font()),
-                )
-                .into_any_element()
-        } else {
-            div()
-                .id(("agent-bar", id))
-                .group(hover.clone())
-                .px(px(14.))
-                .flex()
-                .items_center()
-                .gap(px(10.))
-                .h(px(20.))
-                .cursor_pointer()
-                // Your draft is your comment, under your face (Design round 70 C1); the agent's own, under its.
-                .child(match &begun {
-                    Some(_) => discussion::agent_face(20.),
-                    None => discussion::avatar(&self.me, true, 20.),
-                })
-                // A draft is yours: You beside the agent's face, when after it (its dashed circle, at the far end, says
-                // it is not sent); once sent, to whom. The agent's own: its name, and that your reply waits.
-                .child(if let Some(agent) = &begun {
-                    div()
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .gap(px(10.))
-                        .child(
-                            div()
-                                .text_size(px(13.))
-                                .font_weight(gpui::FontWeight::MEDIUM)
-                                .text_color(theme::text())
-                                .child(agent.clone()),
-                        )
-                        .child(
-                            div()
-                                .ml(px(-2.))
-                                .text_size(px(12.))
-                                .text_color(theme::muted())
-                                .child(match &opening {
-                                    Some((_, at)) => {
-                                        format!("commented {}", super::format::short_ago(*at))
-                                    }
-                                    None => "commented".to_owned(),
-                                }),
-                        )
-                        .children(draft.then(|| note_tag("Your reply, a draft", false)))
-                        .into_any_element()
-                } else if draft {
-                    div()
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .gap(px(10.))
-                        .child(
-                            div()
-                                .text_size(px(13.))
-                                .font_weight(gpui::FontWeight::MEDIUM)
-                                .text_color(theme::text())
-                                .child("You"),
-                        )
-                        // Whom it is for, to be changed there, and that it waits (Design round 70 C1).
-                        .child(self.chat_chip(comment, chip, cx))
-                        .child(note_tag("Draft", false))
-                        .into_any_element()
-                } else {
-                    // Sent, still yours: You, and whom it went to as a tag (Design round 70 C2).
-                    div()
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .gap(px(10.))
-                        .child(
-                            div()
-                                .text_size(px(13.))
-                                .font_weight(gpui::FontWeight::MEDIUM)
-                                .text_color(theme::text())
-                                .child("You"),
-                        )
-                        .child(self.chat_chip(comment, chip, cx))
-                        .child(
-                            div()
-                                .ml(px(-2.))
-                                .text_size(px(12.))
-                                .text_color(theme::muted())
-                                .child(match sent_at {
-                                    Some(t) => format!("sent {t}"),
-                                    None => "sent".to_owned(),
-                                }),
-                        )
-                        .into_any_element()
-                })
-                .child(if open {
-                    div().flex_1().into_any_element()
-                } else {
-                    super::hover::cut(
-                        "summary",
-                        self.one_line(match &opening {
-                            Some((words, _)) => words,
-                            None => &comment.body,
-                        }),
-                    )
-                    .flex_1()
-                    .text_size(px(12.))
-                    .text_color(theme::muted())
-                    .into_any_element()
-                })
-                // Edit and Delete only on hover; the markdown switch with them when the words have markdown.
-                .child(
-                    div()
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .gap(px(2.))
-                        .invisible()
-                        .map(|s| match draft && open {
-                            true => s.visible(),
-                            false => s.group_hover(hover, |s| s.visible()),
-                        })
-                        .children(marked.then(|| {
-                            self.rich_switch(("agent-rich", id))
-                                .on_click(move |_, _, cx| {
-                                    cx.stop_propagation();
-                                    raw.update(cx, |this, cx| this.toggle_rich_comments(cx))
-                                        .ok();
-                                })
-                        }))
-                        .child(
-                            artoo_ui_kit::components::icon_button(
-                                ("edit-agent", id),
-                                "pencil",
-                                artoo_ui_kit::components::Size::Row,
-                            )
-                            .tip("Edit")
-                            .on_click(move |_, _, cx| {
-                                cx.stop_propagation();
-                                edits
-                                    .update(cx, |this, cx| this.start_edit(Change::Agent(id), cx))
-                                    .ok();
-                            }),
-                        )
-                        .child(
-                            // A trash is the danger's, everywhere (the owner, 2026-11-27): its glyph red, unfilled, as
-                            // Design's note draws it (round 70 C1).
-                            artoo_ui_kit::components::button(
-                                ("delete-comment", id),
-                                artoo_ui_kit::components::Kind::Quiet,
-                                artoo_ui_kit::components::Size::Row,
-                            )
-                            .w(px(24.))
-                            .px(px(0.))
-                            .child(
-                                super::icons::icon("trash")
-                                    .size(px(16.))
-                                    .text_color(theme::danger_text()),
-                            )
-                            .tooltip_show_delay(super::hover::LONG)
-                            .tooltip(move |_, cx| {
-                                cx.new(|_| {
-                                    super::hover::Tip(match erase_kind {
-                                        Erase::Delete => "Delete",
-                                        Erase::Withdraw => "Take back",
-                                        Erase::Archive => "Archive",
-                                    })
-                                })
-                                .into()
-                            })
-                            .on_click(move |_, _, cx| {
-                                cx.stop_propagation();
-                                erase
-                                    .update(cx, |this, cx| this.erase_comment(id, erase_kind, cx))
-                                    .ok();
-                            }),
-                        ),
-                )
-                .children(draft.then(|| {
-                    div().flex_none().ml(px(-4.)).flex().items_center().child(
-                        artoo_ui_kit::components::button_with(
-                            ("send-agent", id),
-                            artoo_ui_kit::components::Kind::Agent,
-                            artoo_ui_kit::components::Size::Row,
-                            Some("send"),
-                            "Send",
-                        )
-                        .tooltip_show_delay(super::hover::LONG)
-                        .tooltip(move |_, cx| {
-                            let said = send_says.clone();
-                            cx.new(|_| super::hover::TipOwned(said.into())).into()
-                        })
-                        .on_click(move |_, _, cx| {
-                            cx.stop_propagation();
-                            send.update(cx, |this, cx| this.send_agent(vec![id], cx))
-                                .ok();
-                        }),
-                    )
-                }))
-                // A double click folds or opens it once, as one click does.
-                .on_click(move |e: &gpui::ClickEvent, _, cx| {
-                    if e.click_count() > 1 {
-                        return;
-                    }
-                    fold.update(cx, |this, cx| {
-                        this.mark_motion(&format!("agent-thread-{id}"), cx);
-                        if !this.toggled_agent.remove(&id) {
-                            this.toggled_agent.insert(id);
-                        }
-                        this.refresh_rows(cx);
-                        cx.notify();
-                    })
-                    .ok();
-                })
-                .into_any_element()
+                .gap(px(8.))
+                .children(thread::replies(count.saturating_sub(1)))
+                .children((c.state == State::Draft).then(|| note_tag("Draft", false)))
+                .children((!c.unsent()).then(|| discussion::state(resolved)))
         };
-        let change = Change::Agent(id);
-        let edit_box = self.edit_box(change, editing.clone(), cx);
-        let being_edited = edit_box.is_some();
-        // Its words under its name, past the face, as every note's (Design round 70 C1).
-        let words = match edit_box {
-            Some(edit_box) => edit_box.into_any_element(),
-            // A draft's words alone: You and when are on its head's line, beside the agent's face (the owner,
-            // 2026-11-27).
-            None => markdown::body(
-                &comment.body,
-                self.settings.rich_comments,
-                format!("md-agent-{id}"),
-                None,
-                Some(selecting.clone()),
-                cx,
-            ),
-        };
-        // In the Inbox your note under your face, the head being its place (Design round 90, A5). The agent's own:
-        // its words under its name, yours answering them once you wrote some or while you write.
-        let theirs = opening.as_ref().map(|(said, at)| {
-            let said = markdown::body(
-                said,
-                self.settings.rich_comments,
-                format!("md-agent-{id}-own"),
-                None,
-                Some(selecting.clone()),
-                cx,
-            );
-            (said.into_any_element(), *at)
-        });
-        let yours = begun.is_none() || being_edited || !comment.body.trim().is_empty();
-        let body = match (answer, theirs) {
-            (true, None) => discussion::your_message(words),
-            // A little room under the head (the owner, 2026-12-22).
-            (false, None) => div()
-                .pt(px(4.))
-                .pb(px(4.))
-                .pl(px(30.))
-                .text_color(theme::body())
-                .child(words),
-            (true, Some((said, at))) => div()
-                .flex()
-                .flex_col()
-                .child(discussion::agent_message(
-                    begun.as_deref().unwrap_or("Agent"),
-                    super::format::short_ago(at),
-                    said,
-                ))
-                .when(yours, |d| d.child(discussion::your_message(words))),
-            (false, Some((said, _))) => div()
-                .flex()
-                .flex_col()
-                .child(
-                    div()
-                        .pt(px(4.))
-                        .pb(px(4.))
-                        .pl(px(30.))
-                        .text_color(theme::body())
-                        .child(said),
-                )
-                .when(yours, |d| d.child(discussion::your_message(words))),
-        };
-        // The last question is answered under it while the comment is open; an earlier one, or
-        // the last once it is done, shows its form as it was answered.
-        let last = comment.replies.len().saturating_sub(1);
-        let asking_now = comment.open();
-        // The agent's name, as the tag over your words says it; a chat gone, by its title.
-        let agent_name = self
-            .agent_name_of(comment, cx)
-            .or_else(|| {
-                let sent = comment.sent.as_ref()?;
-                sent.title.split(" \u{b7} ").next().map(str::to_owned)
+        let mut notes = (said.into_iter().enumerate())
+            .take(if open || moving { count } else { 1 })
+            .map(|(n, note)| {
+                let shut = (n == 0)
+                    .then(|| folded.shut(format!("{key}-facts"), facts()))
+                    .flatten();
+                self.agent_note(c, n, note, (at, &key), folded, shut, this.clone(), cx)
             })
-            .filter(|n| !n.is_empty())
-            .unwrap_or_else(|| "Agent".to_owned());
-        let replies = (comment.replies.iter().enumerate())
-            .filter(|(ix, _)| begun.is_none() || *ix > 0)
-            .map(|(ix, reply)| {
-                let asked = reply.form.as_ref().filter(|_| ix != last || !asking_now);
-                let answered = asked.and_then(|_| match ix == last {
-                    true => comment.answer.as_ref().or(reply.answered.as_ref()),
-                    false => reply.answered.as_ref(),
-                });
-                let record = asked.map(|form| artoo_agents_api::view::record(form, answered, cx));
-                // Your pick under it, your own note (Design round 70, C2).
-                let yours = answered
-                    .map(|a| a.said(asked))
-                    .filter(|said| !said.is_empty())
-                    .map(|said| discussion::your_message(div().child(said).into_any_element()));
-                div()
-                    .flex()
-                    .flex_col()
-                    // The agent's answer: its bar, no face (the owner, 2026-11-26).
-                    .child(discussion::agent_message(
-                        &agent_name,
-                        super::format::short_ago(reply.at),
-                        markdown::body(
-                            &reply.body,
-                            self.settings.rich_comments,
-                            format!("md-agent-{id}-{ix}"),
-                            None,
-                            Some(selecting.clone()),
-                            cx,
-                        ),
-                    ))
-                    .children(record)
-                    .children(yours)
-            });
-        // The agent asked with a form: answered here, the pick going to the drafts (#10 C).
-        let form = self.agent_form(comment, asking.clone(), cx);
-        let answering = self.compose.as_ref().is_some_and(
-            |c| matches!(c.target, Target::Answer(i) | Target::AnswerValue(i) if i == id),
-        );
-        let answer_box = answering
-            .then(|| self.reply_editor(asking, cx))
-            .flatten()
-            .map(|editor| div().ml(px(30.)).mt(px(4.)).mb(px(2.)).child(editor));
-        let on_thread = comment.thread.is_some().then(|| {
+            .collect::<Vec<_>>()
+            .into_iter();
+        let head = notes.next();
+        let form = (open || moving)
+            .then(|| self.agent_form(c, at, this.clone(), cx))
+            .flatten();
+        let rest = || {
             div()
-                .mx(px(12.))
-                .mb(px(6.))
-                .text_size(px(11.))
-                .text_color(theme::faint())
-                .child("🔒 On a discussion")
-        });
-        // Under a draft, a line to add to it (Design round 70 C1, `.reply`): a click opens its words to edit. Under an
-        // agent's own comment, a line to reply: a click makes it your draft and opens it.
-        let replying = begun.is_some() && comment.state == State::Addressed;
-        let adds = (draft || replying) && !answer && !being_edited;
-        let words_to_add = match begun.is_some() && comment.body.trim().is_empty() {
-            true => "Reply\u{2026}",
-            false => "Add to it\u{2026}",
+                .flex()
+                .flex_col()
+                .child(div().px(px(14.)).flex().flex_col().children(notes))
+                .children(form.map(|form| div().px(px(14.)).pb(px(thread::EDGE)).child(form)))
+                .children(self.agent_foot(c, at, &key, this.clone(), cx))
+                .into_any_element()
         };
-        let add_to = adds.then(|| {
-            let start = editing.clone();
-            div()
-                .id(("agent-add-to", id))
-                // A little room between the words and the line over it (the owner, 2026-12-22).
-                .mt(px(6.))
-                .h(px(41.))
-                .pl(px(14.))
-                .pr(px(8.))
-                .flex()
-                .items_center()
-                .gap(px(10.))
-                .border_t_1()
-                .border_color(theme::island_border())
-                .cursor_text()
-                .child(discussion::avatar(&self.me, true, 18.))
-                .child(
-                    div()
-                        .text_size(px(13.))
-                        .text_color(theme::faint())
-                        .child(words_to_add),
-                )
-                .on_click(move |_, _, cx| {
-                    start
-                        .update(cx, |this, cx| {
-                            if replying {
-                                this.agents.set_state(id, State::Draft, cx);
-                            }
-                            this.start_edit(change, cx)
-                        })
-                        .ok();
-                })
-        });
-        // In the Inbox, the card ends as a merge request's does: your face and a line to reply on, R its key; a question
-        // asked has its own field.
-        let reply_line = (answer && form.is_none() && answer_box.is_none()).then(|| {
-            let start = editing.clone();
-            div()
-                .id(("agent-reply", id))
-                .mt(px(8.))
-                .pl(px(14.))
-                .pr(px(8.))
-                .py(px(6.))
-                .flex()
-                .items_center()
-                .gap(px(10.))
-                .border_t_1()
-                .border_color(theme::island_border())
-                .cursor_text()
-                .child(discussion::avatar(&self.me, true, 18.))
-                .child(
-                    div()
-                        .flex_1()
-                        .h(px(28.))
-                        .flex()
-                        .items_center()
-                        .text_size(px(13.))
-                        .text_color(theme::faint())
-                        .child(format!("Reply to {agent_name}\u{2026}")),
-                )
-                .child(artoo_ui_kit::keys::caps("R", artoo_ui_kit::keys::On::Plain))
-                .on_click(move |_, _, cx| {
-                    start.update(cx, |this, cx| this.start_answer(id, cx)).ok();
-                })
-        });
-        let ends = adds || reply_line.is_some();
-        let notes = div()
-            .flex()
-            .flex_col()
-            // Each part keeps its own 14 from the edge: what folds is cut at its own box, and the rule over the line to
-            // add runs across the card.
-            .child(div().px(px(14.)).children(on_thread).child(body))
-            .children(add_to)
-            .child(
-                div()
-                    .px(px(14.))
-                    .flex()
-                    .flex_col()
-                    .children(replies)
-                    .children(form)
-                    .children(answer_box),
-            )
-            .children(reply_line)
-            // Where the thread ends with a note or a form; a line to add or reply on ends it itself.
-            .when(!ends, |s| s.pb(px(8.)));
+        let (unfold, menu) = (this.clone(), this.clone());
+        let card = discussion::frame(Source::Agent, false)
+            .id(gpui::SharedString::from(format!("{key}-card")))
+            .border_color(theme::island_border())
+            .px(px(0.))
+            // Where a click on it elsewhere took the reviewer: lit for a moment (#220).
+            .when(self.lit == Some(id) && at == Shown::Diff, |d| {
+                let accent = theme::accent();
+                d.border_color(accent).shadow(vec![gpui::BoxShadow {
+                    color: gpui::Rgba { a: 0.45, ..accent }.into(),
+                    offset: gpui::point(px(0.), px(0.)),
+                    blur_radius: px(16.),
+                    spread_radius: px(2.),
+                    inset: false,
+                }])
+            })
+            // Folded, a click anywhere opens it.
+            .when(!open, |s| {
+                s.cursor_pointer()
+                    .on_click(move |e: &gpui::ClickEvent, _, cx| {
+                        if e.click_count() < 2 {
+                            unfold
+                                .update(cx, |this, cx| this.fold_agent_thread(id, cx))
+                                .ok();
+                        }
+                    })
+            })
+            .children((at == Shown::Inbox).then(|| self.place_band(c, this.clone())))
+            .children(head.map(|head| div().px(px(14.)).child(head)))
+            .children(folded.rest(&key, rest));
         div()
             .w_full()
             .pl(px(indent))
-            // Beside its line in the diff, room round it; in the Inbox, none: it stands on the pane's edge, as a merge
-            // request's thread does.
-            .when(!answer, |d| d.pr(px(12.)).pt(px(10.)).pb(px(12.)))
-            // Its right click: the comment's menu (Edit, copy, Stop listening, Archive, Delete).
+            // Beside its line in the diff, room round it; elsewhere it stands on the edge of what holds it.
+            .when(at == Shown::Diff, |d| d.pr(px(12.)).pt(px(10.)).pb(px(12.)))
             .on_mouse_down(
                 gpui::MouseButton::Right,
                 move |e: &gpui::MouseDownEvent, _, cx| {
                     cx.stop_propagation();
-                    menu.update(cx, |this, cx| {
-                        this.agent_comment_menu(id, e.position, answer, cx)
-                    })
-                    .ok();
+                    menu.update(cx, |this, cx| this.agent_card_menu(id, at, e.position, cx))
+                        .ok();
                 },
             )
-            .child(
-                // No line at its left (Design round 70 C2): the faces say whose each note is. In the Inbox a card
-                // with its edge all round, as Design's thread (round 90, A5).
-                // Its edge all round, as Design's thread (round 70 C1; in the Inbox round 90 A5, as wide as there is).
-                discussion::frame(Source::Agent, false)
-                    .border_1()
-                    .border_color(theme::island_border())
-                    .rounded(px(8.))
-                    .px(px(0.))
-                    .when(!open, |d| d.pb(px(12.)))
-                    // Where `Open in Changes` took the reviewer: lit for a moment (#220).
-                    .when(self.lit == Some(id), |d| {
-                        let accent = theme::accent();
-                        d.border_2()
-                            .border_color(accent)
-                            .shadow(vec![gpui::BoxShadow {
-                                color: gpui::Rgba { a: 0.45, ..accent }.into(),
-                                offset: gpui::point(px(0.), px(0.)),
-                                blur_radius: px(16.),
-                                spread_radius: px(2.),
-                                inset: false,
-                            }])
-                    })
-                    .child(head)
-                    // Its notes open and fold in size and alpha (#110).
-                    .children(self.folding(
-                        format!("agent-thread-body-{id}"),
-                        &format!("agent-thread-{id}"),
-                        open,
-                        notes,
-                    )),
-            )
+            .child(card)
             .into_any_element()
     }
+
+    /// The card's menu, its Edit written where it was opened.
+    fn agent_card_menu(
+        &mut self,
+        id: u64,
+        at: Shown,
+        point: gpui::Point<gpui::Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        self.answer_in = at;
+        self.agent_comment_menu(id, point, at == Shown::Inbox, cx);
+    }
+
+    /// The card of comment `id` folded, or opened, wherever it is drawn.
+    fn fold_agent_thread(&mut self, id: u64, cx: &mut Context<Self>) {
+        self.mark_motion(&format!("agent-thread-{id}"), cx);
+        if !self.toggled_agent.remove(&id) {
+            self.toggled_agent.insert(id);
+        }
+        self.refresh_rows(cx);
+        cx.notify();
+    }
+
+    /// Everything said on `c`, in its order: the first words (yours, or the agent's on a comment it began), then each
+    /// thing it said with what you picked on its form and what you replied.
+    fn said_on(&self, c: &Comment, cx: &App) -> Vec<Said> {
+        let agent =
+            c.by.clone()
+                .or_else(|| self.agent_name_of(c, cx))
+                .or_else(|| {
+                    // Its chat gone, by the chat's title.
+                    let title = &c.sent.as_ref()?.title;
+                    title.split(" \u{b7} ").next().map(str::to_owned)
+                });
+        let agent = agent
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| "Agent".to_owned());
+        let draft = c.state == State::Draft;
+        let last = c.replies.len();
+        let sent_at = (c.sent.as_ref())
+            .map(|s| if s.at > 0 { s.at } else { c.written })
+            .unwrap_or(c.written);
+        let yours = |body: &str, at: i64, own: Option<Change>, waits: bool| Said {
+            agent: None,
+            body: body.to_owned(),
+            at,
+            own,
+            waits,
+            reply: None,
+        };
+        let mut out = Vec::new();
+        for n in 0..=last {
+            if n > 0 {
+                out.push(Said {
+                    agent: Some(agent.clone()),
+                    body: c.replies[n - 1].body.clone(),
+                    at: c.replies[n - 1].at,
+                    own: None,
+                    waits: false,
+                    reply: Some(n - 1),
+                });
+            }
+            // Your first words: they begin the thread, or answer the agent's where it began it.
+            if n == usize::from(c.by.is_some()) && (n == 0 || !c.body.trim().is_empty()) {
+                let waits = draft && last == n && c.yours.is_empty();
+                out.push(yours(&c.body, sent_at, Some(Change::Agent(c.id)), waits));
+            }
+            // What you picked on its form; the last one's form says it itself while it is open.
+            if n > 0 {
+                let reply = &c.replies[n - 1];
+                let form = reply.form.as_ref();
+                let answered = match n == last {
+                    true => (c.answer.as_ref())
+                        .filter(|_| form.is_none() || !c.open())
+                        .or(reply.answered.as_ref()),
+                    false => reply.answered.as_ref(),
+                };
+                if let Some(said) = answered.map(|a| a.said(form)).filter(|s| !s.is_empty()) {
+                    out.push(yours(&said, 0, None, draft && n == last));
+                }
+            }
+            for (ix, y) in c.yours_after(n) {
+                let own = Change::AgentReply { id: c.id, ix };
+                out.push(yours(&y.body, y.at, Some(own), draft && n == last));
+            }
+        }
+        out
+    }
+
+    /// Note `n` of comment `c`'s card, on the surface and under the key `on`; `shut` is what the folded card says at
+    /// its line's end.
+    #[allow(clippy::too_many_arguments)]
+    fn agent_note(
+        &self,
+        c: &Comment,
+        n: usize,
+        note: Said,
+        (at, key): (Shown, &str),
+        folded: Folded<'_>,
+        shut: Option<gpui::AnyElement>,
+        this: WeakEntity<Self>,
+        cx: &gpui::App,
+    ) -> gpui::AnyElement {
+        let id = c.id;
+        let first = n == 0;
+        let hue = (c.sent.as_ref())
+            .filter(|s| !s.session.is_empty())
+            .map_or_else(theme::agent, |s| self.agents.mark(&s.session, cx).1);
+        let face = match &note.agent {
+            Some(_) => discussion::agent_face_in(hue, 20.).into_any_element(),
+            None => discussion::avatar(&self.me, true, 20.).into_any_element(),
+        };
+        let name = div()
+            .flex_none()
+            .font_weight(gpui::FontWeight::MEDIUM)
+            .child(note.agent.clone().unwrap_or_else(|| "You".to_owned()));
+        let mut tags = Vec::new();
+        if first && note.agent.is_none() {
+            // Whom it is for, to be changed there while it waits (Design round 70 C1).
+            tags.push(self.chat_chip(c, this.clone(), cx));
+        }
+        if first && c.thread.is_some() {
+            tags.push(note_tag("On a discussion", false).into_any_element());
+        }
+        // Folded, the card's end says it.
+        if note.waits && (folded.open || !first) {
+            tags.push(note_tag("Draft", false).into_any_element());
+        }
+        let timed = !note.waits && note.at > 0;
+        let time = match timed {
+            true => super::format::short_ago(note.at),
+            false => String::new(),
+        };
+        let edit_box = note
+            .own
+            .filter(|_| self.answer_in == at)
+            .and_then(|change| self.edit_box(change, this.clone(), cx));
+        let editing = edit_box.is_some();
+        let full = {
+            let words = match (edit_box, note.agent.is_some()) {
+                (Some(edit_box), _) => edit_box.into_any_element(),
+                (None, true) => artoo_agents::words(
+                    &note.body,
+                    format!("md-{key}-{n}"),
+                    self.settings.rich_comments,
+                    self.root.as_deref().unwrap_or(std::path::Path::new("")),
+                    std::rc::Rc::new(super::agent::AgentsHost(this.clone())),
+                    Some(self.selecting(this.clone())),
+                    cx,
+                ),
+                (None, false) => markdown::body(
+                    &note.body,
+                    self.settings.rich_comments,
+                    format!("md-{key}-{n}"),
+                    None,
+                    Some(self.selecting(this.clone())),
+                    cx,
+                ),
+            };
+            // An earlier question shows its form as it was answered; the last one's is open under the notes.
+            let record = note.reply.and_then(|ix| {
+                let last = ix + 1 == c.replies.len();
+                let reply = &c.replies[ix];
+                let form = reply.form.as_ref().filter(|_| !last || !c.open())?;
+                let answered = match last {
+                    true => c.answer.as_ref().or(reply.answered.as_ref()),
+                    false => reply.answered.as_ref(),
+                };
+                Some(artoo_agents_api::view::record(form, answered, cx))
+            });
+            div().child(words).children(record).into_any_element()
+        };
+        let body = match first {
+            true => {
+                let line = div().child(super::hover::cut(
+                    gpui::SharedString::from(format!("{key}-line")),
+                    self.one_line(&note.body),
+                ));
+                folded.words(key, &note.body, line, full).into_any_element()
+            }
+            false => full,
+        };
+        let hovered = self.hover_agent == Some((at, id, n));
+        let tools = (hovered && folded.open && !editing)
+            .then(|| self.agent_note_tools(c, n, &note, at, this.clone()));
+        let (more, fold, hover) = (this.clone(), this.clone(), this);
+        let ends = first.then(|| {
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    artoo_ui_kit::components::icon_button(
+                        ("agent-more", id),
+                        "ellipsis",
+                        artoo_ui_kit::components::Size::Inner,
+                    )
+                    .tip("More")
+                    .on_click(move |e: &gpui::ClickEvent, _, cx| {
+                        cx.stop_propagation();
+                        let point = e.position();
+                        more.update(cx, |this, cx| this.agent_card_menu(id, at, point, cx))
+                            .ok();
+                    }),
+                )
+                .child(
+                    thread::fold_button(("agent-fold", id), folded.open, None).on_click(
+                        move |e: &gpui::ClickEvent, _, cx| {
+                            cx.stop_propagation();
+                            // A double click turns it once, as one click does.
+                            if e.click_count() < 2 {
+                                fold.update(cx, |this, cx| this.fold_agent_thread(id, cx))
+                                    .ok();
+                            }
+                        },
+                    ),
+                )
+        });
+        let action = (first || tools.is_some()).then(|| {
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .children(shut)
+                .children(tools)
+                .children(ends)
+                .into_any_element()
+        });
+        let when = timed.then_some(note.at);
+        div()
+            .id(gpui::SharedString::from(format!("{key}-note-{n}")))
+            .relative()
+            .when(!first, |s| s.pt(px(thread::NEXT)))
+            .child(
+                discussion::note_of(face, name, tags, time, when, body, action)
+                    .pb(px(thread::EDGE)),
+            )
+            .on_hover(move |on: &bool, _, cx| {
+                let on = *on;
+                hover
+                    .update(cx, |this, cx| {
+                        let here = Some((at, id, n));
+                        if on != (this.hover_agent == here) {
+                            this.hover_agent = here.filter(|_| on);
+                            cx.notify();
+                        }
+                    })
+                    .ok();
+            })
+            .into_any_element()
+    }
+
+    /// The hovered note's tools: its markdown drawn or plain, Edit on yours, and its way out.
+    fn agent_note_tools(
+        &self,
+        c: &Comment,
+        n: usize,
+        note: &Said,
+        at: Shown,
+        this: WeakEntity<Self>,
+    ) -> gpui::Div {
+        use artoo_ui_kit::components::{Kind, Size, button, icon_button};
+        let id = c.id;
+        let (raw, edit, erase) = (this.clone(), this.clone(), this);
+        // The first note's is the comment's own way out (#199); a reply of yours is deleted.
+        let out = match (n, note.own) {
+            (0, _) => Some(match c.state {
+                _ if c.by.is_some() => Erase::Archive,
+                State::Draft if c.unsent() => Erase::Delete,
+                State::Sent if c.replies.is_empty() => Erase::Withdraw,
+                _ => Erase::Archive,
+            }),
+            (_, Some(_)) => Some(Erase::Delete),
+            (_, None) => None,
+        };
+        let reply = match note.own {
+            Some(Change::AgentReply { ix, .. }) => Some(ix),
+            _ => None,
+        };
+        div()
+            .flex()
+            .items_center()
+            .gap(px(2.))
+            .children(markdown::has_markdown(&note.body).then(|| {
+                self.rich_switch(("agent-rich", n))
+                    .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
+                        raw.update(cx, |this, cx| this.toggle_rich_comments(cx))
+                            .ok();
+                    })
+            }))
+            .children(note.own.map(|change| {
+                icon_button(("agent-edit", n), "pencil", Size::Row)
+                    .tip("Edit")
+                    .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
+                        edit.update(cx, |this, cx| {
+                            this.answer_in = at;
+                            this.start_edit(change, cx)
+                        })
+                        .ok();
+                    })
+            }))
+            .children(out.map(|out| {
+                let (glyph, said) = match out {
+                    Erase::Delete => ("trash", "Delete"),
+                    Erase::Withdraw => ("undo", "Take back"),
+                    Erase::Archive => ("archive", "Archive"),
+                };
+                button(("agent-erase", n), Kind::Quiet, Size::Row)
+                    .w(px(24.))
+                    .px(px(0.))
+                    .child(super::icons::icon(glyph).size(px(16.)).text_color(
+                        // A trash is the danger's, everywhere (the owner, 2026-11-27).
+                        match out {
+                            Erase::Delete => theme::danger_text(),
+                            _ => theme::muted(),
+                        },
+                    ))
+                    .tip(said)
+                    .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
+                        erase
+                            .update(cx, |this, cx| match reply {
+                                Some(ix) => this.agents.say_again(id, ix, "", cx),
+                                // Your answer to a comment the agent began: the words go, the comment stays.
+                                None if n > 0 => this.agents.edit_comment(id, String::new(), cx),
+                                None => this.erase_comment(id, out, cx),
+                            })
+                            .ok();
+                    })
+            }))
+    }
+
+    /// The card's foot: your face, Reply… growing into the reply being written, and what ends the thread beside it —
+    /// Send on a draft, else Resolve or Reopen. None while its own words are edited.
+    fn agent_foot(
+        &self,
+        c: &Comment,
+        at: Shown,
+        key: &str,
+        this: WeakEntity<Self>,
+        cx: &gpui::App,
+    ) -> Option<gpui::Div> {
+        use artoo_ui_kit::components::{Kind, Size, button_with};
+        let id = c.id;
+        let unsent = c.unsent();
+        let target = (self.compose.as_ref())
+            .filter(|_| self.answer_in == at)
+            .map(|c| c.target);
+        if unsent && target == Some(Target::Edit(Change::Agent(id))) {
+            return None;
+        }
+        let writing = matches!(target, Some(Target::Answer(i) | Target::AnswerValue(i)) if i == id)
+            .then(|| self.reply_editor(this.clone(), cx))
+            .flatten()
+            .map(|editor| editor.into_any_element());
+        let (reply, end) = (this.clone(), this);
+        // An open form sends itself.
+        let asks = c.open() && c.replies.last().is_some_and(|r| r.form.is_some());
+        let ends = match c.state {
+            _ if asks && !artoo_agents::answer_sent(c) => None,
+            State::Draft => {
+                let said = match artoo_agents::aim_of(&self.agents, c, cx).chat() {
+                    Some(chat) => format!("Send it to {}", Self::chat_words(chat)),
+                    None => "Send it: you choose the chat".to_owned(),
+                };
+                Some(
+                    button_with(
+                        ("agent-send", id),
+                        Kind::Agent,
+                        Size::Bar,
+                        Some("send"),
+                        "Send",
+                    )
+                    .tip(said)
+                    .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
+                        end.update(cx, |this, cx| this.send_agent(vec![id], cx))
+                            .ok();
+                    }),
+                )
+            }
+            // Nothing said on it yet: nothing to agree on.
+            State::Sent if c.replies.is_empty() => None,
+            state => {
+                let (icon, label) = match state {
+                    State::Resolved => ("rotate-ccw", "Reopen"),
+                    _ => ("check", "Resolve"),
+                };
+                Some(
+                    button_with(
+                        ("agent-resolve", id),
+                        Kind::Outlined,
+                        Size::Bar,
+                        Some(icon),
+                        label,
+                    )
+                    .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
+                        end.update(cx, |this, cx| this.turn_agent_comment(id, cx))
+                            .ok();
+                    }),
+                )
+            }
+        };
+        let line = div()
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .child(
+                div()
+                    .id(("agent-reply", id))
+                    .flex_1()
+                    .h(px(28.))
+                    .pl(px(1.))
+                    .flex()
+                    .items_center()
+                    .text_color(theme::faint())
+                    .cursor_text()
+                    .child(div().flex_1().child(match unsent {
+                        true => "Add to it\u{2026}",
+                        false => "Reply\u{2026}",
+                    }))
+                    .children(
+                        (at == Shown::Inbox)
+                            .then(|| artoo_ui_kit::keys::caps("R", artoo_ui_kit::keys::On::Plain)),
+                    )
+                    .on_click(move |_, _, cx| {
+                        cx.stop_propagation();
+                        reply
+                            .update(cx, |this, cx| match unsent {
+                                true => {
+                                    this.answer_in = at;
+                                    this.start_edit(Change::Agent(id), cx)
+                                }
+                                false => this.start_answer(id, at, cx),
+                            })
+                            .ok();
+                    }),
+            )
+            .children(ends);
+        Some(thread::reply_foot(
+            &self.heights,
+            key,
+            &self.me,
+            line.into_any_element(),
+            writing,
+        ))
+    }
+
+    /// Resolve and Reopen on the card: the reviewer agrees it is done, or not yet.
+    fn turn_agent_comment(&mut self, id: u64, cx: &mut Context<Self>) {
+        let Some(c) = self.comments(cx).iter().find(|c| c.id == id) else {
+            return;
+        };
+        let resolved = c.state == State::Resolved;
+        self.mark_motion(&format!("agent-thread-{id}"), cx);
+        // It folds as it is resolved, and opens as it is not, however it was turned before.
+        self.toggled_agent.remove(&id);
+        match resolved {
+            true => self.agents.set_state(id, State::Addressed, cx),
+            false => self.resolve_agent_comment(id, cx),
+        }
+        self.refresh_rows(cx);
+        cx.notify();
+    }
+
+    /// The band over the card in the Inbox, as a request's thread has it: where the comment was written, a way there.
+    fn place_band(&self, c: &Comment, this: WeakEntity<Self>) -> gpui::AnyElement {
+        let id = c.id;
+        div()
+            .id(("agent-bar", id))
+            .mt(px(-12.))
+            .mb(px(12.))
+            .px(px(14.))
+            .h(px(34.))
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .bg(theme::overlay(4))
+            .rounded_t(px(7.))
+            .text_size(px(12.))
+            .text_color(theme::body())
+            .cursor_pointer()
+            .hover(|s| s.text_color(theme::text()))
+            .when(
+                !c.is_folder() && c.on.is_none() && !c.path.is_empty(),
+                |s| s.child(super::icons::file_icon(&c.path, 13.)),
+            )
+            .child(
+                super::hover::cut("answer-place", c.reads())
+                    .min_w_0()
+                    .font_family(theme::code_font()),
+            )
+            .on_click(move |_, _, cx| {
+                cx.stop_propagation();
+                this.update(cx, |this, cx| this.go_to_comment(id, cx)).ok();
+            })
+            .into_any_element()
+    }
+}
+
+/// Where a comment's card is drawn; the reply is written on the one it was begun on.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(super) enum Shown {
+    /// Under its line: a diff, a file read in Code, a page.
+    #[default]
+    Diff,
+    Inbox,
+    /// The Agents window.
+    Window,
+}
+
+impl Shown {
+    fn word(self) -> &'static str {
+        match self {
+            Shown::Diff => "diff",
+            Shown::Inbox => "inbox",
+            Shown::Window => "window",
+        }
+    }
+}
+
+/// A note of a comment's card.
+struct Said {
+    /// The agent's name when it said it; yours otherwise.
+    agent: Option<String>,
+    body: String,
+    /// Seconds since the epoch; 0 when it was not kept.
+    at: i64,
+    /// What an edit of it changes.
+    own: Option<Change>,
+    /// Yours, not sent yet.
+    waits: bool,
+    /// Which of the agent's replies it is.
+    reply: Option<usize>,
 }
 
 /// How a comment to an agent goes away, by its state (#199).

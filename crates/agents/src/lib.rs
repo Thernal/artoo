@@ -261,6 +261,20 @@ fn parts(
     }
 }
 
+/// An agent's words, each `path:line` of `folder` in them drawn in its sentence: hovered, the lines around; a click
+/// opens it in Code, as `host` does it.
+pub fn words(
+    text: &str,
+    key: String,
+    rich: bool,
+    folder: &std::path::Path,
+    host: Rc<dyn artoo_agents_api::view::AgentsHost>,
+    sel: Option<artoo_ui_kit::markdown::Selecting>,
+    cx: &App,
+) -> gpui::AnyElement {
+    talk::words(text, key, rich, folder, Some(host), sel, cx)
+}
+
 /// Whether comment `c`'s answer went to its agent after its last question: its choices then take no key.
 pub fn answer_sent(c: &artoo_agents_api::comment::Comment) -> bool {
     form::answer_sent(c)

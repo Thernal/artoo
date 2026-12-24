@@ -5,16 +5,14 @@
 //! done ones folded at the end. Pure grouping (`grouped`) and the drawing of it (`view`).
 
 use crate::agents::Chat;
-use crate::review::{Comment, FormKind, State};
+use crate::review::{Comment, State};
 use artoo_agents_api::comment::{Kind, kind_of};
-use artoo_agents_api::view::{Act, AgentsHost, FormEvent, OnForm};
-use artoo_ui_kit::controls::edge;
+use artoo_agents_api::view::{Act, AgentsHost};
 
 use artoo_ui_kit::hover::{self, Hover as _};
-use artoo_ui_kit::{ROW_RADIUS, format, icons, markdown, px, theme};
-use gpui::{AnyElement, App, ClickEvent, FontWeight, Rgba, SharedString, div, prelude::*};
+use artoo_ui_kit::{ROW_RADIUS, format, icons, px, theme};
+use gpui::{AnyElement, App, ClickEvent, FontWeight, SharedString, div, prelude::*};
 use std::collections::HashSet;
-use std::path::PathBuf;
 use std::rc::Rc;
 
 /// A group of the session's discussions, in the order they are drawn.
@@ -96,15 +94,10 @@ pub fn grouped<'a>(
 
 /// What the discussions are drawn with that the window knows.
 pub struct Look {
-    /// The agent's name (`Claude Code`) and its mark.
+    /// The agent's name (`Claude Code`).
     pub agent: String,
-    pub mark: (char, Rgba),
-    pub rich: bool,
     pub host: Option<Rc<dyn AgentsHost>>,
-    /// The session's folder, where a `path:line` in the agent's words is looked for.
-    pub folder: PathBuf,
     pub session: String,
-    pub title: String,
     /// The groups folded (Done starts folded: the window keeps which are flipped).
     pub folded: HashSet<Group>,
     /// A group's heading clicked.
@@ -123,8 +116,6 @@ pub type OnOwn = Rc<dyn Fn(Own, &mut App)>;
 pub enum Own {
     /// You agree it is done.
     Close(u64),
-    /// Not done: a draft again, its thread kept, to be sent again.
-    Reopen(u64),
     /// Sent and not taken yet: a draft again.
     TakeBack(u64),
 }
@@ -145,11 +136,6 @@ impl Look {
 /// The groups drawn: each a heading that folds it (its chevron at the row's far end) over its cards.
 pub fn view(groups: &[(Group, Vec<&Comment>)], look: &Rc<Look>, cx: &App) -> Vec<AnyElement> {
     let mut out = Vec::new();
-    // The card E closes (the first it says it did) shows the key on its Done.
-    let keyed = groups
-        .iter()
-        .find(|(g, _)| *g == Group::NeedsYou)
-        .and_then(|(_, l)| l.iter().find(|c| c.state == State::Addressed).map(|c| c.id));
     for (group, list) in groups {
         let open = !look.folded.contains(group);
         // Each keeps its own height: the scrolling column shrank them to fit as a group opened (the owner,
@@ -157,10 +143,7 @@ pub fn view(groups: &[(Group, Vec<&Comment>)], look: &Rc<Look>, cx: &App) -> Vec
         let whole = |e: AnyElement| div().flex_none().child(e).into_any_element();
         out.push(whole(heading(*group, list, open, look)));
         if open {
-            out.extend(
-                list.iter()
-                    .map(|c| whole(card(c, *group, look, keyed == Some(c.id), cx))),
-            );
+            out.extend(list.iter().map(|c| whole(card(c, *group, look, cx))));
         }
     }
     out
@@ -234,181 +217,12 @@ fn heading(group: Group, list: &[&Comment], open: bool, look: &Rc<Look>) -> AnyE
         .into_any_element()
 }
 
-/// What the agent said: its face, its name and what it is (`asks`, `says it did it`) on a line, the words under it.
-fn said(look: &Look, verb: &'static str, body: AnyElement) -> gpui::Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(6.))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .child(agent_face(look))
-                .child(
-                    div()
-                        .text_size(px(13.))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(theme::text())
-                        .child(look.agent.clone()),
-                )
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(theme::faint())
-                        .child(verb),
-                ),
-        )
-        .child(div().min_w_0().text_size(px(13.)).child(body))
-}
-
-/// The agent's face: the round face with its glyph, in its chat's hue (the owner, 2026-12-15).
-fn agent_face(look: &Look) -> gpui::Div {
-    artoo_ui_kit::discussion::agent_face_in(look.mark.1, 18.)
-}
-
-/// A quiet line under an earlier question: what it was answered with.
-fn answered_line(
-    form: &crate::review::Form,
-    answered: Option<&crate::review::Answered>,
-) -> gpui::Div {
-    let said = match (form.kind, answered) {
-        (FormKind::Plan, Some(_)) => "You approved the plan".to_owned(),
-        (_, Some(a)) => match a.gist(Some(form)) {
-            g if g.is_empty() => "You answered".to_owned(),
-            g => format!("You chose “{g}”"),
-        },
-        (_, None) => "Not answered — it asked again".to_owned(),
-    };
-    div()
-        .flex()
-        .items_center()
-        .gap(px(6.))
-        .text_size(px(12.))
-        .text_color(theme::muted())
-        .child(
-            icons::icon(if answered.is_some() {
-                "circle-check"
-            } else {
-                "circle"
-            })
-            .size(px(12.))
-            .text_color(theme::muted()),
-        )
-        .child(said)
-}
-
-/// One discussion: where it is, your words, each thing the agent said on them (the last question's form open while it
-/// waits), your answer not sent yet, and the actions of its group at its foot.
-fn card(c: &Comment, group: Group, look: &Rc<Look>, keyed: bool, cx: &App) -> AnyElement {
+/// One discussion: where it was written, the whole row a way there, over its thread, the card the tab draws under its
+/// line (the owner, 2026-12-24: one comment everywhere); under it where it stands with the agent.
+fn card(c: &Comment, group: Group, look: &Rc<Look>, cx: &App) -> AnyElement {
     let id = c.id;
     let request = crate::talk::request_of(c, look.host.as_ref(), cx);
     let place = crate::talk::place(c, request);
-    let open_question = matches!(c.state, State::Sent | State::Draft)
-        && c.answer.is_none()
-        && c.replies.last().is_some_and(|r| r.form.is_some());
-    let last = c.replies.len().saturating_sub(1);
-    // Your words, a quote under where it is (Design round 75); none yet on a comment the agent began.
-    let mut yours = (c.by.is_none() || !c.body.trim().is_empty()).then(|| {
-        div()
-            .pl(px(10.))
-            .border_l_2()
-            .border_color(theme::island_border())
-            .text_size(px(13.))
-            .text_color(theme::muted())
-            .child(markdown::body(
-                &c.body,
-                look.rich,
-                format!("agent-thread-{id}"),
-                None,
-                None,
-                cx,
-            ))
-    });
-    // A comment the agent began opens with its words, yours answering them (the owner, 2026-12-22).
-    let begun = c.by.is_some();
-    let mut notes: Vec<gpui::Div> = match begun {
-        true => Vec::new(),
-        false => yours.take().into_iter().collect(),
-    };
-    for (n, r) in c.replies.iter().enumerate() {
-        let words = crate::talk::words(
-            id as usize * 1000 + n,
-            &r.body,
-            &look.folder,
-            look.host.clone(),
-            cx,
-        );
-        let mut body = div().flex().flex_col().gap(px(8.)).child(words);
-        match &r.form {
-            Some(form) if n == last && open_question => {
-                body = body.children(if form.kind == FormKind::Plan {
-                    Some(crate::talk::plan_of(c, look.host.clone()))
-                } else {
-                    let host = look.host.clone();
-                    let on: OnForm = Rc::new(move |event: FormEvent, cx: &mut App| {
-                        if let Some(host) = &host {
-                            host.act(Act::Form(event), cx);
-                        }
-                    });
-                    crate::form::bare(c, None, Some(look.short()), on)
-                });
-            }
-            Some(form) => {
-                let answered = if n == last {
-                    c.answer.as_ref().or(r.answered.as_ref())
-                } else {
-                    r.answered.as_ref()
-                };
-                body = body.child(answered_line(form, answered));
-            }
-            None => {}
-        }
-        // Who said it and what it is: comments, asks, says it did it, says.
-        let verb = if begun && n == 0 {
-            "comments"
-        } else if r.form.is_some() {
-            "asks"
-        } else if n == last && c.state == State::Addressed {
-            "says it did it"
-        } else {
-            "says"
-        };
-        notes.push(said(look, verb, body.into_any_element()));
-        if begun && n == 0 {
-            notes.extend(yours.take());
-        }
-    }
-    // An answer given, waiting to go with the next send.
-    let answer = (c.state == State::Draft)
-        .then_some(c.answer.as_ref())
-        .flatten()
-        .map(|a| {
-            let form = c.replies.last().and_then(|r| r.form.as_ref());
-            let gist = a.gist(form);
-            div()
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .pl(px(26.))
-                .text_size(px(12.))
-                .text_color(theme::warning())
-                .child(
-                    icons::icon("pencil")
-                        .size(px(12.))
-                        .text_color(theme::warning()),
-                )
-                .child(if gist.is_empty() {
-                    "Your answer, a draft".to_owned()
-                } else {
-                    format!("Your draft answer: {gist}")
-                })
-        });
-    let rail = match group {
-        Group::Drafts => Some(theme::warning()),
-        _ => None,
-    };
     let (show, menu) = (look.clone(), look.clone());
     div()
         .id(("agent-thread", id as usize))
@@ -421,18 +235,9 @@ fn card(c: &Comment, group: Group, look: &Rc<Look>, keyed: bool, cx: &App) -> An
         )
         .mx(px(8.))
         .mb(px(8.))
-        .px(px(10.))
-        .py(px(8.))
         .flex()
         .flex_col()
-        .gap(px(8.))
-        .rounded(px(8.))
-        .border_1()
-        .border_color(theme::island_border())
-        .bg(theme::card())
-        .relative()
-        .when(group == Group::Done, |d| d.opacity(0.75))
-        .children(rail.map(|r| edge(r, 2., 8.)))
+        .gap(px(6.))
         .child(
             // Where it is, the whole row a way to its line.
             div()
@@ -440,6 +245,7 @@ fn card(c: &Comment, group: Group, look: &Rc<Look>, keyed: bool, cx: &App) -> An
                 .flex()
                 .items_center()
                 .gap(px(6.))
+                .px(px(4.))
                 .cursor_pointer()
                 .text_color(theme::faint())
                 .hover(|d| d.text_color(theme::text()))
@@ -472,12 +278,11 @@ fn card(c: &Comment, group: Group, look: &Rc<Look>, keyed: bool, cx: &App) -> An
                         .text_color(theme::faint())
                         .child(format::short_ago(last_moved(c))),
                 )
-                .tip("Show it on its line")
+                .tip("Go to where it was written")
                 .on_click(move |_: &ClickEvent, _, cx| show.act(Act::Show(id), cx)),
         )
-        .children(notes)
-        .children(answer)
-        .children(foot(c, group, look, keyed, cx.reduce_motion()))
+        .children(look.host.as_ref().and_then(|host| host.thread(id, cx)))
+        .children(foot(c, group, look, cx.reduce_motion()))
         .into_any_element()
 }
 
@@ -504,37 +309,6 @@ fn small(
         .child(label)
 }
 
-/// A glyph alone, its words in its tip.
-fn glyph(
-    id: (&'static str, u64),
-    name: &'static str,
-    tip: &'static str,
-    danger: bool,
-) -> gpui::Stateful<gpui::Div> {
-    let ink = if danger {
-        theme::removed()
-    } else {
-        theme::muted()
-    };
-    // A note's action, 24 (Design: a row's own tools).
-    artoo_ui_kit::components::button(
-        (id.0, id.1 as usize),
-        artoo_ui_kit::components::Kind::Quiet,
-        artoo_ui_kit::components::Size::Row,
-    )
-    .w(px(artoo_ui_kit::components::Size::Row.height()))
-    .px(px(0.))
-    .when(danger, |d| d.bg(theme::danger_bg()))
-    .child(
-        icons::icon(name)
-            .size(px(artoo_ui_kit::tokens::ICON_SIZE))
-            .text_color(ink),
-    )
-    .tip(tip)
-}
-
-/// A card's foot by its group: a draft's Edit, Delete and a send of its own; Close or Reopen what the agent did; take
-/// back what it has not taken, send again what a gone chat never took; what the agent is at, said.
 /// An agent at work on a thread (The Design's 210): its mark — the bot on a square in its name's hue —, its name, a
 /// ring turning once a second (`still` where motion is reduced, a snapshot's too), `working`.
 fn working(agent: &str, id: u64, still: bool) -> gpui::Div {
@@ -572,92 +346,13 @@ fn working(agent: &str, id: u64, still: bool) -> gpui::Div {
         .child(div().text_color(theme::quiet()).child("working"))
 }
 
-fn foot(
-    c: &Comment,
-    group: Group,
-    look: &Rc<Look>,
-    keyed: bool,
-    still: bool,
-) -> Option<AnyElement> {
+/// Under a card the agent has: that it works on it; take back what it has not taken, send again what a gone chat never
+/// took.
+fn foot(c: &Comment, group: Group, look: &Rc<Look>, still: bool) -> Option<AnyElement> {
     let id = c.id;
     let row = || div().flex().items_center().gap(px(6.));
     let alive = c.sent.as_ref().is_some_and(|s| s.delivered);
     match group {
-        Group::Drafts => {
-            let (edit, delete, send) = (look.clone(), look.clone(), look.clone());
-            Some(
-                row()
-                    .child(div().flex_1())
-                    .child(
-                        glyph(("agent-thread-edit", id), "pencil", "Edit", false)
-                            .on_click(move |_: &ClickEvent, _, cx| edit.act(Act::Edit(id), cx)),
-                    )
-                    .child(
-                        glyph(("agent-thread-delete", id), "trash", "Delete", true)
-                            .on_click(move |_: &ClickEvent, _, cx| delete.act(Act::Delete(id), cx)),
-                    )
-                    .child(small(("agent-thread-send", id), "send", "Send").on_click(
-                        move |_: &ClickEvent, _, cx| {
-                            send.act(
-                                Act::SendTo {
-                                    ids: vec![id],
-                                    session: send.session.clone(),
-                                    title: send.title.clone(),
-                                },
-                                cx,
-                            )
-                        },
-                    ))
-                    .into_any_element(),
-            )
-        }
-        // What it says it did (Design round 75 D3): Done closes it, and it leaves the Inbox; Reply says what is
-        // missing, a draft again; Show the change goes to its line.
-        Group::NeedsYou if c.state == State::Addressed => {
-            let (reply, close, show) = (look.own.clone(), look.own.clone(), look.clone());
-            Some(
-                row()
-                    .child(
-                        artoo_ui_kit::components::button_with(
-                            ("agent-thread-close", id as usize),
-                            // The thing the card is for (the owner, 2026-12-22: The Design's 209).
-                            artoo_ui_kit::components::Kind::Primary,
-                            artoo_ui_kit::components::Size::Row,
-                            Some("check"),
-                            "Done",
-                        )
-                        .when(keyed, |b| {
-                            b.child(artoo_ui_kit::keys::caps("E", artoo_ui_kit::keys::On::Plain))
-                        })
-                        .tip("It is done: close it")
-                        .on_click(move |_: &ClickEvent, _, cx| close(Own::Close(id), cx)),
-                    )
-                    .child(
-                        artoo_ui_kit::components::button_with(
-                            ("agent-thread-reopen", id as usize),
-                            artoo_ui_kit::components::Kind::Outlined,
-                            artoo_ui_kit::components::Size::Row,
-                            None,
-                            "Reply",
-                        )
-                        .tip("Not done: a draft again, to say what is missing and send")
-                        .on_click(move |_: &ClickEvent, _, cx| reply(Own::Reopen(id), cx)),
-                    )
-                    .child(div().flex_1())
-                    // A general comment is on no line: nothing to show.
-                    .children((!c.is_general()).then(|| {
-                        artoo_ui_kit::components::button_with(
-                            ("agent-thread-show", id as usize),
-                            artoo_ui_kit::components::Kind::Outlined,
-                            artoo_ui_kit::components::Size::Row,
-                            Some("eye"),
-                            "Show the change",
-                        )
-                        .on_click(move |_: &ClickEvent, _, cx| show.act(Act::Show(id), cx))
-                    }))
-                    .into_any_element(),
-            )
-        }
         Group::WithAgent => {
             let gone = !alive
                 && c.sent

@@ -6,6 +6,13 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **A comment with your agent is a comment like any other.** Under its line, in the Inbox and in the Agents window it is
+  the same card as a merge request's discussion: everything said in its order, Reply… at its foot that grows into the
+  words you write, Resolve beside it. ⌘↵ sends the reply to its chat at once, ⇧⌘↵ keeps it with your drafts; what you
+  said before stays in the thread, and the agent reads the whole of it. It folds into its first words without a jump.
+- **A click on a comment goes to where it was written.** From the Agents window and the Inbox the comparison, commit,
+  working tree or merge request it was left on opens on its Changes, at its line, lit for a moment — not the file in
+  Code. One on the whole of the changes opens them.
 - **A comment goes to the chat you mean, with several open.** Comments on changes a chat opened go back to that chat;
   one you pick stays picked for that page, after a restart too, and a chat that starts or speaks up never takes its
   place. A draft keeps the chat it was written for, named on it: a click there gives it to another. When that chat has

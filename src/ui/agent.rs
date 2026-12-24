@@ -104,6 +104,7 @@ impl Workspace {
     pub(super) fn agent_form(
         &self,
         c: &crate::comment::Comment,
+        at: super::agent_comments::Shown,
         this: WeakEntity<Self>,
         cx: &App,
     ) -> Option<gpui::AnyElement> {
@@ -115,7 +116,14 @@ impl Workspace {
             (n >= 1 && n <= side.count()).then(|| side.line(n).0.to_owned())
         };
         let on: OnForm = std::rc::Rc::new(move |event, cx| {
-            this.update(cx, |this, cx| this.form_event(event, cx)).ok();
+            this.update(cx, |this, cx| {
+                // What it asks to be written is written on this card.
+                if matches!(event, FormEvent::Own(_) | FormEvent::Note(_)) {
+                    this.answer_in = at;
+                }
+                this.form_event(event, cx)
+            })
+            .ok();
         });
         view::form(
             c,
@@ -132,8 +140,8 @@ impl Workspace {
         match event {
             FormEvent::Pick(id, pick) => self.agents.pick_answer(id, pick, cx),
             FormEvent::Move(id, at, up) => self.agents.move_answer(id, at, up, cx),
-            FormEvent::Own(id) => self.start_answer_value(id, cx),
-            FormEvent::Note(id) => self.start_answer(id, cx),
+            FormEvent::Own(id) => self.start_answer_value(id, self.answer_in, cx),
+            FormEvent::Note(id) => self.start_answer(id, self.answer_in, cx),
             FormEvent::SendOnly(id) => self.send_agent(vec![id], cx),
             FormEvent::Approve(id) => {
                 self.agents.approve(id, cx);
@@ -234,10 +242,7 @@ impl Workspace {
     /// A click in the Agents window (`artoo_agents_api::view::Act`).
     fn agents_act(&mut self, act: Act, cx: &mut Context<Self>) {
         match act {
-            Act::Show(id) => {
-                self.jumping(cx, |this, cx| this.jump_to(id, cx));
-                self.light(id, cx);
-            }
+            Act::Show(id) => self.go_to_comment(id, cx),
             Act::ShowChanges => self.open_working_tree(cx),
             Act::Menu(id, at) => self.agent_comment_menu(id, at, false, cx),
             Act::Send(ids) => self.send_agent(ids, cx),
@@ -263,7 +268,7 @@ impl Workspace {
 
     /// Comment `id` lit on its line for a moment, where `Open in Changes` took the reviewer (#220). A snapshot
     /// keeps it lit, to be seen.
-    fn light(&mut self, id: u64, cx: &mut Context<Self>) {
+    pub(super) fn light(&mut self, id: u64, cx: &mut Context<Self>) {
         self.lit = Some(id);
         cx.notify();
         if artoo_core::storage::snapshot_run() {
@@ -329,6 +334,13 @@ impl view::AgentsHost for AgentsHost {
         let tab = self.0.upgrade()?;
         let list = tab.read(cx).requests_api()?.list(cx);
         list.iter().find(|m| m.source == branch).map(|m| m.iid)
+    }
+
+    fn thread(&self, id: u64, cx: &App) -> Option<gpui::AnyElement> {
+        use super::agent_comments::Shown;
+        let tab = self.0.upgrade()?;
+        let tab = tab.read(cx);
+        Some(tab.thread_card(id, 0., Shown::Window, self.0.clone(), cx))
     }
 
     fn commented(&self, path: &str, line: u32, cx: &App) -> Option<i64> {

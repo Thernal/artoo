@@ -16,6 +16,7 @@ pub use artoo_agents_api::bus::{
     Chat, Event, Life, Mark, Place, PluginTool, Presence, RequestDraft, ToolAnswer, ToolCall, What,
     now,
 };
+use artoo_agents_api::comment::Yours;
 /// What goes over the folder, the contract's model.
 pub use artoo_agents_api::conversation::{Message, Said};
 use artoo_agents_api::provider::{Me, Provider};
@@ -580,6 +581,7 @@ pub fn apply(comments: &mut [Comment], answers: &[Answer]) -> bool {
         let Some(sent) = c.sent.as_mut().filter(|s| s.batch == answer.batch) else {
             continue;
         };
+        let sent_at = sent.at;
         match answer.kind {
             Kind::Delivered => {
                 if !sent.delivered {
@@ -593,11 +595,19 @@ pub fn apply(comments: &mut [Comment], answers: &[Answer]) -> bool {
                     continue;
                 }
                 if !answer.body.trim().is_empty() {
-                    // A new question: the last answer was to the one before, and stays with it.
-                    if answer.kind == Kind::Reply
-                        && let Some(asked) = c.replies.last_mut().filter(|r| r.form.is_some())
-                    {
-                        asked.answered = c.answer.take();
+                    // The last answer was to what the agent said before, and stays with it: a pick on its form, a
+                    // note on words without one the reviewer's own in the thread.
+                    if let Some(answered) = c.answer.take() {
+                        let after = c.replies.len();
+                        match c.replies.last_mut().filter(|r| r.form.is_some()) {
+                            Some(asked) => asked.answered = Some(answered),
+                            None if !answered.note.trim().is_empty() => c.yours.push(Yours {
+                                after,
+                                body: answered.note,
+                                at: sent_at,
+                            }),
+                            None => {}
+                        }
                     }
                     c.replies.push(Reply {
                         uid: answer.uid.clone(),
@@ -608,9 +618,6 @@ pub fn apply(comments: &mut [Comment], answers: &[Answer]) -> bool {
                     });
                     // Archived (E in the Inbox, its menu's Archive): what the agent says next is news again.
                     c.archived = false;
-                    if answer.kind == Kind::Reply {
-                        c.answer = None;
-                    }
                 }
                 if answer.kind == Kind::Addressed && c.state == State::Sent {
                     c.state = State::Addressed;
@@ -725,13 +732,7 @@ pub fn brief(root: &Path, comments: &[&Comment]) -> String {
                     on.kind
                 ));
             }
-            for r in &c.replies {
-                out.push_str(&format!("\n> Your earlier answer: {}\n", r.body));
-            }
-            if let Some(a) = &c.answer {
-                let form = c.replies.last().and_then(|r| r.form.as_ref());
-                out.push_str(&format!("\nThe reviewer answered:\n{}\n", a.words(form)));
-            }
+            said_since(&mut out, c);
             continue;
         }
         // An agent's own comment on its changes as a whole, answered: its words, then the reviewer's.
@@ -758,13 +759,7 @@ pub fn brief(root: &Path, comments: &[&Comment]) -> String {
                 },
                 c.body.trim()
             ));
-            for r in &c.replies {
-                out.push_str(&format!("\n> Your earlier answer: {}\n", r.body));
-            }
-            if let Some(a) = &c.answer {
-                let form = c.replies.last().and_then(|r| r.form.as_ref());
-                out.push_str(&format!("\nThe reviewer answered:\n{}\n", a.words(form)));
-            }
+            said_since(&mut out, c);
             continue;
         }
         let at = if c.old {
@@ -793,13 +788,7 @@ pub fn brief(root: &Path, comments: &[&Comment]) -> String {
                 "\nThis note is on a discussion of the merge request (the reviewer's own, not posted):\n{thread}\n"
             ));
         }
-        for r in &c.replies {
-            out.push_str(&format!("\n> Your earlier answer: {}\n", r.body));
-        }
-        if let Some(a) = &c.answer {
-            let form = c.replies.last().and_then(|r| r.form.as_ref());
-            out.push_str(&format!("\nThe reviewer answered:\n{}\n", a.words(form)));
-        }
+        said_since(&mut out, c);
     }
     out
 }
@@ -812,13 +801,35 @@ fn said_after(out: &mut String, c: &Comment) {
             first.body.trim().replace('\n', "\n> ")
         ));
     }
-    for r in c.answers() {
-        out.push_str(&format!("\n> Your earlier answer: {}\n", r.body));
+    if !c.body.trim().is_empty() {
+        out.push_str(&format!("\nThe reviewer replies:\n\n{}\n", c.body.trim()));
     }
-    out.push_str(&format!("\nThe reviewer replies:\n\n{}\n", c.body.trim()));
-    if let Some(a) = &c.answer {
-        let form = c.replies.last().and_then(|r| r.form.as_ref());
-        out.push_str(&format!("\nThe reviewer answered:\n{}\n", a.words(form)));
+    said_since(out, c);
+}
+
+/// What was said on a comment after its first words, in order: the agent's answers and the reviewer's, the last of
+/// them what it is sent for.
+fn said_since(out: &mut String, c: &Comment) {
+    let begun = usize::from(c.by.is_some());
+    let last = c.replies.len();
+    for n in 0..=last {
+        if n > begun {
+            let r = &c.replies[n - 1];
+            out.push_str(&format!("\n> Your earlier answer: {}\n", r.body));
+        }
+        let form = n.checked_sub(1).and_then(|at| c.replies[at].form.as_ref());
+        let picked = match n == last {
+            true => c.answer.as_ref(),
+            false => n
+                .checked_sub(1)
+                .and_then(|at| c.replies[at].answered.as_ref()),
+        };
+        if let Some(a) = picked {
+            out.push_str(&format!("\nThe reviewer answered:\n{}\n", a.words(form)));
+        }
+        for (_, y) in c.yours_after(n) {
+            out.push_str(&format!("\nThe reviewer replies:\n\n{}\n", y.body.trim()));
+        }
     }
 }
 
@@ -826,6 +837,52 @@ fn said_after(out: &mut String, c: &Comment) {
 mod tests {
     use super::*;
     use artoo_agents_api::comment::send;
+
+    #[test]
+    fn a_reply_without_a_form_is_kept_in_the_thread_and_read_by_the_agent_in_its_order() {
+        let mut list = vec![Comment {
+            id: 1,
+            state: State::Sent,
+            body: "Why so?".into(),
+            ..Default::default()
+        }];
+        let answer = |list: &[Comment], uid: &str, kind, body: &str| Answer {
+            uid: uid.into(),
+            id: 1,
+            batch: list[0]
+                .sent
+                .as_ref()
+                .map(|s| s.batch.clone())
+                .unwrap_or_default(),
+            kind,
+            body: body.into(),
+            form: None,
+            at: 5,
+        };
+        send(&mut list, &[1], "s1", "");
+        let said = answer(&list, "a", Kind::Addressed, "Done.");
+        apply(&mut list, &[said]);
+        list[0].say(" And the test? ", 7);
+        list[0].say("One more thing.", 8);
+        assert_eq!(list[0].state, State::Draft);
+        assert!(list[0].answered());
+        send(&mut list, &[1], "s1", "");
+        let said = answer(&list, "b", Kind::Reply, "Added.");
+        apply(&mut list, &[said]);
+        let c = &list[0];
+        assert!(!c.answered(), "the agent spoke last");
+        assert_eq!(c.yours.len(), 2);
+        assert_eq!(c.yours_after(1).count(), 2);
+        let text = brief(Path::new("/nowhere"), &[c]);
+        let at = |words: &str| {
+            text.find(words)
+                .unwrap_or_else(|| panic!("{words}: {text}"))
+        };
+        assert!(at("Why so?") < at("Done."));
+        assert!(at("Done.") < at("And the test?"));
+        assert!(at("And the test?") < at("One more thing."));
+        assert!(at("One more thing.") < at("Added."));
+    }
 
     #[test]
     fn a_note_on_a_plugins_place_reaches_the_agent_with_its_context_and_tool() {

@@ -31,6 +31,7 @@ pub mod pictures;
 pub mod room;
 pub mod swipe;
 pub mod theme;
+pub mod thread;
 pub mod toast;
 pub mod tokens;
 pub mod words;

@@ -589,7 +589,7 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &NextThread, _, cx| {
                 // ⇧N: a note on the agent's form in view, else the next discussion (#10 C).
                 match this.acting_agent_form(cx) {
-                    Some(id) => this.start_answer(id, cx),
+                    Some(id) => this.start_answer(id, agent_comments::Shown::Diff, cx),
                     None => this.step_thread(true, cx),
                 }
             }))

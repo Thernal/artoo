@@ -62,6 +62,14 @@ pub struct Comment {
     /// own kind, `line`: the file, line and code above, which are empty for a plugin's place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on: Option<On>,
+    /// The reviewer's own words since, each a note of its own in the thread as on a merge request (the owner,
+    /// 2026-12-24); `body` is the first of them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub yours: Vec<Yours>,
+    /// The page it was written on, as `Route::text`: the comparison, the commit, the working tree, the request. A
+    /// click on it goes back there (the owner, 2026-12-24). None for one kept before this was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route: Option<String>,
     /// The section it was written in (#252): `code` for a file or folder read in Code, `request:398` for a request's
     /// diff, `branches` for one under Branches. It is drawn there alone; one kept before this is drawn wherever its
     /// file is.
@@ -325,7 +333,43 @@ pub struct Reply {
     pub answered: Option<Answered>,
 }
 
+/// A note of the reviewer's in a comment's thread.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Yours {
+    /// How many of the agent's (`Comment::replies`) were there when it was written: it stands after them.
+    pub after: usize,
+    pub body: String,
+    /// Seconds since the epoch.
+    pub at: i64,
+}
+
 impl Comment {
+    /// The reviewer's words added to the thread, a draft until it is sent.
+    pub fn say(&mut self, words: &str, at: i64) {
+        self.yours.push(Yours {
+            after: self.replies.len(),
+            body: words.trim().to_owned(),
+            at,
+        });
+        self.state = State::Draft;
+        self.archived = false;
+    }
+
+    /// The reviewer's notes that stand after `n` of the agent's, each with its place in `yours`.
+    pub fn yours_after(&self, n: usize) -> impl Iterator<Item = (usize, &Yours)> {
+        (self.yours.iter().enumerate()).filter(move |(_, y)| y.after == n)
+    }
+
+    /// Whether the reviewer spoke after the agent's last words: a pick on its form, or a note.
+    pub fn answered(&self) -> bool {
+        self.answer.is_some() || (self.yours.last()).is_some_and(|y| y.after >= self.replies.len())
+    }
+
+    /// Never sent: the reviewer's first words, still theirs alone.
+    pub fn unsent(&self) -> bool {
+        self.state == State::Draft && self.replies.is_empty() && self.yours.is_empty()
+    }
+
     /// Still for the agent: not done by it, not confirmed by the reviewer.
     pub fn open(&self) -> bool {
         matches!(self.state, State::Draft | State::Sent)
@@ -461,7 +505,7 @@ pub fn kind_of(c: &Comment, alive: &dyn Fn(&str) -> bool) -> Kind {
     match c.state {
         State::Draft => Kind::Draft,
         // An agent's own first words are no answer: your reply to them, sent, is being worked on.
-        State::Sent if !c.answers().is_empty() && c.answer.is_none() => Kind::Asks,
+        State::Sent if !c.answers().is_empty() && !c.answered() => Kind::Asks,
         State::Sent => match &c.sent {
             Some(s) if s.delivered => Kind::Working,
             Some(s) if !s.session.is_empty() && !alive(&s.session) => Kind::Waiting,

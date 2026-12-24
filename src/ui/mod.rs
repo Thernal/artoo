@@ -21,6 +21,7 @@ mod beside;
 mod bookmarks;
 mod code;
 mod commands;
+mod comment_place;
 mod compare;
 mod complete;
 mod composer;
@@ -1765,6 +1766,12 @@ pub struct Workspace {
     inbox: bool,
     /// The note under the pointer: its reaction bar shows (#9).
     hover_note: Option<u64>,
+    /// The note under the pointer on an agent's card: the surface, its comment, which of its notes.
+    hover_agent: Option<(agent_comments::Shown, u64, usize)>,
+    /// Where the reply on an agent's card, or an edit of it, is written: the comment's card may be on two at once.
+    answer_in: agent_comments::Shown,
+    /// The comment to go to once the diff of the page it was written on is in.
+    comment_wanted: Option<(u64, artoo_core::route::Route)>,
     /// The menu's scroll (#146).
     places: spaces::Places,
     /// The card for a new merge request, while it is open.
@@ -2039,6 +2046,9 @@ impl Workspace {
             confirm_note: None,
             inbox: false,
             hover_note: None,
+            hover_agent: None,
+            answer_in: Default::default(),
+            comment_wanted: None,
             title: String::new(),
             services: services.clone(),
             plain: false,
@@ -2684,6 +2694,7 @@ impl Workspace {
                 self.rv().set_since(since, cx);
                 self.keep_since_read(cx);
                 self.go_to_still(cx);
+                self.land_wanted(cx);
             }
             ReviewEvent::Failed(err) => self.error = Some(err.clone().into()),
             ReviewEvent::FileBuilt => {

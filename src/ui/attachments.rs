@@ -22,7 +22,7 @@ fn local(target: Target) -> bool {
             | Target::Overview(..)
             | Target::ThreadNote(_)
             | Target::Answer(_)
-            | Target::Edit(Change::Agent(_))
+            | Target::Edit(Change::Agent(_) | Change::AgentReply { .. })
     )
 }
 

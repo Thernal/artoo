@@ -467,7 +467,7 @@ impl Workspace {
             .find(|&c| artoo_shell_api::notices::row_id(&self.agent_done_key(c)) == id)
         {
             // An agent's answer under Done: the note it answered, as ↵ on its row opens it.
-            self.open_agent_note(note, cx);
+            self.go_to_comment(note, cx);
         }
     }
 
@@ -541,7 +541,7 @@ impl Workspace {
     /// ↵ in the Inbox: the notice's request, or the line of the note the agent answered.
     pub(super) fn inbox_open(&mut self, cx: &mut Context<Self>) {
         match self.inbox_current(cx) {
-            Some(InboxRow::Agent(id)) => self.open_agent_note(id, cx),
+            Some(InboxRow::Agent(id)) => self.go_to_comment(id, cx),
             Some(InboxRow::Notice(ix)) => self.open_notice(ix, cx),
             Some(InboxRow::Part(id)) => self.open_inbox_part(id, cx),
             None => {}
@@ -733,38 +733,14 @@ impl Workspace {
         }
     }
 
-    /// The note an agent answered, where it is written: a file's line in Code, a folder's page;
-    /// a line of the old side where a diff shows it.
-    fn open_agent_note(&mut self, id: u64, cx: &mut Context<Self>) {
-        let Some((path, line, old)) = self
-            .comments(cx)
-            .iter()
-            .find(|c| c.id == id)
-            .map(|c| (c.path.clone(), c.line, c.old))
-        else {
-            return;
-        };
-        // A folder's, one on the old side, and one written on a request's diff (artoo-reports #36) go where they were
-        // written; the rest to the file in Code.
-        let on_request = (self.comments(cx).iter())
-            .find(|c| c.id == id)
-            .and_then(|c| c.page.as_deref())
-            .is_some_and(|p| p.starts_with("request:"));
-        if path.ends_with('/') || old || on_request || self.root.is_none() {
-            self.inbox = false;
-            return self.jump_to(id, cx);
-        }
-        self.file_jump = Some((path.clone(), line));
-        self.nav.space = super::spaces::CODE;
-        self.open_code_file(path, false, cx);
-    }
-
     /// r in the Inbox: the composer under the selected notice. A review request has nothing to
     /// answer.
     pub(super) fn reply_in_inbox(&mut self, cx: &mut Context<Self>) {
         // An agent's question: your answer, in its thread; a part's row has nothing to reply to.
         match self.inbox_current(cx) {
-            Some(InboxRow::Agent(id)) => return self.start_answer(id, cx),
+            Some(InboxRow::Agent(id)) => {
+                return self.start_answer(id, super::agent_comments::Shown::Inbox, cx);
+            }
             Some(InboxRow::Part(_)) => return,
             _ => {}
         }
@@ -919,14 +895,14 @@ impl Workspace {
             this.update(cx, |this, cx| match event {
                 AnswerEvent::Pick(id) => {
                     if this.compact() {
-                        return this.open_agent_note(id, cx);
+                        return this.go_to_comment(id, cx);
                     }
                     this.inbox_select(InboxRow::Agent(id), cx)
                 }
                 AnswerEvent::PickMore(id, how) => {
                     this.inbox_pick_more(InboxRow::Agent(id), how, cx)
                 }
-                AnswerEvent::Open(id) => this.open_agent_note(id, cx),
+                AnswerEvent::Open(id) => this.go_to_comment(id, cx),
                 AnswerEvent::Done => this.inbox_done(cx),
                 AnswerEvent::Snooze(at) => this.snooze_menu(at, cx),
                 AnswerEvent::More(id, at) => {

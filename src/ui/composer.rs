@@ -275,6 +275,15 @@ impl Workspace {
                 }
                 (c.path.clone(), c.old, c.line, c.body.clone())
             }
+            Change::AgentReply { id, ix } => {
+                let Some(c) = self.comments(cx).iter().find(|c| c.id == id) else {
+                    return;
+                };
+                let Some(y) = c.yours.get(ix) else {
+                    return;
+                };
+                (c.path.clone(), c.old, c.line, y.body.clone())
+            }
             // One's pending comment, before the review is sent (#200).
             Change::Draft(id) => {
                 let Some(d) = (self.request_drafts(cx).iter())
@@ -374,8 +383,12 @@ impl Workspace {
         }
         match change {
             Change::Description(iid) => self.save_description(iid, cx),
-            Change::Agent(id) => {
-                self.agents.edit_comment(id, body, cx);
+            Change::Agent(_) | Change::AgentReply { .. } => {
+                match change {
+                    Change::AgentReply { id, ix } => self.agents.say_again(id, ix, &body, cx),
+                    Change::Agent(id) => self.agents.edit_comment(id, body, cx),
+                    _ => {}
+                }
                 self.compose = None;
                 self.copied = false;
                 self.refresh_rows(cx);
@@ -522,7 +535,7 @@ impl Workspace {
             }
             Some(Target::Reply(ix)) => return self.post_reply(ix, cx),
             Some(Target::Edit(change)) => return self.save_edit(change, cx),
-            Some(Target::Answer(id)) => return self.save_answer_note(id, cx),
+            Some(Target::Answer(id)) => return self.save_answer_note(id, false, cx),
             Some(Target::AnswerValue(id)) => return self.save_answer_value(id, cx),
             Some(Target::ThreadNote(ix)) => return self.add_thread_note(ix, cx),
             Some(Target::InboxReply) => return self.post_inbox_reply(cx),
@@ -564,6 +577,10 @@ impl Workspace {
                 Some(_) => crate::comment::IN_CODE.to_owned(),
                 None => self.diff_section(cx),
             }),
+            // And the page itself: a click on the comment comes back to it.
+            route: (compose.file.is_none())
+                .then(|| self.nav_page().map(|page| page.text()))
+                .flatten(),
             // For the chat its `To:` chip named, whichever listen when it is sent.
             sent: aim.bound(),
             ..Default::default()
@@ -601,6 +618,12 @@ impl Workspace {
                 && let Some(Target::Reply(ix)) = target
             {
                 return self.reply_to_review(ix, cx);
+            }
+            // One for the agent waits with the drafts.
+            if m.shift
+                && let Some(Target::Answer(id)) = target
+            {
+                return self.save_answer_note(id, true, cx);
             }
             // An agent comment is kept as a draft, whatever the modifiers: its own send is on the comment (#220).
             // A reply: ⌥⌘↵ sends it and resolves its discussion, or opens it again when resolved (#199).
@@ -1057,6 +1080,7 @@ impl Workspace {
             FootEvent::AddToReview => match self.compose.as_ref().map(|c| c.target) {
                 Some(Target::Request(iid)) => self.post_comment(iid, true, cx),
                 Some(Target::Reply(ix)) => self.reply_to_review(ix, cx),
+                Some(Target::Answer(id)) => self.save_answer_note(id, true, cx),
                 _ => {}
             },
             FootEvent::Add => self.add_comment(cx),
@@ -1192,8 +1216,11 @@ impl Workspace {
             let input = compose.render_in_card(look, self.compose_acts(this.clone()), cx);
             return Some(typing::input_box_of(input, Input::Compose, this));
         }
-        // In the Inbox too, in its discussion's card (no reader to choose there).
-        if compose.target == Target::InboxReply {
+        // In the Inbox too, and in a comment's card for the agent (no reader to choose there).
+        if matches!(
+            compose.target,
+            Target::InboxReply | Target::Answer(_) | Target::AnswerValue(_)
+        ) {
             let look = self.look_of(
                 compose,
                 compose.tone(),

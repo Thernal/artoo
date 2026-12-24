@@ -146,6 +146,14 @@ impl Agents for TabAgents {
         self.change(cx, |c| c.answer_note(id, note));
     }
 
+    fn say(&self, id: u64, words: &str, cx: &mut App) {
+        self.change(cx, |c| c.say(id, words));
+    }
+
+    fn say_again(&self, id: u64, ix: usize, words: &str, cx: &mut App) {
+        self.change(cx, |c| c.say_again(id, ix, words));
+    }
+
     fn folder_waits(&self, path: &str, cx: &App) -> bool {
         self.comments.read(cx).folder_waits(path)
     }

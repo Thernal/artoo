@@ -280,6 +280,18 @@ pub fn body_cited(text: &str, key: impl Into<SharedString>, cites: Cites, cx: &A
     drawn(text, true, key.into(), None, None, Some(cites), None, cx)
 }
 
+/// `body` with `cites` in its sentences.
+pub fn body_citing(
+    text: &str,
+    rich: bool,
+    key: impl Into<SharedString>,
+    sel: Option<Selecting>,
+    cites: Cites,
+    cx: &App,
+) -> AnyElement {
+    drawn(text, rich, key.into(), None, sel, Some(cites), None, cx)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn drawn(
     text: &str,

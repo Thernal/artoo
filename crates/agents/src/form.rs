@@ -36,7 +36,6 @@ pub fn record(form: &Form, answered: Option<&Answered>) -> AnyElement {
     let many = form.kind.many();
     // Plain rows, no box (Design round 70, C2): the pick is said again as your own note under them.
     div()
-        .ml(px(TEXT_COLUMN))
         .mt(px(4.))
         .mb(px(4.))
         .flex()
@@ -81,39 +80,18 @@ pub fn form(
     agent: Option<&str>,
     on: OnForm,
 ) -> Option<AnyElement> {
-    form_at(c, lines, agent, on, false)
-}
-
-/// `form` as the conversation draws it (#220): inside the question's own card, so no margin of its own and no
-/// border.
-pub fn bare(
-    c: &Comment,
-    lines: Option<&dyn Fn(u32) -> Option<String>>,
-    agent: Option<&str>,
-    on: OnForm,
-) -> Option<AnyElement> {
-    form_at(c, lines, agent, on, true)
-}
-
-fn form_at(
-    c: &Comment,
-    lines: Option<&dyn Fn(u32) -> Option<String>>,
-    agent: Option<&str>,
-    on: OnForm,
-    bare: bool,
-) -> Option<AnyElement> {
     use crate::review::FormKind;
     let id = c.id;
     if !matches!(c.state, State::Sent | State::Draft) {
         return None;
     }
-    let reply = c.replies.last()?;
-    let form = reply.form.as_ref();
+    // Its words alone are answered with a reply.
+    let form = Some(c.replies.last()?.form.as_ref()?);
     let answer = c.answer.clone().unwrap_or_default();
     let answered = c.answer.is_some();
     // The answer went to the agent: its choices stand as they were sent, dimmed and taking no click, until it says
     // more (the owner, 2026-12-22: "whatever comes before it, in any kind of message").
-    let gone = answered && answer_sent(c);
+    let gone = c.answered() && answer_sent(c);
     let order: Vec<usize> = match form {
         Some(f) if f.kind == FormKind::Order => {
             if answer.picks.len() == f.choices().len() {
@@ -165,7 +143,7 @@ fn form_at(
             })
             .into_any_element()
     });
-    let (call, note, only) = (on.clone(), on.clone(), on);
+    let (call, only) = (on.clone(), on);
     let many = form.is_some_and(|f| f.kind.many());
     // The ones the agent ticked itself go as they are.
     let ticked = form
@@ -182,7 +160,7 @@ fn form_at(
     Some(
         div()
             // Under the question's text, no box of its own (The Design's `.chs`).
-            .when(!bare, |s| s.ml(px(TEXT_COLUMN)).mt(px(4.)).mb(px(2.)))
+            .ml(px(TEXT_COLUMN))
             .flex()
             .flex_col()
             .gap(px(1.))
@@ -229,8 +207,7 @@ fn form_at(
                         )
                     }),
             )
-            // The note in a field and, after it, one button that says what it sends — the answer with a choice, the
-            // note alone without one; in one row from the form's edge to its end (The Design's 209: room is short).
+            // The button that sends the choice, at the form's end.
             .when(!gone, |d| {
                 d.child(
                     div()
@@ -239,34 +216,13 @@ fn form_at(
                         .items_center()
                         .gap(px(8.))
                         .child(
+                            // Words go in the thread's Reply; one written before that was so is still sent.
                             div()
-                                .id(("form-note", id as usize))
                                 .flex_1()
                                 .min_w_0()
-                                .min_h(px(28.))
-                                .px(px(10.))
-                                .py(px(3.))
-                                .flex()
-                                .items_center()
-                                .rounded(px(ROW_RADIUS))
-                                .border_1()
-                                .border_color(theme::border())
-                                .bg(theme::overlay(2))
-                                .cursor_text()
                                 .text_size(px(12.))
-                                .tooltip_show_delay(hover::LONG)
-                                .tooltip(|_, cx| {
-                                    cx.new(|_| hover::Tip("Add a note to your answer  ⇧N"))
-                                        .into()
-                                })
-                                .child(if answer.note.is_empty() {
-                                    div().text_color(theme::muted()).child("Anything to add?")
-                                } else {
-                                    div().child(answer.note.clone())
-                                })
-                                .on_click(move |_, _, cx| {
-                                    note(FormEvent::Note(id), cx);
-                                }),
+                                .text_color(theme::muted())
+                                .child(answer.note.clone()),
                         )
                         .child({
                             // Send alone, whatever was picked: the row is narrow, the form says what it sends (the owner,

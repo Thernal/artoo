@@ -75,6 +75,10 @@ pub trait Agents {
     /// note under the form: each a draft again, to go with the next send (#10 C).
     fn answer_value(&self, id: u64, value: &str, cx: &mut App);
     fn answer_note(&self, id: u64, note: &str, cx: &mut App);
+    /// The reviewer's `words` added to comment `id`'s thread as a note of its own, a draft until it is sent.
+    fn say(&self, id: u64, words: &str, cx: &mut App);
+    /// The reviewer's note `ix` in that thread changed to `words`; empty, it goes.
+    fn say_again(&self, id: u64, ix: usize, words: &str, cx: &mut App);
 
     /// Whether folder `path` has a note for the agent not yet resolved or put away (#97).
     fn folder_waits(&self, path: &str, cx: &App) -> bool;

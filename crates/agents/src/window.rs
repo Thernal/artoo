@@ -1354,12 +1354,8 @@ impl AgentsWindow {
         let (fold_this, own_this) = (this.clone(), this);
         let look = Rc::new(threads::Look {
             agent: s.chat.agent.clone(),
-            mark,
-            rich: host.as_ref().is_none_or(|h| h.rich(cx)),
             host,
-            folder: s.chat.repo.clone(),
             session: s.chat.session.clone(),
-            title: s.chat.title.clone(),
             folded: [
                 Group::NeedsYou,
                 Group::Drafts,
@@ -1473,16 +1469,8 @@ impl AgentsWindow {
     fn own(&mut self, own: Own, cx: &mut Context<Self>) {
         crate::comments::change(&self.comments, cx, |c| match own {
             Own::Close(id) => c.change(id, |c| c.state = State::Resolved),
-            Own::Reopen(id) => c.change(id, |c| c.state = State::Draft),
             Own::TakeBack(id) => c.withdraw(id),
         });
-        // A reply to a comment the agent began opens at once to be written: it has no words of yours yet.
-        if let Own::Reopen(id) = own
-            && let Some(host) = self.host()
-            && (self.comments.read(cx).list.iter()).any(|c| c.id == id && c.by.is_some())
-        {
-            cx.defer(move |cx| host.act(Act::Edit(id), cx));
-        }
         cx.notify();
     }
 
