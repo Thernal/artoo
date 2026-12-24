@@ -3,7 +3,9 @@
 What to write, per file, per tier. Every entry says whether its content comes
 from **spec** (this file supplies it, adapted to the config table), from **repo**
 (it must be read out of the codebase), or is **conditional** on a row in
-`workspace.md`.
+`workspace.md`. A **built-in** rule is spec that every setup writes without a
+question: it is on unless its row says `off`, and turning it off removes its file
+and its router row (`reconfigure.md`).
 
 Keep every generated file short. These are read at the start of sessions; a rule
 nobody finishes is a rule nobody follows. If a file grows past roughly a screen
@@ -25,6 +27,7 @@ One file: `AGENTS.md`, with these sections in order.
 | `## Commits and delivery` — `working-tree` content, plus a pointer to the `git-delivery` skill | pointer |
 | `## Protected files` | repo |
 | `## Code comments` | spec |
+| `## New to the codebase` — the `novelty-report` content, condensed | built-in |
 | `## Do not` | spec + repo |
 
 No router, no `.agents/` directory. The config table lives in the
@@ -347,6 +350,57 @@ the task workspace. When not explicitly authorized to change shared guidance,
 present the exact proposed edit for confirmation. When the config table says
 instructions are local-only, an instruction never becomes a committed file as a
 side effect of this loop.
+
+### `novelty-report.md` — built-in, spec
+
+On unless the `Novelty report` row says `off`. The row carries its parameters:
+the register's path and, when the project has one, the check that lists the
+candidates (conventions-kit's `code-review` ships `scripts/novelty.py`; name it
+when that skill is installed). The router row: "The final report, a merge
+request's description, anything the codebase had not had before".
+
+What the developer has not seen must reach them. Report what a session adds,
+changes or relies on that no written rule covers (`AGENTS.md`, `.agents/`, an
+installed skill) and no precedent in the repository shows, and anything outside
+the ordinary feature code:
+
+- syntax and language features: a construct, an annotation, an opt-in or a
+  compiler flag the code had not used;
+- libraries and APIs: an import used for the first time, a new dependency or
+  catalog entry;
+- infrastructure and setup: the app's image loader, HTTP client, interceptors,
+  dependency wiring, build logic, CI, hooks, generated configuration;
+- shape: a folder, a file, a package or a name no other part of the code has;
+- behaviour: a cache, a background job or a cleanup, a side effect a layer did
+  not have;
+- foreign code: a kit or an installed skill edited in place, an update that
+  changes behaviour;
+- a choice the session made between options where no rule decided.
+
+Where it goes:
+
+1. The final report ends with **New here**, one line each: what, where (path),
+   why, and whether a rule or a precedent covers it (no or partly). Work that
+   brought nothing new says so in one line.
+2. A merge request's description carries the same list under **New patterns**.
+3. Each item no rule covers gets an open entry in the register, in the same
+   change. An entry closes in one of three ways, by the change that closes it: a
+   rule written (named in the entry), a named exception, or the code removed.
+4. When the row names a check, it runs before the report, and every line it
+   prints is read. It finds candidates; the session decides which are new.
+
+The rule never decides whether a new thing is right; that is the developer's,
+and the register is where the decision waits. The register starts as:
+
+```markdown
+# Tech debt
+
+What the code does that no rule decides yet. Each entry ends as a rule, a named
+exception, or removed code.
+
+| Since | What | Where | Why it is here | Status |
+|---|---|---|---|---|
+```
 
 ### `skill-sync.md` — conditional, spec
 

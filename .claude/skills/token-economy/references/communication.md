@@ -20,6 +20,11 @@ Read: <file pointers, `path:line` — never pasted bodies, logs or diffs>
 The brief is the whole context the agent gets: pointers, not contents. For a long input, write it to a file and
 send the path.
 
+When a project skill owns the job (e.g. `project-code-review`), the brief names that skill and where it lives
+(`.agents/skills/<name>/SKILL.md`) and sets **no form of the work of its own** — language, labels, comment or commit
+shape, where results go, which credentials or scripts. The skill's form wins; a brief that sets one gets followed
+over the skill. Only the worker's reply to the manager has the fixed form below.
+
 ## A reply from an agent
 
 A fixed short form, a hard ceiling of about 1.5k tokens:
@@ -39,7 +44,8 @@ question: one, with a recommendation (only for question or blocked)
 ## Otto and a worker (manager to worker, worker to manager)
 
 - The manager's brief is short: goal, criteria, constraints — plus file pointers; never the plan, a pasted log or a
-  file body. It starts with "Use the token-economy skill."
+  file body. It starts with "Use the token-economy skill." When a project skill owns the job, it names the skill and
+  its path and sets no output form of its own — the skill's form wins; only the REPORT is the manager's to fix.
 - The worker ends every turn with the fixed REPORT (state, changed in ≤5 lines, files, verified, question with a
   recommendation, artifacts). No recap before it, no prose around it that repeats it.
 - The reply answers only what was asked; extra findings go in a file named in `artifacts`, not in the message.

@@ -48,6 +48,9 @@ Return, at most ~1.5k tokens: <the exact shape — numbered answers, a table, a 
 each claim with file:line or a URL; "not found" said plainly, never guessed.
 ```
 
+- **A project skill owns the job** (a code review, a release, a commit): the brief names the skill and its path
+  (`.agents/skills/<name>/SKILL.md`) and sets no form of the work — language, labels, comment or commit shape,
+  where results go, credentials or scripts. The skill's form wins; only the return to you has the shape above.
 - One objective per subagent. Independent ones go in one message, so they run in parallel.
 - Hand it the question, not your hypothesis — handed a hypothesis, it tends to come back confirming it.
 - For a review you want unanchored, give it the code, not your conclusion.

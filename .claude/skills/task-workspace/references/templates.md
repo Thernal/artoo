@@ -87,13 +87,19 @@ itself contradicts it.
 ## `progress.md`
 
 Five headings, no sixth, none of them dated. Overwritten in place, capped at
-120 lines.
+120 lines. `Now / Next` is edited alone, as the work goes.
 
 ```markdown
 # Progress
 
 **Last updated:** YYYY-MM-DD
 **Plan:** `plan.md` · **Open questions:** `questions.md` · **History:** `journal/`
+
+## Now / Next
+
+now: <the step in hand, the file or command it is in, how far it got>
+next: <the one step after it, concrete enough to start without the conversation>
+waiting: <what it waits on, and from whom; left out when nothing>
 
 ## State
 
@@ -113,10 +119,6 @@ phase: <n> of <total>
 | Check (from `Done when`) | Reports today |
 |---|---|
 | `<command>` | <actual result, not the expected one> |
-
-## Next action
-
-<the single thing the next session picks up>
 
 ## Traps
 

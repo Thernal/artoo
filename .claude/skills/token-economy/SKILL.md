@@ -1,6 +1,6 @@
 ---
 name: token-economy
-description: Token discipline for every session and every worker — use at the start of any work, before delegating or starting a worker or subagent, when planning a task, on a long task, and when a session costs too much or fills its context fast. Covers who plans and who implements (Opus plans, Sonnet works, worker and background limits, no polling agents, fresh short follow-ups), brief outputs (answer what was asked, outcome first, no recaps), agent-to-agent briefs and the fixed short reply, writing a subagent brief and picking models, trimming Gradle, cargo and xcodebuild output, auditing CLAUDE.md, AGENTS.md and MEMORY.md, /usage, /clear and /compact. "use the token-economy skill", "write a brief for a worker", "which model for subagents", "why is this session so expensive", "the build log floods the context", "audit CLAUDE.md". Not for prompt caching in an app that calls the API (claude-api).
+description: Token discipline — use at the start of any work, before delegating, when planning, on a long task, when a session costs too much or the context fills. "write a brief for a worker", "which model for subagents", "build log floods", "audit CLAUDE.md"
 ---
 
 # Token economy
@@ -33,7 +33,7 @@ comes first: cut what the model does not need, never what it does.
   (`references/orchestration.md`).
 - **Agent to agent.** A brief is goal + criteria + constraints + file pointers, never pasted bodies. A reply is the
   fixed short form, at most ~1.5k tokens; Otto and a worker have their own section; artifacts go in files and the message carries the path; one question at a
-  time, with a recommendation (`references/communication.md`).
+  time, with a recommendation. When a project skill owns the job, the brief names it and sets no form of the work — the skill's form wins (`references/communication.md`).
 
 ## Procedures
 
