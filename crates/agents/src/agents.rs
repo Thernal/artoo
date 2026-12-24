@@ -370,6 +370,21 @@ impl Bus {
         std::fs::remove_file(file).is_ok()
     }
 
+    /// Event `uid` is chat `session`'s: the comments on what it opens go back to it (`crate::targets`).
+    pub fn opened_by(&self, uid: &str, session: &str) -> std::io::Result<()> {
+        let file = self.dir.join("openers").join(safe(uid));
+        std::fs::create_dir_all(self.dir.join("openers"))?;
+        std::fs::write(file, session)
+    }
+
+    /// The chat event `uid` is of, taken with it; none for one an older Artoo wrote.
+    pub fn take_opener(&self, uid: &str) -> Option<String> {
+        let file = self.dir.join("openers").join(safe(uid));
+        let session = std::fs::read_to_string(&file).ok()?;
+        let _ = std::fs::remove_file(file);
+        Some(session).filter(|s| !s.is_empty())
+    }
+
     /// Chat `session`'s record as it is now (`stop` takes it away).
     pub fn chat(&self, session: &str) -> Option<Chat> {
         serde_json::from_str(&std::fs::read_to_string(self.chat_file(session)).ok()?).ok()
@@ -632,24 +647,6 @@ pub fn waiting_messages<'a>(messages: &'a [Message], session: &str) -> Vec<&'a M
         .collect()
 }
 
-/// Where a note on `branch` goes (#77): the chat picked for that branch (`chosen`) while it
-/// listens, else the chat whose folder is on that branch, else the project's default — the newest
-/// listening chat in the main working tree `main`, else the newest listening one. `chats` newest
-/// first.
-pub fn route<'a>(
-    branch: Option<&str>,
-    chosen: Option<&str>,
-    chats: &'a [Chat],
-    main: &Path,
-) -> Option<&'a Chat> {
-    let listening = || chats.iter().filter(|c| c.listening());
-    chosen
-        .and_then(|s| listening().find(|c| c.session == s))
-        .or_else(|| branch.and_then(|b| listening().find(|c| c.branch == b)))
-        .or_else(|| listening().find(|c| c.repo == main))
-        .or_else(|| listening().next())
-}
-
 /// The agents' own kinds, in their order: Claude Code, then Codex. `install` offers them; a mode without a window
 /// (the MCP server, a chat's watcher) asks them here.
 pub fn providers() -> Vec<(u16, Arc<dyn Provider>)> {
@@ -830,17 +827,6 @@ mod tests {
     use super::*;
     use artoo_agents_api::comment::send;
 
-    fn chat(session: &str, repo: &str, branch: &str, listening: bool) -> Chat {
-        Chat {
-            session: session.into(),
-            repo: repo.into(),
-            project: "/p".into(),
-            branch: branch.into(),
-            beat: if listening { now() } else { now() - 3600 },
-            ..Default::default()
-        }
-    }
-
     #[test]
     fn a_note_on_a_plugins_place_reaches_the_agent_with_its_context_and_tool() {
         let mut note = artoo_agents_api::places::note(
@@ -881,25 +867,15 @@ mod tests {
     }
 
     #[test]
-    fn a_note_goes_to_the_chat_on_its_branch_else_the_default() {
-        let main = Path::new("/p");
-        // Newest first: a chat in a worktree on feature/x, one in the main tree on main.
-        let chats = [
-            chat("w", "/p-x", "feature/x", true),
-            chat("m", "/p", "main", true),
-            chat("gone", "/p-y", "feature/y", false),
-        ];
-        let to = |branch, chosen| route(branch, chosen, &chats, main).map(|c| c.session.as_str());
-        assert_eq!(to(Some("feature/x"), None), Some("w"));
-        assert_eq!(to(Some("main"), None), Some("m"));
-        // No chat on its branch (its chat is gone): the main tree's.
-        assert_eq!(to(Some("feature/y"), None), Some("m"));
-        assert_eq!(to(None, None), Some("m"));
-        // Picked with Change…, while it listens.
-        assert_eq!(to(Some("feature/x"), Some("m")), Some("m"));
-        assert_eq!(to(Some("feature/x"), Some("gone")), Some("w"));
-        // None listens: nowhere.
-        assert_eq!(route(Some("main"), None, &chats[2..], main), None);
+    fn an_event_says_once_which_chat_it_is_from() {
+        let dir = tempfile::tempdir().unwrap();
+        let bus = Bus::at(dir.path().join("agents"));
+        let event = event("/p".into(), What::WorkingTree { unstaged: false });
+        bus.opened_by(&event.uid, "s1").unwrap();
+        bus.event(&event).unwrap();
+        assert_eq!(bus.events().len(), 1);
+        assert_eq!(bus.take_opener(&event.uid).as_deref(), Some("s1"));
+        assert_eq!(bus.take_opener(&event.uid), None);
     }
 
     fn comment(id: u64) -> Comment {

@@ -27,14 +27,21 @@ mod sessions;
 mod setup;
 mod tab;
 mod talk;
+mod targets;
 mod threads;
 mod view;
 mod watch;
 mod window;
 
+use artoo_agents_api::aim::{Aim, bind};
+use artoo_agents_api::bus::Chat;
+use artoo_agents_api::comment::Comment;
+use artoo_agents_api::tab::Agents;
 use artoo_core::{applog, generated, git, labels, platform, storage};
 use artoo_hosts_api::Hosts;
 
+use gpui::App;
+use std::rc::Rc;
 use std::sync::Arc;
 
 gpui::actions!(
@@ -46,6 +53,75 @@ gpui::actions!(
         ShowChats
     ]
 );
+
+/// Where a comment written on `page` (its route, none where the page is no item) of `branch` goes.
+pub fn aim(agents: &Rc<dyn Agents>, page: Option<&str>, branch: Option<&str>, cx: &App) -> Aim {
+    tab::of(agents).map_or(Aim::Ask, |a| a.chats.read(cx).aim(page, branch))
+}
+
+/// Where a comment being written for `chat` goes: there still, or it ended meanwhile.
+pub fn aim_still(agents: &Rc<dyn Agents>, chat: &Chat, cx: &App) -> Aim {
+    tab::of(agents).map_or(Aim::Ask, |a| {
+        targets::Targets::still(chat, &a.chats.read(cx).list)
+    })
+}
+
+/// Where `comment`, a draft, goes: the chat it was written for, else its branch's.
+pub fn aim_of(agents: &Rc<dyn Agents>, comment: &Comment, cx: &App) -> Aim {
+    tab::of(agents).map_or(Aim::Ask, |a| {
+        let chats = a.chats.read(cx);
+        chats.targets.aim_of(comment, &chats.list)
+    })
+}
+
+/// The chats a comment can go to, each always at its own place in the list.
+pub fn offered(agents: &Rc<dyn Agents>, cx: &App) -> Vec<Chat> {
+    tab::of(agents).map_or_else(Vec::new, |a| {
+        let chats = a.chats.read(cx);
+        chats.targets.offered(&chats.list)
+    })
+}
+
+/// The reviewer picked `chat` for `page`'s comments (for `branch`'s where the page is no item).
+pub fn aim_at(
+    agents: &Rc<dyn Agents>,
+    page: Option<&str>,
+    branch: Option<&str>,
+    chat: &Chat,
+    cx: &mut App,
+) {
+    let by_branch = branch.map(targets::branch_key);
+    if let Some(a) = tab::of(agents) {
+        a.chats.update(cx, |c, cx| {
+            c.targets.set(page.or(by_branch.as_deref()), chat);
+            cx.notify();
+        });
+    }
+}
+
+/// Chat `session` opened `page`: its comments go back to it. `over`, whatever was picked there before.
+pub fn opened(agents: &Rc<dyn Agents>, page: &str, session: &str, over: bool, cx: &mut App) {
+    if let Some(a) = tab::of(agents) {
+        a.chats.update(cx, |c, _| {
+            if let Some(chat) = targets::follow(session, 0, &c.list).cloned() {
+                c.targets.opened(page, &chat, over);
+            }
+        });
+    }
+}
+
+/// Draft `id` goes to `chat` instead.
+pub fn retarget(agents: &Rc<dyn Agents>, id: u64, chat: &Chat, cx: &mut App) {
+    if let Some(a) = tab::of(agents) {
+        a.change(cx, |c| c.change(id, |c| c.sent = Some(bind(chat))));
+        a.chats.update(cx, |c, _| c.targets.set(None, chat));
+    }
+}
+
+/// The chat event `uid`, taken, is from.
+pub fn opener(uid: &str) -> Option<String> {
+    agents::Bus::new()?.take_opener(uid)
+}
 
 /// Wires the agents in: the contract other features read them through (`artoo_agents_api`) — the kinds of agent,
 /// Claude Code and Codex, the reports chats drafted, the folder the windows read, how a tab's agents are made and

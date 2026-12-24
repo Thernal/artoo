@@ -4,7 +4,7 @@
 //! comments on lines of those changes and a general one on the whole, which `open_changes` can
 //! carry too (the owner, 2026-12-22: an agent comments as the reviewer does, no notes of its own).
 
-use crate::agents::{Bus, What, event};
+use crate::agents::{Bus, What};
 use crate::git::{DiffSettings, Repo};
 use crate::review::{Comment, Reply, State};
 use artoo_agents_api::comment::{IN_BRANCHES, Sent};
@@ -231,8 +231,7 @@ pub fn open_changes(
             open: true,
         }
     };
-    bus.event(&event(project.to_path_buf(), what))
-        .map_err(|e| e.to_string())?;
+    super::leave(bus, project, what)?;
     Ok(format!(
         "Under Branches in Artoo: {}{with}.{}",
         changes.said,
@@ -289,11 +288,7 @@ pub fn draft_commit(
         n => format!("{n} file(s) picked"),
     };
     let subject = message.lines().next().unwrap_or_default().to_owned();
-    bus.event(&event(
-        project.to_path_buf(),
-        What::Commit { message, paths },
-    ))
-    .map_err(|e| e.to_string())?;
+    super::leave(bus, project, What::Commit { message, paths })?;
     Ok(format!(
         "Your commit is drafted in Artoo: \"{subject}\", {picked}. The working tree opens under Branches with the message in its commit field and the files named over it, with Stage them. Nothing was staged or committed: the reviewer checks it, stages and commits. A new draft replaces this one.{}",
         super::unseen(bus)
@@ -324,8 +319,7 @@ pub fn comment_changes(
         comments,
         open: false,
     };
-    bus.event(&event(project.to_path_buf(), what))
-        .map_err(|e| e.to_string())?;
+    super::leave(bus, project, what)?;
     Ok(format!(
         "Left in Artoo as your comments: {said}. The reviewer reads them beside the diff and in the Agents window, and a reply comes back to you as a review comment; nothing was sent to GitLab or GitHub.{}",
         super::unseen(bus)

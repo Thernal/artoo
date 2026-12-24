@@ -441,11 +441,7 @@ pub fn add_pending_comment(
         bus.mark(project, &mark).map_err(|e| e.to_string())?;
     }
     let ids = id.into_iter().collect();
-    bus.event(&agents::event(
-        project.to_path_buf(),
-        What::Pending { iid, ids },
-    ))
-    .map_err(|e| e.to_string())?;
+    super::leave(bus, project, What::Pending { iid, ids })?;
     let at = match start {
         Some(s) => format!("{path}:{s}-{line}"),
         None => format!("{path}:{line}"),
@@ -537,11 +533,7 @@ pub fn gather_requests(
     }
     let iids: Vec<u64> = fresh.iter().map(|(m, _)| m.iid).collect();
     if !iids.is_empty() {
-        bus.event(&agents::event(
-            project.to_path_buf(),
-            What::Gathered { iids },
-        ))
-        .map_err(|e| e.to_string())?;
+        super::leave(bus, project, What::Gathered { iids })?;
     }
     let mut out = String::from("Under Merge requests in Artoo, in this order:\n");
     for (m, note) in &found {

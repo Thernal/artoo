@@ -7,6 +7,7 @@
 //! - `agents::get(cx).take()` is the drafts not opened yet; a worker takes a clone of the `Arc` first.
 //! - Each call reads the agents' folder: off the window's thread when it is called often.
 
+pub mod aim;
 pub mod bus;
 pub mod comment;
 pub mod conversation;

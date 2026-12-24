@@ -207,6 +207,7 @@ impl Workspace {
         };
         let mut note = places::note(on, body);
         note.branch = self.page_branch(cx);
+        let note = self.aimed(note, cx);
         self.agents.add_comment(note, cx);
         self.compose = None;
         self.copied = false;

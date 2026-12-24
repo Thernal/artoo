@@ -1328,7 +1328,11 @@ impl Compose {
             .text_size(px(crate::tokens::FONT_SIZE_SMALL))
             .whitespace_nowrap()
             .bg(gpui::Rgba { a: 0.10, ..tone })
-            .text_color(tone)
+            // A chat's hue is its letter's: its name stays easy to read on any of them.
+            .text_color(match audience.mark.filter(|_| agent) {
+                Some(_) => theme::text(),
+                None => tone,
+            })
             .child(match audience.mark {
                 Some((letter, hue)) if agent => {
                     crate::monogram::letter(letter, hue, 14.).into_any_element()
@@ -1431,7 +1435,7 @@ impl Compose {
                     .tooltip_show_delay(hover::LONG)
                     .tooltip(move |_, cx| {
                         if agent {
-                            cx.new(|_| hover::Tip("Choose the chat… · Copy as markdown"))
+                            cx.new(|_| hover::Tip("Send to another chat… · Copy as markdown"))
                                 .into()
                         } else {
                             cx.new(|_| {

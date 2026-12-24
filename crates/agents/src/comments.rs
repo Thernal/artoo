@@ -350,11 +350,15 @@ impl AgentComments {
         self.list.iter_mut().find(|c| c.id == id).map(f).is_some()
     }
 
-    /// Sent and not taken yet (or never taken by a chat gone): a draft again.
+    /// Sent and not taken yet (or never taken by a chat gone): a draft again, for the same chat.
     pub fn withdraw(&mut self, id: u64) -> bool {
         self.change(id, |c| {
             c.state = State::Draft;
-            c.sent = None;
+            c.sent = crate::targets::bound(c).map(|s| artoo_agents_api::comment::Sent {
+                session: s.session.clone(),
+                title: s.title.clone(),
+                ..Default::default()
+            });
         })
     }
 
@@ -583,7 +587,7 @@ mod tests {
     }
 
     #[test]
-    fn a_withdrawn_comment_is_a_draft_with_no_chat() {
+    fn a_withdrawn_comment_is_a_draft_again() {
         let mut c = asked(FormKind::One, &[]);
         c.list[0].sent = Some(Default::default());
         assert!(c.withdraw(7));

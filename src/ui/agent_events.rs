@@ -82,6 +82,9 @@ impl Workspace {
             {
                 continue;
             }
+            // The chat it is from: comments on what it opens go back there (`aim`).
+            let from = artoo_agents::opener(&event.uid);
+            self.note_opener(&event.what, from.as_deref(), cx);
             match event.what {
                 // A host that gave no id still got one comment.
                 What::Pending { iid, ids } => {
@@ -105,6 +108,40 @@ impl Workspace {
                     self.agent_committing(event.agent, message, paths, cx)
                 }
                 What::Open => {}
+            }
+        }
+    }
+
+    /// The pages event `what`, of chat `from`, is about keep that chat: the changes it opened or drafted a commit of
+    /// take it over from any other; those it only commented on, when they had none.
+    fn note_opener(&mut self, what: &What, from: Option<&str>, cx: &mut Context<Self>) {
+        let (pages, from, over) = match what {
+            What::Compare { .. } | What::WorkingTree { .. } => (
+                changes_page(what).map(|(p, _)| p).into_iter().collect(),
+                from,
+                true,
+            ),
+            What::Comments {
+                changes,
+                comments,
+                open,
+            } => {
+                let sent = comments.first().and_then(|c| c.sent.as_ref());
+                let pages: Vec<Page> = changes_page(changes).map(|(p, _)| p).into_iter().collect();
+                (pages, from.or(sent.map(|s| s.session.as_str())), *open)
+            }
+            What::Commit { .. } => (vec![Page::WorkingTree], from, true),
+            What::Pending { iid, .. } => (vec![Page::Request(*iid)], from, false),
+            What::Gathered { iids } => (
+                iids.iter().map(|&iid| Page::Request(iid)).collect(),
+                from,
+                false,
+            ),
+            _ => return,
+        };
+        for page in pages {
+            if let Some(item) = self.item_of(&page.route()) {
+                self.opened_by(&item, from, over, cx);
             }
         }
     }

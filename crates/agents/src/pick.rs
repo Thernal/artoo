@@ -42,6 +42,8 @@ struct Pick {
     ids: Vec<u64>,
     /// The branch whose route it picks ("" for any); nothing is sent then.
     route: Option<String>,
+    /// Why it asks: the chat they were written for ended.
+    why: Option<String>,
 }
 
 /// The "send to which chat?" card of one tab.
@@ -68,7 +70,15 @@ impl SendCard {
     }
 
     /// Where to send `ids`: the chats of `project`, each agent's recent ones in `root`, a new chat.
-    pub fn send(&mut self, ids: Vec<u64>, root: &Path, project: &Path, cx: &mut Context<Self>) {
+    /// `why` it asks, when it was not the reviewer who did.
+    pub fn send(
+        &mut self,
+        ids: Vec<u64>,
+        why: Option<String>,
+        root: &Path,
+        project: &Path,
+        cx: &mut Context<Self>,
+    ) {
         let mut chats: Vec<PickChat> = Bus::new()
             .map(|bus| chats::named(bus.chats(project)))
             .unwrap_or_default()
@@ -114,6 +124,7 @@ impl SendCard {
                 selected: 0,
                 ids,
                 route: None,
+                why,
             }),
             cx,
         );
@@ -146,6 +157,7 @@ impl SendCard {
                 selected,
                 ids: Vec::new(),
                 route: Some(branch),
+                why: None,
             }),
             cx,
         );
@@ -167,7 +179,11 @@ impl SendCard {
         };
         if let Some(branch) = pick.route {
             self.chats.update(cx, |c, cx| {
-                c.routes.insert(branch, chat.session);
+                let picked = c.list.iter().find(|c| c.session == chat.session).cloned();
+                if let Some(picked) = picked {
+                    c.targets
+                        .set(Some(&crate::targets::branch_key(&branch)), &picked);
+                }
                 cx.notify();
             });
             return frame.redraw(cx);
@@ -252,6 +268,7 @@ impl Render for CardView {
                 if count == 1 { "" } else { "s" }
             ),
         };
+        let why = pick.why.clone();
         let (chats, selected) = (pick.chats.clone(), pick.selected);
         let rows = chats.into_iter().enumerate().map(|(ix, chat)| {
             let on = ix == selected;
@@ -349,6 +366,12 @@ impl Render for CardView {
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(heading),
                     )
+                    .children(why.map(|why| {
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme::muted())
+                            .child(why)
+                    }))
                     .children(rows)
                     .child(
                         div()

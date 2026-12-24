@@ -1,15 +1,16 @@
 //! A tab's chats (#77, #94, #117): this repository's, read again on every beat of the poll — the stripe shows who
-//! listens, a toast who comes and goes —, the one a branch's notes go to (`route_of`, with the one picked with
-//! Change…) and a chat's mark. The reviewer's comments they carry are the tab's, handed in.
+//! listens, a toast who comes and goes —, the one a page's comments go to (`targets`) and a chat's mark. The reviewer's comments they carry are the tab's, handed in.
 
 use crate::agents::{self, Bus, Chat};
 use crate::review::{Comment, State};
+use crate::targets::Targets;
+use artoo_agents_api::aim::Aim;
 use artoo_agents_api::bus::Mark;
 use artoo_agents_api::tab::Said;
 use artoo_core::labels;
 use artoo_ui_kit::theme;
 use gpui::{Context, Rgba, Task};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 /// The chats of a tab's repository.
@@ -19,8 +20,8 @@ pub struct Chats {
     pub list: Vec<Chat>,
     /// Read once: from then on their coming and going is said.
     known: bool,
-    /// The chat picked with Change… for a branch's notes ("" for any branch), by session (#77).
-    pub routes: HashMap<String, String>,
+    /// Which chat each page's comments go to, and each chat's place (`crate::targets`).
+    pub targets: Targets,
     /// The providers' beat under way (`beat_providers`).
     providers_task: Option<Task<()>>,
     /// The marks agents left on the project's requests — a pending comment of theirs, a request gathered (#148,
@@ -87,7 +88,7 @@ impl Chats {
     }
 
     /// A chat's mark (#77): its agent's first letter on a hue of its own — the code palette's, never the agent's
-    /// purple or the public orange — by its place among the chats here.
+    /// purple or the public orange — it keeps as others come and go (`Targets::hue`).
     pub fn mark(&self, session: &str) -> (char, Rgba) {
         let hues = [
             theme::accent(),
@@ -97,7 +98,9 @@ impl Chats {
         ];
         let mut sessions: Vec<&str> = self.list.iter().map(|c| c.session.as_str()).collect();
         sessions.sort_unstable();
-        let at = sessions.iter().position(|s| *s == session).unwrap_or(0);
+        let at = (self.targets.hue(session))
+            .or_else(|| sessions.iter().position(|s| *s == session))
+            .unwrap_or(0);
         let letter = self
             .list
             .iter()
@@ -107,13 +110,9 @@ impl Chats {
         (letter, hues[at % hues.len()])
     }
 
-    /// The chat a note on `branch` goes to (`agents::route`), with the one picked for it; `main` the project.
-    pub fn route_of(&self, branch: Option<&str>, main: &Path) -> Option<&Chat> {
-        let chosen = branch
-            .and_then(|b| self.routes.get(b))
-            .or(self.routes.get(""))
-            .map(String::as_str);
-        agents::route(branch, chosen, &self.list, main)
+    /// Where a comment written on `page`, of `branch`, goes (`Targets::aim`).
+    pub fn aim(&self, page: Option<&str>, branch: Option<&str>) -> Aim {
+        self.targets.aim(page, branch, &self.list)
     }
 
     /// Reads `root`'s chats again; whether they changed. One long gone with none of `comments` on it is not
@@ -132,6 +131,10 @@ impl Chats {
         });
         let changed = chats != self.list;
         self.list = chats;
+        if let Some(root) = root {
+            self.targets.read(root);
+            self.targets.see(&self.list);
+        }
         if let (Some(root), Some(bus)) = (root, Bus::new()) {
             let (messages, spoken) = (bus.messages(root), bus.said(root));
             if messages != self.messages || spoken != self.spoken {

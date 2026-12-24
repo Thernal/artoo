@@ -15,6 +15,7 @@ use super::{Selection, Workspace, format};
 use crate::comment::{Comment, State};
 use crate::markdown::Helper;
 use crate::textedit::TextEdit;
+use artoo_agents_api::aim::Aim;
 pub(super) use artoo_ui_kit::composer::{
     Audience, Change, Compose, ComposeAct, ComposeActs, FootEvent, FootLook, Look, Room, Short,
     Target, Typed, room_for,
@@ -79,21 +80,6 @@ impl Workspace {
         match self.request_target(cx) {
             Some(iid) => Target::Request(iid),
             None => Target::Agent,
-        }
-    }
-
-    /// The chat a note being written goes to: the page's branch's (#77, #200).
-    pub(super) fn compose_chat_of(&self, cx: &App) -> Option<artoo_agents_api::bus::Chat> {
-        self.route_of(self.page_branch(cx).as_deref(), cx)
-    }
-
-    /// A chat as the `To:` chip and its list name it: the agent's first word and the chat's task
-    /// (`Claude · fix the login state`).
-    fn chat_words(chat: &artoo_agents_api::bus::Chat) -> String {
-        let agent = chat.agent.split_whitespace().next().unwrap_or("Agent");
-        match chat.title.trim() {
-            "" => agent.to_owned(),
-            title => format!("{agent} · {}", format::one_line(title, false)),
         }
     }
 
@@ -481,7 +467,7 @@ impl Workspace {
         self.request_target(cx).filter(|_| compose.file.is_none())
     }
 
-    fn toggle_target(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn toggle_target(&mut self, cx: &mut Context<Self>) {
         let request = self.compose_request(cx);
         if let Some(compose) = self.compose.as_mut() {
             // At Overview's end the note for the agent is on the request, and ⇥ goes back (#241).
@@ -542,6 +528,7 @@ impl Workspace {
             Some(Target::InboxReply) => return self.post_inbox_reply(cx),
             _ => {}
         }
+        let aim = self.compose_aim(cx);
         let Some(compose) = self.compose.take() else {
             return;
         };
@@ -577,6 +564,8 @@ impl Workspace {
                 Some(_) => crate::comment::IN_CODE.to_owned(),
                 None => self.diff_section(cx),
             }),
+            // For the chat its `To:` chip named, whichever listen when it is sent.
+            sent: aim.bound(),
             ..Default::default()
         };
         self.agents.add_comment(comment, cx);
@@ -636,7 +625,18 @@ impl Workspace {
             return cx.notify();
         }
         if key.key == "tab" {
+            // Nobody else to write it for: ⇥ goes through the chats.
+            let agent = (self.compose.as_ref()).map(|c| c.target);
+            if matches!(agent, Some(Target::Agent | Target::Overview(..)))
+                && (self.compose_request(cx).is_none()
+                    || matches!(agent, Some(Target::Overview(_, k)) if k > 0))
+            {
+                return self.step_chat(m.shift, cx);
+            }
             return self.toggle_target(cx);
+        }
+        if self.aim_key(key, cx) {
+            return;
         }
         // ⌃⌘E: the emoji picker (#240).
         if Compose::emoji_key(key) {
@@ -952,10 +952,8 @@ impl Workspace {
         act: ComposeActs,
         cx: &gpui::App,
     ) -> gpui::Div {
-        let chat = match compose.target {
-            Target::Agent | Target::Overview(..) => self.compose_chat_of(cx),
-            _ => None,
-        };
+        let aim = matches!(compose.target, Target::Agent | Target::Overview(..))
+            .then(|| self.compose_aim(cx));
         let words = match compose.target {
             Target::Request(iid) => format!("Everyone on !{iid}"),
             // A reply in the Inbox, or a comment on the request from Discussions (#199).
@@ -963,20 +961,20 @@ impl Workspace {
                 Some((iid, _)) => format!("Everyone on !{iid}"),
                 None => "Everyone on the request".to_owned(),
             },
-            // The chat it will go to: the one picked, else its page's branch's (#77).
-            Target::Agent | Target::Overview(..) => chat
-                .as_ref()
-                .map_or_else(|| "Your agent".to_owned(), Self::chat_words),
+            // The chat it will go to (`aim`).
+            _ if let Some(aim) = &aim => self.aim_words(aim, cx),
             _ => "Your agent".to_owned(),
         };
-        let mark = chat.as_ref().map(|c| self.agents.mark(&c.session, cx));
+        let mark = (aim.as_ref())
+            .and_then(Aim::chat)
+            .map(|c| self.agents.mark(&c.session, cx));
         let both = self.request_of(compose, cx).is_some()
             && offers_audience(compose.target, &compose.path);
         let audience = Audience {
             words,
             mark,
             both,
-            switch: both,
+            switch: both || (aim.is_some() && self.steps_chats(cx)),
             // Everyone on a request in the host's orange (the kit's default).
             hue: None,
         };
@@ -1010,18 +1008,21 @@ impl Workspace {
             review: compose.overview().is_none() || !self.on_github(),
         };
         let tail = compose.foot(look, on);
-        let placeholder: gpui::SharedString = match (compose.target, &chat) {
-            (Target::Agent | Target::Overview(..), Some(c)) => format!(
-                "Note for {}",
-                c.agent.split_whitespace().next().unwrap_or("your agent")
-            )
-            .into(),
-            (Target::Agent | Target::Overview(..), None) => "Note for your agent".into(),
-            (Target::Request(_), _) if compose.overview().is_some() => self.first_words(cx),
-            (Target::Request(_), _) if compose.first.is_some() => "Comment on these lines".into(),
-            (Target::Request(_), _) => "Comment on this line".into(),
-            _ => "Comment".into(),
-        };
+        let placeholder: gpui::SharedString =
+            match (compose.target, aim.as_ref().and_then(Aim::chat)) {
+                (Target::Agent | Target::Overview(..), Some(c)) => format!(
+                    "Note for {}",
+                    c.agent.split_whitespace().next().unwrap_or("your agent")
+                )
+                .into(),
+                (Target::Agent | Target::Overview(..), None) => "Note for your agent".into(),
+                (Target::Request(_), _) if compose.overview().is_some() => self.first_words(cx),
+                (Target::Request(_), _) if compose.first.is_some() => {
+                    "Comment on these lines".into()
+                }
+                (Target::Request(_), _) => "Comment on this line".into(),
+                _ => "Comment".into(),
+            };
         // The outline takes the audience's colour: the chat's hue, or the request's (#200).
         let tone = mark.map_or(compose.tone(), |(_, hue)| hue);
         self.input_of(
@@ -1065,7 +1066,7 @@ impl Workspace {
                 at,
                 vec![
                     vec![Entry::new(
-                        "Choose the chat…",
+                        "Send to another chat…",
                         Act::new(|this, _, cx| this.add_and_pick_chat(cx)),
                     )],
                     vec![Entry::new(
@@ -1080,7 +1081,7 @@ impl Workspace {
                 let more = match self.compose.as_ref().map(|c| c.target) {
                     Some(Target::Agent | Target::Overview(..)) => vec![
                         vec![Entry::new(
-                            "Choose the chat…",
+                            "Send to another chat…",
                             Act::new(|this, _, cx| this.add_and_pick_chat(cx)),
                         )],
                         vec![Entry::new(
@@ -1142,12 +1143,10 @@ impl Workspace {
                 hue: None,
             }),
             Target::ThreadNote(_) => {
-                let chat = self.compose_chat_of(cx);
+                let aim = self.compose_aim(cx);
                 Some(Audience {
-                    words: chat
-                        .as_ref()
-                        .map_or_else(|| "Your agent".to_owned(), Self::chat_words),
-                    mark: chat.as_ref().map(|c| self.agents.mark(&c.session, cx)),
+                    words: self.aim_words(&aim, cx),
+                    mark: aim.chat().map(|c| self.agents.mark(&c.session, cx)),
                     both: false,
                     switch: true,
                     hue: None,
@@ -1236,33 +1235,44 @@ impl Workspace {
         };
         let mut groups = Vec::new();
         if let Some(iid) = request.filter(|_| offers_audience(target, &compose.path) || agent) {
-            let chat = (self.compose_chat_of(cx).as_ref())
-                .map_or_else(|| "Your agent".to_owned(), Self::chat_words);
-            let switch = |lit: bool| {
-                Act::new(move |this: &mut Self, _, cx| {
-                    if !lit {
-                        this.toggle_target(cx)
-                    }
-                })
-            };
             // A note on a paragraph of the description is the agent's alone.
             if !matches!(target, Target::Overview(_, k) if k > 0) {
                 groups.push(vec![
-                    Entry::new(format!("Everyone on !{iid}"), switch(!agent))
-                        .icon("users")
-                        .picked(!agent),
-                    Entry::new(chat, switch(agent)).icon("bot").picked(agent),
+                    Entry::new(
+                        format!("Everyone on !{iid}"),
+                        Act::new(move |this: &mut Self, _, cx| {
+                            if agent {
+                                this.toggle_target(cx)
+                            }
+                        }),
+                    )
+                    .icon("users")
+                    .picked(!agent),
                 ]);
             }
         }
+        // Each chat on its own line: a click, or its key while writing, and it goes there.
+        let chats = self.compose_chats(agent, cx);
+        if chats.is_empty() && !agent && !groups.is_empty() {
+            groups.push(vec![
+                Entry::new(
+                    "Your agent",
+                    Act::new(|this: &mut Self, _, cx| this.toggle_target(cx)),
+                )
+                .icon("bot")
+                .picked(false),
+            ]);
+        } else if !chats.is_empty() {
+            groups.push(chats);
+        }
         if matches!(target, Target::Agent | Target::Overview(..)) {
             groups.push(vec![Entry::new(
-                "Choose the chat…",
+                "Send to another chat…",
                 Act::new(|this, _, cx| this.add_and_pick_chat(cx)),
             )]);
         }
         if !groups.is_empty() {
-            self.open_menu(at, groups, cx);
+            self.open_wide(at, groups, super::aim::LIST, cx);
         }
     }
 
@@ -1454,7 +1464,7 @@ fn format_menu(tools: &[Helper], preview: bool) -> Vec<Vec<super::menu::Entry>> 
 /// Whether the Everyone / Agent segments are offered for a comment aimed at `target` on `path`. Not for the
 /// Inbox's reply nor a general discussion's reply (no path): the Discussions window draws only those targets,
 /// so switching them to Agent would close the field (#239).
-fn offers_audience(target: Target, path: &str) -> bool {
+pub(super) fn offers_audience(target: Target, path: &str) -> bool {
     match target {
         Target::InboxReply => false,
         Target::Reply(_) => !path.is_empty(),

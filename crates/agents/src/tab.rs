@@ -6,6 +6,7 @@ use crate::chats::Chats;
 use crate::comments::AgentComments;
 use crate::connect::Connect;
 use crate::pick::SendCard;
+use artoo_agents_api::aim::{Aim, bind};
 use artoo_agents_api::bus::{Chat, Mark};
 use artoo_agents_api::comment::{self, Comment, Place, State};
 use artoo_agents_api::tab::{Agents, OnChange, Said};
@@ -37,7 +38,7 @@ pub(crate) fn make(cx: &mut App) -> Rc<dyn Agents> {
 
 impl TabAgents {
     /// The comments changed by `f` when it says so: kept, and the tab told (`on_comments`). What `f` said.
-    fn change(&self, cx: &mut App, f: impl FnOnce(&mut AgentComments) -> bool) -> bool {
+    pub fn change(&self, cx: &mut App, f: impl FnOnce(&mut AgentComments) -> bool) -> bool {
         crate::comments::change(&self.comments, cx, f)
     }
 }
@@ -60,8 +61,8 @@ impl Agents for TabAgents {
         self.chats.read(cx).mark(session)
     }
 
-    fn route_of(&self, branch: Option<&str>, main: &Path, cx: &App) -> Option<Chat> {
-        self.chats.read(cx).route_of(branch, main).cloned()
+    fn route_of(&self, branch: Option<&str>, _: &Path, cx: &App) -> Option<Chat> {
+        self.chats.read(cx).aim(None, branch).chat().cloned()
     }
 
     fn refresh(&self, root: Option<&Path>, cx: &mut App) -> bool {
@@ -103,7 +104,17 @@ impl Agents for TabAgents {
         self.chats.update(cx, |c, _| c.marks_stamp = None);
     }
 
-    fn add_comment(&self, comment: Comment, cx: &mut App) -> u64 {
+    fn add_comment(&self, mut comment: Comment, cx: &mut App) -> u64 {
+        // Written for the chat shown as it was written, whichever is there when it is sent; a plugin's, for its
+        // branch's.
+        if comment.state == State::Draft {
+            let chats = self.chats.read(cx);
+            let aim = chats.targets.aim_of(&comment, &chats.list);
+            if let Aim::Chat(chat) = aim {
+                comment.sent = Some(bind(&chat));
+                self.chats.update(cx, |c, _| c.targets.set(None, &chat));
+            }
+        }
         let mut id = 0;
         self.change(cx, |c| {
             id = c.add(comment);
@@ -205,10 +216,11 @@ impl Agents for TabAgents {
         let mut by_chat: Vec<(Chat, Vec<u64>)> = Vec::new();
         let mut nowhere = Vec::new();
         for id in ids {
-            let branch = (self.comments.read(cx).list.iter())
+            let chats = self.chats.read(cx);
+            let aim = (self.comments.read(cx).list.iter())
                 .find(|c| c.id == id)
-                .and_then(|c| c.branch.clone());
-            match self.route_of(branch.as_deref(), main, cx) {
+                .map(|c| chats.targets.aim_of(c, &chats.list));
+            match aim.as_ref().and_then(Aim::chat).cloned() {
                 Some(chat) => match by_chat.iter_mut().find(|(c, _)| c.session == chat.session) {
                     Some((_, ids)) => ids.push(id),
                     None => by_chat.push((chat, vec![id])),
@@ -242,6 +254,11 @@ impl Agents for TabAgents {
         self.change(cx, |c| {
             comment::send(&mut c.list, &ids, session, title);
             true
+        });
+        self.chats.update(cx, |c, _| {
+            if let Some(chat) = c.list.iter().find(|c| c.session == session).cloned() {
+                c.targets.set(None, &chat);
+            }
         });
         self.chats
             .update(cx, |c, cx| c.beat_providers(main.to_owned(), cx));
@@ -277,8 +294,19 @@ impl Agents for TabAgents {
     }
 
     fn pick_chat(&self, ids: Vec<u64>, root: &Path, project: &Path, cx: &mut App) {
+        let chats = self.chats.read(cx);
+        let gone = (self.comments.read(cx).list.iter())
+            .filter(|c| ids.contains(&c.id))
+            .find_map(|c| match chats.targets.aim_of(c, &chats.list) {
+                Aim::Gone(kept) => Some(kept.title),
+                _ => None,
+            });
+        let why = gone.map(|title| match title.is_empty() {
+            true => "The chat it was written for has ended.".to_owned(),
+            false => format!("The chat it was written for has ended: {title}"),
+        });
         self.card
-            .update(cx, |card, cx| card.send(ids, root, project, cx));
+            .update(cx, |card, cx| card.send(ids, why, root, project, cx));
     }
 
     fn pick_route(&self, branch: String, now: Option<String>, cx: &mut App) {

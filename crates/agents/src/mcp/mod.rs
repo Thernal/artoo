@@ -518,6 +518,16 @@ fn my_session(bus: &Bus, root: &Path) -> Option<String> {
     sessions.get(1).or(sessions.first()).cloned()
 }
 
+/// `what` left for the app on `project`, with the chat it is from.
+fn leave(bus: &Bus, project: &Path, what: agents::What) -> Result<(), String> {
+    let event = agents::event(project.to_path_buf(), what);
+    if let Some(session) = my_session(bus, project) {
+        // Not written, its comments go where the reviewer says.
+        let _ = bus.opened_by(&event.uid, &session);
+    }
+    bus.event(&event).map_err(|e| e.to_string())
+}
+
 /// The sessions of `chats` (newest first) that process `pid` registered besides its first, `first`.
 fn later_of_process(chats: &[artoo_agents_api::bus::Chat], pid: u32, first: &str) -> Vec<String> {
     (chats.iter())

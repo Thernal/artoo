@@ -165,7 +165,8 @@ pub fn sessions(
     out
 }
 
-/// The comments not sent that go to `chat`: the ones written on its branch, the ones written on no branch, and the
+/// The comments not sent that go to `chat`: the ones written for it (`crate::targets`); of those written for no chat,
+/// or for one that ended, the ones on its branch, the ones written on no branch, and the
 /// ones on a branch no chat of `chats` listens on, which a send takes past their branch (artoo-reports #25: drafts on
 /// a compare whose head no agent has checked out were in no session, and Send all had nothing to send).
 pub fn drafts_of<'a>(comments: &'a [Comment], chat: &Chat, chats: &[Chat]) -> Vec<&'a Comment> {
@@ -174,6 +175,9 @@ pub fn drafts_of<'a>(comments: &'a [Comment], chat: &Chat, chats: &[Chat]) -> Ve
         .iter()
         .filter(|c| c.state == State::Draft && !c.archived)
         .filter(|c| {
+            if let Some(ours) = crate::targets::waits_for(c, &chat.session, chats) {
+                return ours;
+            }
             chat.branch.is_empty()
                 || c.branch
                     .as_deref()

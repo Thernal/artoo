@@ -81,7 +81,7 @@ impl Workspace {
         cx.notify();
     }
 
-    /// ▾ → Choose the chat…: adds it and asks where it goes.
+    /// ▾ → Send to another chat…: adds it and asks where it goes.
     pub(super) fn add_and_pick_chat(&mut self, cx: &mut Context<Self>) {
         if let Some(new) = self.add_agent_comment(cx) {
             self.open_agent_pick_for(vec![new], cx);
@@ -178,6 +178,7 @@ impl Workspace {
         if self.compose_waits() {
             return;
         }
+        let aim = self.compose_aim(cx);
         let Some(compose) = self.compose.take() else {
             return;
         };
@@ -207,6 +208,8 @@ impl Workspace {
             body,
             at: compose.at,
             thread: Some(thread),
+            branch: self.page_branch(cx),
+            sent: aim.bound(),
             ..Default::default()
         };
         self.agents.add_comment(comment, cx);
@@ -332,10 +335,6 @@ impl Workspace {
         let (editing, edits, menu) = (this.clone(), this.clone(), this.clone());
         let asking = this;
         let draft = comment.state == State::Draft;
-        // The agent it is for, by its name.
-        let to = self
-            .agent_name_of(comment, cx)
-            .unwrap_or_else(|| "Claude".to_owned());
         // The far end: when it went, or that it did not, with its own send (A8, K1a).
         let sent_at = comment
             .sent
@@ -358,7 +357,12 @@ impl Workspace {
                 _ => &comment.body,
             });
         let hover = gpui::SharedString::from(format!("agent-head-{id}"));
-        let (erase, send) = (delete.clone(), delete.clone());
+        let (erase, send, chip) = (delete.clone(), delete.clone(), delete.clone());
+        // Its own send names the chat it goes to.
+        let send_says = match artoo_agents::aim_of(&self.agents, comment, cx).chat() {
+            Some(chat) => format!("Send only this one to {}", Self::chat_words(chat)),
+            None => "Send only this one: you choose the chat".to_owned(),
+        };
         // In the Inbox the thread is headed by where it is, as a discussion's is, and the notes say whose each is
         // (Design round 90, A5).
         let head = if answer {
@@ -443,8 +447,8 @@ impl Workspace {
                                 .text_color(theme::text())
                                 .child("You"),
                         )
-                        // Whom it is for and that it waits, as tags (Design round 70 C1).
-                        .child(note_tag("To your agent", true))
+                        // Whom it is for, to be changed there, and that it waits (Design round 70 C1).
+                        .child(self.chat_chip(comment, chip, cx))
                         .child(note_tag("Draft", false))
                         .into_any_element()
                 } else {
@@ -461,7 +465,7 @@ impl Workspace {
                                 .text_color(theme::text())
                                 .child("You"),
                         )
-                        .child(note_tag(format!("To {to}"), true))
+                        .child(self.chat_chip(comment, chip, cx))
                         .child(
                             div()
                                 .ml(px(-2.))
@@ -568,10 +572,8 @@ impl Workspace {
                         )
                         .tooltip_show_delay(super::hover::LONG)
                         .tooltip(move |_, cx| {
-                            cx.new(|_| {
-                                super::hover::TipOwned("Send only this one to Claude".into())
-                            })
-                            .into()
+                            let said = send_says.clone();
+                            cx.new(|_| super::hover::TipOwned(said.into())).into()
                         })
                         .on_click(move |_, _, cx| {
                             cx.stop_propagation();

@@ -195,6 +195,7 @@ impl Workspace {
         // A comment's field just opened grows into its place (`render_composer`).
         if matches!(input, Input::Compose) {
             self.motion.mark("composer");
+            self.hold_target(cx);
         }
         self.keyboard_take(input, cx)
     }

@@ -12,6 +12,7 @@ mod agent;
 mod agent_comments;
 mod agent_events;
 mod agent_tools;
+mod aim;
 mod annotate;
 mod attachments;
 mod bar;
@@ -1858,6 +1859,8 @@ pub struct Workspace {
     watch: watch::Watch,
     /// The review comment being written, and the Review island.
     compose: Option<composer::Compose>,
+    /// The chat it goes to, held while it is written (`aim`).
+    compose_held: Option<aim::Held>,
     /// Who is reviewing (git's `user.name`): the composer's avatar.
     me: String,
     /// A comment to scroll to once its file is laid out.
@@ -2086,6 +2089,7 @@ impl Workspace {
             notices_allowed: None,
             watch: watch::Watch::default(),
             compose: None,
+            compose_held: None,
             me: "You".to_owned(),
             jump: None,
             lit: None,

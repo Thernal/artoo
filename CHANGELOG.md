@@ -6,6 +6,12 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **A comment goes to the chat you mean, with several open.** Comments on changes a chat opened go back to that chat;
+  one you pick stays picked for that page, after a restart too, and a chat that starts or speaks up never takes its
+  place. A draft keeps the chat it was written for, named on it: a click there gives it to another. When that chat has
+  ended, Artoo asks instead of sending it elsewhere; one that goes on after /clear is followed.
+- **Another chat is one click or key away.** The chip over a comment lists the chats, each always at its own place and
+  in its own colour; ⌥1 to ⌥9 pick one while you write, and ⇥ goes to the next where only an agent reads the comment.
 - **The path lines up with the page.** In the window's header where you are starts at the page's left line at every
   interface size (at 110 % it stood further in) and moves with the menu as it folds; a double click anywhere empty in
   the header, left of the path too, zooms the window.

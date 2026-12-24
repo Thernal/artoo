@@ -121,6 +121,10 @@ pub fn conversation(
         let Some(sent) = c.sent.as_ref().filter(|s| is_for(&s.session, session)) else {
             continue;
         };
+        // Written for this chat, not sent yet: nothing was said.
+        if c.state == State::Draft && sent.batch.is_empty() && !sent.delivered {
+            continue;
+        }
         let at = if sent.at > 0 { sent.at } else { c.written };
         out.push(Entry::Comment { at, id: c.id });
         let last_form = c.replies.iter().rposition(|r| r.form.is_some());
