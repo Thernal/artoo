@@ -1301,15 +1301,6 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
             });
             wait(1500).await;
         }
-        // The keyboard helpers as a held ⌘ (`cmd`) or ⌃⌘ (`ctrl-cmd`) shows them (#193).
-        if let Ok(held) = std::env::var("ARTOO_SNAPSHOT_HELD") {
-            use artoo_ui_kit::keys::Held;
-            artoo_ui_kit::keys::set_held(Some(if held == "ctrl-cmd" {
-                Held::CtrlCmd
-            } else {
-                Held::Cmd
-            }));
-        }
         // Every motion held at a share of its way (`ARTOO_SNAPSHOT_MOTION_AT=0.5`, #56): what the views set is drawn
         // at rest first, then what the keys and everything after them start moving stays at that share — or from a
         // `hold` among the keys, the ones before it at rest too (`ctrl-tab ctrl-tab wait hold cmd-j`).
@@ -1564,6 +1555,18 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                     snapshot_keys(window.into(), step, cx).await;
                 }
             }
+        }
+        // The keyboard helpers as a held ⌘ (`cmd`) or ⌃⌘ (`ctrl-cmd`) shows them (#193): after the
+        // keys and clicks, as a key pressed puts them away.
+        if let Ok(held) = std::env::var("ARTOO_SNAPSHOT_HELD") {
+            use artoo_ui_kit::keys::Held;
+            artoo_ui_kit::keys::set_held(Some(if held == "ctrl-cmd" {
+                Held::CtrlCmd
+            } else {
+                Held::Cmd
+            }));
+            cx.update_window(window.into(), |_, window, _| window.refresh())
+                .ok();
         }
         // `x,y`, or `cmd:x,y` with ⌘ held (a name underlined in Code, #207).
         let hover = std::env::var("ARTOO_SNAPSHOT_HOVER").unwrap_or_default();
