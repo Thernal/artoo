@@ -329,7 +329,11 @@ impl Render for AgentsSettings {
                     .collect::<Vec<_>>()
                     .join(" · ")
             };
-            let all_in = !profiles.is_empty() && profiles.iter().all(|p| p.link == Link::Whole);
+            // Codex has no profiles here: its own config says whether it has Artoo's server.
+            let all_in = match word.as_str() {
+                "claude" => !profiles.is_empty() && profiles.iter().all(|p| p.link == Link::Whole),
+                _ => crate::codex::connected(),
+            };
             let to_connect = provider.clone();
             let none = word == "claude" && profiles.is_empty();
             // Space on the keyboard's row connects it (#203), again once it is.
@@ -361,13 +365,13 @@ impl Render for AgentsSettings {
             let mut end = Vec::new();
             if !none {
                 if all_in {
-                    // Connected: the ok glyph where there are no rows of profiles, and the same act, quiet, for a
+                    // Connected: the ok glyph where there are no rows of profiles (Codex), and the same act, quiet, for a
                     // profile added since or Artoo moved.
                     if profiles.is_empty() {
                         end.push(state(
-                            "agents-state-claude",
+                            "agents-state-codex",
                             "circle-check",
-                            "Connected: its chats listen by themselves".into(),
+                            "Connected".into(),
                         ));
                     }
                     end.push(

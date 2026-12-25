@@ -233,6 +233,7 @@ impl Workspace {
     /// ⌘A on a list that picks several: every row of it. Whether one had the keyboard.
     pub(super) fn pick_all_rows(&mut self, cx: &mut Context<Self>) -> bool {
         artoo_ui_kit::focus::keys_moved();
+        self.settle_zone(cx);
         if self.inbox && self.zone != Zone::Tool {
             self.inbox_pick_all(cx);
             return true;
