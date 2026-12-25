@@ -1447,6 +1447,7 @@ mod tests {
             name,
             kind,
             tip: Oid::ZERO_SHA1,
+            time: 0,
             is_head: false,
         };
         History {

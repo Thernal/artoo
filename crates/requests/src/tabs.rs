@@ -184,6 +184,13 @@ impl Tabs {
                 Some(tab) => crate::requests::acts(&self.requests, tab),
                 None => Rc::new(|_, _| {}),
             },
+            editor: services
+                .get::<artoo_branches_api::EditorName>()
+                .and_then(|e| e.0.get()),
+            here: branches.as_ref().is_some_and(|b| {
+                (b.list(cx).iter())
+                    .any(|b| b.kind == artoo_core::git::RefKind::Local && b.name == m.source)
+            }),
         };
         self.requests.read(cx).render_overview(m, look, cx)
     }

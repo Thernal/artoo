@@ -257,8 +257,7 @@ pub fn moved_on(error: &str) -> bool {
 /// plainly.
 pub fn refusal(error: &str) -> String {
     if moved_on(error) {
-        return "A push came after the version you reviewed: it was not merged. Open the new version first."
-            .into();
+        return "A commit was pushed after you read it".into();
     }
     error.to_owned()
 }
@@ -418,7 +417,7 @@ mod tests {
     fn a_push_after_the_review_is_said_plainly() {
         assert!(
             refusal("GitLab refused it: SHA does not match HEAD of source branch")
-                .starts_with("A push came after")
+                .starts_with("A commit was pushed after")
         );
         assert!(moved_on(
             "Head branch was modified. Review and try the merge again."

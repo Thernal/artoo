@@ -6,6 +6,7 @@
 mod bar;
 mod card;
 mod cards;
+mod clash;
 mod coded;
 mod complete;
 mod create;
@@ -19,6 +20,7 @@ mod images;
 mod inbox;
 mod inbox_page;
 mod inbox_view;
+mod job_log;
 mod link;
 mod list;
 mod merge;
@@ -44,6 +46,7 @@ mod submit;
 mod tabs;
 mod thread;
 mod turn;
+mod unsent;
 mod waiting;
 
 use artoo_shell_api::spaces::{self, Space, SpaceInfo};
@@ -144,7 +147,7 @@ fn pipelines_parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts 
     };
     let toggles = frame.clone();
     Parts {
-        tool: Some(pipelines::tool(requests, host, cx)),
+        tool: Some(pipelines::tool(requests, host, services.clone(), cx)),
         actions: vec![(
             Box::new(TogglePipelines),
             Rc::new(move |_, cx| toggles.toggle_tool(artoo_requests_api::PIPELINES, cx)),

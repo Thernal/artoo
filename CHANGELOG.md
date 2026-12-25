@@ -16,6 +16,15 @@ for someone using the app, not for someone reading the code; the commits follow 
   and Try again; with nothing to show, the middle of the page says what could not be read, why, and Try again.
 - **Several rows picked have buttons**: Done, Snooze and Mark read in the Inbox, Review as one on a branch's commits.
 - **Files are viewed, everywhere.** ⌘K, the menus and the keyboard card said reviewed for the same tick.
+- **A comment that did not go is not lost.** It stays where you wrote it, says it was not sent and why, and has Try
+  again, Edit and Delete there; after a restart, too.
+- **Why a pipeline failed, without the browser**: a failed job opens the end of its log, the file it names a click away,
+  and hands it to your agent.
+- **Conflicts name their files**: a click on Conflicts with main lists them, opens them in your editor or asks your agent.
+- **A request's discussions go to your agent together**, when its branch is on this Mac.
+- **An approval given to an older version says which**, and asks for a new one in a click.
+- **A closed merge request can be opened again**, and a branch that already has one shows it, not an empty form.
+- **Cherry-pick lists the newest branches first**, with when each last changed.
 - **News stays quiet**: a version that arrived and new commits no longer look like a warning, and the way back says where it
   goes: Back to v2.
 - **A mistake stands under its field**: a title left empty in a new merge request or a report, an account's host.

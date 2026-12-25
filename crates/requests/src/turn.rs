@@ -329,6 +329,7 @@ mod tests {
         // Approved: done.
         let approved = Approvals {
             by: vec!["You".into()],
+            at: Vec::new(),
             required: 2,
             left: 1,
             mine: true,

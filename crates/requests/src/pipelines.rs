@@ -4,14 +4,15 @@
 //! Read through the host (`artoo_hosts_api::Pipelines`) off the window's thread when it opens or the branch changes,
 //! and every 10 s while a run is not done and the window is open.
 
-use crate::requests::Requests;
+use crate::job_log::{self, LogEnd};
+use crate::requests::{Act, Requests};
 use artoo_hosts_api::{Host, Job, Run, RunAct, Starter};
 use artoo_requests_api::{PIPELINES, RunsHost};
 use artoo_shell_api::Tool;
 use artoo_ui_kit::components::{self, Kind, Size};
 use artoo_ui_kit::controls::{self, glyph_button, row_icon_button};
 use artoo_ui_kit::hover::{self, Hover};
-use artoo_ui_kit::{format, icons, px, row, theme};
+use artoo_ui_kit::{format, icons, px, row, theme, tokens};
 use gpui::{App, ClickEvent, Context, Entity, Rgba, SharedString, Task, Window, div, prelude::*};
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -25,7 +26,12 @@ const POLL: Duration = Duration::from_secs(10);
 /// `Pipelines::unfolded` when the one open was folded: no run is opened again by itself.
 const FOLDED: u64 = 0;
 
-pub(crate) fn tool(requests: Entity<Requests>, host: Rc<dyn RunsHost>, cx: &mut App) -> Tool {
+pub(crate) fn tool(
+    requests: Entity<Requests>,
+    host: Rc<dyn RunsHost>,
+    services: Rc<artoo_shell_api::Services>,
+    cx: &mut App,
+) -> Tool {
     let open = Rc::new(Cell::new(false));
     let view = cx.new(|_| Pipelines {
         requests,
@@ -35,6 +41,8 @@ pub(crate) fn tool(requests: Entity<Requests>, host: Rc<dyn RunsHost>, cx: &mut 
         runs: None,
         starters: None,
         jobs: HashMap::new(),
+        services,
+        log: None,
         unfolded: None,
         said: None,
         doing: None,
@@ -81,6 +89,8 @@ pub(crate) fn tool(requests: Entity<Requests>, host: Rc<dyn RunsHost>, cx: &mut 
 }
 
 type Read<T> = Option<Result<T, String>>;
+/// The end of a job's log, and the file it names as this repository has it.
+type Log = (LogEnd, Option<String>);
 
 struct Pipelines {
     requests: Entity<Requests>,
@@ -91,6 +101,10 @@ struct Pipelines {
     runs: Read<Vec<Run>>,
     starters: Read<Vec<Starter>>,
     jobs: HashMap<u64, Result<Vec<Job>, String>>,
+    /// The tab's: what its requests' views ask of it (`Acts`).
+    services: Rc<artoo_shell_api::Services>,
+    /// The failed job open to the end of its log, and that end once it is read.
+    log: Option<(u64, Read<Log>)>,
     /// The run open to its jobs: the newest, until another is clicked.
     unfolded: Option<u64>,
     /// What was last asked, and whether it went wrong.
@@ -236,6 +250,150 @@ impl Pipelines {
             self.read(cx);
         }
         cx.notify();
+    }
+
+    /// Failed job `id` opened to the end of its log, or folded.
+    fn open_log(&mut self, id: u64, cx: &mut Context<Self>) {
+        if self.log.as_ref().is_some_and(|(open, _)| *open == id) {
+            self.log = None;
+            return cx.notify();
+        }
+        let Some(host) = self.api(cx) else {
+            return;
+        };
+        self.log = Some((id, None));
+        let root = self.requests.read(cx).root.clone();
+        let work = cx.background_executor().spawn(async move {
+            let end = job_log::end_of(&host.job_log(id).map_err(|e| format!("{e:#}"))?);
+            // The file it names, as this repository has it.
+            let file = end.place.as_ref().and_then(|(said, _)| {
+                let files = artoo_core::git::Repo::open(&root?).ok()?.index_files();
+                job_log::file_of(said, &files)
+            });
+            Ok((end, file))
+        });
+        cx.spawn(async move |this, cx| {
+            let read = work.await;
+            this.update(cx, |this, cx| {
+                if let Some((open, end)) = this.log.as_mut().filter(|(open, _)| *open == id) {
+                    let _ = open;
+                    *end = Some(read);
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// The end of the log under failed job `name`: a link to the line it names, and the agent (Design round 96, W1).
+    fn log_card(&self, name: &str, end: &Read<Log>) -> gpui::AnyElement {
+        let card = div()
+            .mx(px(8.))
+            .mt(px(6.))
+            .mb(px(8.))
+            .rounded(px(tokens::RADIUS_MD))
+            .border_1()
+            .border_color(theme::island_border())
+            .bg(theme::base())
+            .text_size(px(12.));
+        let note = |said: String| {
+            div()
+                .px(px(12.))
+                .py(px(10.))
+                .text_color(theme::muted())
+                .child(said)
+        };
+        let (end, file) = match end {
+            None => {
+                return card
+                    .child(note("Reading its log…".into()))
+                    .into_any_element();
+            }
+            Some(Err(e)) => return card.child(note(e.clone())).into_any_element(),
+            Some(Ok((end, _))) if end.lines.is_empty() => {
+                return card
+                    .child(note("Its log is empty".into()))
+                    .into_any_element();
+            }
+            Some(Ok(read)) => read,
+        };
+        let acts = self.services.get::<artoo_requests_api::Acts>();
+        let link = file
+            .clone()
+            .zip(end.place.as_ref())
+            .map(|(path, (_, line))| {
+                let line = *line;
+                let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
+                let acts = acts.clone();
+                div()
+                    .id("job-log-line")
+                    .min_w_0()
+                    .truncate()
+                    .cursor_pointer()
+                    .text_color(theme::link())
+                    .hover(|s| s.underline())
+                    .child(format!("{name}:{line}"))
+                    .tip(path.clone())
+                    .on_click(move |_: &ClickEvent, _, cx| {
+                        if let Some(acts) = &acts {
+                            let path = path.clone();
+                            acts(Act::LogLine { path, line }, cx);
+                        }
+                    })
+            });
+        let (job, log) = (name.to_owned(), end.sent.clone());
+        card.child(
+            div()
+                .px(px(12.))
+                .py(px(10.))
+                .overflow_hidden()
+                .font_family(theme::code_font())
+                .line_height(px(20.))
+                .children(end.lines.iter().enumerate().map(|(ix, (line, bad))| {
+                    div()
+                        .id(("job-log", ix))
+                        .h(px(20.))
+                        .truncate()
+                        .text_color(if *bad {
+                            theme::danger_text()
+                        } else {
+                            theme::muted()
+                        })
+                        .child(line.clone())
+                        .when(line.len() > 40, |s| s.tip(line.clone()))
+                })),
+        )
+        .child(
+            div()
+                .pl(px(12.))
+                .pr(px(8.))
+                .py(px(8.))
+                .border_t_1()
+                .border_color(theme::island_border())
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .children(link)
+                .child(div().flex_1())
+                .child(
+                    components::button_with(
+                        "job-log-agent",
+                        Kind::Agent,
+                        Size::Row,
+                        Some("bot"),
+                        "Ask your agent",
+                    )
+                    .on_click(move |_: &ClickEvent, _, cx| {
+                        if let Some(acts) = &acts {
+                            let (job, log) = (job.clone(), log.clone());
+                            acts(Act::LogToAgent { job, log }, cx);
+                        }
+                    }),
+                ),
+        )
+        .into_any_element()
     }
 
     /// Asks the host to do something — start a run, act on one —, says how it went, and reads again a little later.
@@ -562,6 +720,9 @@ impl Pipelines {
                 );
             }
             out.push(self.job_row(&job, cx));
+            if let Some((_, end)) = self.log.as_ref().filter(|(id, _)| *id == job.id) {
+                out.push(self.log_card(&job.name, end));
+            }
         }
         out
     }
@@ -569,6 +730,7 @@ impl Pipelines {
     fn job_row(&self, job: &Job, cx: &mut Context<Self>) -> gpui::AnyElement {
         let id = job.id;
         let (glyph, color) = status_icon(&job.status);
+        let open = (self.log.as_ref()).is_some_and(|(open, _)| *open == id);
         let name = job.name.clone();
         let url = job.url.clone();
         let mut acts: Vec<gpui::AnyElement> = Vec::new();
@@ -609,7 +771,10 @@ impl Pipelines {
             acts.push(
                 row_icon_button(("pipelines-job-open", id), "external")
                     .tip("Open it in the browser: its log and what it built")
-                    .on_click(move |_: &ClickEvent, _, cx| cx.open_url(&url))
+                    .on_click(move |_: &ClickEvent, _, cx| {
+                        cx.stop_propagation();
+                        cx.open_url(&url)
+                    })
                     .into_any_element(),
             );
         }
@@ -623,7 +788,13 @@ impl Pipelines {
             .pr(px(8.))
             .rounded(px(artoo_ui_kit::ROW_RADIUS))
             .hover(|s| s.bg(theme::hover()))
+            .when(open, |s| s.bg(theme::overlay(5)))
             .text_size(px(12.))
+            // Why it failed is a press away.
+            .when(job.status == "failed", |s| {
+                s.cursor_pointer()
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_log(id, cx)))
+            })
             .child(icons::icon(glyph).size(px(13.)).text_color(color))
             .child(hover::cut(("pipelines-job-name", id), name).flex_1())
             .children(job.took.map(|t| {
@@ -634,7 +805,10 @@ impl Pipelines {
                     .child(took(t))
             }))
             .child(div().flex_none().flex().gap(px(2.)).children(acts))
-            .tip(job.status.clone())
+            .tip(match job.status.as_str() {
+                "failed" if !open => "Failed: the end of its log".to_owned(),
+                status => status.to_owned(),
+            })
             .into_any_element()
     }
 }
@@ -646,6 +820,7 @@ impl Render for Pipelines {
             self.branch = branch;
             self.runs = None;
             self.jobs.clear();
+            self.log = None;
             self.unfolded = None;
             self.said = None;
             self.polling = None;

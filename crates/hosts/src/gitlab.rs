@@ -675,6 +675,9 @@ pub fn edit_request(remote: &WebRemote, iid: u64, edits: &Edits) -> Result<Optio
     if let Some(description) = &edits.description {
         form.push(("description", description.clone()));
     }
+    if edits.reopen {
+        form.push(("state_event", "reopen".to_owned()));
+    }
     if form.is_empty() {
         return Ok(None);
     }
@@ -1025,6 +1028,24 @@ fn send(
             }
         }
         sent => sent,
+    }
+}
+
+/// What `endpoint` of the project answers as text (a job's log).
+pub(crate) fn read_text(remote: &WebRemote, endpoint: &str) -> Result<String> {
+    let (host, project) = api(remote)?;
+    let token = token(remote).ok_or_else(|| anyhow!("no GitLab token — add one in Settings"))?;
+    // `Authorization` does not go on to the storage a log is kept in.
+    let request = http::Request::get(format!("{host}/api/v4/projects/{project}/{endpoint}"))
+        .header("Authorization", format!("Bearer {token}"))
+        .follow()
+        .max_filesize(crate::runs::LOG_BYTES);
+    let answer = http::send(&request)?;
+    match answer.status {
+        _ if answer.ok() => Ok(answer.text().to_string()),
+        401 | 403 => bail!(REFUSED),
+        404 => bail!("GitLab has no log of this job"),
+        other => bail!("GitLab answered {other}"),
     }
 }
 
@@ -1494,7 +1515,7 @@ pub fn approvals(remote: &WebRemote, iid: u64) -> Result<Approvals> {
         None => get(remote, &format!("merge_requests/{iid}/approvals"))?,
     };
     let mut approvals = parse_approvals(&value);
-    if approvals.mine {
+    if !approvals.by.is_empty() {
         // GitLab's approvals say who, not when: the system note "approved this merge request" does.
         let notes = match fixture() {
             Some(dir) => std::fs::read_to_string(dir.join(format!("notes-{iid}.json")))
@@ -1507,7 +1528,13 @@ pub fn approvals(remote: &WebRemote, iid: u64) -> Result<Approvals> {
             )
             .unwrap_or(Value::Null),
         };
-        approvals.mine_at = login(remote).and_then(|me| approved_at(&notes, &me));
+        if approvals.mine {
+            approvals.mine_at = login(remote).and_then(|me| approved_at(&notes, &me));
+        }
+        approvals.at = (value["approved_by"].as_array().into_iter().flatten())
+            .filter_map(|a| a.get("user"))
+            .map(|user| approved_at(&notes, &text(user, "username")).unwrap_or(0))
+            .collect();
     }
     Ok(approvals)
 }
@@ -1559,11 +1586,37 @@ pub fn parse_approvals(value: &Value) -> Approvals {
                 n => n,
             })
             .collect(),
+        at: Vec::new(),
         required: count("approvals_required"),
         left: count("approvals_left"),
         mine: flag("user_has_approved"),
         mine_at: None,
         can: flag("user_can_approve"),
+    }
+}
+
+/// Asks `login`, who reviewed request `iid` before, to review it again: GitLab has it in GraphQL alone.
+pub fn ask_again(remote: &WebRemote, iid: u64, login: &str) -> Result<()> {
+    if record(format!("ask again {iid} {login}"))? {
+        return Ok(());
+    }
+    let user = (user_ids(remote, &[login.to_owned()]).pop())
+        .ok_or_else(|| anyhow!("GitLab does not know @{login}"))?;
+    let (_, path) = api(remote)?;
+    let answer = graphql(
+        remote,
+        "mutation($path: ID!, $iid: String!, $user: UserID!) {
+          mergeRequestReviewerRereview(input: { projectPath: $path, iid: $iid, userId: $user }) { errors }
+        }",
+        serde_json::json!({
+            "path": path.replace("%2F", "/"),
+            "iid": iid.to_string(),
+            "user": format!("gid://gitlab/User/{user}"),
+        }),
+    )?;
+    match answer["mergeRequestReviewerRereview"]["errors"][0].as_str() {
+        Some(why) => bail!("GitLab refused it: {why}"),
+        None => Ok(()),
     }
 }
 

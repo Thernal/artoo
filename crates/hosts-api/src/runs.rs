@@ -70,6 +70,11 @@ pub trait Pipelines: Send + Sync {
         bail!(NOT_HERE)
     }
 
+    /// Job `job`'s log, whole, as the host keeps it (with its colours and marks).
+    fn job_log(&self, _job: u64) -> Result<String> {
+        bail!(NOT_HERE)
+    }
+
     /// What may be started by hand on a branch.
     fn starters(&self) -> Result<Vec<Starter>> {
         bail!(NOT_HERE)

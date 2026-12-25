@@ -314,7 +314,7 @@ mod tests {
         assert_eq!(n.list[1].title, "Renamed", "a field changes in place");
         assert_eq!(n.waiting_new().count(), 1);
         n.loaded = true;
-        n.reading_ends(true, true);
+        n.reading_ends(true, None);
         assert!(matches!(
             n.slot(1, false, false),
             Slot::Waiting(_, 1, Held::NewAbove)
@@ -357,7 +357,7 @@ mod tests {
         let mut n = Notices::default();
         n.reading_begins(true);
         assert_eq!(n.slot(0, false, false), Slot::Reading);
-        n.reading_ends(true, false);
+        n.reading_ends(true, Some("No answer".into()));
         assert_eq!(n.slot(0, false, false), Slot::CantRead);
         n.list = vec![notice("a", 1)];
         n.date_kept(0);
@@ -365,11 +365,11 @@ mod tests {
         assert!(matches!(n.slot(0, false, false), Slot::Kept(_)));
         n.reading_begins(true);
         assert_eq!(n.slot(0, false, false), Slot::Refreshing);
-        n.reading_ends(true, false);
+        n.reading_ends(true, Some("No answer".into()));
         assert!(matches!(n.slot(0, false, false), Slot::CantReach(_)));
         assert_eq!(n.slot(0, true, true), Slot::TokenExpired);
         n.loaded = true;
-        n.reading_ends(true, true);
+        n.reading_ends(true, None);
         assert!(matches!(n.slot(0, false, false), Slot::Updated(_)));
     }
 }

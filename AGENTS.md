@@ -476,6 +476,18 @@ formed from the app; when the owner asks for a change the design does not draw, 
   new comment goes to the end of the Discussions card with the first thread on screen held; a merge changes the
   state's chip and stands `Merged` in the button's box without a list read. On a request's page
   `ARTOO_SNAPSHOT_FRESH` takes a state of `overview.html`.
+- **A comment that did not go stays where it was written** (Design round 96, R1; `crates/requests/src/unsent.rs`): a
+  comment, a reply or a pending one the host did not take keeps its place in the discussion, `Not sent: no connection`
+  under it with Edit, the bin and Try again (`Change::Again`; `Edit` and `Delete` of one work on what was not sent); no
+  toast, no composer coming back. They are kept by project in `unsent-comments.json`, readable by its owner alone, so a
+  restart loses none. Any other change refused (a resolve, an approval, an edit) is taken back as before.
+- **What a request's page offers when something is in the way** (Design rounds 95 and 96): `Conflicts with main` is a
+  chip whose card (`clash.rs`) lists the files, Open in the editor and Ask your agent; Merge refused because the branch
+  moved says so in its menu with Show it, Merge off until then; while it merges its button turns and Approve and Submit
+  review wait; a closed one has Reopen; an approval of an older version reads `Approved v2` with an icon to ask again
+  (`Reviews::ask_again`); a failed job opens the end of its log (`job_log.rs`, `Pipelines::job_log`, a fixture's
+  `log-<job>.txt`) with the file it names and Ask your agent; a branch that has a request shows it in the form's place;
+  `Send 3 to your agent` over the discussions when the branch is on this Mac.
 - **A merged request's bar is Revert and Cherry-pick…** (Design round 46, M4; `src/ui/undo_request.rs`), made as
   the host's own buttons make them, so the repository stays untouched: GitLab makes a branch off the target, or off
   the branch Cherry-pick… picks (⌘K's list of the host's branches), holding the revert or the pick

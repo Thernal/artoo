@@ -293,6 +293,10 @@ impl Discussions for GitLab {
 }
 
 impl Reviews for GitLab {
+    fn ask_again(&self, iid: u64, login: &str) -> Result<()> {
+        gitlab::ask_again(&self.remote, iid, login)
+    }
+
     fn approvals(&self, iid: u64) -> Result<Approvals> {
         gitlab::approvals(&self.remote, iid)
     }
@@ -341,6 +345,10 @@ impl Pipelines for GitLab {
 
     fn jobs(&self, run: u64) -> Result<Vec<Job>> {
         crate::runs::gitlab::jobs(&self.remote, run)
+    }
+
+    fn job_log(&self, job: u64) -> Result<String> {
+        crate::runs::gitlab::log(&self.remote, job)
     }
 
     /// One kind: the branch's pipeline.
@@ -605,6 +613,10 @@ impl Discussions for GitHub {
 }
 
 impl Reviews for GitHub {
+    fn ask_again(&self, iid: u64, login: &str) -> Result<()> {
+        github::ask_again(&self.remote, iid, login)
+    }
+
     fn approvals(&self, iid: u64) -> Result<Approvals> {
         github::approvals(&self.remote, iid)
     }
@@ -643,6 +655,10 @@ impl Pipelines for GitHub {
 
     fn jobs(&self, run: u64) -> Result<Vec<Job>> {
         crate::runs::github::jobs(&self.remote, run)
+    }
+
+    fn job_log(&self, job: u64) -> Result<String> {
+        crate::runs::github::log(&self.remote, job)
     }
 
     fn starters(&self) -> Result<Vec<Starter>> {

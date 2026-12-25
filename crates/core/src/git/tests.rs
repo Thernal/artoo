@@ -931,6 +931,7 @@ fn a_name_is_on_the_host_as_its_remote_has_it() {
         refname: String::new(),
         kind,
         tip: Oid::ZERO_SHA1,
+        time: 0,
         is_head: false,
     };
     let list = [

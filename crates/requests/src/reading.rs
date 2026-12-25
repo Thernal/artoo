@@ -36,6 +36,8 @@ struct Side {
     details: Option<mr::Details>,
     merge: Option<mr::MergeState>,
     login: Option<String>,
+    /// The files that conflict with the target, while the host says it does.
+    clash: Option<Vec<String>>,
 }
 
 impl Requests {
@@ -387,6 +389,8 @@ impl Requests {
         self.reading = true;
         let from = self.waiting.tick();
         let side_host = host.clone();
+        let sides = (self.root.clone()).zip(self.find(iid).cloned());
+        let of = sides.as_ref().map(|(_, m)| m.head.clone());
         self.thread_task = Some(cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
@@ -448,13 +452,22 @@ impl Requests {
                         let merge = s.spawn(|| open.then(|| host.merge_state(iid).ok()).flatten());
                         let login = s.spawn(|| if known { None } else { host.username().ok() });
                         let (pipeline, jobs) = pipeline.join().unwrap_or_default();
+                        let merge = merge.join().ok().flatten();
+                        let clash = sides
+                            .filter(|(_, m)| {
+                                merge.as_ref().map_or(m.conflicts, |h| {
+                                    h.conflicts || h.status == "conflict" || h.status == "dirty"
+                                })
+                            })
+                            .and_then(|(root, m)| crate::clash::read(&root, &m.head, &m.target));
                         Side {
+                            clash,
                             drafts: drafts.join().ok().flatten(),
                             pipeline,
                             jobs,
                             approvals: approvals.join().ok().flatten(),
                             details: details.join().ok().flatten(),
-                            merge: merge.join().ok().flatten(),
+                            merge,
                             login: login.join().ok().flatten(),
                         }
                     })
@@ -473,6 +486,9 @@ impl Requests {
                 rq.pipeline = read.pipeline.or_else(|| rq.pipeline.take());
                 if let Some(jobs) = read.jobs {
                     rq.jobs = Some((iid, jobs));
+                }
+                if let Some(head) = of {
+                    rq.clash_read(iid, head, read.clash);
                 }
                 rq.page.side_in = true;
                 if from >= rq.from {
@@ -562,6 +578,7 @@ impl Requests {
         self.approvals = None;
         self.merge = None;
         self.merge_busy = None;
+        self.clash = Default::default();
         self.details = None;
         self.histories.clear();
         self.awards.clear();

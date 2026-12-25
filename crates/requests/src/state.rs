@@ -36,7 +36,7 @@ pub(crate) fn look(m: &Mr) -> Look {
 
 impl Look {
     /// The glyph alone, `size` square.
-    fn glyph(&self, size: f32) -> AnyElement {
+    pub(crate) fn glyph(&self, size: f32) -> AnyElement {
         let spot = || {
             div()
                 .flex_none()

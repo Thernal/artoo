@@ -52,6 +52,7 @@ impl Workspace {
             return;
         }
         let this = cx.weak_entity();
+        let reopen = edits.reopen;
         let done = Box::new(move |result: Result<(), Option<String>>, cx: &mut App| {
             this.update(cx, |this, cx| {
                 this.saving_edit = None;
@@ -62,7 +63,8 @@ impl Workspace {
                         after(this, cx);
                     }
                     Err(Some(why)) => {
-                        this.error = Some(format!("Not saved — {why}").into());
+                        let what = if reopen { "Not reopened" } else { "Not saved" };
+                        this.error = Some(format!("{what} — {why}").into());
                     }
                     Err(None) => {}
                 }
@@ -132,6 +134,27 @@ impl Workspace {
             };
             self.send_edits(iid, edits, |_, _| {}, cx);
         }
+    }
+
+    /// Reopen on a closed request (Design round 95, R3): open again on the host, and read again with its list.
+    pub(super) fn reopen_request(&mut self, cx: &mut Context<Self>) {
+        let Some(iid) = (self.current_request(cx)).filter(|iid| {
+            self.find_request(*iid, cx)
+                .is_some_and(|m| m.state == crate::mr::MrState::Closed)
+        }) else {
+            return;
+        };
+        let edits = Edits {
+            reopen: true,
+            ..Default::default()
+        };
+        let read = move |this: &mut Self, cx: &mut Context<Self>| {
+            this.load_requests(cx);
+            if let Some(requests) = this.requests_api() {
+                requests.read_open(iid, cx);
+            }
+        };
+        self.send_edits(iid, edits, read, cx);
     }
 
     pub(super) fn state_menu(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
@@ -570,7 +593,7 @@ impl Workspace {
         let edits = Edits {
             title: p.title,
             description: p.description,
-            draft: None,
+            ..Default::default()
         };
         self.send_edits(iid, edits, move |this, cx| this.drop_proposal(iid, cx), cx);
     }

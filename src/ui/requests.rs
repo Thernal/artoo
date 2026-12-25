@@ -644,6 +644,7 @@ impl Workspace {
                 cx.notify()
             }
             ThreadEvent::Delete(note) => self.delete_own_note(ix, note, cx),
+            ThreadEvent::Again(note) => self.request_action(Change::Again(note), cx),
             ThreadEvent::KeepNote => {
                 self.confirm_note = None;
                 cx.notify()
@@ -846,6 +847,7 @@ impl Workspace {
         let on: OnDraft = Rc::new(move |event, cx| {
             this.update(cx, |this, cx| match event {
                 DraftEvent::Send => this.send_draft_now(id, cx),
+                DraftEvent::Again => this.request_action(Change::Again(id), cx),
                 DraftEvent::ToggleRich => this.toggle_rich_comments(cx),
                 DraftEvent::Delete => this.discard_draft(id, cx),
                 DraftEvent::Edit => this.start_edit(super::composer::Change::Draft(id), cx),
@@ -962,7 +964,7 @@ impl Workspace {
     }
 
     pub(super) fn discard_draft(&mut self, id: u64, cx: &mut Context<Self>) {
-        if !self.is_temp(id) {
+        if !self.is_temp(id) || self.is_unsent(id, cx) {
             self.request_action(Change::DropDraft(id), cx);
         }
     }
@@ -1526,6 +1528,41 @@ impl Workspace {
     }
 
     /// Shows `line` of `path`: that file first when it is another one.
+    /// The line a job's log names: in the changes on screen, else in Code.
+    fn go_log_line(&mut self, path: String, line: u32, cx: &mut Context<Self>) {
+        let here = (self.shown_diff(cx)).is_some_and(|d| d.files.iter().any(|f| f.path() == path));
+        match here {
+            true => self.jump_to_line(&path, line, false, cx),
+            false => self.open_in_code(path, line, true, cx),
+        }
+    }
+
+    /// Asks `login` to review the request open again; the host says no in a sentence.
+    fn ask_again(&mut self, login: String, cx: &mut Context<Self>) {
+        let (Some(iid), Some(host)) = (self.current_request(cx), self.host.clone()) else {
+            return;
+        };
+        let who = login.clone();
+        let asked = (cx.background_executor()).spawn(async move { host.ask_again(iid, &who) });
+        cx.spawn(async move |this, cx| {
+            let answer = asked.await;
+            this.update(cx, |this, cx| match answer {
+                Ok(()) => {
+                    this.toast_info(format!("Asked @{login} to review again").into(), cx);
+                    if let Some(requests) = this.requests_api() {
+                        requests.read_open(iid, cx);
+                    }
+                }
+                Err(e) => {
+                    this.error = Some(format!("Not asked — {e:#}").into());
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     pub(super) fn jump_to_line(
         &mut self,
         path: &str,
@@ -1718,12 +1755,28 @@ impl artoo_requests_api::DiscussionsHost for DiscussionsHost {
 
 pub(super) use super::overview::overview_composers;
 
+/// The most files opened in the editor by one press.
+const OPEN_AT_ONCE: usize = 8;
+
 pub(super) fn acts_of(this: WeakEntity<Workspace>) -> Acts {
     Rc::new(move |act, cx| {
         this.update(cx, |this, cx| match act {
             Act::ToggleApproval => this.toggle_approval(cx),
             Act::GoFix(fix) => this.go_fix(fix, cx),
             Act::OpenMerge => this.open_merge(cx),
+            // The requests' own, taken before it comes here.
+            Act::ShowConflicts(_) => {}
+            Act::OpenFiles(paths) => {
+                for path in paths.iter().take(OPEN_AT_ONCE) {
+                    this.open_in_editor(path, 1, cx);
+                }
+                cx.notify();
+            }
+            Act::ConflictsToAgent(files) => this.conflicts_to_agent(files, cx),
+            Act::LogToAgent { job, log } => this.log_to_agent(&job, log, cx),
+            Act::LogLine { path, line } => this.go_log_line(path, line, cx),
+            Act::DiscussionsToAgent => this.discussions_to_agent(cx),
+            Act::AskAgain(login) => this.ask_again(login, cx),
             Act::Rebase(skip_ci) => this.rebase_request(skip_ci, cx),
             Act::RebaseWays(at) => this.open_rebase_ways(at, cx),
             Act::CancelAutoMerge => this.cancel_auto_merge(cx),

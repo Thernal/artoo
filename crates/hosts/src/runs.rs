@@ -33,6 +33,15 @@ fn query(text: &str) -> String {
         .collect()
 }
 
+/// The largest log read: a longer one is the host's page to show.
+pub(crate) const LOG_BYTES: u64 = 16 * 1024 * 1024;
+
+/// A job's log in the fixture; its error, as a host without one says it.
+fn fixture_log(job: u64) -> Option<Result<String>> {
+    let file = fixture()?.join(format!("log-{job}.txt"));
+    Some(std::fs::read_to_string(file).map_err(|_| anyhow::anyhow!("No log of this job")))
+}
+
 /// A fixture's file: its JSON, or `Null` when it has none; `None` without a fixture.
 fn fixture_file(name: &str) -> Option<Value> {
     let dir = fixture()?;
@@ -145,6 +154,11 @@ pub mod gitlab {
         jobs
     }
 
+    pub fn log(remote: &WebRemote, job: u64) -> Result<String> {
+        fixture_log(job)
+            .unwrap_or_else(|| crate::gitlab::read_text(remote, &format!("jobs/{job}/trace")))
+    }
+
     pub fn start(remote: &WebRemote, branch: &str) -> Result<()> {
         if record(format!("run pipeline {branch}"))? {
             return Ok(());
@@ -175,6 +189,12 @@ pub mod github {
 
     fn fixture_file(name: &str) -> Option<Value> {
         super::fixture_file(&format!("github/{name}"))
+    }
+
+    pub fn log(remote: &WebRemote, job: u64) -> Result<String> {
+        fixture_log(job).unwrap_or_else(|| {
+            crate::github::read_text(remote, &format!("actions/jobs/{job}/logs"))
+        })
     }
 
     pub fn runs(remote: &WebRemote, branch: &str) -> Result<Vec<Run>> {

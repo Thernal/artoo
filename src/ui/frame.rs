@@ -338,8 +338,8 @@ impl Render for Workspace {
             self.root,
             "the review's root is not the tab's"
         );
-        // What Branches' page of the working tree offers to open it in.
-        if self.nav.space == super::spaces::BRANCHES {
+        // What Branches' page of the working tree, and a request's conflicts, offer to open in.
+        if [super::spaces::BRANCHES, super::spaces::REQUESTS].contains(&self.nav.space) {
             self.editor_name.0.set(self.editor(cx).map(|e| e.label));
         }
         // The host's words (pull requests on GitHub) for everything drawn from here.

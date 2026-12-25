@@ -9,6 +9,7 @@
 
 use crate::notices::Notices;
 use crate::requests::Requests;
+use crate::unsent::{Kept, Words};
 use artoo_hosts_api::{Approvals, Draft, Host, Note, Place, Thread};
 use artoo_requests_api::{Answered, Change, Moved};
 use gpui::{Context, Entity};
@@ -79,6 +80,9 @@ struct Sent {
     at: i64,
     /// The tick of the host's answer.
     done: Option<u64>,
+    /// A comment's words, to keep it when the host does not take it; and it, kept, once it did not.
+    words: Option<Words>,
+    unsent: Option<Kept>,
 }
 
 /// Who makes the changes: their name and their host login.
@@ -124,6 +128,11 @@ impl Waiting {
 
     /// `ops` on request `iid` go to the host; the key names the change when it answers.
     pub fn send(&mut self, iid: u64, ops: Vec<Op>, at: i64) -> u64 {
+        self.say(iid, ops, None, at)
+    }
+
+    /// The same for a comment, `words` kept to send it again when the host does not take it.
+    pub(crate) fn say(&mut self, iid: u64, ops: Vec<Op>, words: Option<Words>, at: i64) -> u64 {
         self.next += 1;
         let key = self.next;
         self.changes.push(Sent {
@@ -132,8 +141,56 @@ impl Waiting {
             ops,
             at,
             done: None,
+            words,
+            unsent: None,
         });
         key
+    }
+
+    /// A comment that did not go in an earlier run (`ops` as it shows).
+    pub(crate) fn hold(&mut self, kept: Kept, ops: Vec<Op>) {
+        let key = self.send(kept.number, ops, kept.at);
+        if let Some(c) = self.changes.iter_mut().find(|c| c.key == key) {
+            c.unsent = Some(kept);
+        }
+    }
+
+    /// The host did not take change `key`, for `why`: a comment stays, no longer on its way, and is given to be
+    /// written on disk; `None` for a change that writes nothing.
+    pub(crate) fn not_sent(&mut self, key: u64, project: String, why: String) -> Option<Kept> {
+        let c = self.changes.iter_mut().find(|c| c.key == key)?;
+        c.unsent = Some(Kept {
+            project,
+            number: c.iid,
+            at: c.at,
+            why,
+            words: c.words.take()?,
+        });
+        c.unsent.clone()
+    }
+
+    /// The change whose comment `id` was not sent.
+    fn unsent_at(&self, id: u64) -> Option<usize> {
+        self.changes.iter().position(|c| {
+            c.unsent.is_some()
+                && c.ops.iter().any(|op| match op {
+                    Op::Reply { note, .. } | Op::Discussion { note, .. } => *note == id,
+                    Op::Draft(d) => d.id == id,
+                    _ => false,
+                })
+        })
+    }
+
+    /// Why comment `id` was not sent.
+    pub fn unsent(&self, id: u64) -> Option<&str> {
+        let c = &self.changes[self.unsent_at(id)?];
+        c.unsent.as_ref().map(|k| k.why.as_str())
+    }
+
+    /// Comment `id`, not sent, taken out: to be sent again or let go.
+    pub(crate) fn take_unsent(&mut self, id: u64) -> Option<Kept> {
+        let ix = self.unsent_at(id)?;
+        self.changes.remove(ix).unsent
     }
 
     /// The host took change `key`: it applies until a read begun after now arrives.
@@ -162,11 +219,19 @@ impl Waiting {
     }
 
     /// The changes on request `iid` that a read begun at tick `from` does not hold, oldest first.
-    fn on(&self, iid: u64, from: u64) -> impl DoubleEndedIterator<Item = (&Op, i64)> {
+    fn on(&self, iid: u64, from: u64) -> impl Iterator<Item = (&Op, i64)> {
         self.changes
             .iter()
             .filter(move |c| c.iid == iid && c.done.is_none_or(|done| done >= from))
             .flat_map(|c| c.ops.iter().map(move |op| (op, c.at)))
+    }
+
+    /// Those of them still on their way, newest first: not what the host did not take.
+    fn going(&self, iid: u64, from: u64) -> impl Iterator<Item = &Op> {
+        (self.changes.iter().rev())
+            .filter(move |c| c.iid == iid && c.done.is_none_or(|done| done >= from))
+            .filter(|c| c.unsent.is_none())
+            .flat_map(|c| c.ops.iter().rev())
     }
 
     /// The changes waiting on request `iid` applied to what a read begun at `from` gave.
@@ -270,7 +335,12 @@ impl Waiting {
                             a.by.push(me.0.to_owned());
                             a.left = a.left.saturating_sub(1);
                         } else {
-                            a.by.retain(|b| b != me.0);
+                            if let Some(ix) = a.by.iter().position(|b| b == me.0) {
+                                a.by.remove(ix);
+                                if ix < a.at.len() {
+                                    a.at.remove(ix);
+                                }
+                            }
                             if a.required > 0 {
                                 a.left = (a.left + 1).min(a.required);
                             }
@@ -284,7 +354,7 @@ impl Waiting {
 
     /// What note `id` waits for, while it does.
     pub fn note(&self, iid: u64, from: u64, id: u64) -> Option<&'static str> {
-        self.on(iid, from).rev().find_map(|(op, _)| match op {
+        self.going(iid, from).find_map(|op| match op {
             Op::Reply { note, .. } | Op::Discussion { note, .. } if *note == id => Some("Sending…"),
             Op::Publish(sent) if sent.iter().any(|(_, _, n)| *n == id) => Some("Sending…"),
             Op::Edit { note, .. } if *note == id => Some("Saving…"),
@@ -295,7 +365,7 @@ impl Waiting {
 
     /// What discussion `id` waits for, while it does.
     pub fn thread(&self, iid: u64, from: u64, id: &str) -> Option<&'static str> {
-        self.on(iid, from).rev().find_map(|(op, _)| match op {
+        self.going(iid, from).find_map(|op| match op {
             Op::Discussion { thread, .. } if thread == id => Some("Sending…"),
             Op::Publish(sent) if sent.iter().any(|(_, t, _)| t == id) => Some("Sending…"),
             Op::Resolve { thread, resolved } if thread == id => Some(if *resolved {
@@ -309,7 +379,7 @@ impl Waiting {
 
     /// What pending comment `id` waits for, while it does.
     pub fn draft(&self, iid: u64, from: u64, id: u64) -> Option<&'static str> {
-        self.on(iid, from).rev().find_map(|(op, _)| match op {
+        self.going(iid, from).find_map(|op| match op {
             Op::Draft(d) if d.id == id => Some("Saving…"),
             Op::EditDraft { id: d, .. } if *d == id => Some("Saving…"),
             Op::DropDraft(d) if *d == id => Some("Deleting…"),
@@ -319,8 +389,8 @@ impl Waiting {
 
     /// Whether an approval, or its taking back, waits.
     pub fn approving(&self, iid: u64, from: u64) -> bool {
-        self.on(iid, from)
-            .any(|(op, _)| matches!(op, Op::Approve { .. }))
+        self.going(iid, from)
+            .any(|op| matches!(op, Op::Approve { .. }))
     }
 }
 
@@ -340,6 +410,7 @@ impl Requests {
             .and_then(|iid| self.waiting.note(iid, self.from, id))
         {
             Some(word) => (word.to_owned(), true),
+            None if self.waiting.unsent(id).is_some() => ("Not sent".to_owned(), false),
             None => (artoo_ui_kit::format::short_ago(created), false),
         }
     }
@@ -366,6 +437,8 @@ impl Requests {
     pub(crate) fn ops_of(&mut self, iid: u64, change: Change) -> (Vec<Op>, Work) {
         let w = &mut self.waiting;
         match change {
+            // Taken before it gets here (`over_unsent`).
+            Change::Again(_) => (Vec::new(), Box::new(|_: Arc<dyn Host>| Ok(()))),
             Change::Reply { thread, body } => (
                 vec![Op::Reply {
                     thread: thread.clone(),
@@ -495,27 +568,34 @@ impl Requests {
     }
 
     /// Sends `ops` on request `iid` with `work` on `host` (`sent`, as `ops_of` makes them): they show at once, faded;
-    /// taken, they apply until a read holds them; refused, they are taken back. The Inbox reads the request again on
+    /// taken, they apply until a read holds them; refused, they are taken back, but a comment (`words`) stays, marked,
+    /// and says why itself. The Inbox reads the request again on
     /// its next look; `answered` follows.
     pub(crate) fn send_ops(
         &mut self,
         iid: u64,
-        (ops, work): (Vec<Op>, Work),
+        (ops, work, words): (Vec<Op>, Work, Option<Words>),
         host: Arc<dyn Host>,
         notices: Option<Entity<Notices>>,
         answered: Answered,
         cx: &mut Context<Self>,
     ) {
-        let key = self.waiting.send(iid, ops, artoo_ui_kit::format::now());
+        let key = self
+            .waiting
+            .say(iid, ops, words, artoo_ui_kit::format::now());
         cx.spawn(async move |this, cx| {
-            let result = cx
+            let mut result = cx
                 .background_executor()
                 .spawn(async move { work(host) })
                 .await
                 .map_err(|e| Some(format!("{e:#}")));
-            this.update(cx, |rq, _| match result {
+            this.update(cx, |rq, _| match &mut result {
                 Ok(()) => rq.waiting.took(key),
-                Err(_) => rq.waiting.refused(key),
+                Err(why) => {
+                    if rq.not_sent(key, why.as_deref().unwrap_or_default()) {
+                        *why = None;
+                    }
+                }
             })
             .ok();
             cx.update(|cx| {
@@ -531,6 +611,7 @@ impl Requests {
     /// What shows of the open request `iid` made again: the host's last answer with the changes still waiting on
     /// it; where its discussions and pending comments went.
     pub(crate) fn show_waiting(&mut self, iid: u64, me: Me) -> Option<Moved> {
+        self.read_unsent();
         if self.current != Some(iid) {
             return None;
         }
@@ -708,6 +789,7 @@ mod tests {
         let (mut t, mut d) = (Vec::new(), vec![draft(20), draft(21)]);
         let mut a = Some(Approvals {
             by: vec!["Ann".into()],
+            at: Vec::new(),
             required: 2,
             left: 1,
             mine: false,

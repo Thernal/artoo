@@ -325,7 +325,8 @@ const ICONS: &[(&str, &str)] = &[
     (
         "alert",
         lucide!(
-            r#"<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>"#
+            r#"<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/>"#
+            r#"<path d="M12 9v4"/><path d="M12 17h.01"/>"#
         ),
     ),
     // The composer's markdown helpers, and T that holds them when its box is narrow (#129).

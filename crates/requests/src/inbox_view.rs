@@ -1513,9 +1513,20 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
                     // Sent from here or the diff: faded until the host answers; the read after it is the Inbox's
                     // next look (#139).
                     let waits = waiting.note(n.iid, u64::MAX, note.id);
+                    // One the host did not take says so under its words (Design round 96, R1).
+                    let unsent = waiting.unsent(note.id).map(|why| {
+                        let (bin, again, iid, note) = (on.clone(), on.clone(), n.iid, note.id);
+                        crate::unsent::band(
+                            note,
+                            why,
+                            None,
+                            Rc::new(move |cx| bin(InboxEvent::DropUnsent { iid, note }, cx)),
+                            Rc::new(move |cx| again(InboxEvent::SendAgain { iid, note }, cx)),
+                        )
+                    });
                     // The note it is about lit, its edge in the accent (Design round 73 A2).
                     let lit = n.note == Some(note.id);
-                    let when = waits.map_or_else(
+                    let when = waits.or(unsent.as_ref().map(|_| "")).map_or_else(
                         // Changed after it was written (#199).
                         || match note.edited {
                             true => format!("{} · edited", format::short_ago(note.created)),
@@ -1594,7 +1605,8 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
                                     None,
                                     Some(selecting.clone()),
                                     cx,
-                                ))),
+                                )))
+                                .children(unsent),
                         )
                         .when(waits.is_some(), |s| s.opacity(FADED))
                         .when(lit, |s| {

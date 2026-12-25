@@ -13,8 +13,9 @@ use artoo_ui_kit::discussion::{self, Kind, Source, icon_button};
 use artoo_ui_kit::format;
 use artoo_ui_kit::hover::{self, CutInTip, Hover};
 use artoo_ui_kit::markdown;
-use artoo_ui_kit::{ROW_RADIUS, keys, px, theme, words};
+use artoo_ui_kit::{keys, px, theme, words};
 use gpui::{AnyElement, App, ClickEvent, Entity, SharedString, div, prelude::*};
+use std::rc::Rc;
 
 use crate::cards::{EDGE, Folded, NEXT};
 pub use artoo_requests_api::{DraftEvent, DraftLook, OnDraft, OnThread, ThreadEvent, ThreadLook};
@@ -50,8 +51,9 @@ pub fn render_thread(
     } = look;
     // On its way to the host: faded, and nothing to act on until it has an id (#139).
     let waits = rq.thread_waits(&t.id);
-    let sending = is_temp_thread(&t.id);
-    let can_act = look.target && !sending;
+    let temp = is_temp_thread(&t.id);
+    let sending = temp && t.notes.iter().all(|n| rq.unsent(n.id).is_none());
+    let can_act = look.target && !temp;
     // What became of its line, as notes after its own (the owner, 2026-11-27).
     let history = rq.render_history(ix, look.latest, acts.clone());
     let first = &t.notes[0];
@@ -153,12 +155,20 @@ pub fn render_thread(
             let edit_box = editing
                 .take_if(|(id, _)| *id == note.id)
                 .map(|(_, edit_box)| edit_box);
+            let rewriting = edit_box.is_some();
             let own = rq.login.as_deref() == Some(note.login.as_str());
             // Waiting on the host: faded, its time saying what for; a new one takes no actions.
             let (time, note_waits) = rq.note_time(note.id, note.created);
             // Changed after it was written: `20 min ago · edited` (#199).
             let time = if note.edited && !note_waits {
                 format!("{time} · edited")
+            } else {
+                time
+            };
+            let unsent = rq.unsent(note.id);
+            // One not sent says so under its words, not at its head.
+            let time = if unsent.is_some() {
+                String::new()
             } else {
                 time
             };
@@ -203,6 +213,20 @@ pub fn render_thread(
                                 ),
                             })
                             .children(pills)
+                            .children(unsent.filter(|_| !rewriting).map(|why| {
+                                let press = |event: fn(u64) -> ThreadEvent| {
+                                    let on = on.clone();
+                                    Rc::new(move |cx: &mut App| on(event(note_id), cx))
+                                };
+                                crate::unsent::band(
+                                    note_id,
+                                    why,
+                                    Some(press(ThreadEvent::Edit)),
+                                    press(ThreadEvent::Delete),
+                                    press(ThreadEvent::Again),
+                                )
+                                .mt(px(6.))
+                            }))
                             .into_any_element()
                     };
                     match n {
@@ -212,77 +236,87 @@ pub fn render_thread(
                         _ => full(),
                     }
                 },
-                (bar.is_some() || (editable && reveal) || n == 0).then(|| {
-                    // `e` edits the last of one's notes in the discussion with the keyboard.
-                    let key = (focused && look.mine == Some(note_id)).then_some("e");
-                    let (edit, more, fold) = (on.clone(), on.clone(), on.clone());
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .children(
-                            (n == 0)
-                                .then(|| folded.shut(format!("thread-facts-{ix}"), facts()))
-                                .flatten(),
-                        )
-                        .children(bar)
-                        .children((editable && reveal).then(|| {
-                            icon_button(
-                                ("edit-note", note_id as usize),
-                                "pencil",
-                                "Edit",
-                                key,
-                                None,
-                                Kind::Quiet,
-                                tight,
+                // While its delete asks, the row holds the question and its two answers alone (Design round 95, C2).
+                if editable && look.confirm == Some(note_id) {
+                    Some(delete_button(note_id, true, on.clone()))
+                } else {
+                    (bar.is_some() || (editable && reveal) || n == 0).then(|| {
+                        // `e` edits the last of one's notes in the discussion with the keyboard.
+                        let key = (focused && look.mine == Some(note_id)).then_some("e");
+                        let (edit, more, fold) = (on.clone(), on.clone(), on.clone());
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .children(
+                                (n == 0)
+                                    .then(|| folded.shut(format!("thread-facts-{ix}"), facts()))
+                                    .flatten(),
                             )
-                            .h(px(22.))
-                            .px(px(6.))
-                            .on_click(move |_, _, cx| {
-                                cx.stop_propagation();
-                                edit(ThreadEvent::Edit(note_id), cx);
-                            })
-                        }))
-                        // One's own note goes from GitLab too, after a confirm (#76).
-                        .children((editable && reveal).then(|| {
-                            delete_button(note_id, look.confirm == Some(note_id), on.clone())
-                        }))
-                        // The first note holds the discussion's ⋯ (Design's note): the menu its right click opens.
-                        .children((n == 0).then(|| {
-                            artoo_ui_kit::components::icon_button(
-                                ("note-more", note_id as usize),
-                                "ellipsis",
-                                artoo_ui_kit::components::Size::Inner,
+                            .children(bar)
+                            .children((editable && reveal).then(|| {
+                                icon_button(
+                                    ("edit-note", note_id as usize),
+                                    "pencil",
+                                    "Edit",
+                                    key,
+                                    None,
+                                    Kind::Quiet,
+                                    tight,
+                                )
+                                .h(px(22.))
+                                .px(px(6.))
+                                .on_click(move |_, _, cx| {
+                                    cx.stop_propagation();
+                                    edit(ThreadEvent::Edit(note_id), cx);
+                                })
+                            }))
+                            // One's own note goes from GitLab too, after a confirm (#76).
+                            .children(
+                                (editable && reveal)
+                                    .then(|| delete_button(note_id, false, on.clone())),
                             )
-                            .tip("More")
-                            .on_click(move |e: &ClickEvent, _, cx| {
-                                cx.stop_propagation();
-                                more(
-                                    ThreadEvent::Menu {
-                                        note: note_id,
-                                        at: e.position(),
+                            // The first note holds the discussion's ⋯ (Design's note): the menu its right click opens.
+                            .children((n == 0).then(|| {
+                                artoo_ui_kit::components::icon_button(
+                                    ("note-more", note_id as usize),
+                                    "ellipsis",
+                                    artoo_ui_kit::components::Size::Inner,
+                                )
+                                .tip("More")
+                                .on_click(
+                                    move |e: &ClickEvent, _, cx| {
+                                        cx.stop_propagation();
+                                        more(
+                                            ThreadEvent::Menu {
+                                                note: note_id,
+                                                at: e.position(),
+                                            },
+                                            cx,
+                                        );
                                     },
-                                    cx,
-                                );
-                            })
-                        }))
-                        // The chevron that folds it, in one place folded or open.
-                        .children((n == 0).then(|| {
-                            crate::cards::fold_button(
-                                ("thread-fold", ix),
-                                open,
-                                focused.then_some("O"),
-                            )
-                            .on_click(move |e: &ClickEvent, _, cx| {
-                                cx.stop_propagation();
-                                // A double click turns it once, as one click does.
-                                if e.click_count() < 2 {
-                                    fold(ThreadEvent::Fold(!open), cx);
-                                }
-                            })
-                        }))
-                        .into_any_element()
-                }),
+                                )
+                            }))
+                            // The chevron that folds it, in one place folded or open.
+                            .children((n == 0).then(|| {
+                                crate::cards::fold_button(
+                                    ("thread-fold", ix),
+                                    open,
+                                    focused.then_some("O"),
+                                )
+                                .on_click(
+                                    move |e: &ClickEvent, _, cx| {
+                                        cx.stop_propagation();
+                                        // A double click turns it once, as one click does.
+                                        if e.click_count() < 2 {
+                                            fold(ThreadEvent::Fold(!open), cx);
+                                        }
+                                    },
+                                )
+                            }))
+                            .into_any_element()
+                    })
+                },
                 (!own).then(|| ((look.card)(&note.author, &note.login), note.created)),
             );
             // Hovering a note shows its reaction bar; a right click, its menu.
@@ -293,6 +327,12 @@ pub fn render_thread(
                 .pl(px(GUTTER))
                 .when(n > 0, |s| s.pt(px(NEXT)))
                 .when(note_waits && !sending, |s| s.opacity(FADED))
+                // Asked whether to delete it: the whole row in the danger's tint, across the card.
+                .when(editable && look.confirm == Some(note_id), |s| {
+                    s.mx(px(-PAD))
+                        .px(px(PAD))
+                        .bg(theme::tint(theme::T::Danger, 8))
+                })
                 .child(note_el.pb(px(EDGE)))
                 .on_mouse_down(
                     gpui::MouseButton::Right,
@@ -457,38 +497,30 @@ fn delete_button(note: u64, asking: bool, on: OnThread) -> AnyElement {
                 .child(words::say("Delete on GitLab?").into_owned()),
         )
         .child(
-            icon_button(
+            components::button_with(
                 ("delete-note-yes", note as usize),
-                "trash",
+                components::Kind::Destroys,
+                Size::Row,
+                None,
                 "Delete",
-                None,
-                None,
-                Kind::Danger,
-                false,
             )
-            .h(px(22.))
-            .px(px(6.))
             .on_click(move |_, _, cx| {
                 cx.stop_propagation();
                 yes(ThreadEvent::Delete(note), cx);
             }),
         )
         .child(
-            div()
-                .id(("delete-note-no", note as usize))
-                .px(px(6.))
-                .h(px(22.))
-                .flex()
-                .items_center()
-                .rounded(px(ROW_RADIUS))
-                .text_color(theme::muted())
-                .cursor_pointer()
-                .hover(|s| s.bg(theme::hover()))
-                .child("Cancel")
-                .on_click(move |_, _, cx| {
-                    cx.stop_propagation();
-                    no(ThreadEvent::KeepNote, cx);
-                }),
+            components::button_with(
+                ("delete-note-no", note as usize),
+                components::Kind::Outlined,
+                Size::Row,
+                None,
+                "Cancel",
+            )
+            .on_click(move |_, _, cx| {
+                cx.stop_propagation();
+                no(ThreadEvent::KeepNote, cx);
+            }),
         )
         .into_any_element()
 }
@@ -506,10 +538,12 @@ pub fn render_draft(
         return div().into_any_element();
     };
     let id = d.id;
+    let (redo, bin, again) = (on.clone(), on.clone(), on.clone());
     let (delete, raw, edit, send) = (on.clone(), on.clone(), on.clone(), on);
     let editing = look.edit.is_some();
     // Waiting on the host: faded, saying what for, nothing to act on (#139).
     let waits = rq.draft_waits(id);
+    let unsent = rq.unsent(id).filter(|_| !editing);
     let acts = waits.is_none() && !is_temp(id) && !editing;
     let one = look.one;
     // GitHub publishes a pending comment only with its review: there it says so (#138).
@@ -590,7 +624,16 @@ pub fn render_draft(
                         None,
                         None,
                     )))
-                }),
+                })
+                .children(unsent.map(|why| {
+                    div().px(px(10.)).pb(px(8.)).child(crate::unsent::band(
+                        id,
+                        why,
+                        Some(Rc::new(move |cx| redo(DraftEvent::Edit, cx))),
+                        Rc::new(move |cx| bin(DraftEvent::Delete, cx)),
+                        Rc::new(move |cx| again(DraftEvent::Again, cx)),
+                    ))
+                })),
         )
         .into_any_element()
 }

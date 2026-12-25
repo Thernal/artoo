@@ -290,6 +290,12 @@ pub trait Reviews: Send + Sync {
     /// Takes one's approval of request `iid` back.
     fn unapprove(&self, iid: u64) -> Result<()>;
 
+    /// Asks `login`, who reviewed request `iid` before, to review it again.
+    fn ask_again(&self, iid: u64, login: &str) -> Result<()> {
+        let _ = (iid, login);
+        anyhow::bail!("This host cannot ask for a review again from here")
+    }
+
     /// A comment on request `iid` as a whole (a review's summary).
     fn comment(&self, iid: u64, body: &str) -> Result<()>;
 

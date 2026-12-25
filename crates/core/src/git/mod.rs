@@ -182,6 +182,8 @@ pub struct BranchRef {
     pub refname: String,
     pub kind: RefKind,
     pub tip: Oid,
+    /// Its last commit's time, seconds since the epoch; 0 where it could not be read.
+    pub time: i64,
     pub is_head: bool,
 }
 
@@ -658,6 +660,11 @@ impl Repo {
         out
     }
 
+    /// Commit `id`'s time; 0 where it cannot be read.
+    fn time_of(&self, id: Oid) -> i64 {
+        (self.inner.find_commit(id)).map_or(0, |c| c.time().seconds())
+    }
+
     /// Local branches first, the checked-out one at the top; remote-tracking refs after them.
     pub fn branches(&self) -> Result<Vec<BranchRef>> {
         let mut out = Vec::new();
@@ -676,6 +683,7 @@ impl Repo {
                     BranchType::Remote => RefKind::Remote,
                 },
                 tip,
+                time: self.time_of(tip),
                 is_head: branch.is_head(),
             });
         }
@@ -689,6 +697,7 @@ impl Repo {
                 refname: refname.to_owned(),
                 kind: RefKind::Request,
                 tip,
+                time: self.time_of(tip),
                 is_head: false,
             });
         }

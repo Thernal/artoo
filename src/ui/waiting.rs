@@ -117,6 +117,11 @@ impl Workspace {
         self.requests_api().is_some_and(|r| r.is_temp(id))
     }
 
+    /// Comment `id` is one the host did not take: written again and let go where it is.
+    pub(super) fn is_unsent(&self, id: u64, cx: &App) -> bool {
+        (self.requests_api()).is_some_and(|r| r.is_unsent(id, cx))
+    }
+
     /// An id given to a discussion not on the host yet: it has no id to reply to.
     pub(super) fn is_temp_thread(&self, id: &str) -> bool {
         self.requests_api().is_some_and(|r| r.is_temp_thread(id))

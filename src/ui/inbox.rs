@@ -842,6 +842,21 @@ impl Workspace {
             InboxEvent::OpenPart(id) => self.open_inbox_part(id, cx),
             InboxEvent::DonePart(id) => self.done_part(id, cx),
             InboxEvent::Reply => self.reply_in_inbox(cx),
+            InboxEvent::SendAgain { iid, note } => self.send_change(
+                iid,
+                artoo_requests_api::Change::Again(note),
+                Self::say_refused,
+                cx,
+            ),
+            InboxEvent::DropUnsent { iid, note } => {
+                let thread = String::new();
+                self.send_change(
+                    iid,
+                    artoo_requests_api::Change::Delete { thread, note },
+                    Self::say_refused,
+                    cx,
+                )
+            }
             InboxEvent::Resolve { iid, id, resolved } => self.inbox_resolve(iid, id, resolved, cx),
             InboxEvent::Menu { iid, at } => self.request_context(iid, at, cx),
             InboxEvent::OnWeb(iid) => self.open_request_or_browser(iid, true, cx),

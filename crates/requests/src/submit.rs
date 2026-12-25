@@ -9,13 +9,15 @@ use crate::requests::{Act, Acts, Requests};
 use crate::waiting::{Op, is_temp};
 use artoo_hosts_api::{Host, Verdict};
 use artoo_ui_kit::complete::{list_key, render_list};
+use artoo_ui_kit::components::{self, Kind, Size};
 use artoo_ui_kit::format::plural;
-use artoo_ui_kit::hover::{self, Tip};
+use artoo_ui_kit::hover;
+use artoo_ui_kit::hover::Hover;
 use artoo_ui_kit::input::Area;
 use artoo_ui_kit::input::{self, Edit};
-use artoo_ui_kit::keys::{self, On};
+use artoo_ui_kit::keys;
 use artoo_ui_kit::{ROW_RADIUS, px, theme, words};
-use gpui::{ClickEvent, Context, FontWeight, KeyDownEvent, div, prelude::*};
+use gpui::{ClickEvent, Context, KeyDownEvent, div, prelude::*};
 use std::sync::Arc;
 
 const VERDICTS: [Verdict; 3] = [Verdict::Comment, Verdict::Approve, Verdict::RequestChanges];
@@ -28,9 +30,10 @@ fn label(v: Verdict) -> &'static str {
     }
 }
 
+/// What it does, beside the choice; a comment does nothing more.
 fn hint(v: Verdict) -> &'static str {
     match v {
-        Verdict::Comment => "no verdict",
+        Verdict::Comment => "",
         Verdict::Approve => "approves",
         Verdict::RequestChanges => "blocks merging",
     }
@@ -437,52 +440,16 @@ impl Requests {
             .flex()
             .items_center()
             .gap_2()
+            .child(div().flex_1())
             .child(
-                div()
-                    .flex_1()
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .text_size(px(11.))
-                    .text_color(theme::faint())
-                    .child(keys::caps("⇥", On::Plain))
-                    .child("verdict"),
-            )
-            .child(
-                div()
-                    .id("submit-cancel")
-                    .px_2()
-                    .h(px(28.))
-                    .flex()
-                    .items_center()
-                    .rounded(px(ROW_RADIUS))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(theme::hover()))
-                    .child("Cancel")
-                    .tooltip_show_delay(hover::LONG)
-                    .tooltip(|_, cx| cx.new(|_| Tip("esc")).into())
+                components::button_with("submit-cancel", Kind::Outlined, Size::Row, None, "Cancel")
+                    .tip("esc")
                     .on_click(cx.listener(|rq, _: &ClickEvent, _, cx| rq.close_submit(cx))),
             )
+            // Its colour is the primary's whatever was chosen: the choice above says it (Design round 95, C1).
             .child(
-                div()
-                    .id("submit-go")
-                    .h(px(28.))
-                    .px(px(10.))
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .rounded(px(ROW_RADIUS))
-                    .bg(match s.verdict {
-                        Verdict::Approve => theme::added(),
-                        Verdict::RequestChanges => theme::removed(),
-                        Verdict::Comment => theme::warning(),
-                    })
-                    .text_color(theme::base())
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .cursor_pointer()
-                    .hover(|s| s.opacity(0.85))
-                    .child(go)
-                    .child(keys::caps("⌘↵", On::Filled))
+                components::button_with("submit-go", Kind::Primary, Size::Row, None, go)
+                    .tip(keys::text("⌘↵").into_owned())
                     .on_click(move |_: &ClickEvent, _, cx| acts(Act::RunSubmit, cx)),
             );
         Some((body, foot))

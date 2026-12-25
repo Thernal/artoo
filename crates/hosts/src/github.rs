@@ -217,6 +217,42 @@ fn send(remote: &WebRemote, url: &str, method: &str, body: Option<&Value>) -> Re
     }
 }
 
+/// What `endpoint` of the repository answers as text (a job's log).
+pub(crate) fn read_text(remote: &WebRemote, endpoint: &str) -> Result<String> {
+    let (base, _, repo) = api(remote)?;
+    let (token, _) = token_source(remote, true)
+        .ok_or_else(|| anyhow!("no GitHub token — add one in Settings"))?;
+    // `Authorization` does not go on to the storage a log is kept in.
+    let request = http::Request::get(format!("{base}/repos/{repo}/{endpoint}"))
+        .header("Authorization", format!("Bearer {token}"))
+        .header("X-GitHub-Api-Version", "2022-11-28")
+        .header("User-Agent", "Artoo")
+        .follow()
+        .max_filesize(crate::runs::LOG_BYTES);
+    let answer = http::send(&request)?;
+    match answer.status {
+        _ if answer.ok() => Ok(answer.text().to_string()),
+        401 => bail!(REFUSED),
+        403 => bail!("GitHub refused the log of this job"),
+        404 | 410 => bail!("GitHub has no log of this job"),
+        other => bail!("GitHub answered {other}"),
+    }
+}
+
+/// Asks `login`, who reviewed pull request `number` before, to review it again.
+pub fn ask_again(remote: &WebRemote, number: u64, login: &str) -> Result<()> {
+    if crate::fixture::record(format!("ask again {number} {login}"))? {
+        return Ok(());
+    }
+    rest(
+        remote,
+        "POST",
+        &format!("pulls/{number}/requested_reviewers"),
+        Some(&json!({ "reviewers": [login] })),
+    )?;
+    Ok(())
+}
+
 /// `send` with `token`.
 fn send_with(token: &str, url: &str, method: &str, body: Option<&Value>) -> Result<Value> {
     let mut request = http::Request::get(url)
@@ -699,6 +735,9 @@ pub fn edit_request(remote: &WebRemote, number: u64, edits: &Edits) -> Result<Op
     }
     if let Some(description) = &edits.description {
         body.insert("body".to_owned(), json!(description));
+    }
+    if edits.reopen {
+        body.insert("state".to_owned(), json!("open"));
     }
     if !body.is_empty() {
         let body = Value::Object(body);
@@ -1203,6 +1242,7 @@ pub fn parse_approvals(data: &Value) -> Approvals {
         .collect();
     Approvals {
         by: approved.iter().map(|r| who(&r["author"])).collect(),
+        at: approved.iter().map(|r| epoch(&r["submittedAt"])).collect(),
         required: 0,
         left: 0,
         mine: approved

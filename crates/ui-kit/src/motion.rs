@@ -326,6 +326,24 @@ pub fn play<E: IntoElement + 'static>(
         .into_any_element()
 }
 
+/// `glyph` turning, a second a turn, while something goes on; still where motion is reduced (`cx.reduce_motion()`).
+pub fn turning(id: impl Into<ElementId>, glyph: gpui::Svg, still: bool) -> AnyElement {
+    if still {
+        return glyph.into_any_element();
+    }
+    glyph
+        .with_animation(
+            id,
+            Animation::new(Duration::from_secs(1)).repeat(),
+            |glyph, t| {
+                glyph.with_transformation(gpui::Transformation::rotate(gpui::radians(
+                    t * std::f32::consts::TAU,
+                )))
+            },
+        )
+        .into_any_element()
+}
+
 /// How a held motion goes.
 #[derive(Clone, Copy)]
 enum Way {

@@ -287,7 +287,7 @@ impl Workspace {
             // One's pending comment, before the review is sent (#200).
             Change::Draft(id) => {
                 let Some(d) = (self.request_drafts(cx).iter())
-                    .find(|d| d.id == id && !self.is_temp(id))
+                    .find(|d| d.id == id && (!self.is_temp(id) || self.is_unsent(id, cx)))
                     .cloned()
                 else {
                     return;
@@ -303,7 +303,9 @@ impl Workspace {
                 let Some(t) = self.request_thread(thread, cx) else {
                     return;
                 };
-                let Some(n) = t.notes.iter().find(|n| n.id == note && !self.is_temp(n.id)) else {
+                let Some(n) = (t.notes.iter())
+                    .find(|n| n.id == note && (!self.is_temp(n.id) || self.is_unsent(note, cx)))
+                else {
                     return;
                 };
                 self.thread_at = Some(thread);

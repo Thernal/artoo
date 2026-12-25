@@ -1232,6 +1232,7 @@ impl Requests {
             go,
             nothing,
             blocked: n.posting,
+            exists: n.existing.is_some(),
             changes: n.changes,
             source: n.source.clone(),
         })
@@ -1515,6 +1516,115 @@ impl Requests {
         .detach();
     }
 
+    /// The pair has a request already: it in the form's place, Open and another branch (Design round 95, R6).
+    fn render_existing(
+        &self,
+        iid: u64,
+        branches: gpui::Div,
+        acts: Acts,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let open = move |cx: &mut gpui::App| acts(Act::CreateGo, cx);
+        let press = open.clone();
+        let row = self.find(iid).map(|m| {
+            let small = || {
+                div()
+                    .flex_none()
+                    .text_size(px(tokens::FONT_SIZE_SMALL))
+                    .text_color(theme::muted())
+            };
+            components::list_item(div().id("create-has"), true)
+                .cursor_pointer()
+                .flex()
+                .flex_col()
+                .gap(px(3.))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(
+                            div()
+                                .flex_none()
+                                .text_color(theme::text())
+                                .child(words::number(iid)),
+                        )
+                        .child(
+                            hover::cut(
+                                "create-has-title",
+                                artoo_core::emoji::shown(&m.title).to_string(),
+                            )
+                            .flex_1()
+                            .text_color(theme::text()),
+                        )
+                        .child(small().child(artoo_ui_kit::format::short_ago(m.updated))),
+                )
+                .child(small().child(m.author.clone()))
+                .on_click(move |_: &ClickEvent, _, cx| press(cx))
+        });
+        div()
+            .id("create-page")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .px(px(40.))
+            .pt(px(28.))
+            .child(branches)
+            .child(
+                div()
+                    .mt(px(20.))
+                    .max_w(px(620.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(12.))
+                    .text_size(px(13.))
+                    .child(
+                        div()
+                            .text_size(px(tokens::FONT_SIZE_LEAD))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(theme::text())
+                            .child(words::say("This branch has a merge request").into_owned()),
+                    )
+                    .children(row)
+                    .child(
+                        div()
+                            .flex()
+                            .gap(px(8.))
+                            .child(
+                                components::button_with(
+                                    "create-open",
+                                    components::Kind::Primary,
+                                    Size::Row,
+                                    None,
+                                    &format!("Open {}", words::number(iid)),
+                                )
+                                .tip(keys::text("⌘↵").into_owned())
+                                .on_click(move |_: &ClickEvent, _, cx| open(cx)),
+                            )
+                            .child(
+                                components::button_with(
+                                    "create-another",
+                                    components::Kind::Outlined,
+                                    Size::Row,
+                                    None,
+                                    "Choose another branch",
+                                )
+                                .on_click(cx.listener(
+                                    |this: &mut Self, _: &ClickEvent, _, cx| {
+                                        if let Some(n) = this.creating.as_mut() {
+                                            n.menu = None;
+                                            n.focus = Focus::Source;
+                                            n.target_at = 0;
+                                            n.reset_field();
+                                            cx.notify();
+                                        }
+                                    },
+                                )),
+                            ),
+                    ),
+            )
+    }
+
     /// From's (`source`) or Into's list while it has the keyboard (round 87, E1), floating from its chip: a filter, then
     /// the branches on origin and those only here under their heads, each saying at its end how it takes the source in.
     fn render_branch_list(
@@ -1658,7 +1768,9 @@ impl Requests {
         let side_menu = self.render_side_menu(n, typing, cx);
         // From's and Into's lists, each under its field while it has the keyboard (#159).
         let source_list = self.render_branch_list(n, true, typing, look.branches, acts.clone(), cx);
-        let target_list = self.render_branch_list(n, false, typing, look.branches, acts, cx);
+        let target_list =
+            self.render_branch_list(n, false, typing, look.branches, acts.clone(), cx);
+        let open_acts = acts;
         let completion = (n.focus == Focus::Description && !n.preview)
             .then(|| self.completion(&n.description, n.area.caret(&n.description), n.closed))
             .flatten()
@@ -1754,6 +1866,9 @@ impl Requests {
                     .children(target_list),
             )
             .child(self.render_merge_state(n));
+        if let Some(iid) = n.existing {
+            return Some(self.render_existing(iid, branches, open_acts, cx));
+        }
         let untitled = n.error.as_deref() == Some(NO_TITLE);
         let title = div()
             .id("create-title")
@@ -1777,25 +1892,6 @@ impl Requests {
                 },
             )
             .on_click(focus_on(Focus::Title));
-        // Under the title, a line: the request this pair already has. That Create pushes first is its own name's to say
-        // (the owner, 2026-12-20).
-        let note = n.existing.map(|iid| {
-            let said = format!(
-                "{} already exists for {} → {}. ⌘↵ opens it.",
-                words::number(iid),
-                n.source,
-                n.target
-            );
-            div()
-                .flex()
-                .items_center()
-                .gap(px(7.))
-                .text_size(px(tokens::FONT_SIZE_SMALL))
-                .text_color(theme::faint())
-                .child(icons::icon("pull-request").flex_none().size(px(13.)))
-                .child(keys::text(&said).into_owned())
-        });
-
         // The description's editor: Write | Preview and the template at its head, the field, the helpers at its foot.
         let set_preview = |preview: bool| {
             cx.listener(move |this: &mut Self, _: &ClickEvent, _, cx| {
@@ -2370,8 +2466,7 @@ impl Requests {
                             .child(branches)
                             .child(title)
                             // Its own mistake right under it (Design round 95); the host's stays under the form.
-                            .children(untitled.then(|| components::mistake(NO_TITLE)))
-                            .children(note),
+                            .children(untitled.then(|| components::mistake(NO_TITLE))),
                     )
                     .child(editor)
                     .children(n.error.clone().filter(|_| !untitled).map(|e| {
@@ -2836,6 +2931,7 @@ mod tests {
             refname: String::new(),
             kind,
             tip: at(tip),
+            time: 0,
             is_head: false,
         };
         let list = [

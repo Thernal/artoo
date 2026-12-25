@@ -277,16 +277,19 @@ struct Card {
 impl Requests {
     /// The section: its head with the count of cards, the cards, the resolved ones as a line that opens the
     /// window, `composer` last.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn overview_discussions(
         &self,
         window: Opener,
         show: Acts,
+        here: bool,
         composer: Option<AnyElement>,
         mut reply: Option<(usize, AnyElement)>,
         base: Option<&str>,
         cx: &App,
     ) -> AnyElement {
         let resolved = self.threads.iter().filter(|t| t.resolved).count();
+        let to_agent = show.clone();
         let pending: Vec<&Draft> = (self.drafts.iter())
             .filter(|d| d.reply_to.is_none())
             .collect();
@@ -428,7 +431,21 @@ impl Requests {
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(theme::faint())
                             .child(count.to_string()),
-                    ),
+                    )
+                    // Every open one to an agent at once (Design round 96, W3).
+                    .children((here && !open_shown.is_empty()).then(|| {
+                        let show = to_agent;
+                        let label = format!("Send {} to your agent", open_shown.len() + new.len());
+                        artoo_ui_kit::components::button_with(
+                            "discussions-to-agent",
+                            artoo_ui_kit::components::Kind::Outlined,
+                            artoo_ui_kit::components::Size::Row,
+                            Some("bot"),
+                            &label,
+                        )
+                        .ml_auto()
+                        .on_click(move |_: &ClickEvent, _, cx| show(Act::DiscussionsToAgent, cx))
+                    })),
             )
             .when(count == 0 && resolved == 0, |s| {
                 s.child(

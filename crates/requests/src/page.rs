@@ -46,6 +46,10 @@ pub struct OverviewLook {
     pub discussions: Rc<dyn Fn(&mut App)>,
     /// What a click on a discussion on a line of the diff asks the tab (#242).
     pub show: crate::requests::Acts,
+    /// The editor files open in, by its name.
+    pub editor: Option<&'static str>,
+    /// The request's branch is on this Mac: its open discussions can go to an agent.
+    pub here: bool,
 }
 
 /// Overview's facts the tab keeps: the commits, how far your review is, the versions.
@@ -152,6 +156,7 @@ impl Requests {
             false => self.overview_discussions(
                 look.discussions.clone(),
                 look.show.clone(),
+                look.here && m.state == MrState::Opened,
                 end,
                 reply,
                 look.base.as_deref(),
@@ -169,7 +174,7 @@ impl Requests {
             true => (props, None),
             false => (None, props),
         };
-        let head = self.overview_head(m, title, edit, &look.facts);
+        let head = self.overview_head(m, title, edit, &look.facts, look.editor, &look.show);
         // The description bare, at the reading size, its pencil at its corner while it is yours to edit: under the
         // pointer a box round it and the pencil lit.
         let edits = can_edit && !editing && !loading;
@@ -254,7 +259,15 @@ impl Requests {
 
     /// Overview's head (Design round 86): the title; whose it is, how many commits, from where into what; then its
     /// facts as pills — its state, the approvals, the files you viewed, the version.
-    fn overview_head(&self, m: &Mr, title: Title, edit: Option<Acts>, facts: &Facts) -> Div {
+    fn overview_head(
+        &self,
+        m: &Mr,
+        title: Title,
+        edit: Option<Acts>,
+        facts: &Facts,
+        editor: Option<&str>,
+        acts: &Acts,
+    ) -> Div {
         let mine = self.login.as_deref().is_some_and(|me| me == m.author_login);
         let author = if mine { "You" } else { m.author.as_str() };
         let commits = self.size_of(m.iid).map_or(facts.commits, |size| size.3);
@@ -309,7 +322,8 @@ impl Requests {
             .flex_wrap()
             .items_center()
             .gap(px(6.))
-            .child(state_pill(m, edit.clone()));
+            .child(state_pill(m, edit.clone()))
+            .children(self.clash_pill(m, editor, acts));
         if let Some(a) = &self.approvals {
             let words = if a.required > 0 {
                 let done = a.required - a.left.min(a.required);
@@ -425,6 +439,16 @@ impl Requests {
             .collect()
     }
 
+    /// The version `name` approved and the newest, when a newer one came after it.
+    fn approved_version(&self, name: &str) -> Option<(usize, usize)> {
+        let approvals = self.approvals.as_ref()?;
+        let at = approvals.by.iter().position(|n| n == name)?;
+        let at = approvals.at.get(at).copied().filter(|at| *at > 0)?;
+        let (_, versions) =
+            (self.versions.as_ref()).filter(|(iid, _)| self.current == Some(*iid))?;
+        older_version(at, versions)
+    }
+
     /// Overview's facts (Design round 86): who reviews and where each stands, the pipeline in a line, the labels, the
     /// milestone and the size, each a section under a small head. `beside`: a column 300 px wide behind a rule at the
     /// page's right; else a band under the head, its sections side by side.
@@ -489,6 +513,31 @@ impl Requests {
                             _ => ("Waiting", theme::muted()),
                         };
                         let mine = me.is_some() && r.login.as_deref() == me;
+                        // An approval of a version since replaced says which, and asks again (Design round 96, W4).
+                        let old = (r.said == "approved" && m.state == MrState::Opened)
+                            .then(|| self.approved_version(&r.name))
+                            .flatten();
+                        let (word, color) = match old {
+                            Some((at, _)) => (format!("Approved v{at}"), theme::muted()),
+                            None => (word.to_owned(), color),
+                        };
+                        let again = old.filter(|_| !mine).and_then(|(_, latest)| {
+                            let login = r.login.clone().or_else(|| self.login_of(&r.name))?;
+                            let show = show.clone();
+                            Some(
+                                artoo_ui_kit::components::icon_button(
+                                    ("ask-again", ix),
+                                    "refresh",
+                                    artoo_ui_kit::components::Size::Inner,
+                                )
+                                .tip(format!("Ask to review v{latest}"))
+                                .on_click(
+                                    move |_: &ClickEvent, _, cx| {
+                                        show(Act::AskAgain(login.clone()), cx)
+                                    },
+                                ),
+                            )
+                        });
                         line()
                             .child(discussion::avatar(&r.name, mine, 18.))
                             .child(hover::cut(("overview-reviewer", ix), r.name.clone()).min_w_0())
@@ -498,7 +547,8 @@ impl Requests {
                                     .children((r.said == "approved").then(|| {
                                         icons::icon("check").size(px(13.)).text_color(color)
                                     }))
-                                    .child(word),
+                                    .child(word)
+                                    .children(again),
                             )
                     }),
                 ),
@@ -668,6 +718,15 @@ impl Requests {
         }
         Some(lines.join("\n"))
     }
+}
+
+/// The number of the version `at` fell on and the newest's, when they are not one.
+fn older_version(at: i64, versions: &[artoo_core::git::Version]) -> Option<(usize, usize)> {
+    let latest = versions.last()?.number;
+    let on = (versions.iter().rev().find(|v| v.time <= at))
+        .or(versions.first())?
+        .number;
+    (on < latest).then_some((on, latest))
 }
 
 /// The request's state, always the first of the head's pills (Design round 86), in its own colour (`state::mark`);

@@ -83,6 +83,11 @@ impl Requests {
             let tip: SharedString = words::say(&lines.join("\n")).into_owned().into();
             // Approve while you may is the filled primary button with its key (round 41, P1), short without it
             // (#187); the other stands stay the quiet chip.
+            if self.merges_now() && (a.mine || a.can) {
+                let label = if a.mine { "Approved" } else { "Approve" };
+                return artoo_ui_kit::components::off(bar_button("approval", label, "", !a.mine))
+                    .into_any_element();
+            }
             if a.can && !a.mine {
                 return bar_button("approval", "Approve", if compact { "" } else { "a" }, true)
                     .when(waits, |s| s.opacity(FADED))
@@ -132,17 +137,35 @@ impl Requests {
 
     /// Merge in the request's bar, as it stands; none while the host has not said. `compact` in a
     /// narrow window; `github` names the host.
-    pub fn render_merge_control(&self, github: bool, acts: Acts) -> Option<AnyElement> {
+    pub fn render_merge_control(
+        &self,
+        github: bool,
+        still: bool,
+        acts: Acts,
+    ) -> Option<AnyElement> {
         // Merging and merged stand in the button's own box.
         let sending =
             (self.merging.as_ref()).is_some_and(|c| c.busy && Some(c.iid) == self.current);
         if sending || self.merge_busy == Some(MERGING) {
+            // Its own green, turning (Design round 95, R4).
             return Some(
-                bar_button("bar-merge", MERGING, "", true)
-                    .min_w(px(MERGE_BOX))
-                    .justify_center()
-                    .cursor_default()
-                    .into_any_element(),
+                artoo_ui_kit::components::button(
+                    "bar-merge",
+                    artoo_ui_kit::components::Kind::Go,
+                    artoo_ui_kit::components::Size::Bar,
+                )
+                .min_w(px(MERGE_BOX))
+                .justify_center()
+                .cursor_default()
+                .child(artoo_ui_kit::motion::turning(
+                    "bar-merge-turns",
+                    icons::icon("loader")
+                        .size(px(14.))
+                        .text_color(artoo_ui_kit::components::Kind::Go.ink()),
+                    still,
+                ))
+                .child(MERGING.trim_end_matches('…'))
+                .into_any_element(),
             );
         }
         if self.merged_on_page() {
@@ -276,12 +299,23 @@ impl Requests {
                         .on_click(move |_: &ClickEvent, _, cx| acts(Act::CancelAutoMerge, cx)),
                 )
                 .into_any_element(),
-            Stand::Ready => merge_split(true, None, acts).into_any_element(),
+            // The branch moved on since it was read: not green until what came is seen.
+            Stand::Ready => {
+                let moved = (self.merging.as_ref())
+                    .is_some_and(|c| c.moved && Some(c.iid) == self.current);
+                merge_split(!moved, None, acts).into_any_element()
+            }
         })
     }
 }
 
 impl Requests {
+    /// The request open is being merged: what else its bar does waits (Design round 95, R4).
+    pub fn merges_now(&self) -> bool {
+        self.merge_busy == Some(MERGING)
+            || (self.merging.as_ref()).is_some_and(|c| c.busy && Some(c.iid) == self.current)
+    }
+
     /// Whether the request open is a draft of yours.
     pub fn your_draft(&self) -> bool {
         let me = self.login.as_deref().unwrap_or_default();

@@ -144,6 +144,8 @@ pub enum Change {
     /// A pending comment deleted, or sent alone.
     DropDraft(u64),
     PublishDraft(u64),
+    /// Comment `0`, which the host did not take, sent again as it is.
+    Again(u64),
 }
 
 /// What follows a change sent once its host answered: `Ok`, taken; `Err(Some(why))`, refused; `Err(None)`, refused
@@ -192,6 +194,15 @@ pub struct RowLook {
 
 /// What a click in the Inbox asks the tab.
 pub enum InboxEvent {
+    /// Comment `note` on request `iid`, which the host did not take, sent again, or let go.
+    SendAgain {
+        iid: u64,
+        note: u64,
+    },
+    DropUnsent {
+        iid: u64,
+        note: u64,
+    },
     /// A filter chosen: its first row is selected.
     Filter(InboxFilter),
     /// Every row again: the filters and the text in Filter cleared.
@@ -219,7 +230,10 @@ pub enum InboxEvent {
         resolved: bool,
     },
     /// Request `iid`'s menu, at the pointer.
-    Menu { iid: u64, at: Point<Pixels> },
+    Menu {
+        iid: u64,
+        at: Point<Pixels>,
+    },
     /// Request `iid` ⌘/Ctrl-clicked: its page on the host, in the browser.
     OnWeb(u64),
     /// Request `iid` opened from Done (a notice no longer listed).
@@ -372,6 +386,26 @@ pub enum Act {
     GoFix(Fix),
     /// The card before a merge goes.
     OpenMerge,
+    /// The files that conflict with the target, listed or not (Design round 96, W2).
+    ShowConflicts(bool),
+    /// These files opened in the editor.
+    OpenFiles(Vec<String>),
+    /// Asks an agent to resolve the conflicts in these files.
+    ConflictsToAgent(Vec<String>),
+    /// The place a job's log names: its line in the changes on screen, else the file in Code.
+    LogLine {
+        path: String,
+        line: u32,
+    },
+    /// A failed job's log sent to an agent: the job, and the log's end.
+    LogToAgent {
+        job: String,
+        log: String,
+    },
+    /// The open discussions sent to an agent together (Design round 96, W3).
+    DiscussionsToAgent,
+    /// Asks the person with this username to review again (Design round 96, W4).
+    AskAgain(String),
     /// The host puts the request's commits on top of its target; without a pipeline when `true` (#245).
     Rebase(bool),
     /// Rebase's ▾: GitLab's two ways, at a window position (#245).
@@ -653,6 +687,8 @@ pub struct ThreadLook<'a> {
 /// A click on a discussion.
 #[derive(Clone, Copy)]
 pub enum ThreadEvent {
+    /// One's own note `0`, which the host did not take, sent again.
+    Again(u64),
     /// Folded (`false`) or opened from its bar.
     Fold(bool),
     /// Clicked: it takes the keyboard.
@@ -720,6 +756,8 @@ pub enum DraftEvent {
     Delete,
     /// Written again before the review is sent (#200).
     Edit,
+    /// Not taken by the host: sent again.
+    Again,
 }
 
 /// What answers a pending comment's clicks.
@@ -1076,6 +1114,8 @@ pub trait Requests {
     fn description_place(&self, number: u64, k: u32, cx: &App) -> Option<String>;
     /// Overview goes to its end, where a new discussion is written.
     fn overview_end(&self, cx: &App);
+    /// Whether the request on screen is being merged: what else its bar does waits.
+    fn merges_now(&self, cx: &App) -> bool;
     /// Whether the request on screen is your own draft: nothing of a review stands in its bar.
     fn your_draft(&self, cx: &App) -> bool;
     /// Saves `edits` to request `number` on its host, what shows of it changed once it is taken; `done` told
@@ -1103,6 +1143,8 @@ pub trait Requests {
     /// An id given to what is not on the host yet: a note or a pending comment, a discussion.
     fn is_temp(&self, id: u64) -> bool;
     fn is_temp_thread(&self, id: &str) -> bool;
+    /// Whether comment `id` is one the host did not take: written again, sent again or let go where it is.
+    fn is_unsent(&self, id: u64, cx: &App) -> bool;
 
     /// The Inbox's notifications read again in the background, and every few minutes after (`me` the name the
     /// changes waiting show by); what is new is told as an event. `refresh_notices` (the Inbox opened): the
@@ -1330,6 +1372,8 @@ pub struct CreateBar {
     pub go: String,
     /// Nothing to merge, or the request is there already: Create is not a primary button.
     pub nothing: bool,
+    /// The pair has a request already: the page offers it, the bar no Create.
+    pub exists: bool,
     /// Create cannot be pressed now.
     pub blocked: bool,
     /// The form steps aside for the pair's changes: the bar's Changes tab is lit.

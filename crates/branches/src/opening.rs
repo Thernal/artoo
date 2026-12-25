@@ -360,6 +360,7 @@ mod tests {
                 refname: "refs/heads/feature".into(),
                 kind: RefKind::Local,
                 tip: id(3),
+                time: 0,
                 is_head: false,
             }]),
             commits: vec![commit(3), commit(2), commit(1)],
@@ -477,6 +478,7 @@ mod tests {
             refname: format!("refs/x/{name}"),
             kind,
             tip: id(n),
+            time: 0,
             is_head: false,
         };
         let h = History {

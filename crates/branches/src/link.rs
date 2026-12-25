@@ -121,6 +121,7 @@ mod tests {
             refname: String::new(),
             kind,
             tip: Oid::ZERO_SHA1,
+            time: 0,
             is_head: false,
         };
         let h = History {

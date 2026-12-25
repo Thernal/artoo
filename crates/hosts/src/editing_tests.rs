@@ -88,6 +88,7 @@ fn github_takes_the_words_in_a_patch_and_the_draft_by_its_mutation() {
                 title: Some("Louder".into()),
                 description: Some("Why".into()),
                 draft: Some(false),
+                ..Default::default()
             };
             github::edit_request(&remote, 7, &edits).unwrap();
         },

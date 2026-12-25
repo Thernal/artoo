@@ -460,20 +460,29 @@ fn cherry_pick(tab: WeakEntity<Workspace>) -> Finds {
                 .unwrap_or_default(),
         };
         let list = this.branch_list(cx);
-        let remote = (list.iter())
+        let mut remote: Vec<(&str, i64)> = (list.iter())
             .filter(|b| b.kind == crate::git::RefKind::Remote)
-            .filter_map(|b| Some((b.name.split_once('/')?.1, b.tip)))
-            .filter(|(name, _)| *name != "HEAD" && *name != target);
-        crate::rank::rank(remote, ask.text, |(name, _)| name)
-            .into_iter()
+            .filter_map(|b| Some((b.name.split_once('/')?.1, b.time)))
+            .filter(|(name, _)| *name != "HEAD" && *name != target)
+            .collect();
+        // Nothing typed: the newest first (Design round 95, R5).
+        remote.sort_by_key(|(_, time)| std::cmp::Reverse(*time));
+        let found = match ask.text.trim().is_empty() {
+            true => remote,
+            false => crate::rank::rank(remote, ask.text, |(name, _)| name),
+        };
+        (found.into_iter())
             .take(30)
-            .map(|(name, tip)| {
+            .map(|(name, time)| {
                 let onto = name.to_owned();
                 let pick = doing(&picks, move |this, cx| match commit {
                     true => this.cherry_pick_commits(onto.clone(), cx),
                     false => this.cherry_pick_request(onto.clone(), cx),
                 });
-                Find::new("Branches", name.to_owned(), format::short(tip), pick)
+                let mut find =
+                    Find::new("Branches", name.to_owned(), format::when_word(time), pick);
+                find.glyph = Some("branch");
+                find
             })
             .collect()
     })

@@ -61,6 +61,8 @@ pub enum Tool {
     /// A merged request's (Design round 46, M4): a branch that undoes it, or makes it again on another.
     Revert,
     CherryPick,
+    /// A closed request's (Design round 95, R3).
+    Reopen,
     AskAgent,
     CopyLink,
     OpenHost,
@@ -71,12 +73,13 @@ pub enum Tool {
 }
 
 impl Tool {
-    const ALL: [Tool; 12] = [
+    const ALL: [Tool; 13] = [
         Tool::Submit,
         Tool::Approve,
         Tool::Merge,
         Tool::Revert,
         Tool::CherryPick,
+        Tool::Reopen,
         Tool::AskAgent,
         Tool::CopyLink,
         Tool::OpenHost,
@@ -94,6 +97,7 @@ impl Tool {
             Tool::Merge => "merge",
             Tool::Revert => "revert",
             Tool::CherryPick => "cherry-pick",
+            Tool::Reopen => "reopen",
             Tool::AskAgent => "ask-agent",
             Tool::CopyLink => "copy-link",
             Tool::OpenHost => "host",
@@ -116,6 +120,7 @@ impl Tool {
             Tool::Revert => "Revert",
             // A button says it plainly: its branches open under it (the owner, 2026-12-19).
             Tool::CherryPick => "Cherry-pick",
+            Tool::Reopen => "Reopen",
             Tool::AskAgent => "Ask the agent",
             Tool::CopyLink => "Copy link",
             Tool::OpenHost => "Open on the host",
@@ -134,6 +139,7 @@ impl Tool {
             Tool::Merge => "merge",
             Tool::Revert => "undo",
             Tool::CherryPick => "commit",
+            Tool::Reopen => "rotate-ccw",
             Tool::AskAgent => "bot",
             Tool::CopyLink => "link",
             Tool::OpenHost => "external",
@@ -153,6 +159,7 @@ impl Tool {
             Tool::Merge => "bar-tool-merge",
             Tool::Revert => "bar-tool-revert",
             Tool::CherryPick => "bar-tool-cherry-pick",
+            Tool::Reopen => "bar-tool-reopen",
             Tool::AskAgent => "bar-tool-ask-agent",
             Tool::CopyLink => "bar-tool-copy-link",
             Tool::OpenHost => "bar-tool-host",
@@ -186,7 +193,7 @@ pub fn palette(state: BarState) -> Vec<Tool> {
             Revert, CherryPick, AskAgent, CopyLink, OpenHost, Refresh, Separator, Space,
         ],
         BarState::Closed => vec![
-            Submit, AskAgent, CopyLink, OpenHost, Refresh, MarkViewed, Separator, Space,
+            Reopen, AskAgent, CopyLink, OpenHost, Refresh, MarkViewed, Separator, Space,
         ],
     }
 }
@@ -197,7 +204,7 @@ pub fn default_bar(state: BarState) -> Vec<Tool> {
         BarState::Open | BarState::Draft => vec![Tool::Submit, Tool::Approve, Tool::Merge],
         // Design's merged bar (round 46, M4): the host's page is in `⋯`.
         BarState::Merged => vec![Tool::Revert, Tool::CherryPick],
-        BarState::Closed => vec![Tool::Submit, Tool::OpenHost],
+        BarState::Closed => vec![Tool::Reopen, Tool::OpenHost],
     }
 }
 
@@ -527,6 +534,7 @@ impl Workspace {
             Tool::Merge => self.open_merge(cx),
             Tool::Revert => self.revert_request(cx),
             Tool::CherryPick => self.search(super::palette_lists::CHERRY_PICK, cx),
+            Tool::Reopen => self.reopen_request(cx),
             Tool::AskAgent => window.dispatch_action(Box::new(super::SendToAgent), cx),
             Tool::CopyLink => self.copy_page_link(cx),
             Tool::OpenHost => {

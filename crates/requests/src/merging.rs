@@ -8,7 +8,6 @@ use crate::requests::{Act, Acts, Event, Requests};
 use crate::waiting::FADED;
 use artoo_hosts_api::{Host, Mr};
 use artoo_ui_kit::controls::{band_link, outline_button};
-use artoo_ui_kit::discussion::{Kind, button};
 use artoo_ui_kit::format::plural;
 use artoo_ui_kit::hover::Hover;
 use artoo_ui_kit::input::Area;
@@ -110,7 +109,7 @@ impl Requests {
     /// merge.
     pub fn merge_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) -> bool {
         let key = &event.keystroke;
-        let Some(card) = self.merging.as_mut().filter(|c| !c.busy) else {
+        let Some(card) = self.merging.as_mut().filter(|c| !c.busy && !c.moved) else {
             return false;
         };
         if key.key == "enter" && key.modifiers.secondary() {
@@ -212,7 +211,22 @@ impl Requests {
             .px(px(8.))
             .pb(px(2.))
             .text_size(px(12.));
-        let head = if holds > 0 {
+        // Refused: the head says what holds it, not that nothing does (Design round 95, R2).
+        let refused = card.error.is_some() && holds == 0;
+        let head = if refused {
+            head.font_weight(FontWeight::MEDIUM)
+                .text_color(theme::text())
+                .child(
+                    icons::icon("alert")
+                        .flex_none()
+                        .size(px(16.))
+                        .text_color(theme::attention_text()),
+                )
+                .child(match card.moved {
+                    true => "The branch moved on",
+                    false => "The host refused it",
+                })
+        } else if holds > 0 {
             head.text_color(theme::quiet()).child(match holds {
                 1 => "1 thing holds it".to_owned(),
                 n => format!("{n} things hold it"),
@@ -492,34 +506,22 @@ impl Requests {
                 _ => s.children(rows).child(rule()).children(options),
             })
             .children(card.error.clone().map(|e| {
-                div()
-                    .mt(px(6.))
-                    .mx(px(8.))
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .px_3()
-                    .py_2()
-                    .rounded(px(ROW_RADIUS))
-                    .border_1()
-                    .border_color(theme::removed())
-                    .text_size(px(12.))
-                    .text_color(theme::removed())
-                    .child(div().flex_1().min_w_0().child(e))
-                    .when(card.moved, |s| {
-                        s.child(
-                            button(
-                                "merge-new-version",
-                                "Show the new version",
-                                None,
-                                Kind::Plain,
-                            )
-                            .on_click({
-                                let acts = acts.clone();
-                                move |_: &ClickEvent, _, cx| acts(Act::ShowNewVersion, cx)
-                            }),
-                        )
-                    })
+                let acts = acts.clone();
+                artoo_ui_kit::controls::band(
+                    "merge-refused",
+                    artoo_ui_kit::controls::Tone::Warning,
+                    "alert",
+                    div().min_w_0().child(e),
+                    card.moved.then(|| {
+                        outline_button("Show it")
+                            .flex_none()
+                            .id("merge-new-version")
+                            .on_click(move |_: &ClickEvent, _, cx| acts(Act::ShowNewVersion, cx))
+                            .into_any_element()
+                    }),
+                )
+                .mx(px(8.))
+                .mt(px(6.))
             }));
         let after = version.unwrap_or_else(|| "this version".to_owned());
         let go = match (card.busy, merge.when_pipeline_succeeds) {
@@ -543,9 +545,11 @@ impl Requests {
             .items_center()
             .gap(px(8.))
             .rounded(px(ROW_RADIUS))
-            .cursor_pointer()
-            .hover(|s| s.bg(theme::hover()))
-            .when(card.busy, |s| s.opacity(FADED))
+            // Waits until the new version was seen: the host would refuse it again.
+            .when(!card.moved, |s| {
+                s.cursor_pointer().hover(|s| s.bg(theme::hover()))
+            })
+            .when(card.busy || card.moved, |s| s.opacity(FADED))
             .child(
                 icons::icon("merge")
                     .size(px(14.))
@@ -557,7 +561,9 @@ impl Requests {
             )
             .child(div().flex_1().text_color(theme::text()).child(go))
             .tip(into)
-            .on_click(move |_: &ClickEvent, _, cx| acts(Act::RunMerge, cx));
+            .when(!card.moved, |s| {
+                s.on_click(move |_: &ClickEvent, _, cx| acts(Act::RunMerge, cx))
+            });
         // Where the host can set it to merge by itself; else there is nothing to press until it is ready.
         let foot = (holds == 0 || (host.can && host.auto_allowed)).then_some(foot);
         let (right, top) = look.at.unwrap_or((MENU_RIGHT, MENU_TOP));

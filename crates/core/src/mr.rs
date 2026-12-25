@@ -217,6 +217,9 @@ pub struct Todo {
 pub struct Approvals {
     /// Names of those who approved.
     pub by: Vec<String>,
+    /// When each of `by` did, when the host says (0: it does not): one before the newest version is of an older one.
+    #[serde(default)]
+    pub at: Vec<i64>,
     /// Approvals the rules require (0 when there are no rules).
     pub required: u32,
     /// Approvals still missing.
@@ -279,6 +282,8 @@ pub struct Edits {
     pub description: Option<String>,
     /// Made a draft, or ready.
     pub draft: Option<bool>,
+    /// A closed one opened again.
+    pub reopen: bool,
 }
 
 /// A milestone a new request can be put in.

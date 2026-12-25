@@ -15,6 +15,18 @@ use crate::textedit::TextEdit;
 use artoo_ui_kit::thread::{self, Folded};
 use gpui::{App, ClipboardItem, Context, WeakEntity, div, prelude::*};
 
+/// What an agent is asked of a discussion sent with the others.
+const ON_DISCUSSION: &str =
+    "See to this discussion: make the change it asks for, or say here why it should stay as it is.";
+
+/// A discussion's notes, for an agent to read.
+fn quoted(t: &crate::mr::Thread) -> String {
+    (t.notes.iter())
+        .map(|n| format!("> {}: {}", n.author, n.body.replace('\n', " ")))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 impl Workspace {
     /// Where `comment` sits in the open file now (`None` when it belongs to another file).
     pub(super) fn place_in_open_file(&self, comment: &Comment, cx: &App) -> Option<Place> {
@@ -187,6 +199,105 @@ impl Workspace {
         }
     }
 
+    /// A note for an agent on the request open as a whole, then the card that asks which chat takes it.
+    fn ask_on_request(&mut self, body: String, cx: &mut Context<Self>) {
+        let data = self
+            .current_request(cx)
+            .and_then(|iid| self.requests_api()?.description_place(iid, 0, cx));
+        let Some(on) = data.and_then(|data| {
+            artoo_agents_api::places::on(cx, artoo_requests_api::DESCRIPTION_PLACE, &data)
+        }) else {
+            return;
+        };
+        let mut note = artoo_agents_api::places::note(on, body);
+        note.branch = self.page_branch(cx);
+        let waiting = (self.comments(cx).iter())
+            .find(|c| c.unsent() && c.body == note.body && c.on == note.on)
+            .map(|c| c.id);
+        let id = waiting.unwrap_or_else(|| self.agents.add_comment(note, cx));
+        self.open_agent_pick_for(vec![id], cx);
+        self.refresh_rows(cx);
+        cx.notify();
+    }
+
+    /// The files that conflict, to an agent: it changes the folder, Artoo does not (Design round 96, W2).
+    pub(super) fn conflicts_to_agent(&mut self, files: Vec<String>, cx: &mut Context<Self>) {
+        let Some(m) = (self.current_request(cx)).and_then(|iid| self.find_request(iid, cx)) else {
+            return;
+        };
+        let body = format!(
+            "{} conflicts with {}. Bring {} into {} and resolve these files, keeping what both sides meant:\n\n{}",
+            super::words::number(m.iid),
+            m.target,
+            m.target,
+            m.source,
+            files
+                .iter()
+                .map(|f| format!("- `{f}`"))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        );
+        self.ask_on_request(body, cx);
+    }
+
+    /// Why job `job` failed, to an agent, with the end of its log (Design round 96, W1).
+    pub(super) fn log_to_agent(&mut self, job: &str, log: String, cx: &mut Context<Self>) {
+        let body = format!(
+            "The job `{job}` failed. Find out why and fix it. The end of its log:\n\n```\n{log}\n```"
+        );
+        self.ask_on_request(body, cx);
+    }
+
+    /// Every open discussion of the request to an agent at once (Design round 96, W3): a note on each, then the chat
+    /// is asked for as always; the answers come back under each, for you alone. One not sent yet is not made twice.
+    pub(super) fn discussions_to_agent(&mut self, cx: &mut Context<Self>) {
+        let Some(requests) = self.requests_api() else {
+            return;
+        };
+        let branch = self.page_branch(cx);
+        let route = self.nav_page().map(|page| page.text());
+        let page = self.diff_section(cx);
+        let threads = (0..).map_while(|ix| requests.thread(ix, cx));
+        let notes: Vec<Comment> = threads
+            .filter(|t| !t.resolved && !t.notes.is_empty())
+            .map(|t| {
+                let (old, line) = match (t.new_line, t.old_line) {
+                    (Some(line), _) => (false, line),
+                    (None, Some(line)) => (true, line),
+                    (None, None) => (false, 0),
+                };
+                Comment {
+                    path: t.path.clone().unwrap_or_default(),
+                    old,
+                    line,
+                    body: ON_DISCUSSION.to_owned(),
+                    at: match &t.path {
+                        Some(path) if line > 0 => format!("{path}:{line}"),
+                        Some(path) => path.clone(),
+                        None => "Discussion".to_owned(),
+                    },
+                    thread: Some(quoted(&t)),
+                    branch: branch.clone(),
+                    page: Some(page.clone()),
+                    route: route.clone(),
+                    ..Default::default()
+                }
+            })
+            .collect();
+        let ids = notes
+            .into_iter()
+            .map(|note| {
+                let waiting = (self.comments(cx).iter())
+                    .find(|c| c.unsent() && c.thread == note.thread && c.body == note.body)
+                    .map(|c| c.id);
+                waiting.unwrap_or_else(|| self.agents.add_comment(note, cx))
+            })
+            .collect();
+        self.open_agent_pick_for(ids, cx);
+        self.refresh_rows(cx);
+        cx.notify();
+    }
+
     /// A purple note on a GitLab / GitHub discussion: a comment for the agent on its line, with
     /// the discussion to read; never posted (#50 G).
     pub(super) fn add_thread_note(&mut self, ix: usize, cx: &mut Context<Self>) {
@@ -205,12 +316,7 @@ impl Workspace {
             self.compose = Some(compose);
             return;
         }
-        let thread = t
-            .notes
-            .iter()
-            .map(|n| format!("> {}: {}", n.author, n.body.replace('\n', " ")))
-            .collect::<Vec<_>>()
-            .join("\n");
+        let thread = quoted(&t);
         let code = self
             .diff_data(cx)
             .map(|d| d.side(compose.old).line(compose.line).0.to_owned())

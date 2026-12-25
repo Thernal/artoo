@@ -719,21 +719,25 @@ impl Workspace {
                 };
                 // Its key in its tooltip (#188); its icon alone when the bar has no room for its label (#187).
                 let tip = format!("{}  ⇧⌘↵", words::say(&label));
-                // A merged request takes no review (Design round 46); one merged on the page keeps it until read
-                // again.
-                let merged_already = (self.current_request(cx))
+                // A request that is over takes no review (Design rounds 46 and 95, R3); one merged on the page keeps
+                // it until read again.
+                let over = (self.current_request(cx))
                     .and_then(|iid| self.find_request(iid, cx))
-                    .is_some_and(|m| m.state == crate::mr::MrState::Merged)
+                    .is_some_and(|m| m.state != crate::mr::MrState::Opened)
                     && !self.requests_api().is_some_and(|r| r.merged_on_page(cx));
-                if !merged_already {
+                if !over {
                     out.push(
                         BarAction::new("submit", {
                             use super::hover::Hover;
-                            artoo_ui_kit::controls::bar_button("bar-submit", &label, "", false)
-                                .tip(tip.clone())
-                                .on_click(
+                            let button =
+                                artoo_ui_kit::controls::bar_button("bar-submit", &label, "", false);
+                            // While it merges, a review waits (Design round 95, R4).
+                            match self.requests_api().is_some_and(|r| r.merges_now(cx)) {
+                                true => artoo_ui_kit::components::off(button),
+                                false => button.tip(tip.clone()).on_click(
                                     cx.listener(|this, _: &ClickEvent, _, cx| this.open_submit(cx)),
-                                )
+                                ),
+                            }
                         })
                         .short(bar_icon("bar-submit", "send", tip).on_click(
                             cx.listener(|this, _: &ClickEvent, _, cx| this.open_submit(cx)),
@@ -788,22 +792,16 @@ impl Workspace {
                             }
                         }),
                     );
-                } else if state == crate::mr::MrState::Closed {
-                    let color = theme::removed();
+                }
+                // A closed one's state is its page's pill; what it has to do is Reopen (Design round 95, R3).
+                if state == crate::mr::MrState::Closed {
                     out.push(BarAction::new(
-                        "state",
-                        div()
-                            .flex_none()
-                            .px(px(8.))
-                            .h(px(22.))
-                            .flex()
-                            .items_center()
-                            .rounded_full()
-                            .border_1()
-                            .border_color(color)
-                            .text_size(px(12.))
-                            .text_color(color)
-                            .child(state.word()),
+                        "reopen",
+                        artoo_ui_kit::controls::bar_button("bar-reopen", "Reopen", "", false)
+                            .when(self.saving_edit.is_some(), |s| s.opacity(0.5))
+                            .on_click(
+                                cx.listener(|this, _: &ClickEvent, _, cx| this.reopen_request(cx)),
+                            ),
                     ));
                 }
                 // A merged one's state is its page's chip; its bar is Revert and Cherry-pick… (Design round 46, M4).
@@ -870,10 +868,12 @@ impl Workspace {
                 .when(writing.blocked, |s| s.opacity(0.45))
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.submit_create(cx)))
         };
-        vec![
-            BarAction::new("create-cancel", close),
-            BarAction::new("create-go", go),
-        ]
+        let mut out = vec![BarAction::new("create-cancel", close)];
+        // The branch has a request: Open stands beside it, on the page (Design round 95, R6).
+        if !writing.exists {
+            out.push(BarAction::new("create-go", go));
+        }
+        out
     }
 
     /// A new request's tabs, `Request · Changes 3` (Design round 71): the form, or the pair's changes with the form

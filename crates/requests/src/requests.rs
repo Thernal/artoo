@@ -142,6 +142,8 @@ pub struct Requests {
     /// What the host says of merging an open one (#164), and the call about it on its way: its
     /// word in Merge's place.
     pub merge: Option<mr::MergeState>,
+    /// The files that conflict with the target (`clash`).
+    pub clash: crate::clash::Clash,
     pub merge_busy: Option<&'static str>,
     pub merge_task: Option<Task<()>>,
     /// Merge's card, open.
@@ -157,6 +159,8 @@ pub struct Requests {
     pub from: u64,
     /// The changes sent to the host and not yet read back, on any request (#139).
     pub waiting: crate::waiting::Waiting,
+    /// The project whose comments that did not go were read from disk.
+    pub unsent_of: Option<String>,
     pub reload_task: Option<Task<()>>,
     /// Its description, labels, milestone and assignees, for its Overview (#8, #73).
     pub details: Option<mr::Details>,
@@ -226,7 +230,12 @@ impl Requests {
     /// keeps it.
     fn edited(&mut self, number: u64, edits: &Edits, title: Option<String>) {
         let past = self.past.scopes.iter_mut().flat_map(|p| &mut p.list);
-        for m in (self.list.iter_mut().chain(past)).filter(|m| m.iid == number) {
+        let closed = self.closed.scopes.iter_mut().flat_map(|p| &mut p.list);
+        let all = (self.list.iter_mut().chain(past).chain(closed)).chain(&mut self.left);
+        for m in all.filter(|m| m.iid == number) {
+            if edits.reopen {
+                m.state = mr::MrState::Opened;
+            }
             if let Some(title) = &title {
                 m.title = title.clone();
             }
@@ -389,6 +398,11 @@ pub(crate) fn acts(requests: &Entity<Requests>, tab: artoo_requests_api::TabActs
                     cx.emit(Event::Histories);
                     cx.notify();
                 });
+            }
+        }
+        Act::ShowConflicts(open) => {
+            if let Some(requests) = requests.upgrade() {
+                requests.update(cx, |rq, cx| rq.toggle_clash(open, cx));
             }
         }
         Act::RetryPast => {
@@ -762,7 +776,7 @@ impl artoo_requests_api::Requests for Handle {
         self.0
             .upgrade()?
             .read(cx)
-            .render_merge_control(github, acts)
+            .render_merge_control(github, cx.reduce_motion(), acts)
     }
 
     fn set_repository(
@@ -864,6 +878,10 @@ impl artoo_requests_api::Requests for Handle {
         let requests = self.0.upgrade()?;
         let rq = requests.read(cx);
         rq.current?;
+        // Merging, its button says it.
+        if rq.merges_now() {
+            return None;
+        }
         // Current, it says nothing the window's Fetched does not: Design's bar has no slot (round 86). Reading, kept
         // from disk or holding new notes, it stays; out of reach, the band under the bar says it (`reach`).
         if matches!(
@@ -1232,6 +1250,10 @@ impl artoo_requests_api::Requests for Handle {
         self.0.upgrade()?.read(cx).description_place(number, k)
     }
 
+    fn merges_now(&self, cx: &App) -> bool {
+        (self.0.upgrade()).is_some_and(|r| r.read(cx).merges_now())
+    }
+
     fn your_draft(&self, cx: &App) -> bool {
         (self.0.upgrade()).is_some_and(|r| r.read(cx).your_draft())
     }
@@ -1315,9 +1337,14 @@ impl artoo_requests_api::Requests for Handle {
         let notices = self.notices();
         let mut sent = false;
         self.with_host(cx, |rq, host, cx| {
-            let ops = rq.ops_of(number, change);
-            rq.send_ops(number, ops, host, notices, answered, cx);
             sent = true;
+            // One the host had not taken: sent again, written again, or let go here.
+            let Some(change) = rq.over_unsent(change) else {
+                return;
+            };
+            let words = crate::unsent::Words::of(&change);
+            let (ops, work) = rq.ops_of(number, change);
+            rq.send_ops(number, (ops, work, words), host, notices, answered, cx);
         });
         sent
     }
@@ -1350,7 +1377,7 @@ impl artoo_requests_api::Requests for Handle {
                 };
                 answered(result, cx);
             });
-            rq.send_ops(iid, (ops, work), host, notices, answered, cx);
+            rq.send_ops(iid, (ops, work, None), host, notices, answered, cx);
             sent = true;
         });
         sent
@@ -1378,6 +1405,10 @@ impl artoo_requests_api::Requests for Handle {
 
     fn is_temp_thread(&self, id: &str) -> bool {
         crate::waiting::is_temp_thread(id)
+    }
+
+    fn is_unsent(&self, id: u64, cx: &App) -> bool {
+        (self.0.upgrade()).is_some_and(|rq| rq.read(cx).unsent(id).is_some())
     }
 
     fn read_notices(&self, me: &str, cx: &mut App) {

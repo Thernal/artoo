@@ -387,6 +387,15 @@ pub fn title(diff: &Diff, compare_title: Option<String>) -> String {
 
 /// The head row over the panes: the screen's identity.
 pub fn head(diff: &Diff, look: &HeadLook, text: Selectable, acts: &Acts) -> AnyElement {
+    // Two versions with nothing to warn of say who they are in the toolbar.
+    if let Header::Versions {
+        rebased: false,
+        conflicts: 0,
+        ..
+    } = diff.header
+    {
+        return gpui::Empty.into_any_element();
+    }
     island()
         .flex_none()
         .flex_row()
@@ -720,47 +729,32 @@ fn summary(diff: &Diff, look: &HeadLook, text: Selectable, acts: &Acts) -> gpui:
                     ))
                     .child(stats),
             ),
+        // Which two they are is the toolbar's and the way's (Design round 95, C3): only what the comparison hides or
+        // could not work out is said over it.
         Header::Versions {
-            from,
             to,
             rebased,
             conflicts,
-        } => header
-            .child(
-                div().flex().items_center().gap_3().child(
-                    div()
-                        .text_size(px(15.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(format!("Changes from v{} to v{}", from.number, to.number)),
-                ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .gap_3()
-                    .text_size(px(12.))
-                    .text_color(theme::muted())
-                    .child(format!(
-                        "v{} {} → v{} {}",
-                        from.number,
-                        format::short(from.tip),
-                        to.number,
-                        format::short(to.tip)
-                    ))
-                    .when(*rebased, |s| {
-                        s.child(div().text_color(theme::attention_text()).child(format!(
-                            "rebased onto {} — upstream changes hidden",
-                            to.base.map(format::short).unwrap_or_default()
-                        )))
-                    })
-                    .when(*conflicts > 0, |s| {
-                        s.child(div().text_color(theme::removed()).child(format!(
-                            "{} with rebase conflicts",
-                            plural(*conflicts, "file")
-                        )))
-                    })
-                    .child(stats),
-            ),
+            ..
+        } => header.child(
+            div()
+                .flex()
+                .gap_3()
+                .text_size(px(12.))
+                .text_color(theme::muted())
+                .when(*rebased, |s| {
+                    s.child(div().text_color(theme::attention_text()).child(format!(
+                        "rebased onto {} — upstream changes hidden",
+                        to.base.map(format::short).unwrap_or_default()
+                    )))
+                })
+                .when(*conflicts > 0, |s| {
+                    s.child(div().text_color(theme::removed()).child(format!(
+                        "{} with rebase conflicts",
+                        plural(*conflicts, "file")
+                    )))
+                }),
+        ),
     }
 }
 
