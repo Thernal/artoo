@@ -166,9 +166,10 @@ pub fn answer_preview(
     c: &Comment,
     from: From,
     thread: AnyElement,
+    tight: bool,
     on: &OnAnswer,
 ) -> (AnyElement, AnyElement) {
-    let head = answer_head(c, &from, on);
+    let head = answer_head(c, &from, tight, on);
     let what = what_happened(c, &from.agent);
     let about = from.about;
     // The lines the note is on, as they were when it was written; on a request the thread's head names the place.
@@ -268,7 +269,7 @@ fn what_happened(c: &Comment, agent: &str) -> Div {
 
 /// The answer's pane's head, staying over it as it scrolls (Design round 90, A1): the agent's face, the request's
 /// number and title or the note's place, then Snooze's clock, Done, primary the way to the question's line, and ⋯.
-fn answer_head(c: &Comment, from: &From, on: &OnAnswer) -> AnyElement {
+fn answer_head(c: &Comment, from: &From, tight: bool, on: &OnAnswer) -> AnyElement {
     let id = c.id;
     let (open_on, done_on, snooze_on, more_on) = (on.clone(), on.clone(), on.clone(), on.clone());
     // The question is asked on its line: the button says where it leads (I1).
@@ -317,15 +318,9 @@ fn answer_head(c: &Comment, from: &From, on: &OnAnswer) -> AnyElement {
                 }),
         )
         .child(
-            components::button_with(
-                "inbox-agent-done",
-                components::Kind::Outlined,
-                components::Size::Row,
-                Some("check"),
-                "Done",
-            )
-            .tip("Done  E")
-            .on_click(move |_: &ClickEvent, _, cx| done_on(AnswerEvent::Done, cx)),
+            components::done_button("inbox-agent-done", tight)
+                .tip("Done  E")
+                .on_click(move |_: &ClickEvent, _, cx| done_on(AnswerEvent::Done, cx)),
         )
         .child(
             components::button_with(
@@ -333,7 +328,7 @@ fn answer_head(c: &Comment, from: &From, on: &OnAnswer) -> AnyElement {
                 components::Kind::Primary,
                 components::Size::Row,
                 None,
-                open,
+                if tight { "Open" } else { open },
             )
             .tip(format!("{open}  ↵"))
             .on_click(move |_: &ClickEvent, _, cx| open_on(AnswerEvent::Open(id), cx)),

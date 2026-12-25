@@ -1034,6 +1034,7 @@ impl Report {
                         ),
                 )
         });
+        use artoo_ui_kit::components::{Kind, Size, button_with};
         let active = self.focus == Focus::Answer;
         let answer = div()
             .id("report-answer")
@@ -1087,10 +1088,46 @@ impl Report {
             .children(rows)
             .child(answer)
             .children(self.answer_failed.clone().map(|why| {
+                // What was written stays in the field; Try again sends it (Design round 95).
+                let mut said = why.chars();
+                let why = (said.next().map(|c| c.to_lowercase().to_string()))
+                    .map_or_else(String::new, |first| first + said.as_str());
+                let id = s.id.clone();
                 div()
-                    .px(px(12.))
-                    .pb(px(8.))
-                    .child(note("triangle-alert", theme::removed(), why))
+                    .mx(px(10.))
+                    .mb(px(10.))
+                    .pl(px(10.))
+                    .pr(px(6.))
+                    .py(px(6.))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .rounded(px(tokens::RADIUS_SM))
+                    .bg(theme::tint(theme::T::Danger, 8))
+                    .text_size(px(tokens::FONT_SIZE_SMALL))
+                    .text_color(theme::danger_text())
+                    .child(
+                        icons::icon("triangle-alert")
+                            .flex_none()
+                            .size(px(13.))
+                            .text_color(theme::danger_text()),
+                    )
+                    .child(div().flex_1().min_w_0().child(format!("Not sent: {why}")))
+                    .child(
+                        button_with(
+                            "report-answer-again",
+                            Kind::Outlined,
+                            Size::Bar,
+                            None,
+                            "Try again",
+                        )
+                        .on_click(cx.listener(
+                            move |this, _: &ClickEvent, _, cx| {
+                                cx.stop_propagation();
+                                this.send_answer(id.clone(), cx)
+                            },
+                        )),
+                    )
             }))
             .into_any_element()
     }

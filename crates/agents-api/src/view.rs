@@ -176,12 +176,13 @@ pub trait Renderer {
     fn answer_row(&self, c: &Comment, from: From, look: AnswerLook, on: &OnAnswer)
     -> Stateful<Div>;
 
-    /// Its pane's head, then its body.
+    /// Its pane's head, short where it is `tight`, then its body.
     fn answer_preview(
         &self,
         c: &Comment,
         from: From,
         thread: AnyElement,
+        tight: bool,
         on: &OnAnswer,
     ) -> (AnyElement, AnyElement);
 }
@@ -248,11 +249,12 @@ pub fn answer_preview(
     c: &Comment,
     from: From,
     thread: AnyElement,
+    tight: bool,
     on: &OnAnswer,
     cx: &App,
 ) -> (AnyElement, AnyElement) {
     match renderer(cx) {
-        Some(r) => r.answer_preview(c, from, thread, on),
+        Some(r) => r.answer_preview(c, from, thread, tight, on),
         None => (div().into_any_element(), div().into_any_element()),
     }
 }

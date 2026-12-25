@@ -783,6 +783,22 @@ pub fn tooltip_box() -> Div {
         .text_color(theme::muted())
 }
 
+/// Done in a pane's head: its tick with the word, the tick alone (`tight`) where the head has no room for it (Design
+/// round 95, the Inbox beside a tool window).
+pub fn done_button(id: &'static str, tight: bool) -> Stateful<Div> {
+    match tight {
+        true => button(id, Kind::Outlined, Size::Row)
+            .w(px(Size::Row.height()))
+            .px(px(0.))
+            .child(
+                crate::icons::icon("check")
+                    .size(px(14.))
+                    .text_color(theme::text()),
+            ),
+        false => button_with(id, Kind::Outlined, Size::Row, Some("check"), "Done"),
+    }
+}
+
 /// A field's mistake, right under its field (Design round 95, `.st-ferr`).
 pub fn mistake(text: impl Into<SharedString>) -> Div {
     div()

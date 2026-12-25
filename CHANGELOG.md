@@ -33,6 +33,9 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **Cherry-pick lists the newest branches first**, with when each last changed.
 - **News stays quiet**: a version that arrived and new commits no longer look like a warning, and the way back says where it
   goes: Back to v2.
+- **The Inbox fits beside a tool window**: Done is its tick there and Open one word, so the title keeps its room.
+- **An answer to a report that did not go stays typed**, says why, and has Try again.
+- **Add an account is one small form**: the host and its token together, with a link to the page that makes one.
 - **A mistake stands under its field**: a title left empty in a new merge request or a report, an account's host.
 - **Warnings can be read in the light theme**, and the time on the chosen row is a step brighter.
 - **A request's pipeline is one line on its Overview**, how it went and of how many jobs; its jobs are in the Pipelines window, a click away.

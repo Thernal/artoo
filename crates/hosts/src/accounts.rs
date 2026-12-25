@@ -113,9 +113,9 @@ fn set_added(all: &[String]) {
 /// What the field is typing.
 #[derive(Clone)]
 enum Form {
-    /// Add an account: its host first.
-    Host,
-    /// The token of an account: one being added, or one no project uses.
+    /// Add an account: its host and its token, one small form (Design round 95).
+    Account,
+    /// Another token for an account listed.
     Token(WebRemote),
     /// The open project's own token.
     Own(WebRemote),
@@ -123,8 +123,13 @@ enum Form {
 
 struct Typing {
     form: Form,
+    /// The token.
     text: String,
     area: Area,
+    /// Add an account's host, and whether the keyboard is in it rather than in the token.
+    host: String,
+    host_area: Area,
+    at_host: bool,
     said: Option<String>,
     busy: bool,
 }
@@ -504,11 +509,14 @@ impl Accounts {
     /// Opens the field on `form`, with the keyboard.
     fn start(&mut self, form: Form, cx: &mut Context<Self>) {
         self.typing = Some(Typing {
-            form,
             text: String::new(),
             area: Area::default(),
+            host: String::new(),
+            host_area: Area::default(),
+            at_host: matches!(form, Form::Account),
             said: None,
             busy: false,
+            form,
         });
         self.frame.take_keyboard(INPUT, cx);
         cx.notify();
@@ -524,17 +532,39 @@ impl Accounts {
         let Some(t) = self.typing.as_mut() else {
             return Typed::Leave;
         };
-        match input::edit(&mut t.text, &mut t.area.edit, key, cx) {
+        let form = matches!(t.form, Form::Account);
+        if form && key.key == "tab" {
+            t.at_host = !t.at_host;
+            cx.notify();
+            return Typed::Kept;
+        }
+        let (text, area) = match t.at_host {
+            true => (&mut t.host, &mut t.host_area),
+            false => (&mut t.text, &mut t.area),
+        };
+        match input::edit(text, &mut area.edit, key, cx) {
             Edit::Escape => {
                 self.typing = None;
                 cx.notify();
                 return Typed::Leave;
             }
+            // ↵ in the host goes on to the token.
+            Edit::Enter { .. } if t.at_host && typed_host(&t.host).is_some() => t.at_host = false,
             Edit::Enter { .. } => self.submit(cx),
+            Edit::Changed if form => t.said = None,
             Edit::Changed | Edit::Selected | Edit::Ignored => {}
         }
         cx.notify();
         Typed::Kept
+    }
+
+    /// The keyboard to Add an account's host (`true`) or its token.
+    fn field_at(&mut self, host: bool, cx: &mut Context<Self>) {
+        if let Some(t) = self.typing.as_mut() {
+            t.at_host = host && matches!(t.form, Form::Account);
+        }
+        self.frame.take_keyboard(INPUT, cx);
+        cx.notify();
     }
 
     /// The field left with nothing typed: it closes.
@@ -542,14 +572,14 @@ impl Accounts {
         if self
             .typing
             .as_ref()
-            .is_some_and(|t| t.text.trim().is_empty() && !t.busy)
+            .is_some_and(|t| t.text.trim().is_empty() && t.host.trim().is_empty() && !t.busy)
         {
             self.typing = None;
             cx.notify();
         }
     }
 
-    /// ↵: the host goes on to its token; a token is asked of the host, then kept.
+    /// ↵ or Add: the token is asked of the host, then kept.
     fn submit(&mut self, cx: &mut Context<Self>) {
         let Some(t) = self.typing.as_mut() else {
             return;
@@ -559,18 +589,17 @@ impl Accounts {
         }
         let text = t.text.trim().to_owned();
         let web = match t.form.clone() {
-            Form::Host => {
-                match typed_host(&text) {
-                    Some(web) => {
-                        t.form = Form::Token(web);
-                        t.text.clear();
-                        t.area = Area::default();
-                        t.said = None;
-                    }
-                    None => t.said = Some("Type the host, as gitlab.example.com".to_owned()),
+            Form::Account => match typed_host(&t.host) {
+                Some(web) => {
+                    t.at_host = false;
+                    web
                 }
-                return cx.notify();
-            }
+                None => {
+                    t.at_host = true;
+                    t.said = Some("Type the host, as gitlab.example.com".to_owned());
+                    return cx.notify();
+                }
+            },
             Form::Token(web) | Form::Own(web) => web,
         };
         if text.len() < 8 || text.contains(char::is_whitespace) {
@@ -639,32 +668,8 @@ impl Accounts {
 
     /// The field for `form`'s kind, under what it is about: its words, ↵ to go on, what went wrong under it.
     fn field(&self, placeholder: &str, mask: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let active = self.frame.typing(cx) == Some(INPUT);
+        let el = self.field_box(false, placeholder, mask, cx)?;
         let t = self.typing.as_ref()?;
-        let look = Look {
-            mask,
-            ..Default::default()
-        };
-        let el = components::field_frame("account-field", active, 32.)
-            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                this.frame.take_keyboard(INPUT, cx);
-                cx.notify();
-            }))
-            .child(t.area.field_look_of(
-                &t.text,
-                active,
-                placeholder,
-                look,
-                |a: &mut Accounts| a.typing.as_mut().map(|t| &mut t.area),
-                cx.entity().downgrade(),
-            ))
-            .children(t.busy.then(|| {
-                div()
-                    .flex_none()
-                    .text_size(px(12.))
-                    .text_color(theme::muted())
-                    .child("Checking…")
-            }));
         Some(
             div()
                 .flex()
@@ -674,6 +679,48 @@ impl Accounts {
                 .children(t.said.clone().map(components::mistake))
                 .into_any_element(),
         )
+    }
+
+    /// A field alone: the token's, or Add an account's host (`host`).
+    fn field_box(
+        &self,
+        host: bool,
+        placeholder: &str,
+        mask: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::Stateful<gpui::Div>> {
+        let t = self.typing.as_ref()?;
+        let active = self.frame.typing(cx) == Some(INPUT) && t.at_host == host;
+        let look = Look {
+            mask,
+            ..Default::default()
+        };
+        let (id, text, area) = match host {
+            true => ("account-host", &t.host, &t.host_area),
+            false => ("account-field", &t.text, &t.area),
+        };
+        let area_of: fn(&mut Accounts) -> Option<&mut Area> = match host {
+            true => |a| a.typing.as_mut().map(|t| &mut t.host_area),
+            false => |a| a.typing.as_mut().map(|t| &mut t.area),
+        };
+        let field = components::field_frame(id, active, artoo_ui_kit::height::FIELD)
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.field_at(host, cx)))
+            .child(area.field_look_of(
+                text,
+                active,
+                placeholder,
+                look,
+                area_of,
+                cx.entity().downgrade(),
+            ))
+            .children((t.busy && !host).then(|| {
+                div()
+                    .flex_none()
+                    .text_size(px(12.))
+                    .text_color(theme::muted())
+                    .child("Checking…")
+            }));
+        Some(field)
     }
 
     /// Signs out of account `key` (#262). A token Artoo keeps is forgotten — revoked on the host first when Artoo made
@@ -1076,44 +1123,133 @@ impl Render for Accounts {
 impl Accounts {
     /// Add an account: the card's last line, quiet, a plus before it; pressed, the host's field, then its token's.
     fn add_row(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let adding = self.typing.as_ref().map(|t| t.form.clone());
-        let field = match &adding {
-            Some(Form::Host) => self.field("The host, as gitlab.example.com", false, cx),
-            Some(Form::Token(web))
-                if !self.rows.iter().any(|r| account_web(r).base == web.base) =>
-            {
-                self.field(
-                    &format!("Paste a token for {}", crate::hosts::of(web).host()),
-                    true,
-                    cx,
-                )
-            }
-            _ => None,
-        };
+        if let Some(form) = self.add_form(cx) {
+            return form;
+        }
         div()
+            .id("account-add")
+            .h(px(36.))
+            .px(px(16.))
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .text_size(px(12.))
+            .text_color(theme::muted())
+            .cursor_pointer()
+            .hover(|s| s.bg(theme::hover()).text_color(theme::text()))
+            .child(icons::icon("plus").size(px(14.)).text_color(theme::faint()))
+            .child("Add an account")
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.removed = None;
+                this.start(Form::Account, cx);
+            }))
+            .into_any_element()
+    }
+
+    /// Add an account's form in the row's place (Design round 95): the host, its token, the page that makes one, each
+    /// mistake under its field.
+    fn add_form(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let t = (self.typing.as_ref()).filter(|t| matches!(t.form, Form::Account))?;
+        // As far in as the fields under their labels.
+        const LABEL: f32 = 56.;
+        const GAP: f32 = 12.;
+        let field =
+            |label: &'static str, field: gpui::Stateful<gpui::Div>, said: Option<String>| {
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(GAP))
+                    .child(
+                        div()
+                            .flex_none()
+                            .w(px(LABEL))
+                            .h(px(32.))
+                            .flex()
+                            .items_center()
+                            .text_color(theme::muted())
+                            .child(label),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(px(6.))
+                            .child(field)
+                            .children(said.map(components::mistake)),
+                    )
+            };
+        let button =
+            |id, kind, words| components::button_with(id, kind, components::Size::Bar, None, words);
+        let said = |host: bool| t.said.clone().filter(|_| t.at_host == host);
+        let host = self.field_box(true, "gitlab.example.com", false, cx)?;
+        let token = self.field_box(false, "Paste a token", true, cx)?;
+        let page = typed_host(&t.host).map(|web| {
+            let host = crate::hosts::of(&web);
+            (host.host(), host.token_page())
+        });
+        let form = div()
+            .id("account-form")
+            .px(px(16.))
+            .py(px(14.))
             .flex()
             .flex_col()
+            .gap(px(10.))
+            .text_size(px(tokens::FONT_SIZE_SMALL))
             .child(
                 div()
-                    .id("account-add")
-                    .h(px(36.))
-                    .px(px(16.))
+                    .text_size(px(tokens::FONT_SIZE_BODY))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(theme::text())
+                    .child("Add an account"),
+            )
+            .child(field("Host", host, said(true)))
+            .child(field("Token", token, said(false)))
+            .child(
+                div()
+                    .pl(px(LABEL + GAP))
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .text_size(px(12.))
-                    .text_color(theme::muted())
-                    .cursor_pointer()
-                    .hover(|s| s.bg(theme::hover()).text_color(theme::text()))
-                    .child(icons::icon("plus").size(px(14.)).text_color(theme::faint()))
-                    .child("Add an account")
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.removed = None;
-                        this.start(Form::Host, cx);
-                    })),
-            )
-            .children(field.map(|f| div().px(px(16.)).pb(px(12.)).child(f)))
-            .into_any_element()
+                    .children(page.map(|(host, page)| {
+                        div()
+                            .id("account-token-page")
+                            .min_w_0()
+                            .flex()
+                            .items_center()
+                            .gap(px(5.))
+                            .text_color(theme::link())
+                            .cursor_pointer()
+                            .child(
+                                hover::cut("account-token-host", format!("Make a token on {host}"))
+                                    .min_w_0(),
+                            )
+                            .child(
+                                icons::icon("external")
+                                    .flex_none()
+                                    .size(px(12.))
+                                    .text_color(theme::link()),
+                            )
+                            .on_click(move |_: &ClickEvent, _, cx| cx.open_url(&page))
+                    }))
+                    .child(div().flex_1())
+                    .child(
+                        button("account-cancel", components::Kind::Outlined, "Cancel").on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.typing = None;
+                                this.frame.leave_keyboard(INPUT, cx);
+                                cx.notify();
+                            }),
+                        ),
+                    )
+                    .child(
+                        button("account-save", components::Kind::Primary, "Add")
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.submit(cx))),
+                    ),
+            );
+        // The form is the input's box: a press on its buttons keeps the keyboard and what is typed.
+        Some(artoo_shell_api::input_box(form, INPUT, &self.frame).into_any_element())
     }
 
     /// What the open project uses (Design round 74 A2): its account, a menu of the accounts on its host; its own
@@ -1170,7 +1306,7 @@ impl Accounts {
                 let add = cx.entity().downgrade();
                 let _ = &menu_key;
                 let more = MenuItem::new("Add an account", move |_, cx| {
-                    add.update(cx, |a, cx| a.start(Form::Host, cx)).ok();
+                    add.update(cx, |a, cx| a.start(Form::Account, cx)).ok();
                 })
                 .icon("plus");
                 this.frame

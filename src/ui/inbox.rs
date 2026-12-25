@@ -983,12 +983,19 @@ impl artoo_requests_api::InboxHost for InboxHost {
         answer_row(c, this.agent_of(c, cx), look, &on, cx).into_any_element()
     }
 
-    fn answer_preview(&self, id: u64, cx: &App) -> Option<(AnyElement, AnyElement)> {
+    fn answer_preview(&self, id: u64, tight: bool, cx: &App) -> Option<(AnyElement, AnyElement)> {
         let this = self.0.upgrade()?.read(cx);
         let c = this.comments(cx).iter().find(|c| c.id == id)?;
         let thread = this.render_answer_thread(id, self.0.clone(), cx);
         let on = Workspace::answer_on(self.0.clone());
-        Some(answer_preview(c, this.agent_of(c, cx), thread, &on, cx))
+        Some(answer_preview(
+            c,
+            this.agent_of(c, cx),
+            thread,
+            tight,
+            &on,
+            cx,
+        ))
     }
 
     fn writing(&self, cx: &App) -> Option<AnyElement> {

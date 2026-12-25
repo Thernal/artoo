@@ -439,7 +439,7 @@ pub fn field(
             text.to_owned()
         };
         return row
-            .child(cut_unless_wrapped(look.wrap, placeholder, shown).text_color(theme::muted()));
+            .child(cut_unless_wrapped(look.wrap, placeholder, shown).text_color(theme::text()));
     }
     row.child(body())
 }

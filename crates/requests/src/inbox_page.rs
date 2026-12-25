@@ -23,6 +23,9 @@ use std::time::Instant;
 
 pub use artoo_requests_api::InboxHost;
 
+/// Under this the preview's pane is `tight`: its head keeps Done as a tick and Open as one word.
+const TIGHT: f32 = 480.;
+
 /// The Inbox in one tab.
 pub struct InboxPage {
     notices: Entity<Notices>,
@@ -478,6 +481,9 @@ impl InboxPage {
             let none = inbox_view::picked(view.picks.set().len(), on);
             (None, none)
         });
+        // Beside a tool window the pane's head has no room for its words.
+        let pane = self.widths.width("inbox-pane");
+        let tight = pane > 0. && pane < TIGHT;
         let preview = many
             .or_else(|| {
                 current.filter(|r| rows.contains(r)).and_then(|r| match r {
@@ -499,21 +505,21 @@ impl InboxPage {
                             heights: &rq.page.folding.heights,
                         };
                         // The notice's header stays over its pane as it scrolls (Design round 73 A2).
-                        let head = inbox_view::notice_head(n, notices.at, on);
+                        let head = inbox_view::notice_head(n, notices.at, tight, on);
                         Some((
                             Some(head),
                             notice_preview(n, look, on, cx).into_any_element(),
                         ))
                     }
                     // Its head over its pane too, Done and the way to its line in it (Design round 90, A1).
-                    InboxRow::Agent(id) => {
-                        host.answer_preview(id, cx).map(|(head, p)| (Some(head), p))
-                    }
+                    InboxRow::Agent(id) => host
+                        .answer_preview(id, tight, cx)
+                        .map(|(head, p)| (Some(head), p)),
                     // Its head over its pane as a notice's (Design round 90, A4).
                     InboxRow::Part(id) => part(id).map(|r| {
                         let (mark, icon, _) = marked(r);
                         (
-                            Some(inbox_view::part_head(r, source(r), &mark, on)),
+                            Some(inbox_view::part_head(r, source(r), &mark, tight, on)),
                             inbox_view::part_preview(r, source(r), (&mark, icon)),
                         )
                     }),
@@ -559,14 +565,20 @@ impl InboxPage {
             // the list, kept for every list page (the developer, 2026-10-23); a double click sets it back.
             .children(handle)
             .children((!narrow).then(|| {
-                island().flex_1().min_w_0().children(head).child(
-                    div()
-                        .id("inbox-preview")
-                        .flex_1()
-                        .min_h_0()
-                        .overflow_y_scroll()
-                        .child(preview),
-                )
+                island()
+                    .relative()
+                    .flex_1()
+                    .min_w_0()
+                    .child(self.widths.measure("inbox-pane"))
+                    .children(head)
+                    .child(
+                        div()
+                            .id("inbox-preview")
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .child(preview),
+                    )
             }))
             .into_any_element()
     }

@@ -1210,6 +1210,7 @@ pub fn part_head(
     r: &artoo_shell_api::notices::Listed,
     source: &str,
     mark: &str,
+    tight: bool,
     on: &OnInbox,
 ) -> AnyElement {
     let id = artoo_shell_api::notices::row_id(&r.key);
@@ -1272,15 +1273,9 @@ pub fn part_head(
                 }),
         )
         .child(
-            components::button_with(
-                "inbox-part-done",
-                components::Kind::Outlined,
-                components::Size::Row,
-                Some("check"),
-                "Done",
-            )
-            .tip("Done  E")
-            .on_click(move |_: &ClickEvent, _, cx| done(InboxEvent::DonePart(id), cx)),
+            components::done_button("inbox-part-done", tight)
+                .tip("Done  E")
+                .on_click(move |_: &ClickEvent, _, cx| done(InboxEvent::DonePart(id), cx)),
         )
         .child(
             components::button_with(
@@ -1288,7 +1283,7 @@ pub fn part_head(
                 components::Kind::Primary,
                 components::Size::Row,
                 None,
-                &open_words,
+                if tight { "Open" } else { &open_words },
             )
             .tip(format!("{open_words}  ↵"))
             .on_click(move |_: &ClickEvent, _, cx| open(InboxEvent::OpenPart(id), cx)),
@@ -1778,8 +1773,8 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
 }
 
 /// The notice's pane's header (Design round 73 A2): the request, by its glyph, number and title; Snooze (B1), Done,
-/// Open request and the request's menu.
-pub fn notice_head(n: &Notice, ix: usize, on: &OnInbox) -> AnyElement {
+/// Open request and the request's menu; where the pane has no room (`tight`), Done is its tick and Open says no more.
+pub fn notice_head(n: &Notice, ix: usize, tight: bool, on: &OnInbox) -> AnyElement {
     let (iid, web, menu, more) = (n.iid, on.clone(), on.clone(), on.clone());
     let (open, done, snooze) = (on.clone(), on.clone(), on.clone());
     div()
@@ -1847,15 +1842,9 @@ pub fn notice_head(n: &Notice, ix: usize, on: &OnInbox) -> AnyElement {
                 }),
         )
         .child(
-            components::button_with(
-                "inbox-done",
-                components::Kind::Outlined,
-                components::Size::Row,
-                Some("check"),
-                "Done",
-            )
-            .tip("Done  E")
-            .on_click(move |_: &ClickEvent, _, cx| done(InboxEvent::Done(ix), cx)),
+            components::done_button("inbox-done", tight)
+                .tip("Done  E")
+                .on_click(move |_: &ClickEvent, _, cx| done(InboxEvent::Done(ix), cx)),
         )
         .child(
             components::button_with(
@@ -1863,7 +1852,7 @@ pub fn notice_head(n: &Notice, ix: usize, on: &OnInbox) -> AnyElement {
                 components::Kind::Primary,
                 components::Size::Row,
                 None,
-                "Open request",
+                if tight { "Open" } else { "Open request" },
             )
             .tip("Open request  ↵")
             .on_click(move |_: &ClickEvent, _, cx| open(InboxEvent::Open(ix), cx)),
