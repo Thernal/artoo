@@ -10,16 +10,16 @@ use crate::load::{Origin, Plugin, State};
 use crate::market::{self, Build, Detail, Done, Found, Market, Offer, Read};
 use crate::state::{self, Loaded};
 use artoo_core::git::WebRemote;
-use artoo_core::route::Route;
+use artoo_core::route::{Place, Route};
 use artoo_shell_api::bar::BarAction;
 use artoo_shell_api::search::{AllOf, Ask, Find, Opens, Search};
 use artoo_shell_api::settings::Rows;
 use artoo_shell_api::{
-    BarParts, Frame, Input, Link, ListKeys, MenuItem, Pages, Parts, Screen, Snap, Typed, input_box,
+    BarParts, Frame, Input, Link, ListKeys, MenuItem, Overlay, PagePath, Pages, Parts, PathUp,
+    Screen, Snap, Typed, input_box,
 };
 use artoo_ui_kit::controls::{
-    Tone, band, band_link, bar_button, danger_button, empty_state, outline_button, skeleton,
-    switch, tag,
+    Tone, band, band_link, bar_button, empty_state, outline_button, skeleton, tag,
 };
 use artoo_ui_kit::hover::{self, Hover};
 use artoo_ui_kit::input::{self, Area, Edit};
@@ -29,6 +29,7 @@ use gpui::{
     AnyElement, App, AppContext, ClickEvent, Context, Entity, FontWeight, IntoElement, MouseButton,
     MouseDownEvent, Render, Rgba, ScrollHandle, SharedString, Window, div, prelude::*,
 };
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -88,7 +89,7 @@ impl Sort {
 }
 
 /// A row of the list, by what it is.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub(crate) enum Key {
     /// A repository the search found, `owner/name`.
     Offer(String),
@@ -96,6 +97,16 @@ pub(crate) enum Key {
     Plugin(PathBuf),
     /// An entry of the local list added since Artoo started.
     Added(PathBuf),
+}
+
+/// A plugin's page reached from another's (Design round 97, A8): the row it began at, then each dependency gone into.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct PluginRoute {
+    steps: Vec<Key>,
+}
+
+impl Place for PluginRoute {
+    const KIND: &'static str = "plugins.plugin";
 }
 
 /// A row: what it shows and what it stands for.
@@ -172,7 +183,10 @@ fn installed_from<'a>(loaded: &'a Loaded, offer: &Offer) -> Option<&'a Plugin> {
 
 /// Every row of the three tabs.
 pub(crate) fn items(cx: &App) -> Vec<Item> {
-    let (loaded, market) = (cx.global::<Loaded>(), cx.global::<Market>());
+    items_of(cx.global::<Loaded>(), cx.global::<Market>())
+}
+
+fn items_of(loaded: &Loaded, market: &Market) -> Vec<Item> {
     let offers: &[Offer] = match &market.found {
         Found::Got(offers) => offers,
         _ => &[],
@@ -295,7 +309,8 @@ fn matches(item: &Item, typed: &str) -> bool {
         .all(|w| hay.contains(&w.to_lowercase()))
 }
 
-/// What a row's right edge holds (P3).
+/// What a row's right edge holds: the one thing it asks for most (Design round 97, A8): its update, else what it needs,
+/// else Enable, else Disable.
 #[derive(Clone, PartialEq, Debug)]
 enum Act {
     Install,
@@ -307,15 +322,248 @@ enum Act {
     Update(String),
     NoBuild,
     Installed,
-    /// The Installed tab's switch, with the state a word says beside it.
-    Switch(bool, Option<&'static str>),
-    /// Not loaded, the reason on its page.
-    NotLoaded,
+    /// A plugin it needs, by name, got first: what that one is to have done.
+    Need(Fix, String),
+    /// On (`Disable`) or off (`Enable`), as the next start reads it.
+    Flip(bool),
     Nothing,
+}
+
+/// What a plugin needed by another is to have done, so the other runs.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Fix {
+    Install,
+    Enable,
+    Update,
+}
+
+impl Fix {
+    fn label(self) -> &'static str {
+        match self {
+            Fix::Install => "Install",
+            Fix::Enable => "Enable",
+            Fix::Update => "Update",
+        }
+    }
+}
+
+/// A plugin another needs, found by the contract it offers.
+struct Need {
+    /// `Jira`; with a build that offers another version of the contract, `a newer Jira`.
+    name: String,
+    /// Installed, or offered; none when no source has it.
+    item: Option<Item>,
+    /// It runs, or does once Artoo restarts.
+    met: bool,
+}
+
+/// Whether `p` runs at the next start, as far as it alone goes.
+fn runs(p: &Plugin, loaded: &Loaded) -> bool {
+    !loaded.off.contains(&p.id()) && !matches!(p.state, State::Refused(_))
+}
+
+/// What `p` needs (`jira.issues@1`), each found: among the installed plugins by what they provide, else among the ones
+/// offered by the contract's first word, the plugin's own id (`jira`).
+fn needs_of(p: &Plugin, all: &[Item], loaded: &Loaded, market: &Market) -> Vec<Need> {
+    let item_of = |q: &Plugin| {
+        all.iter()
+            .find(|i| i.plugin.as_ref().is_some_and(|p| p.path == q.path))
+            .cloned()
+    };
+    let provides = |q: &Plugin, test: &dyn Fn(&str) -> bool| {
+        q.stamp
+            .as_ref()
+            .is_some_and(|s| s.provides.iter().any(|c| test(c)))
+    };
+    let mut needs: Vec<Need> = Vec::new();
+    for contract in p.stamp.iter().flat_map(|s| s.requires.iter()) {
+        let (words, major) = contract.split_once('@').unwrap_or((contract, ""));
+        let id = words.split('.').next().unwrap_or(words);
+        let mut offering: Vec<&Plugin> = (loaded.plugins.iter())
+            .filter(|q| provides(q, &|c| c == contract))
+            .collect();
+        offering.sort_by_key(|q| !runs(q, loaded));
+        let need = if let Some(q) = offering.first() {
+            let item = item_of(q);
+            Need {
+                name: item.as_ref().map_or_else(|| q.id(), |i| i.name.clone()),
+                item,
+                met: runs(q, loaded),
+            }
+        } else if let Some((q, theirs)) = loaded.plugins.iter().find_map(|q| {
+            let offered = q.stamp.as_ref()?.provides.iter();
+            let theirs = offered
+                .filter_map(|c| c.split_once('@'))
+                .find(|c| c.0 == words)?;
+            Some((q, theirs.1.to_owned()))
+        }) {
+            // Installed, at another version of the contract.
+            let number = |v: &str| v.parse::<u64>().unwrap_or(0);
+            let than = if number(major) > number(&theirs) {
+                "newer"
+            } else {
+                "older"
+            };
+            let item = item_of(q);
+            Need {
+                name: format!(
+                    "{} {}",
+                    if than == "older" {
+                        "an older"
+                    } else {
+                        "a newer"
+                    },
+                    item.as_ref().map_or_else(|| q.id(), |i| i.name.clone())
+                ),
+                item,
+                met: false,
+            }
+        } else {
+            let item = (all.iter())
+                .filter(|i| i.tab == Tab::Discover)
+                .find(|i| i.offer.as_ref().is_some_and(|o| offers(o, id, market)))
+                .cloned();
+            let mut letters = id.chars();
+            let named = letters
+                .next()
+                .map_or_else(String::new, |c| c.to_uppercase().chain(letters).collect());
+            Need {
+                name: item.as_ref().map_or(named, |i| i.name.clone()),
+                item,
+                met: false,
+            }
+        };
+        if !needs.iter().any(|n| n.name == need.name) {
+            needs.push(need);
+        }
+    }
+    needs
+}
+
+/// Whether `offer` is the plugin of id `id`: its build says so, or its repository's name does (`artoo-jira`).
+fn offers(offer: &Offer, id: &str, market: &Market) -> bool {
+    match built_id(market, &offer.key()) {
+        Some(built) => built == id,
+        None => {
+            let name = offer.repo.rsplit('/').next().unwrap_or_default();
+            name.trim_start_matches("artoo-").eq_ignore_ascii_case(id)
+        }
+    }
+}
+
+/// The plugins on that run on `p`: they need a contract it alone offers.
+fn needing<'a>(p: &Plugin, loaded: &'a Loaded) -> Vec<&'a Plugin> {
+    let Some(stamp) = &p.stamp else {
+        return Vec::new();
+    };
+    let others = |contract: &String| {
+        loaded.plugins.iter().any(|q| {
+            q.path != p.path
+                && runs(q, loaded)
+                && q.stamp
+                    .as_ref()
+                    .is_some_and(|s| s.provides.contains(contract))
+        })
+    };
+    (loaded.plugins.iter())
+        .filter(|q| q.path != p.path)
+        .filter(|q| {
+            q.stamp.as_ref().is_some_and(|s| {
+                (s.requires.iter()).any(|c| stamp.provides.contains(c) && !others(c))
+            })
+        })
+        .collect()
+}
+
+/// The installed plugins that need `item`, which may be only offered: what its page lists as Needed by.
+fn needed_by(item: &Item, all: &[Item], loaded: &Loaded, market: &Market) -> Vec<Item> {
+    let same = |need: &Need| match (&need.item, &item.plugin, &item.offer) {
+        (Some(n), Some(p), _) if n.plugin.is_some() => {
+            n.plugin.as_ref().is_some_and(|q| q.path == p.path)
+        }
+        (Some(n), _, Some(o)) => n.offer.as_ref().is_some_and(|q| q.key() == o.key()),
+        _ => false,
+    };
+    (all.iter())
+        .filter(|i| i.tab != Tab::Discover)
+        .filter(|i| {
+            i.plugin
+                .as_ref()
+                .is_some_and(|p| needs_of(p, all, loaded, market).iter().any(same))
+        })
+        .cloned()
+        .collect()
+}
+
+/// `Jira`, `Jira and Tasks`, `Jira, Tasks and Notes`.
+fn listed_names(names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.clone(),
+        [first @ .., last] => format!("{} and {last}", first.join(", ")),
+    }
+}
+
+/// Why a plugin does not run, for the line under its name; none when it does, or was turned off on purpose.
+fn fault(item: &Item, all: &[Item], loaded: &Loaded, market: &Market) -> Option<String> {
+    let p = item.plugin.as_ref()?;
+    // A folder not built yet is no fault: it is being written.
+    p.stamp.as_ref()?;
+    match &p.state {
+        State::Struck if loaded.off.contains(&p.id()) => Some("Stopped Artoo twice".to_owned()),
+        State::Refused(_) if loaded.off.contains(&p.id()) => None,
+        State::Refused(why) => {
+            let needs = needs_of(p, all, loaded, market);
+            let missing: Vec<String> = (needs.iter())
+                .filter(|n| !n.met)
+                .map(|n| n.name.clone())
+                .collect();
+            if !missing.is_empty() {
+                Some(format!("Not running: needs {}", listed_names(&missing)))
+            } else if needs.is_empty() {
+                Some(format!("Not running: {why}"))
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
 }
 
 fn act_of(item: &Item, cx: &App) -> Act {
     let (loaded, market) = (cx.global::<Loaded>(), cx.global::<Market>());
+    act_in(item, &items(cx), loaded, market)
+}
+
+/// `item`'s action, what it needs counted.
+fn act_in(item: &Item, all: &[Item], loaded: &Loaded, market: &Market) -> Act {
+    let own = own_act(item, loaded, market);
+    let Some(p) = &item.plugin else {
+        return own;
+    };
+    if own != Act::Flip(true) || !matches!(p.state, State::Refused(_)) {
+        return own;
+    }
+    let needs = needs_of(p, all, loaded, market);
+    if needs.is_empty() {
+        return own;
+    }
+    let Some(need) = needs.iter().find(|n| !n.met) else {
+        // What it needs runs from the next start, and it with that.
+        return Act::Restart;
+    };
+    // The first missing: a plugin's own action, so two that need each other end here.
+    match need.item.as_ref().map(|i| (own_act(i, loaded, market), i)) {
+        Some((Act::Install | Act::TryAgain(_), i)) => Act::Need(Fix::Install, i.name.clone()),
+        Some((Act::Update(_), i)) => Act::Need(Fix::Update, i.name.clone()),
+        Some((Act::Flip(false), i)) => Act::Need(Fix::Enable, i.name.clone()),
+        Some((act @ (Act::Progress | Act::Restart), _)) => act,
+        _ => own,
+    }
+}
+
+/// `item`'s action by itself, what it needs left out.
+fn own_act(item: &Item, loaded: &Loaded, market: &Market) -> Act {
     let done_act = |id: &str| match market.done.get(id) {
         Some(Done::Installing) => Some(Act::Progress),
         Some(Done::Installed | Done::Removed) => Some(Act::Restart),
@@ -323,30 +571,25 @@ fn act_of(item: &Item, cx: &App) -> Act {
         None => None,
     };
     if let Some(p) = &item.plugin {
-        // One being written turns on and off as an installed one does (the owner, 2026-12-05), by the id it is built
-        // with; nothing to update. One not built yet, or refused, says why on its page.
-        if item.tab == Tab::Local {
-            let on = !loaded.off.contains(&p.id());
-            return match &p.state {
-                _ if p.stamp.is_none() => Act::Nothing,
-                State::Refused(_) => Act::Nothing,
-                State::Struck if !on => Act::Switch(false, Some("Ended Artoo twice")),
-                _ => Act::Switch(on, None),
-            };
-        }
         let id = p.id();
-        if let Some(act) = done_act(&id) {
-            return act;
+        // One being written is turned on and off as an installed one is (the owner, 2026-12-05), by the id it is built
+        // with; nothing to update.
+        if item.tab != Tab::Local {
+            if let Some(act) = done_act(&id) {
+                return act;
+            }
+            if let Some(update) = market.updates.get(&id) {
+                return Act::Update(update.version.clone());
+            }
         }
-        if let Some(update) = market.updates.get(&id) {
-            return Act::Update(update.version.clone());
+        // Not built yet, or the second of an id, whose switch is the first's.
+        let second = (loaded.plugins.iter())
+            .find(|q| q.id() == id)
+            .is_some_and(|first| first.path != p.path);
+        if p.stamp.is_none() || second {
+            return Act::Nothing;
         }
-        let on = !loaded.off.contains(&id);
-        return match &p.state {
-            State::Refused(_) => Act::NotLoaded,
-            State::Struck if !on => Act::Switch(false, Some("Ended Artoo twice")),
-            _ => Act::Switch(on, None),
-        };
+        return Act::Flip(!loaded.off.contains(&id));
     }
     let Some(offer) = &item.offer else {
         return Act::Nothing;
@@ -370,6 +613,26 @@ fn act_of(item: &Item, cx: &App) -> Act {
     }
 }
 
+/// Where a trust question stands: under the button that opened it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Beside {
+    /// The list's row.
+    Row,
+    /// The page's head.
+    Head,
+    /// The page's row of a plugin it needs.
+    Needed,
+}
+
+/// The trust question up (`Market::question` says for which repository): where, and the plugin it installs.
+#[derive(Clone)]
+struct Asked {
+    /// The row, or the page's plugin, it was asked from.
+    at: Key,
+    beside: Beside,
+    item: Item,
+}
+
 /// The page: what is typed, the tab, the sort, the row picked.
 pub(crate) struct Page {
     frame: Rc<dyn Frame>,
@@ -385,8 +648,11 @@ pub(crate) struct Page {
     /// The search asked for, by a press in its field or ⌘F: only then is it open and takes the keyboard (Design
     /// draws the page with its field not lit); let go empty, it waits again.
     armed: Rc<std::cell::Cell<bool>>,
-    /// The trust question floats over the list, under its row, rather than on the plugin's page.
-    from_row: bool,
+    asked: Option<Asked>,
+    /// The plugins gone into from the row picked, a dependency at a time (`PluginRoute`): the last one's page is shown.
+    inside: Vec<Key>,
+    /// The question before a plugin others need is turned off.
+    stopping: Entity<Stopping>,
     scroll: ScrollHandle,
     /// The search has the keyboard, as the page last drew: its field is the bar's, which reads no tab's state.
     searching: bool,
@@ -396,6 +662,11 @@ impl Page {
     fn new(frame: Rc<dyn Frame>, cx: &mut Context<Self>) -> Self {
         cx.observe_global::<Loaded>(|_, cx| cx.notify()).detach();
         cx.observe_global::<Market>(|_, cx| cx.notify()).detach();
+        let stopping = cx.new(|_| Stopping {
+            frame: frame.clone(),
+            open: Rc::default(),
+            shown: None,
+        });
         Self {
             frame,
             tab: Tab::default(),
@@ -406,7 +677,9 @@ impl Page {
             tools_at: Rc::default(),
             shown: Rc::default(),
             armed: Rc::default(),
-            from_row: false,
+            asked: None,
+            inside: Vec::new(),
+            stopping,
             searching: false,
             scroll: ScrollHandle::new(),
         }
@@ -487,8 +760,61 @@ impl Page {
             .or_else(|| list.first())
     }
 
+    /// The plugin whose page is shown: the dependency gone into, else the row picked.
+    fn shown_of(&self, list: &[Item], cx: &App) -> Option<Item> {
+        match self.inside.last() {
+            Some(key) => items(cx).into_iter().find(|i| i.key == *key),
+            None => self.picked_of(list).cloned(),
+        }
+    }
+
+    /// Dependency `key` of the page shown opened, one step in.
+    fn go_in(&mut self, key: Key, cx: &mut Context<Self>) {
+        let list = self.listed(cx);
+        let mut steps = match self.inside.is_empty() {
+            true => self
+                .picked_of(&list)
+                .map(|i| i.key.clone())
+                .into_iter()
+                .collect(),
+            false => self.inside.clone(),
+        };
+        // One gone through already is gone back to.
+        if let Some(at) = steps.iter().position(|k| *k == key) {
+            steps.truncate(at);
+        }
+        steps.push(key);
+        match steps.len() {
+            1 => self.frame.open_space(SPACE, cx),
+            _ => self.frame.open(PluginRoute { steps }.route(), cx),
+        }
+    }
+
+    /// Back on the page's own list, from a dependency's page.
+    fn leave(&mut self, cx: &mut Context<Self>) {
+        if !self.inside.is_empty() {
+            self.inside.clear();
+            self.frame.open_space(SPACE, cx);
+        }
+    }
+
     /// The page on screen. The first time, it opens on Installed when updates wait (P10), and GitHub is searched.
-    fn show(&mut self, cx: &mut Context<Self>) {
+    fn show(&mut self, route: Option<&Route>, cx: &mut Context<Self>) {
+        self.inside = route
+            .and_then(PluginRoute::from_route)
+            .map(|r| r.steps)
+            .unwrap_or_default();
+        if let Some(first) = self.inside.first().cloned() {
+            // Its list too, when it was opened from elsewhere (gone back to, a start).
+            if !self.listed(cx).iter().any(|i| i.key == first)
+                && let Some(item) = items(cx).into_iter().find(|i| i.key == first)
+            {
+                self.tab = item.tab;
+                self.text.clear();
+            }
+            self.picked = Some(first);
+            self.shown.set(true);
+        }
         if !self.shown.get() {
             self.shown.set(true);
             if market::waiting(cx) > 0 {
@@ -504,7 +830,8 @@ impl Page {
     /// The picked row's releases and README read, once.
     fn read_picked(&mut self, cx: &mut Context<Self>) {
         let list = self.listed(cx);
-        let repo = self.picked_of(&list).and_then(|i| {
+        let shown = self.shown_of(&list, cx);
+        let repo = shown.as_ref().and_then(|i| {
             (i.offer.as_ref().map(|o| (o.repo.clone(), o.host.clone()))).or_else(|| {
                 (i.plugin.as_ref()?.stamp.as_ref())
                     .and_then(|s| market::github_repo(&s.repository))
@@ -517,6 +844,7 @@ impl Page {
     }
 
     fn pick(&mut self, key: Key, cx: &mut Context<Self>) {
+        self.leave(cx);
         if self.picked.as_ref() != Some(&key) {
             let market = cx.global_mut::<Market>();
             market.question = None;
@@ -527,6 +855,7 @@ impl Page {
     }
 
     fn set_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
+        self.leave(cx);
         self.tab = tab;
         self.text.clear();
         self.area = Area::default();
@@ -536,6 +865,7 @@ impl Page {
     }
 
     fn set_text(&mut self, text: String, cx: &mut Context<Self>) {
+        self.leave(cx);
         self.text = text;
         self.picked = None;
         self.read_picked(cx);
@@ -561,20 +891,19 @@ impl Page {
         self.pick(list[next].key.clone(), cx);
     }
 
-    /// ↵: the question's Install while it is up, else the picked row's action.
+    /// ↵: the question's Install while it is up, else the shown page's action.
     fn enter(&mut self, cx: &mut Context<Self>) {
         let list = self.listed(cx);
-        let Some(item) = self.picked_of(&list).cloned() else {
+        let Some(item) = self.shown_of(&list, cx) else {
             return;
         };
-        let asked = cx.global::<Market>().question.clone();
-        if let (Some(repo), Some(offer)) = (asked, &item.offer)
-            && repo == offer.key()
+        if cx.global::<Market>().question.is_some()
+            && let Some(offer) = self.asked.as_ref().and_then(|a| a.item.offer.clone())
         {
-            market::install_offer(offer, cx);
+            market::install_offer(&offer, cx);
             return;
         }
-        self.act(&item, false, cx);
+        self.act(&item, Beside::Head, cx);
     }
 
     /// Esc in the search: the question goes, then what is typed; the field lets the keyboard go once both are.
@@ -611,26 +940,33 @@ impl Page {
         }
     }
 
-    /// What a row's action does (P5): Install asks the first time from an author; an update never asks.
-    fn act(&mut self, item: &Item, from_row: bool, cx: &mut Context<Self>) {
+    /// What a row's action does (P5): Install asks the first time from an author; an update never asks. What it needs
+    /// first has that done to it instead.
+    fn act(&mut self, item: &Item, beside: Beside, cx: &mut Context<Self>) {
         match act_of(item, cx) {
-            Act::Install | Act::TryAgain(_) => {
-                let Some(offer) = &item.offer else {
+            Act::Install | Act::TryAgain(_) => self.get(item, item.key.clone(), beside, cx),
+            Act::Update(_) => update(item, cx),
+            Act::Flip(_) => self.flip(item, cx),
+            Act::Need(fix, _) => {
+                let first = item.plugin.as_ref().and_then(|p| {
+                    let (loaded, market) = (cx.global::<Loaded>(), cx.global::<Market>());
+                    let needs = needs_of(p, &items(cx), loaded, market);
+                    needs.into_iter().find(|n| !n.met)?.item
+                });
+                let Some(first) = first else {
                     return;
                 };
-                if cx.global::<Market>().trusted.contains(&offer.trust_key()) {
-                    market::install_offer(offer, cx);
-                } else {
-                    self.from_row = from_row;
-                    self.picked = Some(item.key.clone());
-                    market::read(&offer.repo, &offer.host, cx);
-                    cx.global_mut::<Market>().question = Some(offer.key());
-                }
-            }
-            Act::Update(_) => update(item, cx),
-            Act::Switch(..) => {
-                if let Some(p) = &item.plugin {
-                    state::flip(&p.id(), cx);
+                match fix {
+                    Fix::Update => update(&first, cx),
+                    Fix::Enable => self.flip(&first, cx),
+                    Fix::Install => {
+                        // The page has no such button in its head: the question is under the needed one's row.
+                        let beside = match beside {
+                            Beside::Head => Beside::Needed,
+                            beside => beside,
+                        };
+                        self.get(&first, item.key.clone(), beside, cx)
+                    }
                 }
             }
             _ => {}
@@ -638,7 +974,73 @@ impl Page {
         cx.notify();
     }
 
-    /// A row's right click: Install or Update, Turn off, Remove, Open repository.
+    /// `item` installed, asked first when its author is new; the question stands `beside` what was pressed on `at`.
+    fn get(&mut self, item: &Item, at: Key, beside: Beside, cx: &mut Context<Self>) {
+        let Some(offer) = &item.offer else {
+            return;
+        };
+        if cx.global::<Market>().trusted.contains(&offer.trust_key()) {
+            market::install_offer(offer, cx);
+            return;
+        }
+        if beside == Beside::Row {
+            self.leave(cx);
+            self.picked = Some(at.clone());
+        }
+        self.asked = Some(Asked {
+            at,
+            beside,
+            item: item.clone(),
+        });
+        market::read(&offer.repo, &offer.host, cx);
+        cx.global_mut::<Market>().question = Some(offer.key());
+    }
+
+    /// Enable or Disable: one that others run on asks before it is turned off (Design round 97, A9).
+    fn flip(&mut self, item: &Item, cx: &mut Context<Self>) {
+        let Some(p) = &item.plugin else {
+            return;
+        };
+        let loaded = cx.global::<Loaded>();
+        let on = !loaded.off.contains(&p.id());
+        let with: Vec<(String, String)> = match on {
+            true => (needing(p, loaded).into_iter())
+                .filter(|q| runs(q, loaded))
+                .map(|q| {
+                    let name = q.stamp.as_ref().map_or_else(|| q.id(), |s| s.name.clone());
+                    (q.id(), name)
+                })
+                .collect(),
+            false => Vec::new(),
+        };
+        if with.is_empty() {
+            state::flip(&p.id(), cx);
+            return;
+        }
+        let asks = Stops {
+            id: p.id(),
+            name: item.name.clone(),
+            with,
+        };
+        self.stopping.update(cx, |s, cx| s.show(asks, cx));
+        self.frame.redraw(cx);
+    }
+
+    /// The trust question, when it is up beside `beside` for `key`: the plugin it installs.
+    fn asks(&self, key: &Key, beside: Beside, cx: &App) -> Option<Item> {
+        let question = cx.global::<Market>().question.as_ref()?;
+        let asked = self.asked.as_ref()?;
+        (asked.at == *key
+            && asked.beside == beside
+            && asked
+                .item
+                .offer
+                .as_ref()
+                .is_some_and(|o| o.key() == *question))
+        .then(|| asked.item.clone())
+    }
+
+    /// A row's right click: Install or Update, Disable, Remove, Open repository.
     fn row_menu(&mut self, item: &Item, at: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
         let this = cx.weak_entity();
         let act = act_of(item, cx);
@@ -652,26 +1054,26 @@ impl Page {
         match act {
             Act::Install | Act::TryAgain(_) => first.push(MenuItem::new(
                 "Install",
-                on(item, |p, i, cx| p.act(i, true, cx)),
+                on(item, |p, i, cx| p.act(i, Beside::Row, cx)),
             )),
             Act::Update(_) => first.push(MenuItem::new(
                 "Update",
-                on(item, |p, i, cx| p.act(i, true, cx)),
+                on(item, |p, i, cx| p.act(i, Beside::Row, cx)),
+            )),
+            Act::Need(fix, ref name) => first.push(MenuItem::new(
+                format!("{} {name}", fix.label()),
+                on(item, |p, i, cx| p.act(i, Beside::Row, cx)),
             )),
             _ => {}
         }
         if let Some(p) = &item.plugin
             && p.stamp.is_some()
-            && (item.tab == Tab::Installed || matches!(act, Act::Switch(..)))
+            && (item.tab == Tab::Installed || matches!(act, Act::Flip(_) | Act::Need(..)))
         {
             let off = cx.global::<Loaded>().off.contains(&p.id());
             first.push(MenuItem::new(
-                if off { "Turn on" } else { "Turn off" },
-                on(item, |_, i, cx| {
-                    if let Some(p) = &i.plugin {
-                        state::flip(&p.id(), cx);
-                    }
-                }),
+                if off { "Enable" } else { "Disable" },
+                on(item, |p, i, cx| p.flip(i, cx)),
             ));
             if item.tab == Tab::Installed {
                 first.push(
@@ -817,9 +1219,26 @@ fn faint(text: impl Into<SharedString>) -> gpui::Div {
         .child(text.into())
 }
 
-/// A word in a colour, a row's state (`Installed`, `No build yet`).
-fn word(text: &'static str, color: Rgba) -> gpui::Div {
-    div().text_size(px(11.)).text_color(color).child(text)
+/// Where a plugin others need stands, in the row's end: `Running` with its dot, else in quiet words.
+fn standing(text: &'static str, runs: bool) -> AnyElement {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .text_size(px(12.))
+        .text_color(theme::muted())
+        .children(runs.then(|| components::dot_in(theme::added())))
+        .child(text)
+        .into_any_element()
+}
+
+/// A plugin others may need, as `standing` says it.
+fn standing_of(p: &Plugin, loaded: &Loaded) -> AnyElement {
+    match &p.state {
+        State::On => standing("Running", true),
+        State::Refused(_) if !loaded.off.contains(&p.id()) => standing("Not running", false),
+        _ => standing("Off", false),
+    }
 }
 
 /// This machine as a build is made for it, in words (The Design's 234): `macOS, Apple silicon`.
@@ -886,7 +1305,7 @@ fn restart_glyph(id: &'static str, item: &Item) -> AnyElement {
         theme::accent(),
         "Restart to finish",
         Some(format!(
-            "Restart Artoo, in the bar above, turns {} on",
+            "Restart Artoo, in the bar above, applies it to {}",
             item.name
         )),
     )
@@ -905,15 +1324,18 @@ fn progress() -> AnyElement {
     )
 }
 
-/// The small button of a row's action, 72 px wide.
-fn small_button(
+/// The button of a row's action, 72 px wide at least: what it is for filled (Install), the rest outlined.
+fn row_button(
     id: impl Into<gpui::ElementId>,
     label: &str,
-    accent: bool,
+    primary: bool,
 ) -> gpui::Stateful<gpui::Div> {
-    // Update outlined, Install and Try again quiet, as Design's plugin rows (`out sm`, `gh sm`).
     use components::{Kind, Size};
-    let kind = if accent { Kind::Outlined } else { Kind::Quiet };
+    let kind = if primary {
+        Kind::Primary
+    } else {
+        Kind::Outlined
+    };
     components::button_with(id, kind, Size::Row, None, label)
         .min_w(px(72.))
         .justify_center()
@@ -929,119 +1351,162 @@ fn state_button(id: impl Into<gpui::ElementId>, label: &str) -> gpui::Stateful<g
 }
 
 impl Page {
-    /// A row (P3): mark, name, what it does and who made it; at the right, the action over its stars.
-    fn row(&self, n: usize, item: &Item, picked: bool, cx: &mut Context<Self>) -> AnyElement {
-        let act = act_of(item, cx);
-        let dim = matches!(act, Act::Switch(false, _));
-        let (clicked, menu, acted) = (item.clone(), item.clone(), item.clone());
-        let action: Option<AnyElement> = match &act {
-            // Install the accent's, the one thing a row is for (the owner, 2026-12-22).
-            Act::Install => Some(
-                components::button_with(
-                    ("plugin-install", n),
-                    components::Kind::Primary,
-                    components::Size::Row,
-                    None,
-                    "Install",
-                )
-                .min_w(px(72.))
-                .justify_center()
+    /// What a row's end holds for `act`, a press on it answered beside `beside`.
+    fn action(
+        &self,
+        n: usize,
+        item: &Item,
+        act: &Act,
+        beside: Beside,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let acted = item.clone();
+        let press = move |button: gpui::Stateful<gpui::Div>, cx: &mut Context<Self>| {
+            button
                 .on_click(cx.listener(move |p, _: &ClickEvent, _, cx| {
                     cx.stop_propagation();
-                    p.act(&acted, true, cx)
+                    match beside {
+                        // A plugin the page's own needs: its question is under this row, the page's kept.
+                        Beside::Needed => p.act_needed(&acted, cx),
+                        _ => p.act(&acted, beside, cx),
+                    }
                 }))
-                .into_any_element(),
+                .into_any_element()
+        };
+        let state = |label: &str, tip: Option<String>| {
+            let button = state_button(("plugin-state", n), label);
+            match tip {
+                Some(tip) => button.tip(tip).into_any_element(),
+                None => button.into_any_element(),
+            }
+        };
+        // Install the accent's, the one thing a row is for (the owner, 2026-12-22), and what installs what it needs.
+        Some(match act {
+            Act::Install => press(row_button(("plugin-install", n), "Install", true), cx),
+            Act::Need(fix, name) => press(
+                row_button(
+                    ("plugin-need", n),
+                    &format!("{} {name}", fix.label()),
+                    *fix == Fix::Install,
+                ),
+                cx,
             ),
-            Act::TryAgain(why) => Some(
-                small_button(("plugin-again", n), "Try again", false)
-                    .tip(format!("Not installed: {why}"))
-                    .on_click(cx.listener(move |p, _: &ClickEvent, _, cx| {
-                        cx.stop_propagation();
-                        p.act(&acted, true, cx)
-                    }))
-                    .into_any_element(),
+            Act::TryAgain(why) => press(
+                row_button(("plugin-again", n), "Try again", false)
+                    .tip(format!("Not installed: {why}")),
+                cx,
             ),
-            Act::Update(version) => Some(
-                small_button(("plugin-update", n), "Update", true)
-                    .tip(format!("Update to {version}"))
-                    .on_click(cx.listener(move |p, _: &ClickEvent, _, cx| {
-                        cx.stop_propagation();
-                        p.act(&acted, true, cx)
-                    }))
-                    .into_any_element(),
+            Act::Update(version) => press(
+                row_button(("plugin-update", n), "Update", false)
+                    .tip(format!("Update to {version}")),
+                cx,
             ),
-            Act::Progress => Some(progress()),
+            Act::Flip(on) => {
+                let label = if *on { "Disable" } else { "Enable" };
+                press(row_button(("plugin-flip", n), label, false), cx)
+            }
+            Act::Progress => progress(),
             // A state is said in words on a button that cannot be pressed, in its place (the owner, 2026-12-22): no
             // glyph for it.
-            Act::Restart => Some(
-                state_button(("plugin-state", n), "Restart")
-                    .tip(format!(
-                        "Restart Artoo, in the bar above, turns {} on",
-                        item.name
-                    ))
-                    .into_any_element(),
+            Act::Restart => state(
+                "Restart",
+                Some(format!(
+                    "Restart Artoo, in the bar above, applies it to {}",
+                    item.name
+                )),
             ),
-            Act::NoBuild => Some(
-                state_button(("plugin-state", n), "No build")
-                    .tip("No build for this Artoo yet")
-                    .into_any_element(),
-            ),
-            Act::Installed => {
-                Some(state_button(("plugin-state", n), "Installed").into_any_element())
+            Act::NoBuild => state("No build", Some("No build for this Artoo yet".to_owned())),
+            Act::Installed => state("Installed", None),
+            Act::Nothing => return None,
+        })
+    }
+
+    /// The action of a plugin the page's own needs, pressed in its row there.
+    fn act_needed(&mut self, item: &Item, cx: &mut Context<Self>) {
+        let list = self.listed(cx);
+        match act_of(item, cx) {
+            Act::Install | Act::TryAgain(_) => {
+                if let Some(page) = self.shown_of(&list, cx) {
+                    self.get(item, page.key, Beside::Needed, cx);
+                }
+                cx.notify();
             }
-            Act::NotLoaded => Some(
-                state_button(("plugin-state", n), "Not loaded")
-                    .tip("Not loaded: the reason is on its page")
-                    .into_any_element(),
-            ),
-            Act::Switch(on, said) => Some(
+            _ => self.act(item, Beside::Needed, cx),
+        }
+    }
+
+    /// A row of the list (P3): its action over its stars, which stay in Discover; a press picks it.
+    fn row(&self, n: usize, item: &Item, picked: bool, cx: &mut Context<Self>) -> AnyElement {
+        let act = act_of(item, cx);
+        let action = self.action(n, item, &act, Beside::Row, cx);
+        let question = (self.asks(&item.key, Beside::Row, cx).filter(|_| picked))
+            .map(|asked| self.question(&asked, cx));
+        let key = item.key.clone();
+        self.row_of(
+            n,
+            item,
+            picked,
+            false,
+            action,
+            question,
+            move |p, cx| p.pick(key.clone(), cx),
+            cx,
+        )
+    }
+
+    /// A row's look, in the list and on a page's Dependencies and Needed by: mark, name, what it does — or why it does
+    /// not run — and who made it; `end` at the right.
+    #[allow(clippy::too_many_arguments)]
+    fn row_of(
+        &self,
+        n: usize,
+        item: &Item,
+        picked: bool,
+        related: bool,
+        action: Option<AnyElement>,
+        question: Option<AnyElement>,
+        press: impl Fn(&mut Page, &mut Context<Page>) + 'static,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let menu = item.clone();
+        // On another plugin's page a row says what it does: its end says whether it runs.
+        let fault = (!related)
+            .then(|| {
+                let (loaded, market) = (cx.global::<Loaded>(), cx.global::<Market>());
+                fault(item, &items(cx), loaded, market)
+            })
+            .flatten();
+        let stars = item
+            .stars
+            .filter(|_| item.tab == Tab::Discover && !related)
+            .map(|n| {
                 div()
+                    .id(("plugin-stars", n as usize))
+                    .flex_none()
                     .flex()
                     .items_center()
-                    .gap(px(6.))
-                    .children(said.map(|w| word(w, theme::warning())))
-                    .child(
-                        div()
-                            .id(("plugin-switch", n))
-                            .child(switch("plugin-on", *on))
-                            .on_click(cx.listener(move |p, _: &ClickEvent, _, cx| {
-                                cx.stop_propagation();
-                                p.act(&acted, true, cx)
-                            })),
-                    )
-                    .into_any_element(),
-            ),
-            Act::Nothing => None,
-        };
-        let stars = item.stars.map(|n| {
-            div()
-                .id(("plugin-stars", n as usize))
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(px(3.))
-                .text_size(px(11.))
-                .text_color(theme::faint())
-                .child(icons::icon("star").size(px(11.)).text_color(theme::faint()))
-                .child(short_count(n))
-                .tip(format!("{} stars on GitHub", grouped(n)))
-        });
+                    .gap(px(3.))
+                    .text_size(px(11.))
+                    .text_color(theme::faint())
+                    .child(icons::icon("star").size(px(11.)).text_color(theme::faint()))
+                    .child(short_count(n))
+                    .tip(format!("{} stars on GitHub", grouped(n)))
+            });
         // A private repository shows a lock where the stars would be: only those with access see it (Sources).
-        let lock = item.offer.as_ref().filter(|o| o.private).map(|o| {
-            div()
-                .id(("plugin-lock", n))
-                .flex_none()
-                .child(icons::icon("lock").size(px(11.)).text_color(theme::faint()))
-                .tip(format!(
-                    "Private · visible to those with access on {}",
-                    o.host
-                ))
-        });
-        let question = (self.from_row)
-            .then(|| cx.global::<Market>().question.clone())
-            .flatten()
-            .filter(|repo| item.offer.as_ref().is_some_and(|o| o.key() == *repo) && picked)
-            .map(|_| self.question(item, cx));
+        let lock = item
+            .offer
+            .as_ref()
+            .filter(|o| o.private && !related)
+            .map(|o| {
+                div()
+                    .id(("plugin-lock", n))
+                    .flex_none()
+                    .child(icons::icon("lock").size(px(11.)).text_color(theme::faint()))
+                    .tip(format!(
+                        "Private · visible to those with access on {}",
+                        o.host
+                    ))
+            });
         let tip = if item.author.is_empty() {
             item.name.clone()
         } else {
@@ -1069,7 +1534,6 @@ impl Page {
                         s.bg(theme::selected()).border_color(theme::border())
                     })
                     .when(!picked, |s| s.hover(|s| s.bg(theme::hover())))
-                    .when(dim, |s| s.opacity(0.55))
                     .child(mark(item, 32.))
                     .child(
                         div()
@@ -1110,7 +1574,23 @@ impl Page {
                                         |s| s.child(tag("dev", theme::agent())),
                                     ),
                             )
-                            .when(!item.about.is_empty(), |s| {
+                            .children(fault.clone().map(|why| {
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(5.))
+                                    .min_w_0()
+                                    .text_size(px(12.))
+                                    .text_color(theme::attention_text())
+                                    .child(
+                                        icons::icon("triangle-alert")
+                                            .flex_none()
+                                            .size(px(12.))
+                                            .text_color(theme::attention_text()),
+                                    )
+                                    .child(hover::cut(("plugin-row-fault", n), why).min_w_0())
+                            }))
+                            .when(fault.is_none() && !item.about.is_empty(), |s| {
                                 s.child(
                                     hover::cut(("plugin-row-about", n), item.about.clone())
                                         .text_size(px(12.))
@@ -1135,11 +1615,7 @@ impl Page {
                         )
                     })
                     .tip(tip)
-                    .on_click(
-                        cx.listener(move |p, _: &ClickEvent, _, cx| {
-                            p.pick(clicked.key.clone(), cx)
-                        }),
-                    )
+                    .on_click(cx.listener(move |p, _: &ClickEvent, _, cx| press(p, cx)))
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |p, e: &MouseDownEvent, _, cx| {
@@ -1465,7 +1941,7 @@ impl Page {
             "Version" => Some("tag"),
             "Kind" => Some("palette"),
             "License" => Some("scale"),
-            "Loaded" => Some("circle-dot"),
+            "Loaded" => Some("info"),
             "Folder" => Some("folder"),
             "Built" => Some("clock"),
             _ => None,
@@ -1494,7 +1970,6 @@ impl Page {
             (item.plugin.as_ref()?.stamp.as_ref()).and_then(|s| market::github_repo(&s.repository))
         });
         let read = repo.as_ref().and_then(|r| market.details.get(r)).cloned();
-        let question = market.question.clone();
         let got = match &read {
             Some(Read::Got(d)) => Some(d.clone()),
             _ => None,
@@ -1508,15 +1983,16 @@ impl Page {
             let shown = url.trim_start_matches("https://").to_owned();
             div()
                 .flex()
+                .flex_wrap()
                 .items_center()
-                .gap(px(6.))
+                .gap_x(px(6.))
                 .text_size(px(12.))
                 .text_color(theme::muted())
-                .child(format!("by {}", item.author))
-                .child("·")
+                .child(format!("by {} ·", item.author))
                 .child(
                     div()
                         .id("plugin-repository")
+                        .min_w_0()
                         .flex()
                         .items_center()
                         .gap(px(3.))
@@ -1565,16 +2041,30 @@ impl Page {
                     .children(byline),
             )
             .child(primary);
-        let asked = (!self.from_row)
-            .then(|| question.clone())
-            .flatten()
-            .filter(|r| item.offer.as_ref().is_some_and(|o| o.key() == *r))
-            .map(|_| {
-                div()
-                    .flex()
-                    .justify_end()
-                    .child(div().w(px(320.)).child(self.question(item, cx)))
-            });
+        let asked = self.asks(&item.key, Beside::Head, cx).map(|asked| {
+            div()
+                .flex()
+                .justify_end()
+                .child(div().w(px(320.)).child(self.question(&asked, cx)))
+        });
+        // Why it does not run, whole (its row cuts it), then what it needs and what needs it.
+        let why = {
+            let (loaded, market) = (cx.global::<Loaded>(), cx.global::<Market>());
+            fault(item, &items(cx), loaded, market)
+                .filter(|_| matches!(&item.plugin, Some(p) if p.state != State::Struck))
+        };
+        let why = why.map(|why| {
+            band(
+                "plugin-why",
+                Tone::Warning,
+                "triangle-alert",
+                why.replacen(": needs ", ": it needs ", 1),
+                None,
+            )
+            .mx_0()
+            .mb_0()
+        });
+        let related = self.related(item, cx);
         let facts = if local {
             self.local_facts(item, cx)
         } else {
@@ -1621,12 +2111,97 @@ impl Page {
                     .border_color(theme::island_border())
                     .children(facts),
             )
+            .children(why)
+            .children(related)
             .children(readme)
             .into_any_element()
     }
 
-    /// The head's action (P4): `Install`, `Update to 1.3.0`, `No build for Artoo 2.0.0`, or an installed plugin's
-    /// `Turn off` and `Remove`; a local one's `Remove from this list`.
+    /// The plugins `item` needs and the installed ones that need it, as rows (Design rounds 96 and 97): each opens its
+    /// page one step in.
+    fn related(&self, item: &Item, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let all = items(cx);
+        let (needs, by) = {
+            let (loaded, market) = (cx.global::<Loaded>(), cx.global::<Market>());
+            (
+                (item.plugin.as_ref()).map_or_else(Vec::new, |p| needs_of(p, &all, loaded, market)),
+                needed_by(item, &all, loaded, market),
+            )
+        };
+        let group = |id: &'static str, title: &'static str, rows: Vec<AnyElement>| {
+            (!rows.is_empty()).then(|| {
+                div()
+                    .id(id)
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(theme::text())
+                            .child(title)
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::NORMAL)
+                                    .text_color(theme::faint())
+                                    .child(rows.len().to_string()),
+                            ),
+                    )
+                    .children(rows)
+                    .into_any_element()
+            })
+        };
+        let mut dependencies = Vec::new();
+        for (n, need) in needs.iter().enumerate() {
+            let Some(needed) = &need.item else {
+                // No source has it: its name, and that.
+                dependencies.push(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .text_size(px(13.))
+                        .text_color(theme::text())
+                        .child(need.name.clone())
+                        .child(faint("Not found in Sources"))
+                        .into_any_element(),
+                );
+                continue;
+            };
+            let end = match (&needed.plugin, need.met) {
+                (Some(p), true) => Some(standing_of(p, cx.global::<Loaded>())),
+                _ => {
+                    let act = act_of(needed, cx);
+                    self.action(n, needed, &act, Beside::Needed, cx)
+                }
+            };
+            let question = (self.asks(&item.key, Beside::Needed, cx))
+                .filter(|asked| asked.key == needed.key)
+                .map(|asked| self.question(&asked, cx));
+            let key = needed.key.clone();
+            let press = move |p: &mut Page, cx: &mut Context<Page>| p.go_in(key.clone(), cx);
+            dependencies.push(self.row_of(n, needed, false, true, end, question, press, cx));
+        }
+        let needing = (by.iter().enumerate())
+            .map(|(n, other)| {
+                let end = (other.plugin.as_ref()).map(|p| standing_of(p, cx.global::<Loaded>()));
+                let key = other.key.clone();
+                let press = move |p: &mut Page, cx: &mut Context<Page>| p.go_in(key.clone(), cx);
+                self.row_of(n, other, false, true, end, None, press, cx)
+            })
+            .collect();
+        group("plugin-needs", "Dependencies", dependencies)
+            .into_iter()
+            .chain(group("plugin-needed-by", "Needed by", needing))
+            .collect()
+    }
+
+    /// The head's actions (P4; Design round 97, A8): `Install`; an installed plugin's `Update to 1.3.0`, then `Disable` or
+    /// `Enable` and its bin; a local one's the same, its bin taking it off the list.
     fn primary(
         &self,
         item: &Item,
@@ -1634,43 +2209,13 @@ impl Page {
         got: Option<&Detail>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let (i1, i2) = (item.clone(), item.clone());
+        let i1 = item.clone();
         let loaded = cx.global::<Loaded>();
-        if item.tab == Tab::Local {
-            let removable = match &item.plugin {
-                Some(p) => matches!(&p.origin, Origin::Local(e) if loaded.local.contains(e)),
-                None => true,
-            };
-            // Turn off · on beside it while it is built and loaded, as an installed one has it.
-            let flip = match (act, &item.plugin) {
-                (Act::Switch(on, _), Some(p)) => {
-                    let id = p.id();
-                    Some(
-                        outline_button(if *on { "Turn off" } else { "Turn on" })
-                            .id("plugin-flip")
-                            .on_click(move |_: &ClickEvent, _, cx| state::flip(&id, cx)),
-                    )
-                }
-                _ => None,
-            };
-            return match removable {
-                true => div()
-                    .flex()
-                    .gap(px(8.))
-                    .children(flip)
-                    .child(
-                        outline_button("Remove from this list")
-                            .id("plugin-unlist")
-                            .on_click(move |_: &ClickEvent, _, cx| remove(&i1, cx)),
-                    )
-                    .into_any_element(),
-                false if flip.is_some() => div().children(flip).into_any_element(),
-                false if matches!(&item.plugin, Some(p) if p.origin == Origin::Env) => {
-                    div().into_any_element()
-                }
-                false => restart_glyph("plugin-head-state", item),
-            };
-        }
+        let press = |button: gpui::Stateful<gpui::Div>, cx: &mut Context<Self>| {
+            button
+                .on_click(cx.listener(move |p, _: &ClickEvent, _, cx| p.act(&i1, Beside::Head, cx)))
+                .into_any_element()
+        };
         match act {
             Act::Install | Act::TryAgain(_) => {
                 // Install waits while there is no build for this Artoo; its facts say why (Design round 74 B3).
@@ -1687,58 +2232,85 @@ impl Page {
                     Act::TryAgain(why) => format!("Not installed: {why}"),
                     _ => words.to_owned(),
                 };
-                bar_button("plugin-install-page", words, "", true)
-                    .tip(tip)
-                    .on_click(cx.listener(move |p, _: &ClickEvent, _, cx| p.act(&i1, false, cx)))
-                    .into_any_element()
+                return press(
+                    bar_button("plugin-install-page", words, "", true).tip(tip),
+                    cx,
+                );
             }
-            Act::NoBuild => waiting_install(),
-            Act::Update(version) => bar_button(
-                "plugin-update-page",
-                &format!("Update to {version}"),
-                "",
-                true,
-            )
-            .on_click(cx.listener(move |p, _: &ClickEvent, _, cx| p.act(&i1, false, cx)))
-            .into_any_element(),
-            Act::Progress => div().pt(px(10.)).child(progress()).into_any_element(),
-            Act::Restart => restart_glyph("plugin-head-state", item),
-            Act::Installed | Act::Switch(..) | Act::NotLoaded => {
-                let plugin = item.plugin.clone().or_else(|| {
-                    let offer = item.offer.as_ref()?;
-                    installed_from(loaded, offer).cloned()
-                });
-                let Some(plugin) = plugin else {
-                    return div().into_any_element();
-                };
-                let id = plugin.id();
-                let off = loaded.off.contains(&id);
-                let item = Item {
-                    plugin: Some(plugin.clone()),
-                    ..i2
-                };
-                div()
-                    .flex()
-                    .gap(px(8.))
-                    .when(
-                        plugin.stamp.is_some() && !matches!(plugin.state, State::Refused(_)),
-                        |s| {
-                            s.child(
-                                outline_button(if off { "Turn on" } else { "Turn off" })
-                                    .id("plugin-flip")
-                                    .on_click(move |_: &ClickEvent, _, cx| state::flip(&id, cx)),
-                            )
-                        },
-                    )
-                    .child(
-                        danger_button("Remove")
-                            .id("plugin-remove")
-                            .on_click(move |_: &ClickEvent, _, cx| remove(&item, cx)),
-                    )
-                    .into_any_element()
-            }
-            Act::Nothing => div().into_any_element(),
+            Act::NoBuild => return waiting_install(),
+            Act::Progress => return div().pt(px(10.)).child(progress()).into_any_element(),
+            _ => {}
         }
+        // Discover's row of an installed plugin has the plugin's own actions.
+        let plugin = item.plugin.clone().or_else(|| {
+            let offer = item.offer.as_ref()?;
+            installed_from(loaded, offer).cloned()
+        });
+        let of = Item {
+            plugin: plugin.clone(),
+            ..item.clone()
+        };
+        let own = own_act(&of, loaded, cx.global::<Market>());
+        let on = plugin
+            .as_ref()
+            .is_some_and(|p| !loaded.off.contains(&p.id()));
+        let removable = match (&item.key, &plugin) {
+            (Key::Added(_), _) => true,
+            (_, Some(p)) => match &p.origin {
+                Origin::Installed => own != Act::Restart,
+                Origin::Local(entry) => loaded.local.contains(entry),
+                Origin::Env => false,
+            },
+            _ => false,
+        };
+        // Taken off the list, or changed this run: it waits for Artoo to restart.
+        let waits = matches!(act, Act::Restart)
+            || (!removable && matches!(&plugin, Some(p) if matches!(p.origin, Origin::Local(_))));
+        let flips = matches!(own, Act::Flip(_) | Act::Update(_))
+            && plugin.as_ref().is_some_and(|p| p.stamp.is_some());
+        let update = match act {
+            Act::Update(version) => Some(press(
+                bar_button(
+                    "plugin-update-page",
+                    &format!("Update to {version}"),
+                    "",
+                    true,
+                ),
+                cx,
+            )),
+            _ => None,
+        };
+        let (flipped, removed) = (of.clone(), of);
+        div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .children(waits.then(|| restart_glyph("plugin-head-state", item)))
+            .children(update)
+            .when(flips, |s| {
+                s.child(
+                    components::button_with(
+                        "plugin-flip",
+                        components::Kind::Outlined,
+                        components::Size::Bar,
+                        None,
+                        if on { "Disable" } else { "Enable" },
+                    )
+                    .on_click(cx.listener(move |p, _: &ClickEvent, _, cx| p.flip(&flipped, cx))),
+                )
+            })
+            .when(removable, |s| {
+                s.child(
+                    components::bin_button("plugin-remove", components::Size::Bar)
+                        .tip(match item.tab {
+                            Tab::Local => "Remove from this list",
+                            _ => "Remove",
+                        })
+                        .on_click(move |_: &ClickEvent, _, cx| remove(&removed, cx)),
+                )
+            })
+            .into_any_element()
     }
 
     /// A market plugin's facts (P4): Stars, Downloads, Version with its age, License, For this Artoo; Loaded when it
@@ -1879,10 +2451,10 @@ impl Page {
         if let Some(p) = &item.plugin {
             let off = cx.global::<Loaded>().off.contains(&p.id());
             let loaded_now = match &p.state {
-                State::On => None,
                 State::Off => Some(("Off".to_owned(), false)),
-                State::Struck => Some(("Off · ended Artoo twice".to_owned(), true)),
-                State::Refused(why) => Some((format!("No · {why}"), true)),
+                State::Struck => Some(("Off · stopped Artoo twice".to_owned(), true)),
+                // Why one does not run is the band's under the facts.
+                State::On | State::Refused(_) => None,
             };
             if let Some((text, bad)) = loaded_now {
                 facts.push((
@@ -1896,7 +2468,7 @@ impl Page {
                         .child(text)
                         .into_any_element(),
                 ));
-            } else if off {
+            } else if off && p.state == State::On {
                 facts.push((
                     "Loaded",
                     div().child("Yes, until Artoo restarts").into_any_element(),
@@ -2036,9 +2608,9 @@ impl Render for Page {
             window.refresh();
         }
         let list = self.listed(cx);
-        let picked = self.picked_of(&list).cloned();
+        let shown = self.shown_of(&list, cx);
         let rows = self.list(&list, cx);
-        let detail = match &picked {
+        let detail = match &shown {
             Some(item) => self.detail(item, cx),
             None => div().into_any_element(),
         };
@@ -2300,9 +2872,9 @@ fn scope(page: Entity<Page>, frame: Rc<dyn Frame>) -> Search {
                         p.text.clear();
                         p.area = Area::default();
                         p.picked = Some(item.key.clone());
-                        p.from_row = false;
+                        p.inside.clear();
                         if act_of(&item, cx) == Act::Install {
-                            p.act(&item, false, cx);
+                            p.act(&item, Beside::Head, cx);
                         }
                         p.read_picked(cx);
                         cx.notify();
@@ -2356,6 +2928,160 @@ fn scope(page: Entity<Page>, frame: Rc<dyn Frame>) -> Search {
         }),
         opened: Some(Rc::new(market::opened)),
     }
+}
+
+/// The path over a dependency's page (`Plugins › Sprint board › Jira`): each step a way back to it.
+fn path_of(route: &Route, cx: &App) -> Option<PagePath> {
+    let steps = PluginRoute::from_route(route)?.steps;
+    let all = items(cx);
+    let name = |key: &Key| {
+        all.iter()
+            .find(|i| i.key == *key)
+            .map_or_else(|| "Plugin".to_owned(), |i| i.name.clone())
+    };
+    let (last, before) = steps.split_last()?;
+    let up = before.iter().enumerate().map(|(n, key)| {
+        // The first is the row picked on the page's own list.
+        let to = (n > 0).then(|| {
+            PluginRoute {
+                steps: steps[..=n].to_vec(),
+            }
+            .route()
+        });
+        PathUp::new(name(key), to)
+    });
+    Some(PagePath {
+        up: std::iter::once(PathUp::new("Plugins", None))
+            .chain(up)
+            .collect(),
+        lead: None,
+        name: name(last),
+        mono: false,
+        hover: None,
+        count: None,
+        title: None,
+    })
+}
+
+/// The page one step back from a dependency's; none when that is the page's own list.
+fn step_back(route: &Route) -> Option<Route> {
+    let mut steps = PluginRoute::from_route(route)?.steps;
+    steps.pop();
+    (steps.len() > 1).then(|| PluginRoute { steps }.route())
+}
+
+/// What Disable asks about: the plugin, and those that stop with it, by id and name.
+struct Stops {
+    id: String,
+    name: String,
+    with: Vec<(String, String)>,
+}
+
+/// The question before a plugin others run on is turned off (Design round 97, A9): it, and them with it.
+struct Stopping {
+    frame: Rc<dyn Frame>,
+    open: Rc<std::cell::Cell<bool>>,
+    shown: Option<Stops>,
+}
+
+impl Stopping {
+    fn show(&mut self, stops: Stops, cx: &mut Context<Self>) {
+        self.shown = Some(stops);
+        self.open.set(true);
+        cx.notify();
+    }
+
+    fn hide(&mut self, cx: &mut Context<Self>) {
+        self.open.set(false);
+        self.shown = None;
+        self.frame.redraw(cx);
+        cx.notify();
+    }
+
+    /// All of them off from the next start.
+    fn stop(&mut self, cx: &mut Context<Self>) {
+        if let Some(stops) = &self.shown {
+            for id in stops.with.iter().map(|w| &w.0).chain([&stops.id]) {
+                state::turn_off(id, cx);
+            }
+        }
+        self.hide(cx);
+    }
+
+    fn key(&mut self, event: &gpui::KeyDownEvent, cx: &mut Context<Self>) {
+        match event.keystroke.key.as_str() {
+            "escape" => self.hide(cx),
+            "enter" => self.stop(cx),
+            _ => {}
+        }
+    }
+}
+
+impl Render for Stopping {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let Some(stops) = &self.shown else {
+            return div().into_any_element();
+        };
+        let names: Vec<String> = stops.with.iter().map(|w| w.1.clone()).collect();
+        let (line, all) = match names.len() {
+            1 => (
+                format!("{} needs it and stops with it.", names[0]),
+                "Disable both",
+            ),
+            _ => (
+                format!("{} need it and stop with it.", listed_names(&names)),
+                "Disable all",
+            ),
+        };
+        use components::{Kind, Size, button_with};
+        components::dialog_ground("plugin-stop-backdrop")
+            .on_mouse_down(MouseButton::Left, cx.listener(|s, _, _, cx| s.hide(cx)))
+            .child(
+                components::dialog_card(400.)
+                    .child(components::dialog_title(format!("Disable {}?", stops.name)))
+                    .child(line)
+                    .child(
+                        div()
+                            .flex()
+                            .justify_end()
+                            .gap(px(8.))
+                            .child(
+                                button_with(
+                                    "plugin-stop-cancel",
+                                    Kind::Outlined,
+                                    Size::Row,
+                                    None,
+                                    "Cancel",
+                                )
+                                .on_click(cx.listener(|s, _: &ClickEvent, _, cx| s.hide(cx))),
+                            )
+                            .child(
+                                button_with("plugin-stop", Kind::Primary, Size::Row, None, all)
+                                    .on_click(cx.listener(|s, _: &ClickEvent, _, cx| s.stop(cx))),
+                            ),
+                    ),
+            )
+            .into_any_element()
+    }
+}
+
+/// The question as a tab's card over the window.
+fn stopping_overlay(stopping: &Entity<Stopping>, cx: &App) -> Overlay {
+    let (key, close) = (stopping.clone(), stopping.clone());
+    Overlay {
+        view: stopping.clone().into(),
+        open: stopping.read(cx).open.clone(),
+        key: Rc::new(move |event, _, cx| key.update(cx, |s, cx| s.key(event, cx))),
+        close: Rc::new(move |cx| close.update(cx, |s, cx| s.hide(cx))),
+        poll: None,
+    }
+}
+
+/// The installed plugin `id`'s row, for the samples.
+fn plugin_key(id: &str, cx: &App) -> Option<Key> {
+    (cx.global::<Loaded>().plugins.iter())
+        .find(|p| p.id() == id)
+        .map(|p| Key::Plugin(p.path.clone()))
 }
 
 /// The first row offered by an author not trusted yet, to install: the trust question's sample.
@@ -2428,13 +3154,13 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
                     "local" => p.tab = Tab::Local,
                     "ask" => {
                         if let Some(item) = untrusted(p, cx) {
-                            p.act(&item, true, cx);
+                            p.act(&item, Beside::Row, cx);
                         }
                     }
                     "ask-page" => {
                         if let Some(item) = untrusted(p, cx) {
                             p.picked = Some(item.key.clone());
-                            p.act(&item, false, cx);
+                            p.act(&item, Beside::Head, cx);
                         }
                     }
                     "pending" => {
@@ -2442,6 +3168,28 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
                         market.done.insert("jira".to_owned(), Done::Installed);
                         market.done.insert("sprint".to_owned(), Done::Installing);
                     }
+                    // Jira installed and on, Sprint board running on it.
+                    "needed" => {
+                        cx.set_global(state::sample_needed());
+                        p.tab = Tab::Installed;
+                        p.picked = plugin_key("jira", cx);
+                    }
+                    // Its Disable pressed.
+                    "stop" => {
+                        let jira = plugin_key("jira", cx);
+                        if let Some(item) = items(cx)
+                            .into_iter()
+                            .find(|i| Some(&i.key) == jira.as_ref())
+                        {
+                            p.flip(&item, cx);
+                        }
+                    }
+                    // Sprint board, which lacks Jira; `in` its Jira gone into.
+                    "lacks" => {
+                        p.tab = Tab::Installed;
+                        p.picked = plugin_key("sprint", cx);
+                    }
+                    "in" => p.go_in(Key::Offer("someone/artoo-jira".to_owned()), cx),
                     "loading" => cx.global_mut::<Market>().found = Found::Asking,
                     // The hosts with a token searched, as the hosts' fixture answers (Sources, #179).
                     "team" => market::ask_team(cx),
@@ -2473,7 +3221,9 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
             cx.notify();
         });
     });
+    let stopping = page.read(cx).stopping.clone();
     Parts {
+        overlay: Some(stopping_overlay(&stopping, cx)),
         actions: vec![
             (
                 Box::new(OpenPlugins),
@@ -2498,10 +3248,12 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
         ],
         pages: Some(Pages {
             space: SPACE,
-            kinds: &[],
-            parent: |_| None,
+            kinds: &[PluginRoute::KIND],
+            parent: step_back,
             item: |_| None,
-            path: Rc::new(|_: &Route, _: &artoo_shell_api::Drawing, _: &App| None),
+            path: Rc::new(|route: &Route, _: &artoo_shell_api::Drawing, cx: &App| {
+                path_of(route, cx)
+            }),
             screen: |_| Screen::List,
             row: Rc::new(|_: &Route, _: &Route, _: &App| None),
             called: |_| "the plugins",
@@ -2512,8 +3264,8 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
             ),
             view: page.clone().into(),
             side: None,
-            show: Rc::new(move |_: Option<&Route>, _: bool, cx: &mut App| {
-                shows.update(cx, |p, cx| p.show(cx))
+            show: Rc::new(move |route: Option<&Route>, _: bool, cx: &mut App| {
+                shows.update(cx, |p, cx| p.show(route, cx))
             }),
             keys: Some(ListKeys {
                 step: Rc::new(move |down, cx| steps.update(cx, |p, cx| p.step(down, cx))),
@@ -2577,6 +3329,128 @@ mod tests {
             "## Tasks\n\nText."
         );
         assert_eq!(without_own_title("", "Tasks"), "");
+    }
+
+    /// The sample's plugin `id`: its row, its action, and why it does not run.
+    fn look(id: &str, loaded: &Loaded, market: &Market) -> (Act, Option<String>) {
+        let all = items_of(loaded, market);
+        let item = (all.iter())
+            .find(|i| i.plugin.as_ref().is_some_and(|p| p.id() == id))
+            .expect("in the sample");
+        (
+            act_in(item, &all, loaded, market),
+            fault(item, &all, loaded, market),
+        )
+    }
+
+    #[test]
+    fn a_row_asks_for_the_one_thing_it_needs_most() {
+        let (mut loaded, mut market) = (state::sample(), market::sample());
+        market.updates.clear();
+        let of = |id: &str, loaded: &Loaded, market: &Market| look(id, loaded, market);
+        assert_eq!(of("timer", &loaded, &market), (Act::Flip(true), None));
+        assert_eq!(of("notes", &loaded, &market), (Act::Flip(false), None));
+        assert_eq!(
+            of("flaky", &loaded, &market),
+            (Act::Flip(false), Some("Stopped Artoo twice".to_owned()))
+        );
+        // What it needs, by the name of the plugin offered under the contract's first word.
+        let lacks = Some("Not running: needs Jira".to_owned());
+        assert_eq!(
+            of("sprint", &loaded, &market),
+            (Act::Need(Fix::Install, "Jira".to_owned()), lacks.clone())
+        );
+        // Being installed, then waiting for the restart with it.
+        market.done.insert("jira".to_owned(), Done::Installing);
+        assert_eq!(of("sprint", &loaded, &market).0, Act::Progress);
+        market.done.insert("jira".to_owned(), Done::Installed);
+        assert_eq!(of("sprint", &loaded, &market).0, Act::Restart);
+        market.done.clear();
+        // Its own update first; turned off, it lacks nothing.
+        market.updates.insert(
+            "sprint".to_owned(),
+            market::Update {
+                repo: "kim/artoo-sprint-board".to_owned(),
+                version: "2.1.3".to_owned(),
+                zip: String::new(),
+            },
+        );
+        assert_eq!(
+            of("sprint", &loaded, &market).0,
+            Act::Update("2.1.3".to_owned())
+        );
+        market.updates.clear();
+        loaded.off.insert("sprint".to_owned());
+        assert_eq!(of("sprint", &loaded, &market), (Act::Flip(false), None));
+        // No source has it.
+        loaded.off.clear();
+        market.found = Found::Got(Vec::new());
+        assert_eq!(of("sprint", &loaded, &market), (Act::Flip(true), lacks));
+    }
+
+    #[test]
+    fn a_plugin_others_run_on_is_known() {
+        let (mut loaded, market) = (state::sample_needed(), market::sample());
+        let jira = |loaded: &Loaded| {
+            (loaded.plugins.iter().find(|p| p.id() == "jira"))
+                .cloned()
+                .expect("in the sample")
+        };
+        let ids = |loaded: &Loaded| -> Vec<String> {
+            needing(&jira(loaded), loaded)
+                .into_iter()
+                .map(Plugin::id)
+                .collect()
+        };
+        assert_eq!(ids(&loaded), ["sprint"]);
+        let all = items_of(&loaded, &market);
+        let row = (all.iter())
+            .find(|i| i.plugin.as_ref().is_some_and(|p| p.id() == "jira"))
+            .expect("listed");
+        let by: Vec<String> = needed_by(row, &all, &loaded, &market)
+            .into_iter()
+            .map(|i| i.id)
+            .collect();
+        assert_eq!(by, ["sprint"]);
+        // Off, it is what the other needs on.
+        loaded.off.insert("jira".to_owned());
+        for p in &mut loaded.plugins {
+            if p.id() == "sprint" {
+                p.state =
+                    State::Refused("needs jira.issues@1, which no plugin on offers".to_owned());
+            }
+        }
+        assert_eq!(
+            look("sprint", &loaded, &market).0,
+            Act::Need(Fix::Enable, "Jira".to_owned())
+        );
+        // Another version of what it needs.
+        for p in &mut loaded.plugins {
+            if let Some(s) = p.stamp.as_mut().filter(|s| s.id == "sprint") {
+                s.requires = vec!["jira.issues@2".to_owned()];
+            }
+        }
+        assert_eq!(
+            look("sprint", &loaded, &market).1,
+            Some("Not running: needs a newer Jira".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_dependencys_page_is_a_step_in_and_leads_back() {
+        let steps = |keys: &[&str]| {
+            PluginRoute {
+                steps: keys.iter().map(|k| Key::Offer((*k).to_owned())).collect(),
+            }
+            .route()
+        };
+        assert_eq!(step_back(&steps(&["a/a", "b/b"])), None);
+        assert_eq!(
+            step_back(&steps(&["a/a", "b/b", "c/c"])),
+            Some(steps(&["a/a", "b/b"]))
+        );
+        let text = steps(&["a/a", "b/b"]).text();
+        assert_eq!(Route::parse(&text), Some(steps(&["a/a", "b/b"])));
     }
 
     #[test]

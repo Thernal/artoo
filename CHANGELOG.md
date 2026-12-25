@@ -6,6 +6,12 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **A plugin's row says what it needs.** One button a row: Update, Install of the plugin it lacks ("Install Jira"), Enable
+  or Disable; why it is not running stands under its name. Its page lists its dependencies and what needs it, each a click
+  away, and Disable asks first when another plugin would stop with it.
+- **Every question comes in the middle of the window**, the rest dimmed: a new version, opening a project, naming one, a
+  plugin that stopped Artoo, the chat to send to, the keyboard card. The card's keys are key caps, and Change keys opens
+  their settings.
 - **A request's pipeline is one line on its Overview**, how it went and of how many jobs; its jobs are in the Pipelines window, a click away.
 - **`:art:` and the like show as 🎨** in the titles of requests and in commit messages too, as they do in comments.
 - **An archived chat's comments leave the count** on the Agents icon; taken out of the archive, they are counted again.

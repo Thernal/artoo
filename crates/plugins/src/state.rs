@@ -296,3 +296,24 @@ pub(crate) fn sample() -> Loaded {
         crash: None,
     }
 }
+
+/// The sample with what Sprint board needs: Jira installed, both on (`plugins:needed`).
+pub(crate) fn sample_needed() -> Loaded {
+    let mut loaded = sample();
+    let Some(at) = loaded.plugins.iter().position(|p| p.id() == "sprint") else {
+        return loaded;
+    };
+    let mut jira = loaded.plugins[at].clone();
+    loaded.plugins[at].state = State::On;
+    jira.state = State::On;
+    jira.path = PathBuf::from("~/Projects/artoo-jira/target/debug/libartoo_jira.dylib");
+    if let Some(stamp) = &mut jira.stamp {
+        stamp.id = "jira".to_owned();
+        stamp.name = "Jira".to_owned();
+        stamp.version = "1.4.0".to_owned();
+        stamp.repository = "https://github.com/someone/artoo-jira".to_owned();
+        stamp.provides = std::mem::take(&mut stamp.requires);
+    }
+    loaded.plugins.insert(at, jira);
+    loaded
+}

@@ -5,6 +5,7 @@
 
 use super::lists::Field;
 use super::{Workspace, keys, px, theme};
+use artoo_ui_kit::components::{dialog_card, dialog_ground, dialog_title};
 use gpui::{
     Bounds, ClickEvent, Context, DragMoveEvent, MouseButton, MouseDownEvent, Pixels, div,
     prelude::*,
@@ -195,101 +196,70 @@ impl Workspace {
                 )
                 .child(self.hue_strip(edit.hue, cx))
         });
-        // Design's buttons (#277): the dialog's one thing filled, the rest quiet.
+        // Design's buttons (#277): the dialog's one thing filled, the rest outlined.
         let button = |id: &'static str, label: &'static str, primary: bool| {
             use artoo_ui_kit::components::{Kind, Size, button_with};
-            let kind = if primary { Kind::Primary } else { Kind::Quiet };
+            let kind = if primary {
+                Kind::Primary
+            } else {
+                Kind::Outlined
+            };
             button_with(id, kind, Size::Bar, None, label)
         };
         let reset_project = edit.hue.is_some() || !self.label_name.is_empty();
         Some(
-            div()
-                .absolute()
-                .size_full()
-                .child(
-                    div()
-                        .id("label-backdrop")
-                        .absolute()
-                        .size_full()
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, _, _, cx| this.close_label(cx)),
-                        ),
+            dialog_ground("label-backdrop")
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, _, cx| this.close_label(cx)),
                 )
                 .child(
-                    div()
-                        .absolute()
-                        .top(px(90.))
-                        .left_0()
-                        .right_0()
-                        .flex()
-                        .justify_center()
+                    dialog_card(400.)
+                        .gap(px(14.))
                         .child(
                             div()
-                                .occlude()
-                                .w(px(400.))
-                                .p(px(16.))
                                 .flex()
                                 .flex_col()
-                                .gap(px(14.))
-                                .rounded(px(super::ISLAND_RADIUS))
-                                .border_1()
-                                .border_color(theme::float_ring())
-                                .bg(theme::floating())
-                                .shadow_lg()
+                                .gap(px(2.))
+                                .child(dialog_title(title))
                                 .child(
-                                    div()
-                                        .flex()
-                                        .flex_col()
-                                        .gap(px(2.))
-                                        .child(
-                                            div()
-                                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                                .child(title),
-                                        )
-                                        .child(
-                                            super::hover::cut("place", place)
-                                                .text_size(px(11.))
-                                                .text_color(theme::faint()),
-                                        ),
-                                )
+                                    super::hover::cut("place", place)
+                                        .text_size(px(11.))
+                                        .text_color(theme::faint()),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(10.))
+                                .children(mark)
+                                .child(field),
+                        )
+                        .children(hue)
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(6.))
+                                .when(reset_project, |s| {
+                                    s.child(button("label-reset", "Reset", false).on_click(
+                                        cx.listener(|this, _: &ClickEvent, _, cx| {
+                                            this.label_name.clear();
+                                            this.set_label_hue(None, cx);
+                                        }),
+                                    ))
+                                })
+                                .child(div().flex_1())
+                                .child(button("label-cancel", "Cancel", false).on_click(
+                                    cx.listener(|this, _: &ClickEvent, _, cx| this.close_label(cx)),
+                                ))
                                 .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap(px(10.))
-                                        .children(mark)
-                                        .child(field),
-                                )
-                                .children(hue)
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap(px(6.))
-                                        .when(reset_project, |s| {
-                                            s.child(button("label-reset", "Reset", false).on_click(
-                                                cx.listener(|this, _: &ClickEvent, _, cx| {
-                                                    this.label_name.clear();
-                                                    this.set_label_hue(None, cx);
-                                                }),
-                                            ))
-                                        })
-                                        .child(div().flex_1())
-                                        .child(button("label-cancel", "Cancel", false).on_click(
-                                            cx.listener(|this, _: &ClickEvent, _, cx| {
-                                                this.close_label(cx)
-                                            }),
-                                        ))
-                                        .child(
-                                            button("label-save", "Save", true)
-                                                .child(keys::caps("↵", keys::On::Filled))
-                                                .on_click(cx.listener(
-                                                    |this, _: &ClickEvent, _, cx| {
-                                                        this.save_label(cx)
-                                                    },
-                                                )),
-                                        ),
+                                    button("label-save", "Save", true)
+                                        .child(keys::caps("↵", keys::On::Filled))
+                                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                            this.save_label(cx)
+                                        })),
                                 ),
                         ),
                 )

@@ -7,11 +7,10 @@
 
 use crate::{CheckForUpdates, Release};
 use artoo_shell_api::{Frame, Overlay, Parts, TitleItem};
+use artoo_ui_kit::components::{dialog_card, dialog_ground, dialog_title};
 use artoo_ui_kit::motion::{self, Folds, Marks};
 use artoo_ui_kit::room::Heights;
-use artoo_ui_kit::{
-    ISLAND_RADIUS, ROW_RADIUS, components, format, hover, icons, keys, markdown, px, theme,
-};
+use artoo_ui_kit::{ROW_RADIUS, components, format, hover, icons, keys, markdown, px, theme};
 use gpui::{
     App, ClickEvent, Context, Entity, FontWeight, KeyDownEvent, MouseButton, ScrollHandle,
     SharedString, Window, canvas, div, linear_color_stop, linear_gradient, point, prelude::*,
@@ -240,7 +239,7 @@ impl Card {
                             .child(
                                 icons::icon("external")
                                     .size(px(13.))
-                                    .text_color(theme::base()),
+                                    .text_color(theme::on_accent()),
                             )
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 cx.open_url(&url);
@@ -380,44 +379,19 @@ impl Render for Card {
             .published
             .map(|t| format!(" · out {}", format::ago(t)))
             .unwrap_or_default();
-        div()
-            .id("update-backdrop")
-            .absolute()
-            .size_full()
-            .flex()
-            .justify_center()
-            .items_start()
-            .pt(px(72.))
+        dialog_ground("update-backdrop")
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| this.hide_here(cx)),
             )
             .child(
-                div()
-                    .occlude()
-                    .w(px(620.))
-                    .max_h(gpui::relative(0.86))
-                    .flex()
-                    .flex_col()
-                    .gap_3()
-                    .p_4()
-                    .rounded(px(ISLAND_RADIUS))
-                    .border_1()
-                    .border_color(theme::island_border())
-                    .bg(theme::dialog())
-                    .shadow_lg()
-                    .text_size(px(13.))
+                dialog_card(620.)
                     .child(
                         div()
                             .flex()
                             .flex_col()
                             .gap(px(2.))
-                            .child(
-                                div()
-                                    .text_size(px(15.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(format!("Artoo {} is out", newest.version)),
-                            )
+                            .child(dialog_title(format!("Artoo {} is out", newest.version)))
                             .child(
                                 div()
                                     .text_size(px(12.))
@@ -631,7 +605,11 @@ fn watch_more(scroll: ScrollHandle, more: Rc<Cell<bool>>) -> impl IntoElement {
 /// A button of the card, as the naming card's.
 fn button(id: &'static str, label: &'static str, primary: bool) -> gpui::Stateful<gpui::Div> {
     use artoo_ui_kit::components::{self, Kind, Size};
-    let kind = if primary { Kind::Primary } else { Kind::Quiet };
+    let kind = if primary {
+        Kind::Primary
+    } else {
+        Kind::Outlined
+    };
     components::button_with(id, kind, Size::Row, None, label)
 }
 

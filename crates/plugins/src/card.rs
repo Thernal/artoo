@@ -5,11 +5,12 @@ use crate::crash::{self, Crash};
 use crate::load::State;
 use crate::state::{self, Loaded};
 use artoo_shell_api::{Frame, Overlay, Parts, Snap, Toast};
+use artoo_ui_kit::components::{dialog_card, dialog_ground, dialog_title};
 use artoo_ui_kit::controls::{outline_button, primary_button};
-use artoo_ui_kit::{ISLAND_RADIUS, ROW_RADIUS, px, theme};
+use artoo_ui_kit::{ROW_RADIUS, px, theme};
 use gpui::{
-    App, AppContext, ClickEvent, Context, FontWeight, IntoElement, KeyDownEvent, MouseButton,
-    Render, Window, div, prelude::*,
+    App, AppContext, ClickEvent, Context, IntoElement, KeyDownEvent, MouseButton, Render, Window,
+    div, prelude::*,
 };
 use std::cell::Cell;
 use std::rc::Rc;
@@ -112,7 +113,7 @@ impl Card {
         };
         state::turn_off(&shown.crash.id, cx);
         self.frame.toast(
-            Toast::new(format!("{} is off from the next start", shown.name)),
+            Toast::new(format!("{} is disabled from the next start", shown.name)),
             cx,
         );
         self.hide_here(cx);
@@ -125,9 +126,9 @@ impl Render for Card {
             return div().into_any_element();
         };
         let line = if shown.off {
-            "It ended Artoo as it started, so it is off now. The Plugins page, at the foot of the menu, turns it on again."
+            "It ended Artoo as it started, so it is disabled now. The Plugins page, at the foot of the menu, enables it again."
         } else {
-            "It was running when Artoo ended. Turned off, it stays out from the next start."
+            "It was running when Artoo ended. Disabled, it stays out from the next start."
         };
         let title = format!("{} stopped Artoo", shown.name);
         let url = (!shown.repository.is_empty()).then(|| {
@@ -135,43 +136,19 @@ impl Render for Card {
             let title = format!("{} {} stopped Artoo", shown.name, shown.version);
             crash::issue_url(&shown.repository, &title, &body)
         });
-        div()
-            .id("plugin-crash-backdrop")
-            .absolute()
-            .size_full()
-            .flex()
-            .justify_center()
-            .items_start()
-            .pt(px(72.))
+        dialog_ground("plugin-crash-backdrop")
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| this.hide_here(cx)),
             )
             .child(
-                div()
-                    .occlude()
-                    .w(px(520.))
-                    .flex()
-                    .flex_col()
-                    .gap_3()
-                    .p_4()
-                    .rounded(px(ISLAND_RADIUS))
-                    .border_1()
-                    .border_color(theme::island_border())
-                    .bg(theme::dialog())
-                    .shadow_lg()
-                    .text_size(px(13.))
+                dialog_card(520.)
                     .child(
                         div()
                             .flex()
                             .flex_col()
                             .gap(px(2.))
-                            .child(
-                                div()
-                                    .text_size(px(15.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(title),
-                            )
+                            .child(dialog_title(title))
                             .child(
                                 div()
                                     .text_size(px(12.))
@@ -206,7 +183,7 @@ impl Render for Card {
                             ))
                             .when(!shown.off, |row| {
                                 row.child(
-                                    primary_button("plugin-crash-off", "Turn it off", "").on_click(
+                                    primary_button("plugin-crash-off", "Disable", "").on_click(
                                         cx.listener(|this, _: &ClickEvent, _, cx| {
                                             this.turn_off(cx)
                                         }),

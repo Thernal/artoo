@@ -8,11 +8,12 @@
 use artoo_core::storage;
 use artoo_shell_api::setup::{Part, SetUp};
 use artoo_shell_api::{Frame, Parts};
+use artoo_ui_kit::components::{dialog_card, dialog_ground, dialog_title};
 use artoo_ui_kit::discussion::{Kind, button};
-use artoo_ui_kit::{ISLAND_RADIUS, icons, px, theme};
+use artoo_ui_kit::{icons, px, theme};
 use gpui::{
-    AnyElement, AnyView, App, AppContext, ClickEvent, Context, Entity, FontWeight, Render,
-    WeakEntity, Window, div, prelude::*,
+    AnyElement, AnyView, App, AppContext, ClickEvent, Context, Entity, Render, WeakEntity, Window,
+    div, prelude::*,
 };
 use std::rc::{Rc, Weak};
 
@@ -332,28 +333,11 @@ fn page(
         )
         .on_click(move |_: &ClickEvent, _, cx| go_to(&forward, next, cx))
     };
-    div()
-        .id("setup-backdrop")
-        .absolute()
-        .size_full()
-        .flex()
-        .items_center()
-        .justify_center()
-        .bg(theme::scrim())
-        .occlude()
+    dialog_ground("setup-backdrop")
         .child(
-            div()
-                .id("setup-dialog")
-                .occlude()
-                .w(px(680.))
-                .max_h(gpui::relative(0.86))
-                .flex()
-                .flex_col()
-                .rounded(px(ISLAND_RADIUS))
-                .border_1()
-                .border_color(theme::island_border())
-                .bg(theme::dialog())
-                .shadow_lg()
+            dialog_card(680.)
+                .p_0()
+                .gap_0()
                 .child(
                     div()
                         .flex_none()
@@ -365,12 +349,7 @@ fn page(
                         .gap(px(14.))
                         .border_b_1()
                         .border_color(theme::island_border())
-                        .child(
-                            div()
-                                .text_size(px(14.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child("Set up Artoo"),
-                        )
+                        .child(dialog_title("Set up Artoo"))
                         .child(steps),
                 )
                 .child(

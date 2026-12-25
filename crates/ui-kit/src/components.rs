@@ -204,6 +204,19 @@ pub fn button_with(
         })
 }
 
+/// What takes a thing away, beside its other buttons: the bin in the danger's ink, no words (Design round 95).
+pub fn bin_button(id: impl Into<ElementId>, size: Size) -> Stateful<Div> {
+    button(id, Kind::Quiet, size)
+        .w(px(size.height()))
+        .px(px(0.))
+        .child(
+            icons::icon("trash")
+                .flex_none()
+                .size(px(16.))
+                .text_color(theme::danger_text()),
+        )
+}
+
 /// A square button with one glyph, quiet: a bar's (28), a row's (24) or inside a row (22).
 pub fn icon_button(id: impl Into<ElementId>, icon: &'static str, size: Size) -> Stateful<Div> {
     button(id, Kind::Quiet, size)
@@ -773,6 +786,49 @@ pub fn floating_card() -> Div {
         .border_color(theme::float_ring())
         .bg(theme::floating())
         .shadow(theme::shadow(5))
+}
+
+/// What a dialog that waits for an answer lies on (Design round 95, E2): the whole window, dimmed, the pointer kept from
+/// what is under it, its card in the middle. A press on it closes the dialog: the caller's.
+pub fn dialog_ground(id: impl Into<ElementId>) -> Stateful<Div> {
+    div()
+        .id(id)
+        .occlude()
+        .absolute()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(theme::scrim())
+}
+
+/// The card of a dialog, on `dialog_ground`: the xl corner on the floating surface, 16 in, its parts in a column; never
+/// taller than the window.
+pub fn dialog_card(width: f32) -> Div {
+    div()
+        .occlude()
+        .w(px(width))
+        .max_h(gpui::relative(0.86))
+        .flex()
+        .flex_col()
+        .gap(px(12.))
+        .p(px(16.))
+        .rounded(px(tokens::RADIUS_XL))
+        .border_1()
+        .border_color(theme::float_ring())
+        .bg(theme::floating())
+        .shadow(theme::shadow(5))
+        .text_size(px(13.))
+        .text_color(theme::body())
+}
+
+/// A dialog's title.
+pub fn dialog_title(text: impl Into<SharedString>) -> Div {
+    div()
+        .text_size(px(tokens::FONT_SIZE_LEAD))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(theme::text())
+        .child(text.into())
 }
 
 /// A fact as a pill (Design's `h.pill`): 28 high, 9 in, the small size at medium weight on a faint fill inside a

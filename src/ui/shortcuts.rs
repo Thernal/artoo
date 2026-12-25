@@ -189,6 +189,7 @@ impl Workspace {
             return None;
         }
         let (tab, menus) = (cx.entity().downgrade(), cx.entity().downgrade());
+        let settings = tab.clone();
         let keymap = cx.global::<Keymap>();
         let keys = Keys {
             presets: Preset::ALL
@@ -210,6 +211,18 @@ impl Workspace {
                     cx.notify()
                 })
                 .ok();
+            }),
+            // Change keys: Settings → Keyboard in its place.
+            Rc::new(move |cx| {
+                settings
+                    .update(cx, |this, cx| {
+                        this.shortcuts = false;
+                        this.settings_query.clear();
+                        this.open_settings(cx);
+                        this.open_settings_section("keyboard", cx);
+                        cx.notify()
+                    })
+                    .ok();
             }),
             // A preset picked: the menus show its keys.
             Rc::new(move |ix, cx| {

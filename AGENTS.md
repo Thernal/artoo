@@ -151,7 +151,13 @@ formed from the app; when the owner asks for a change the design does not draw, 
   over an installed one of the same id); its stamp read and compared with the SDK this app loaded, then ordered by what
   it requires, opened with every symbol bound, installed inside `catch_unwind`; what became of each is the plugins'
   page (`page.rs`, #176: the row at the foot of the spaces' menu — `spaces::add_foot` —, not a space and the same from
-  every project), a switch there writing `plugins.txt` for the next start. A plugin that ends the app is named at the next
+  every project), Enable and Disable there writing `plugins.txt` for the next start. A row has the one action it asks
+  for most (`act_in`, Design round 97: its update, else what it needs — `Install Jira` —, else Enable, else Disable), why
+  it does not run under its name (`fault`); what a plugin needs is found from its contract (`needs_of`: the installed one
+  that provides it, else the one offered under the contract's first word, a plugin's own id), and its page lists
+  Dependencies and Needed by, each opening one step in (`PluginRoute`, a route of its own: the path, esc, ⌘[ lead back);
+  Disable asks when others run on it (`Stopping`). A dialog that waits for an answer is `ui_kit::components::dialog_ground`
+  with `dialog_card`: in the middle, the window dimmed. A plugin that ends the app is named at the next
   start (`crash.rs`: a panic hook and fatal signals walk the stack, the first frame in a plugin's code naming it, in
   `last-crash.txt`; none of it is set up with no plugin to load), and one that ends two starts as it installs is off
   before it loads (`plugins-starting.txt`). Its Discover tab finds plugins (`market.rs`: one search of GitHub's

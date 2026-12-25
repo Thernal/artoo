@@ -5,9 +5,10 @@
 
 use super::keys::{self, On};
 use super::px;
-use super::{ISLAND_RADIUS, ROW_RADIUS, Workspace, theme};
+use super::{ROW_RADIUS, Workspace, theme};
 use crate::links::Target;
 use crate::storage::OpenIn;
+use artoo_ui_kit::components::{dialog_card, dialog_ground, dialog_title};
 use gpui::{ClickEvent, Context, FontWeight, KeyDownEvent, MouseButton, div, prelude::*};
 use std::path::PathBuf;
 
@@ -183,14 +184,7 @@ impl Workspace {
         };
         let remember = ask.remember;
         Some(
-            div()
-                .id("open-ask-backdrop")
-                .absolute()
-                .size_full()
-                .flex()
-                .justify_center()
-                .items_start()
-                .pt(px(120.))
+            dialog_ground("open-ask-backdrop")
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _, _, cx| {
@@ -199,25 +193,8 @@ impl Workspace {
                     }),
                 )
                 .child(
-                    div()
-                        .occlude()
-                        .w(px(480.))
-                        .flex()
-                        .flex_col()
-                        .gap_3()
-                        .p_4()
-                        .rounded(px(ISLAND_RADIUS))
-                        .border_1()
-                        .border_color(theme::island_border())
-                        .bg(theme::dialog())
-                        .shadow_lg()
-                        .text_size(px(13.))
-                        .child(
-                            div()
-                                .text_size(px(15.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(format!("Open {name}")),
-                        )
+                    dialog_card(480.)
+                        .child(dialog_title(format!("Open {name}")))
                         .child(
                             div()
                                 .flex()

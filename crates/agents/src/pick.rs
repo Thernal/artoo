@@ -10,11 +10,11 @@ use crate::view::{limited, limits_of};
 use crate::window::{Act, AgentsHost};
 use artoo_core::labels;
 use artoo_shell_api::{Frame, Overlay};
+use artoo_ui_kit::components::{dialog_card, dialog_ground, dialog_title};
 use artoo_ui_kit::keys::{self, On};
-use artoo_ui_kit::{ISLAND_RADIUS, ROW_RADIUS, hover, px, theme};
+use artoo_ui_kit::{ROW_RADIUS, hover, icons, px, theme};
 use gpui::{
-    App, ClickEvent, Context, Entity, FontWeight, KeyDownEvent, MouseButton, Render, Window, div,
-    prelude::*,
+    App, ClickEvent, Context, Entity, KeyDownEvent, MouseButton, Render, Window, div, prelude::*,
 };
 use std::cell::Cell;
 use std::path::Path;
@@ -28,8 +28,6 @@ struct PickChat {
     title: String,
     agent: String,
     listening: bool,
-    /// Asleep: what is sent waits until someone writes in it.
-    asleep: bool,
     /// A session the app watches for (#18, Codex's): limited.
     limited: bool,
 }
@@ -85,7 +83,6 @@ impl SendCard {
             .into_iter()
             .map(|c| PickChat {
                 listening: c.listening(),
-                asleep: c.asleep(),
                 limited: c.limited(),
                 session: c.session,
                 title: c.title,
@@ -102,7 +99,6 @@ impl SendCard {
                         session,
                         agent: provider.name().into(),
                         listening: false,
-                        asleep: false,
                         limited: false,
                     });
                 }
@@ -114,7 +110,6 @@ impl SendCard {
                 title: "New chat".into(),
                 agent: provider.name().into(),
                 listening: true,
-                asleep: false,
                 limited: false,
             });
         }
@@ -143,7 +138,6 @@ impl SendCard {
                 title: c.title.clone(),
                 agent: c.agent.clone(),
                 listening: true,
-                asleep: false,
                 limited: c.limited(),
             })
             .collect();
@@ -272,14 +266,13 @@ impl Render for CardView {
         let (chats, selected) = (pick.chats.clone(), pick.selected);
         let rows = chats.into_iter().enumerate().map(|(ix, chat)| {
             let on = ix == selected;
-            let (dot, state) = if chat.session.is_empty() {
-                ("+", "opens a terminal".to_owned())
+            // When it reads them, a row each (Design round 95, I2): the rule itself is in Settings → Agents.
+            let (glyph, state) = if chat.session.is_empty() {
+                ("plus", "opens a terminal")
             } else if chat.listening {
-                ("●", "listening".to_owned())
-            } else if chat.asleep {
-                ("○", "asleep, gets them once you write in it".to_owned())
+                ("bot", "reads them now")
             } else {
-                ("○", "gets them when it listens".to_owned())
+                ("bot", "reads them at your next message there")
             };
             div()
                 .id(("agent-chat", ix))
@@ -293,14 +286,10 @@ impl Render for CardView {
                 .cursor_pointer()
                 .hover(|s| s.bg(theme::hover()))
                 .child(
-                    div()
-                        .w(px(14.))
-                        .text_color(if chat.listening {
-                            theme::accent()
-                        } else {
-                            theme::faint()
-                        })
-                        .child(dot),
+                    icons::icon(glyph)
+                        .flex_none()
+                        .size(px(16.))
+                        .text_color(theme::accent()),
                 )
                 .child(
                     div()
@@ -331,14 +320,7 @@ impl Render for CardView {
                     this.card.update(cx, |c, cx| c.pick(ix, &frame, cx));
                 }))
         });
-        div()
-            .id("agent-pick-backdrop")
-            .absolute()
-            .size_full()
-            .flex()
-            .justify_center()
-            .items_start()
-            .pt(px(120.))
+        dialog_ground("agent-pick-backdrop")
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
@@ -347,24 +329,19 @@ impl Render for CardView {
                 }),
             )
             .child(
-                div()
-                    .occlude()
-                    .w(px(520.))
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .p_4()
-                    .rounded(px(ISLAND_RADIUS))
-                    .border_1()
-                    .border_color(theme::island_border())
-                    .bg(theme::dialog())
-                    .shadow_lg()
-                    .text_size(px(13.))
+                dialog_card(520.)
                     .child(
                         div()
-                            .text_size(px(15.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(heading),
+                            .flex()
+                            .items_center()
+                            .child(dialog_title(heading).flex_1())
+                            // Its keys only while ⌘ is held (Design round 76, A1).
+                            .child(keys::hint_row(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(theme::faint())
+                                    .child(keys::text("↑↓ choose, esc cancels.").into_owned()),
+                            )),
                     )
                     .children(why.map(|why| {
                         div()
@@ -372,23 +349,7 @@ impl Render for CardView {
                             .text_color(theme::muted())
                             .child(why)
                     }))
-                    .children(rows)
-                    .child(
-                        div()
-                            .pt_1()
-                            .text_size(px(12.))
-                            .text_color(theme::faint())
-                            .child(
-                                "A Claude Code chat listens from your next message in it (Settings → Agents connects it); a Codex session open here listens by itself.",
-                            ),
-                    )
-                    // Its keys only while ⌘ is held, their room kept (Design round 76, A1).
-                    .child(keys::hint_row(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(theme::faint())
-                            .child(keys::text("↑↓ choose, esc cancels.").into_owned()),
-                    )),
+                    .children(rows),
             )
             .into_any_element()
     }

@@ -21,21 +21,28 @@ pub type OnPreset = Rc<dyn Fn(usize, &mut App)>;
 
 /// Draws it: the frame's.
 pub trait ShortcutsRenderer {
-    fn card(&self, groups: &'static [Group], keys: Keys, close: Hook, pick: OnPreset)
-    -> AnyElement;
+    fn card(
+        &self,
+        groups: &'static [Group],
+        keys: Keys,
+        close: Hook,
+        change: Hook,
+        pick: OnPreset,
+    ) -> AnyElement;
 }
 
-/// The card over the window, drawn by the frame installed: `close` closes it (a click beside it, Close), `pick`
-/// picks a preset.
+/// The card over the window, drawn by the frame installed: `close` closes it (a click beside it, its ✕), `change`
+/// opens Settings → Keyboard, `pick` picks a preset.
 pub fn card(
     groups: &'static [Group],
     keys: Keys,
     close: Hook,
+    change: Hook,
     pick: OnPreset,
     cx: &App,
 ) -> AnyElement {
     match render::renderer::<dyn ShortcutsRenderer>(cx) {
-        Some(renderer) => renderer.card(groups, keys, close, pick),
+        Some(renderer) => renderer.card(groups, keys, close, change, pick),
         None => div().into_any_element(),
     }
 }
