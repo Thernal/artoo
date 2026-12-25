@@ -16,12 +16,15 @@ artoo-ui-kit = { path = "../ui-kit" }
 anyhow.workspace = true
 # A GitHub workflow's file, read to see whether it may be started by hand (#257).
 base64.workspace = true
+# Signing in in the browser: its proof, from the system's own randomness.
+getrandom.workspace = true
 # People's and comments' pictures as images GPUI draws.
 gpui.workspace = true
 imagesize.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha1_smol.workspace = true
+sha2.workspace = true
 
 [features]
 # Tests of a crate that calls this one: a test's fixture (`test_fixture`), and the core's guard.

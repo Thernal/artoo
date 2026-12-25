@@ -4,6 +4,8 @@
 
 mod accounts;
 pub(crate) mod avatars;
+mod browser;
+mod card;
 mod connect;
 #[cfg(test)]
 mod editing_tests;

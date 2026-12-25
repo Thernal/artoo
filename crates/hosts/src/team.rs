@@ -346,7 +346,7 @@ fn fetch(host: &str, url: &str, accept: &str, to: Option<&Path>) -> Result<Got> 
     } else {
         let token = gitlab::token(&remote)
             .ok_or_else(|| anyhow!("no token for {host} — add one in Settings"))?;
-        (("PRIVATE-TOKEN", token), false)
+        (gitlab::auth(&token), false)
     };
     let mut request = http::Request::get(url)
         .header(auth.0, auth.1)

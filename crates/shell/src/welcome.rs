@@ -5,7 +5,7 @@
 //! owner's, the card's frame drawn here.
 
 use artoo_shell_api::Frame;
-use artoo_shell_api::welcome::{Card, Foot, Page, Tone, WelcomeHost, WelcomeRenderer};
+use artoo_shell_api::welcome::{Card, Foot, Page, Shown, Tone, WelcomeHost, WelcomeRenderer};
 use artoo_ui_kit::components::{Kind, Size, button_with};
 use artoo_ui_kit::hover::Hover;
 use artoo_ui_kit::{GAP, ISLAND_RADIUS, ROW_RADIUS, icons, monogram, px, theme, tokens};
@@ -38,7 +38,8 @@ fn page(page: Page, host: Rc<dyn WelcomeHost>, frame: Rc<dyn Frame>) -> AnyEleme
     let open = host.clone();
     // Open, then each way, its title's first word (Clone, Connect); a card in their place while one is open.
     let acts = match card {
-        Some((glyph, card)) => self::card(glyph, card, &frame),
+        Some((glyph, Shown::Card(card))) => self::card(glyph, card, &frame),
+        Some((_, Shown::Own(own))) => own,
         None => div()
             .flex()
             .items_center()

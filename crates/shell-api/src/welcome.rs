@@ -31,7 +31,7 @@ pub struct Way {
 
 /// A way's card while it is open (`Way::card`), given the part's input that has the tab's keyboard; none while it
 /// is closed.
-pub type CardOf = Rc<dyn Fn(Option<&'static str>, &mut App) -> Option<Card>>;
+pub type CardOf = Rc<dyn Fn(Option<&'static str>, &mut App) -> Option<Shown>>;
 
 /// A way's card: its title and a word on it, its fields, what the last try said, Back and its button.
 pub struct Card {
@@ -45,6 +45,14 @@ pub struct Card {
     pub back: Press,
     /// Its button, with ↵: the element's id, its words, what it does.
     pub go: (&'static str, &'static str, Press),
+}
+
+/// What an open way shows in the buttons' place.
+pub enum Shown {
+    /// A card the frame draws.
+    Card(Card),
+    /// The owner's own, its buttons with it (signing in: Design round 98).
+    Own(AnyElement),
 }
 
 /// How what a card says reads.
@@ -81,7 +89,7 @@ pub struct Page {
     /// The ways its parts offer, in their order.
     pub ways: Vec<Way>,
     /// The way's card that is open, in place of the buttons, with its way's glyph.
-    pub card: Option<(&'static str, Card)>,
+    pub card: Option<(&'static str, Shown)>,
     /// The repositories opened lately, each with when it was last (Unix seconds; none when not known): the menu's.
     pub recent: Vec<(PathBuf, Option<i64>)>,
     /// What heads the menu, the tab's: Artoo with its menu, as a project heads it.

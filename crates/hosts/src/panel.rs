@@ -1,30 +1,30 @@
-//! The connect panel, a host without a token (#142, #156, `crate::connect`): the ways in this computer offers, easiest
-//! first, each with the account it signs in as and a button named for what it does — Use (the
-//! CLI's token, git's), Make a token (the SSH key; read-only under ▾), Copy… (a JetBrains IDE's:
-//! macOS asks first), Open (made by hand, then pasted). ↑↓ move the focus between them, ↵
-//! presses the focused one's button, ⌘V pastes a token. The way picked is remembered per host and
-//! the next run goes straight to it; Settings → Accounts (`crate::accounts`) lists the same ways to change it.
-//! A token Artoo made is renewed a few days before its end. A tab's panel, its service (`Connect`) and its
-//! field (`INPUT`), shared with Settings' open host, are made with the tab's parts; the tab hands where it is with each ask.
+//! The connect panel, a host without a token (#142, #156, `crate::connect`; Design round 98): the easiest way in this
+//! computer has on one card, whose account it is and Continue; when it fails, why, and the next in its place. Every
+//! other is under Other ways, ↑↓ between them. ↵ presses, ⌘V pastes a token, which connects by itself. The way picked is
+//! remembered per host and the next run goes straight to it; Settings → Accounts (`crate::accounts`) has the same ways
+//! under a host's row. A token Artoo made is renewed a few days before its end. A tab's panel, its service (`Connect`)
+//! and its field (`INPUT`), shared with Settings' open host, are made with the tab's parts; the tab hands where it is
+//! with each ask.
 
 use crate::accounts::Accounts;
+use crate::card::{self, Mark};
 use crate::connect::{self, Known, NotHere, Refused, Via, Way};
 use crate::git::WebRemote;
 use artoo_hosts_api::Host;
 use artoo_hosts_api::connect::{Connect, Here, INPUT, OnConnected};
 use artoo_shell_api::{Frame, Input, Typed};
-use artoo_ui_kit::discussion::{self, Kind};
+use artoo_ui_kit::components::{self, Kind, Size, button_with};
 use artoo_ui_kit::input::{self, Area, Edit, Look};
-use artoo_ui_kit::{hover, icons, keys, px, theme, words};
+use artoo_ui_kit::{hover, icons, px, theme, tokens, words};
 use gpui::{
-    AnyElement, App, AppContext, ClickEvent, Context, ElementId, Entity, FontWeight, SharedString,
-    Stateful, div, prelude::*,
+    AnyElement, App, AppContext, ClickEvent, Context, Div, ElementId, Entity, FontWeight,
+    SharedString, Stateful, div, prelude::*,
 };
-use gpui::{Div, Rgba};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 /// A tab's connect panel: where the tab is, as it last said, how connecting its host stands, the token typed.
@@ -65,18 +65,36 @@ struct Connecting {
     making: Option<&'static str>,
     /// The IDE account whose token is being read — macOS asking — now.
     copying: Option<String>,
+    /// Signing in in the browser, now.
+    signing: Option<Signing>,
     /// Why the last way did not connect.
     error: Option<String>,
-    /// The connect panel's focused row (↑↓).
+    /// The ways (`row_key`) that did not connect: the next is suggested in their place.
+    failed: Vec<String>,
+    /// Other ways, opened or closed; as the place has it until then.
+    open: Option<bool>,
+    /// The focused row of the open list (↑↓).
     focus: usize,
-    /// The SSH key's ▾ is open: Read only under it.
-    read_menu: bool,
-    /// Settings → Merge requests: the row picked (`row_key`), and the SSH key's scope picked there.
+    /// Settings: the SSH key picked, what its token may do chosen before it is made, and that.
     pick: Option<String>,
     pick_scope: Option<&'static str>,
     /// The SSH row was shown asking when the rest came in: a no keeps it in place, dimmed, so
     /// nothing moves under the pointer.
     ssh_in_place: bool,
+}
+
+/// A sign-in in the browser as the card says it; dropped, it is over.
+struct Signing {
+    /// The page the browser has open, once the host said it, and GitHub's code to type there.
+    page: Option<String>,
+    code: Option<String>,
+    cancelled: Arc<AtomicBool>,
+}
+
+impl Drop for Signing {
+    fn drop(&mut self) {
+        self.cancelled.store(true, Ordering::Relaxed);
+    }
 }
 
 /// What looking found for a host this run: another tab of the host, or the project opened again,
@@ -130,9 +148,18 @@ fn by_hand() -> Way {
     Way {
         via: Via::Hand,
         user: None,
+        name: None,
         scopes: Vec::new(),
         write: true,
         expires: None,
+    }
+}
+
+/// Signed in with in the browser, where Artoo has an application.
+fn in_browser() -> Way {
+    Way {
+        via: Via::Web,
+        ..by_hand()
     }
 }
 
@@ -273,6 +300,7 @@ impl Panel {
             Some(Ok(Known::GitLab(user))) => ways.push(Way {
                 via: Via::Ssh,
                 user: Some(user.clone()),
+                name: None,
                 scopes: vec![if may("api") { "api" } else { "read_api" }.to_owned()],
                 write: may("api"),
                 expires: None,
@@ -283,13 +311,16 @@ impl Panel {
             Some(Err(why)) if !why.is_empty() => not.push(not_ssh(why.clone())),
             _ => {}
         }
+        if crate::browser::app(remote).is_some() {
+            ways.push(in_browser());
+        }
         connect::order(&mut ways);
         let mut rows: Vec<Row> = ways.into_iter().map(Row::Way).collect();
         if let Some(row) = in_place {
-            // The SSH key's place: after those there that write, before an IDE's.
+            // The SSH key's place: after those there that write, before the browser and an IDE's.
             let at = rows
                 .iter()
-                .position(|r| matches!(r, Row::Way(w) if !w.write || matches!(w.via, Via::Ide(_))))
+                .position(|r| matches!(r, Row::Way(w) if !w.write || matches!(w.via, Via::Web | Via::Ide(_))))
                 .unwrap_or(rows.len());
             rows.insert(at, row);
         }
@@ -304,7 +335,7 @@ impl Panel {
 
     /// ↑ ↓ on the connect panel: the focus to the way before or after.
     fn step_way(&mut self, down: bool, cx: &mut Context<Self>) {
-        let Some((rows, _)) = self.ways() else {
+        let Some((rows, _)) = self.ways().filter(|_| self.is_open()) else {
             return;
         };
         let at = self.focused(&rows);
@@ -315,30 +346,90 @@ impl Panel {
         };
         if let Some(next) = next {
             self.connecting.focus = next;
-            self.connecting.read_menu = false;
         }
         cx.notify();
     }
 
-    /// ↵ on the connect panel with nothing pasted: the focused way's button.
+    /// ↵ on the connect panel with nothing pasted: the card's button, or the focused way's.
     fn press_way(&mut self, cx: &mut Context<Self>) {
-        let Some((rows, _)) = self.ways() else {
-            return;
+        let way = if self.is_open() {
+            self.ways()
+                .and_then(|(rows, _)| match rows.get(self.focused(&rows)) {
+                    Some(Row::Way(way)) => Some(way.clone()),
+                    _ => None,
+                })
+        } else {
+            self.suggested()
         };
-        if let Some(Row::Way(way)) = rows.get(self.focused(&rows)).cloned() {
+        if let Some(way) = way.filter(|_| self.connecting.signing.is_none()) {
             self.take_way(way, None, cx);
         }
     }
 
+    /// Whether every way is listed: as it was opened or closed, else while a token is in use in Settings.
+    fn is_open(&self) -> bool {
+        self.connecting.open.unwrap_or_else(|| {
+            self.in_settings
+                && self
+                    .host
+                    .as_ref()
+                    .is_some_and(|h| h.token_source().is_some())
+        })
+    }
+
+    /// The way the card offers: the easiest that has not failed; none while a better one is still looked for.
+    fn suggested(&self) -> Option<Way> {
+        if self.connecting.looking {
+            return None;
+        }
+        let (rows, _) = self.ways()?;
+        let failed = |way: &Way| self.connecting.failed.contains(&row_key(way));
+        rows.into_iter()
+            .find_map(|row| match row {
+                Row::Way(way) => (!failed(&way)).then_some(Some(way)),
+                Row::Asking => Some(None),
+                Row::Failed(_) => None,
+            })
+            .flatten()
+    }
+
+    /// Other ways, or the card alone again.
+    fn toggle_ways(&mut self, cx: &mut Context<Self>) {
+        let open = !self.is_open();
+        self.connecting.open = Some(open);
+        self.connecting.pick = None;
+        let suggested = self.suggested();
+        self.connecting.focus = (self.ways())
+            .and_then(|(rows, _)| {
+                rows.iter()
+                    .position(|r| matches!(r, Row::Way(w) if Some(w) == suggested.as_ref()))
+            })
+            .unwrap_or(0);
+        cx.notify();
+    }
+
+    /// Why the last way did not connect.
+    pub(crate) fn failed(&self) -> Option<String> {
+        self.connecting.error.clone()
+    }
+
+    /// `way` did not connect, and why: the next is offered.
+    fn fail(&mut self, way: String, why: String) {
+        if !self.connecting.failed.contains(&way) {
+            self.connecting.failed.push(way);
+        }
+        self.connecting.error = Some(why);
+    }
+
     /// What a way's button does; `scope`, the SSH key's picked in Settings.
     fn take_way(&mut self, way: Way, scope: Option<&'static str>, cx: &mut Context<Self>) {
-        self.connecting.read_menu = false;
         match way.via {
             Via::Cli | Via::Git(_) => self.use_borrowed(way, cx),
             Via::Ssh => {
                 let scope = scope.unwrap_or(if way.write { "api" } else { "read_api" });
                 self.make_ssh_token(scope, cx)
             }
+            Via::Web => self.sign_in(cx),
             Via::Ide(account) => self.copy_ide_token(account, cx),
             Via::Hand if !self.token.trim().is_empty() => self.submit(cx),
             Via::Hand => {
@@ -411,6 +502,8 @@ impl Panel {
         self.connecting.focus = 0;
         self.connecting.pick = None;
         self.connecting.pick_scope = None;
+        self.connecting.open = None;
+        self.connecting.failed.clear();
         self.check = user.as_ref().map(|u| Ok(format!("@{u}")));
         self.typing = false;
         // Two lines, the way's own on the second: `OnConnected`'s text splits at the line break.
@@ -420,6 +513,95 @@ impl Panel {
         };
         self.tell(Some(text), cx);
         cx.notify();
+    }
+
+    /// Signs in in the browser (`crate::browser`): its page opened, GitHub's code copied for it, the token it gives kept.
+    pub(crate) fn sign_in(&mut self, cx: &mut Context<Self>) {
+        let Some(remote) = self.web.clone() else {
+            return;
+        };
+        let cancelled = Arc::new(AtomicBool::new(false));
+        self.connecting.error = None;
+        self.connecting.signing = Some(Signing {
+            page: None,
+            code: None,
+            cancelled: cancelled.clone(),
+        });
+        cx.notify();
+        let host = crate::hosts::of(&remote);
+        cx.spawn(async move |this, cx| {
+            let at = remote.clone();
+            let started = cx
+                .background_executor()
+                .spawn(async move { crate::browser::start(&at) })
+                .await;
+            let sign_in = match started {
+                Ok(sign_in) => sign_in,
+                Err(why) => {
+                    return this
+                        .update(cx, |this, cx| {
+                            this.connecting.signing = None;
+                            this.fail("web".to_owned(), why);
+                            cx.notify();
+                        })
+                        .unwrap_or_default();
+                }
+            };
+            this.update(cx, |this, cx| {
+                if let Some(signing) = &mut this.connecting.signing
+                    && !cancelled.load(Ordering::Relaxed)
+                {
+                    signing.page = Some(sign_in.page.clone());
+                    signing.code = sign_in.code.clone();
+                    if connect::fixture().is_none() {
+                        if let Some(code) = &sign_in.code {
+                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(code.clone()));
+                        }
+                        cx.open_url(&sign_in.page);
+                    }
+                    cx.notify();
+                }
+            })
+            .ok();
+            let (at, stop) = (host.clone(), cancelled.clone());
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    let Some(signed) = sign_in.wait(&remote, &stop)? else {
+                        return Ok(None);
+                    };
+                    let (_, user) = (at.whois_with(&signed.token)).map_err(|e| format!("{e:#}"))?;
+                    at.save_token(&signed.token).map_err(|e| format!("{e:#}"))?;
+                    if let Some(renew) = &signed.renew {
+                        crate::tokens::save_renewal(&at.api_host(), renew)
+                            .map_err(|e| format!("{e:#}"))?;
+                    }
+                    Ok::<_, String>(Some(user))
+                })
+                .await;
+            this.update(cx, |this, cx| {
+                // Cancelled, or another sign-in took its place: nothing to say.
+                if cancelled.load(Ordering::Relaxed) {
+                    return;
+                }
+                this.connecting.signing = None;
+                match result {
+                    Ok(Some(user)) => {
+                        connect::set_note(&host.api_host(), |n| {
+                            n.way = Some("web".to_owned());
+                            n.ide = None;
+                            n.made = None;
+                        });
+                        this.connected(Some(user), "Signed in in the browser".to_owned(), cx);
+                    }
+                    Ok(None) => {}
+                    Err(why) => this.fail("web".to_owned(), why),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Copy…: the IDE's token read — macOS asks — checked with the host and kept as a pasted one.
@@ -447,7 +629,8 @@ impl Panel {
                     if made {
                         let _ = check_host.revoke_token();
                     }
-                    check_host.save_token(&token)
+                    check_host
+                        .save_token(&token)
                         .map_err(|e| Uncopied::Refused(format!("{e:#}")))?;
                     Ok(access)
                 })
@@ -471,11 +654,7 @@ impl Panel {
                             .expires
                             .map(|d| format!(" · until {d}"))
                             .unwrap_or_default();
-                        this.connected(
-                            Some(access.user),
-                            format!("{product}{scope}{until}"),
-                            cx,
-                        );
+                        this.connected(Some(access.user), format!("{product}{scope}{until}"), cx);
                     }
                     Err(Uncopied::Unread(crate::ide::Unread::OAuth)) => {
                         connect::set_note(&host, |n| {
@@ -496,15 +675,22 @@ impl Panel {
                             }
                         });
                         this.connecting.error = Some(format!(
-                            "{product} is signed in with OAuth, whose token lasts two hours: Artoo does not copy it."
+                            "{product} is signed in with OAuth, which lasts two hours"
                         ));
                     }
                     Err(Uncopied::Unread(crate::ide::Unread::Denied)) => {
-                        this.connecting.error =
-                            Some(format!("macOS did not let Artoo read {product}’s token."));
+                        this.fail(
+                            format!("ide:{}", account.id),
+                            format!("macOS did not let Artoo read {product}'s token"),
+                        );
                     }
                     Err(Uncopied::Refused(why)) => {
-                        this.connecting.error = Some(format!("{product}’s token: {why}."));
+                        let why = if why.ends_with("refused its token") {
+                            format!("{product}'s token was refused")
+                        } else {
+                            format!("{product}'s token: {why}")
+                        };
+                        this.fail(format!("ide:{}", account.id), why);
                     }
                 }
                 cx.notify();
@@ -562,7 +748,6 @@ impl Panel {
             this.update(cx, |this, cx| {
                 this.connecting.making = None;
                 let host = web_host.api_host();
-                let at = web_host.host();
                 match result {
                     Ok(name) => this.connected(
                         user,
@@ -571,21 +756,21 @@ impl Panel {
                     ),
                     Err(Refused::Off) => {
                         connect::set_note(&host, |n| n.ssh_off = true);
-                        this.connecting.error = Some(format!(
-                            "{at} does not make tokens over SSH: another way, or one made by hand."
-                        ));
+                        this.connecting.pick = None;
+                        this.connecting.error =
+                            Some("This host does not make tokens over SSH".to_owned());
                     }
                     Err(Refused::Scopes(allowed)) => {
                         let read = allowed.iter().any(|s| s == "read_api");
                         connect::set_note(&host, |n| n.allowed = allowed);
                         this.connecting.error = Some(if read {
-                            format!("{at} makes only read-only tokens over SSH.")
+                            "This host makes only read-only tokens over SSH".to_owned()
                         } else {
-                            format!("{at} makes no token Artoo can use over SSH.")
+                            "This host makes no token Artoo can use over SSH".to_owned()
                         });
                     }
                     Err(Refused::Other(why)) => {
-                        this.connecting.error = Some(format!("No token made: {why}"));
+                        this.fail("ssh".to_owned(), format!("No token made: {why}"));
                     }
                 }
                 cx.notify();
@@ -648,330 +833,420 @@ impl Panel {
             .then_some(made)
     }
 
-    /// A row's icon, name, account and what it does, as the panel and Settings say them.
-    fn describe(
-        &self,
-        row: &Row,
-        remote: &WebRemote,
-    ) -> (&'static str, String, Option<String>, String) {
-        let host = self.host.as_ref().map(|h| h.host()).unwrap_or_default();
-        let (cli, program) = connect::cli_name(remote.github);
+    /// A way's account as its card says it: the name the host gave it, for the same person in another way too, else
+    /// `@user`.
+    fn person(&self, way: &Way) -> String {
+        let Some(user) = &way.user else {
+            return String::new();
+        };
+        let named = self.ways().and_then(|(rows, _)| {
+            rows.iter().find_map(|row| match row {
+                Row::Way(w) if w.user.as_ref() == Some(user) => w.name.clone(),
+                _ => None,
+            })
+        });
+        named.unwrap_or_else(|| format!("@{user}"))
+    }
+
+    /// A row of the list as it reads: its glyph, its name, what is said of it.
+    fn describe(&self, row: &Row, remote: &WebRemote) -> (&'static str, String, String) {
+        let key = || "Your SSH key".to_owned();
         let way = match row {
             Row::Way(way) => way,
             Row::Asking => {
-                return (
-                    "key",
-                    "Your SSH key".to_owned(),
-                    None,
-                    format!("asking {host}…"),
-                );
+                let host = self.host.as_ref().map(|h| h.host()).unwrap_or_default();
+                return ("key", key(), format!("Asking {host}…"));
             }
-            Row::Failed(why) => return ("key", "Your SSH key".to_owned(), None, why.clone()),
+            Row::Failed(why) => return ("key", key(), capital(why)),
         };
         let who = way.user.as_ref().map(|u| format!("@{u}"));
+        let read = |said: String| match way.write {
+            true => said,
+            false => format!("{said} · read only"),
+        };
         match &way.via {
             Via::Cli => (
                 "terminal",
-                cli.to_owned(),
-                who,
-                format!("{program} is signed in · nothing is asked"),
+                cli_word(remote).to_owned(),
+                read(who.unwrap_or_else(|| "Signed in".to_owned())),
             ),
             Via::Git(from) => (
                 "branch",
                 capital(from),
-                who,
-                "git keeps it · nothing is asked".to_owned(),
+                read(who.unwrap_or_else(|| "Git keeps its token".to_owned())),
             ),
-            Via::Ssh => {
-                let what = match self.connecting.making {
-                    Some(scope) => format!("making “{}” · {scope}…", token_name()),
-                    None => format!(
-                        "Makes “{}”, good for {} days; Artoo renews it",
-                        token_name(),
-                        connect::DAYS
-                    ),
-                };
-                ("key", "Your SSH key".to_owned(), who, what)
-            }
-            Via::Ide(account) => {
-                let what = if self.connecting.copying.as_deref() == Some(account.id.as_str()) {
-                    "macOS is asking for your password — Allow is enough, it is read once"
-                } else {
-                    "copies its token once · asks for your Mac’s password"
-                };
-                ("code", account.product.clone(), who, what.to_owned())
-            }
-            Via::Hand => (
+            Via::Ssh => (
+                "key",
+                key(),
+                read("Makes a token, renews it itself".to_owned()),
+            ),
+            Via::Web => (
                 "globe",
-                "Make one on the host".to_owned(),
-                None,
-                if remote.github {
-                    "opens the page with repo ticked; paste the token below".to_owned()
-                } else {
-                    "opens the page with the name and api filled in; paste the token below"
-                        .to_owned()
-                },
+                format!("Sign in with {}", host_word(remote)),
+                "In your browser".to_owned(),
+            ),
+            Via::Ide(account) => (
+                "code",
+                account.product.clone(),
+                "Copies its token · macOS asks first".to_owned(),
+            ),
+            Via::Hand => (
+                "external",
+                "Make a token".to_owned(),
+                "Name and scope filled in".to_owned(),
             ),
         }
     }
 
-    /// A row's scope and how long it lasts, as the pair under its name.
-    fn facts(&self, row: &Row) -> (Option<String>, Option<String>) {
-        let Row::Way(way) = row else {
-            return (None, None);
-        };
-        let scope = main_scope(&way.scopes).map(str::to_owned);
-        let span = match (&way.expires, &way.via) {
-            (Some(day), _) => Some(format!("until {day}")),
-            (None, Via::Ssh) if self.connecting.making.is_some() => Some("making…".to_owned()),
-            (None, Via::Ssh) => Some(format!("{} days", connect::DAYS)),
-            _ => None,
-        };
-        let scope = scope
-            .or_else(|| (way.via == Via::Ssh || way.via == Via::Hand).then(|| "api".to_owned()));
-        (scope, span)
-    }
-
-    /// What a way sets off, said before it happens (Settings, a row picked).
-    fn more(way: &Way, remote: &WebRemote, host: &str) -> String {
-        let (_, program) = connect::cli_name(remote.github);
+    /// What a way's button says while it is at work.
+    fn busy(&self, way: &Way) -> Option<&'static str> {
         match &way.via {
-            Via::Cli => format!(
-                "Artoo uses {program}’s token where it is and never copies it; signing out of {program} brings this back."
-            ),
-            Via::Git(from) => {
-                format!("Artoo uses the token {from} keeps where it is and never copies it.")
-            }
-            Via::Ssh => format!(
-                "A token of Artoo’s own, made by {host} over SSH: nothing to copy, and renewed before it ends."
-            ),
-            Via::Ide(account) => format!(
-                "macOS asks once whether Artoo may read {0}’s token; it is kept as a pasted one. Changing it in {0} later does not change Artoo’s.",
-                account.product
-            ),
-            Via::Hand => "The token is kept in a file only you can read.".to_owned(),
+            Via::Ssh => self.connecting.making.map(|_| "Making a token…"),
+            Via::Ide(a) => (self.connecting.copying.as_deref() == Some(a.id.as_str()))
+                .then_some("macOS is asking…"),
+            _ => None,
         }
     }
 
-    /// A way's button: named for what it does, filled on the focused one — with ↵ where ↵
-    /// presses it (`keyed`); nothing to press while it is busy.
+    /// A row's button.
     fn way_button(
         &self,
-        id: impl Into<gpui::ElementId>,
+        id: impl Into<ElementId>,
         way: &Way,
         on: bool,
-        keyed: bool,
-        scope: Option<&'static str>,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let (label, busy) = match &way.via {
-            Via::Cli | Via::Git(_) => ("Use", false),
-            Via::Ssh => (
-                if self.connecting.making.is_some() {
-                    "Making…"
-                } else {
-                    "Make a token"
-                },
-                self.connecting.making.is_some(),
-            ),
-            Via::Ide(a) => (
-                "Copy",
-                self.connecting.copying.as_deref() == Some(a.id.as_str()),
-            ),
-            Via::Hand => ("Open", false),
-        };
-        let kind = if on && !busy {
-            Kind::Primary(theme::accent())
-        } else {
-            Kind::Plain
-        };
-        let key = (on && keyed && !busy).then_some("↵");
-        // Open goes to the host's page: its glyph before it, as The Design's 226 draws it.
-        let button = match way.via {
-            Via::Hand => discussion::icon_button(id, "external", label, key, None, kind, false),
-            _ => discussion::button(id, label, key, kind),
-        };
-        if busy {
-            return button.opacity(0.5);
+    ) -> AnyElement {
+        let kind = if on { Kind::Primary } else { Kind::Outlined };
+        if let Some(busy) = self.busy(way) {
+            return components::button_off(id, kind, Size::Row)
+                .child(busy)
+                .into_any_element();
         }
+        let (glyph, label) = match way.via {
+            Via::Hand => (Some("external"), "Open"),
+            Via::Web => (None, "Sign in"),
+            _ => (None, "Continue"),
+        };
         let way = way.clone();
-        button.on_click(
-            cx.listener(move |this, _: &ClickEvent, _, cx| this.take_way(way.clone(), scope, cx)),
+        button_with(id, kind, Size::Row, glyph, label)
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                cx.stop_propagation();
+                // Settings asks what the SSH key's token may do before it is made.
+                if this.in_settings && way.via == Via::Ssh && this.scopes().len() > 1 {
+                    this.connecting.pick = Some(row_key(&way));
+                    this.connecting.pick_scope = None;
+                    return cx.notify();
+                }
+                this.take_way(way.clone(), None, cx)
+            }))
+            .into_any_element()
+    }
+
+    /// The scopes the host lets the SSH key's token have, of those Artoo can use.
+    fn scopes(&self) -> Vec<&'static str> {
+        let host = self.host.as_ref().map(|h| h.api_host()).unwrap_or_default();
+        let allowed = connect::note(&host).allowed;
+        ["api", "read_api"]
+            .into_iter()
+            .filter(|s| allowed.is_empty() || allowed.iter().any(|a| a == s))
+            .collect()
+    }
+
+    /// Why the way before is not offered: what the last one said, else a token found here that the host refused.
+    fn reason(&self, remote: &WebRemote) -> Option<String> {
+        self.connecting.error.clone().or_else(|| {
+            let (_, not) = self.ways()?;
+            not.iter()
+                .filter(|n| n.why.ends_with("refused its token"))
+                .find_map(|n| match n.via {
+                    Via::Cli => Some(format!("The {}'s token was refused", cli_word(remote))),
+                    Via::Git(from) => Some(format!("{}'s token was refused", capital(from))),
+                    _ => None,
+                })
+        })
+    }
+
+    /// The card of the way suggested; while one is still looked for, that.
+    fn suggested_card(&self, remote: &WebRemote, cx: &mut Context<Self>) -> AnyElement {
+        let why = self.reason(remote).map(card::why);
+        let Some(way) = self.suggested() else {
+            return card::card()
+                .child(card::waits("Looking on this computer…".to_owned()))
+                .into_any_element();
+        };
+        let press = |way: Way| {
+            cx.listener(move |this: &mut Self, _: &ClickEvent, _, cx| {
+                this.take_way(way.clone(), None, cx)
+            })
+        };
+        let name = self.person(&way);
+        let read = if way.write { "" } else { " · read only" };
+        let (mark, sub) = match &way.via {
+            // The lone button needs no box round it.
+            Via::Web => {
+                let words = format!("Sign in with {}", host_word(remote));
+                return div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap(px(12.))
+                    .children(why)
+                    .child(
+                        card::wide("connect-go", None, &words, false)
+                            .w(px(280.))
+                            .on_click(press(way.clone())),
+                    )
+                    .into_any_element();
+            }
+            Via::Hand => {
+                return card::card()
+                    .children(why)
+                    .child(
+                        card::wide("connect-go", Some("external"), "Make a token", false)
+                            .on_click(press(way.clone())),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(6.))
+                            .child(
+                                div()
+                                    .text_size(px(tokens::FONT_SIZE_SMALL))
+                                    .text_color(theme::muted())
+                                    .child("Token"),
+                            )
+                            .child(self.token_field(false, cx))
+                            .children(self.token_said()),
+                    )
+                    .into_any_element();
+            }
+            Via::Cli => (
+                Mark::Face(name.clone()),
+                format!("Signed in to the {}{read}", cli_word(remote)),
+            ),
+            Via::Git(from) => (
+                Mark::Face(name.clone()),
+                format!("{} has a token{read}", capital(from)),
+            ),
+            Via::Ssh => (
+                Mark::Glyph("key"),
+                format!("With your SSH key · makes a token{read}"),
+            ),
+            Via::Ide(account) => (
+                Mark::Glyph("code"),
+                format!("With {}'s token · macOS asks first", account.product),
+            ),
+        };
+        let busy = self.busy(&way);
+        card::card()
+            .children(why)
+            .child(card::who(mark, name, sub))
+            .child(
+                card::wide(
+                    "connect-go",
+                    None,
+                    busy.unwrap_or("Continue"),
+                    busy.is_some(),
+                )
+                .when(busy.is_none(), |b| b.on_click(press(way))),
+            )
+            .into_any_element()
+    }
+
+    /// The card while the browser has the sign-in: GitHub's code to type there, what is waited for, Cancel and the page
+    /// again.
+    pub(crate) fn signing_card(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let signing = self.connecting.signing.as_ref()?;
+        let host = self.host.as_ref().map(|h| h.host()).unwrap_or_default();
+        let code = signing.code.clone().map(|code| {
+            let copy = code.clone();
+            div()
+                .h(px(56.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .gap(px(8.))
+                .rounded(px(tokens::RADIUS_MD))
+                .bg(theme::overlay(4))
+                .child(
+                    div()
+                        .font_family(theme::code_font())
+                        .text_size(px(24.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(theme::text())
+                        .child(code),
+                )
+                .child(
+                    tipped(
+                        components::icon_button("connect-copy", "check", Size::Inner),
+                        "Copied: copy it again".to_owned(),
+                    )
+                    .on_click(move |_: &ClickEvent, _, cx| {
+                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy.clone()));
+                    }),
+                )
+        });
+        let waits = match (&signing.page, &signing.code) {
+            (None, _) => format!("Asking {host}…"),
+            (_, Some(_)) => format!("Enter the code on {host}"),
+            _ => format!("Sign in on {host}"),
+        };
+        let page = signing.page.clone();
+        Some(
+            card::card()
+                .children(code)
+                .child(card::waits(waits))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .gap(px(8.))
+                        .child(
+                            button_with(
+                                "connect-cancel",
+                                Kind::Outlined,
+                                Size::Row,
+                                None,
+                                "Cancel",
+                            )
+                            .on_click(cx.listener(
+                                |this, _: &ClickEvent, _, cx| {
+                                    this.connecting.signing = None;
+                                    cx.notify();
+                                },
+                            )),
+                        )
+                        .children(page.map(|page| {
+                            button_with(
+                                "connect-again",
+                                Kind::Outlined,
+                                Size::Row,
+                                Some("external"),
+                                "Open again",
+                            )
+                            .on_click(move |_: &ClickEvent, _, cx| cx.open_url(&page))
+                        })),
+                )
+                .into_any_element(),
         )
     }
 
-    /// The connect panel of Merge requests and the Inbox (`render_connect`): the ways in as rows,
-    /// easiest first, each with its button; the keys; those found that cannot be used, with why.
+    /// The list of every way, those that cannot be used with why, the token's field at its foot; in Settings what is in
+    /// use first, ticked. `all`, or only what is in use, else the way suggested.
+    fn list(&self, remote: &WebRemote, all: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (rows, not) = self.ways()?;
+        let source = self.host.as_ref().and_then(|h| h.token_source());
+        let used = |way: &Way| self.in_settings && self.in_use(way);
+        let suggested = self.suggested();
+        let fixed = (source.as_ref()).is_some_and(|(_, from)| from.ends_with("variable"));
+        let focus = self.focused(&rows);
+        let mut list = card::list();
+        let mut first = true;
+        if self.in_settings
+            && let Some((name, what)) = self.own_in_use(&rows)
+        {
+            list = list.child(
+                card::row("ways-own", Mark::Glyph("key"), name, what, false, true)
+                    .child(in_use_mark("ways-in-use")),
+            );
+            first = false;
+        }
+        let mut hand = false;
+        for (i, row) in rows.iter().enumerate() {
+            let shown = all
+                || match row {
+                    Row::Way(way) if source.is_some() => used(way),
+                    Row::Way(way) => suggested.as_ref() == Some(way),
+                    _ => suggested.is_none() && source.is_none(),
+                };
+            if !shown {
+                continue;
+            }
+            let (glyph, name, sub) = self.describe(row, remote);
+            let way = match row {
+                Row::Way(way) => Some(way),
+                _ => None,
+            };
+            // Alone, an account found here is its face, as the card has it.
+            let (mark, name, sub) = match way {
+                Some(way) if !all && way.via == Via::Cli && source.is_none() => {
+                    let name = self.person(way);
+                    let sub = format!("Signed in to the {}", cli_word(remote));
+                    (Mark::Face(name.clone()), name, sub)
+                }
+                _ => (Mark::Glyph(glyph), name, sub),
+            };
+            let on = match self.in_settings {
+                true => source.is_none() && suggested.as_ref() == way,
+                false => i == focus,
+            };
+            let button = way.and_then(|way| {
+                if used(way) {
+                    return Some(in_use_mark(("ways-used", i)).into_any_element());
+                }
+                (!fixed).then(|| self.way_button(("way", i), way, on, cx))
+            });
+            list = list.child(
+                card::row(("way-row", i), mark, name, sub, way.is_none(), first).children(button),
+            );
+            first = false;
+            hand |= way.is_some_and(|w| w.via == Via::Hand);
+        }
+        if all {
+            for n in not.iter().filter(|n| cloning_only(&n.why).is_none()) {
+                let (glyph, name) = match &n.via {
+                    Via::Cli => ("terminal", cli_word(remote).to_owned()),
+                    Via::Git(from) => ("branch", capital(from)),
+                    Via::Ide(account) => ("code", account.product.clone()),
+                    _ => ("key", "Your SSH key".to_owned()),
+                };
+                let id = ElementId::from(SharedString::from(format!("not-here-{name}")));
+                list = list.child(card::row(
+                    id,
+                    Mark::Glyph(glyph),
+                    name,
+                    capital(&n.why),
+                    true,
+                    first,
+                ));
+                first = false;
+            }
+        }
+        if hand && !fixed {
+            list = list.child(card::foot(self.token_field(true, cx), self.token_said()));
+        }
+        Some(list.into_any_element())
+    }
+
+    /// The connect panel of Merge requests and the Inbox: the way suggested on its card, or every one listed; signing
+    /// in in the browser, that alone.
     fn render_ways(&self, cx: &mut Context<Self>) -> AnyElement {
         let Some(remote) = self.web.clone() else {
             return div().into_any_element();
         };
-        let web_host = crate::hosts::of(&remote);
-        let Some((rows, not)) = self.ways() else {
-            return div().into_any_element();
+        let host = crate::hosts::of(&remote).host();
+        let signing = self.signing_card(cx);
+        let open = self.is_open() && signing.is_none();
+        let title = match &signing {
+            Some(_) => format!("Sign in to {}", host_word(&remote)),
+            None => words::say("Connect to see merge requests").into_owned(),
         };
-        let host = web_host.host();
-        let looking = self.connecting.looking || found_for(&web_host.api_host()).here.is_none();
-        // The host alone once looked: the rows say what there is (the owner, 2026-12-22, of a line saying none).
-        let line = if looking {
-            format!("{host} · looking for the ways in…")
-        } else {
-            host.to_string()
-        };
-        let focus = self.focused(&rows);
-        let can_read = {
-            let note = connect::note(&web_host.api_host());
-            note.allowed.is_empty() || note.allowed.iter().any(|s| s == "read_api")
-        };
-        let note = match (&self.check, self.testing) {
-            (_, true) => Some(("Checking…".to_owned(), theme::muted())),
-            (Some(Err(e)), _) => Some((e.clone(), theme::removed())),
-            (Some(Ok(who)), _) => Some((format!("Connected as {who}"), theme::added())),
-            _ => None,
-        };
-        let mut card = div()
-            .w_full()
-            .max_w(px(CARD))
-            .flex()
-            .flex_col()
-            .rounded(px(10.))
-            .bg(theme::card())
-            .border_1()
-            .border_color(theme::island_border())
-            .overflow_hidden();
-        for (i, row) in rows.iter().enumerate() {
-            let on = i == focus && matches!(row, Row::Way(_));
-            let (icon, name, who, what) = self.describe(row, &remote);
-            let facts = self.facts(row);
-            let is_way = matches!(row, Row::Way(_));
-            let dim = !is_way;
-            let button: Option<AnyElement> = match row {
-                Row::Way(way) if way.via == Via::Ssh && way.write && can_read => Some(
-                    // One split button, its ▾ joined to it as the kit's are (the owner, 2026-11-26: a chevron on
-                    // its own looked apart).
-                    div()
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .gap(px(if on { 1. } else { 0. }))
-                        .child(
-                            self.way_button(("way", i), way, on, true, Some("api"), cx)
-                                .rounded_r(px(0.)),
-                        )
-                        .child(tipped(
-                            discussion::button(
-                                "way-read-menu",
-                                "",
-                                None,
-                                if on {
-                                    Kind::Primary(theme::accent())
-                                } else {
-                                    Kind::Plain
-                                },
-                            )
-                            .rounded_l(px(0.))
-                            .px(px(6.))
-                            .when(!on, |b| b.border_l_0())
-                            // The chevron as the icons draw it, not a character.
-                            .child(icons::icon("chevron-down").size(px(14.)).text_color(if on {
-                                theme::base()
-                            } else {
-                                theme::muted()
-                            }))
-                            .on_click(cx.listener(
-                                |this, _: &ClickEvent, _, cx| {
-                                    this.connecting.read_menu = !this.connecting.read_menu;
-                                    cx.notify();
-                                },
-                            )),
-                            "Read only — a read_api token: Artoo reads, never writes".to_owned(),
-                        ))
-                        .into_any_element(),
-                ),
-                Row::Way(way) => Some(
-                    self.way_button(("way", i), way, on, true, None, cx)
-                        .into_any_element(),
-                ),
-                Row::Asking => Some(
-                    discussion::button(("way", i), "Make a token", None, Kind::Plain)
-                        .opacity(0.5)
-                        .into_any_element(),
-                ),
-                Row::Failed(_) => None,
-            };
-            card = card.when(i > 0, |c| {
-                c.child(div().h(px(1.)).bg(theme::island_border()))
-            });
-            card = card.child(
-                way_row(
-                    ("way-row", i),
-                    icon,
-                    name,
-                    who,
-                    facts,
-                    what,
-                    is_way,
-                    on,
-                    dim,
-                )
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.connecting.focus = i;
-                    // ↑ ↓ ↵ walk the ways from the token's field: it has the keyboard again.
-                    this.take_field(cx);
-                }))
-                .children(button),
-            );
-            if let Row::Way(way) = row {
-                if way.via == Via::Ssh && self.connecting.read_menu {
-                    card = card.child(
-                        div().flex().justify_end().px(px(14.)).pb(px(10.)).child(
-                            discussion::button(
-                                "way-read",
-                                "Make a read-only token (read_api)",
-                                None,
-                                Kind::Plain,
-                            )
-                            .on_click(cx.listener(
-                                |this, _: &ClickEvent, _, cx| {
-                                    this.connecting.read_menu = false;
-                                    this.make_ssh_token("read_api", cx)
-                                },
-                            )),
-                        ),
-                    );
-                }
-                // Paste a token: a row of its own under the host's page (The Design's 226).
-                if way.via == Via::Hand {
-                    let field = self.token_field(cx);
-                    card = card
-                        .child(div().h(px(1.)).bg(theme::island_border()))
-                        .child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap(px(6.))
-                                .px(px(16.))
-                                .py(px(12.))
-                                .child(field)
-                                .children(note.clone().map(|(text, color)| {
-                                    div().text_size(px(12.)).text_color(color).child(text)
-                                })),
-                        );
-                }
-            }
-        }
-        let hint = |keys: Vec<&str>, say: &'static str| {
-            keys::hint_row(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(4.))
-                    .children(
-                        keys.into_iter()
-                            .map(|k| keys::caps_shown(k, keys::On::Plain)),
-                    )
-                    .child(say),
-            )
+        let more = signing.is_none().then(|| {
+            card::more(open)
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_ways(cx)))
+        });
+        let body = match signing {
+            Some(card) => card,
+            None if open => div()
+                .flex()
+                .flex_col()
+                .gap(px(10.))
+                .children(self.reason(&remote).map(card::why))
+                .children(self.list(&remote, true, cx))
+                .into_any_element(),
+            None => self.suggested_card(&remote, cx),
         };
         div()
             .flex_1()
@@ -979,17 +1254,14 @@ impl Panel {
             .flex_col()
             .items_center()
             .justify_center()
-            .gap(px(10.))
             .px(px(24.))
-            // The Design's 226: the glyph on its tile, the title, the host in mono under it.
             .child(
                 div()
                     .size(px(40.))
-                    .mb(px(6.))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .rounded(px(10.))
+                    .rounded(px(tokens::RADIUS_LG))
                     .bg(theme::overlay(6))
                     .child(
                         icons::icon("pull-request")
@@ -999,44 +1271,32 @@ impl Panel {
             )
             .child(
                 div()
+                    .mt(px(14.))
+                    .mb(px(4.))
                     .text_size(px(16.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(words::say("Connect to see merge requests").into_owned()),
+                    .child(title),
             )
             .child(
                 div()
-                    .mt(px(-6.))
-                    .mb(px(10.))
-                    .text_size(px(13.))
-                    .font_family(theme::code_font())
-                    .text_color(theme::muted())
-                    .max_w(px(CARD))
+                    .mb(px(18.))
+                    .max_w(px(card::LIST))
                     .w_full()
                     .flex()
                     .justify_center()
+                    .text_size(px(12.5))
+                    .font_family(theme::code_font())
+                    .text_color(theme::muted())
                     // A long host is cut in its middle.
-                    .child(hover::name("connect-host", line)),
+                    .child(hover::name("connect-host", host)),
             )
-            .child(card)
             .child(
                 div()
-                    .flex()
-                    .items_center()
-                    .gap(px(16.))
-                    .text_size(px(11.))
-                    .text_color(theme::faint())
-                    .child(hint(vec!["↑", "↓"], "choose"))
-                    .child(hint(vec!["↵"], "connect"))
-                    .child(hint(vec!["⌘V"], "pastes a token")),
+                    .w_full()
+                    .max_w(px(if open { card::LIST } else { card::CARD }))
+                    .child(body),
             )
-            .children(self.connecting.error.clone().map(|e| {
-                div()
-                    .max_w(px(CARD))
-                    .text_size(px(12.))
-                    .text_color(theme::removed())
-                    .child(e)
-            }))
-            .children(not_here(&not, &remote))
+            .children(more.map(|m| m.mt(px(12.))))
             .into_any_element()
     }
 
@@ -1051,7 +1311,7 @@ impl Panel {
             return None;
         }
         let name = way_name(&web_host, from)?;
-        let kept = "kept in a file only you can read";
+        let kept = "Kept in a file only you can read";
         let what = match from {
             "Settings" => match self.made_in_use() {
                 Some(made) => match made.expires {
@@ -1061,9 +1321,9 @@ impl Panel {
                 None => kept.to_owned(),
             },
             from if from.ends_with("variable") => {
-                "set where Artoo started: it is used whatever is picked here".to_owned()
+                "Set where Artoo started: used whatever is picked here".to_owned()
             }
-            _ => "read where it is".to_owned(),
+            _ => "Read where it is".to_owned(),
         };
         Some((name, what))
     }
@@ -1081,6 +1341,7 @@ impl Panel {
             Via::Cli => from.contains("CLI"),
             Via::Git(at) => from == *at,
             Via::Ssh => self.made_in_use().is_some(),
+            Via::Web => from == "Settings" && note.way.as_deref() == Some("web"),
             Via::Ide(account) => {
                 from == "Settings"
                     && self.made_in_use().is_none()
@@ -1091,213 +1352,45 @@ impl Panel {
         }
     }
 
-    /// A host's open row in Settings → Accounts (#156): its ways as a list to pick from, the one in use
-    /// ticked; the picked one open with what it does, its button and Cancel.
+    /// A host's open row in Settings → Accounts (#156): the way suggested as a row, or every one, what is in use ticked;
+    /// the SSH key picked says what its token may do, its button and Cancel under it.
     pub(crate) fn render_ways_settings(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let remote = self.web.clone()?;
-        let web_host = crate::hosts::of(&remote);
-        let (rows, not) = self.ways()?;
-        let host = web_host.host();
-        let env = web_host
-            .token_source()
-            .is_some_and(|(_, f)| f.ends_with("variable"));
-        let own = self.own_in_use(&rows);
-        let note = connect::note(&web_host.api_host());
-        let can_read = note.allowed.is_empty() || note.allowed.iter().any(|s| s == "read_api");
-        let can_write = note.allowed.is_empty() || note.allowed.iter().any(|s| s == "api");
-        let used_mark = || in_use_mark("ways-in-use");
-        let mut card = div()
-            .w_full()
-            .flex()
-            .flex_col()
-            .rounded(px(10.))
-            .bg(theme::card())
-            .border_1()
-            .border_color(theme::island_border())
-            .overflow_hidden();
-        let has_own = own.is_some();
-        if let Some((name, what)) = own {
-            card = card.child(
-                way_row(
-                    "ways-own",
-                    "key",
-                    name,
-                    None,
-                    (None, None),
-                    what,
-                    false,
-                    false,
-                    false,
-                )
-                .child(used_mark()),
-            );
+        let source = self.host.as_ref()?.token_source();
+        let fixed = source.is_some_and(|(_, from)| from.ends_with("variable"));
+        if let Some(signing) = self.signing_card(cx) {
+            return Some(signing);
         }
-        let picked = self.connecting.pick.clone();
-        let mut chosen: Option<Way> = None;
-        let mut first = !has_own;
-        for (i, row) in rows.iter().enumerate() {
-            let (icon, name, who, what) = self.describe(row, &remote);
-            let facts = self.facts(row);
-            if !std::mem::take(&mut first) {
-                card = card.child(div().h(px(1.)).bg(theme::island_border()));
-            }
-            let Row::Way(way) = row else {
-                let row = way_row(
-                    ("ways-row", i),
-                    icon,
-                    name,
-                    who,
-                    facts,
-                    what,
-                    false,
-                    false,
-                    true,
-                );
-                card = card.child(row);
-                continue;
-            };
-            let key = row_key(way);
-            let on = picked.as_deref() == Some(key.as_str());
-            let used = self.in_use(way);
-            if on && !used {
-                chosen = Some(way.clone());
-            }
-            let pick = key.clone();
-            card = card.child(
-                way_row(
-                    ("ways-row", i),
-                    icon,
-                    name,
-                    who,
-                    facts,
-                    what,
-                    true,
-                    on,
-                    false,
-                )
-                .when(!env && !used, |r| {
-                    let pick = key.clone();
-                    r.child(
-                        div()
-                            .id(("ways-use", i))
-                            .flex_none()
-                            .h(px(24.))
-                            .px(px(10.))
-                            .flex()
-                            .items_center()
-                            .rounded(px(6.))
-                            .text_size(px(12.))
-                            .text_color(theme::text())
-                            .bg(if on {
-                                theme::selected()
-                            } else {
-                                theme::hover()
-                            })
-                            .cursor_pointer()
-                            .hover(|s| s.bg(theme::selected()))
-                            .child("Use")
-                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                cx.stop_propagation();
-                                this.connecting.pick = Some(pick.clone());
-                                this.connecting.pick_scope = None;
-                                cx.notify();
-                            })),
-                    )
-                })
-                .when(!env, |r| {
-                    r.cursor_pointer()
-                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            this.connecting.pick = Some(pick.clone());
-                            this.connecting.pick_scope = None;
-                            cx.notify();
-                        }))
-                })
-                .when(used, |r| r.child(used_mark())),
-            );
-            if on && !used {
-                let scopes = (way.via == Via::Ssh && can_write && can_read).then(|| {
-                    let scope = self.connecting.pick_scope.unwrap_or("api");
-                    div().flex().child(
-                        artoo_ui_kit::controls::group()
-                            .child(
-                                artoo_ui_kit::controls::chip(
-                                    "ways-api",
-                                    "api · read and write",
-                                    scope == "api",
-                                )
-                                .on_click(cx.listener(
-                                    |this, _: &ClickEvent, _, cx| {
-                                        this.connecting.pick_scope = Some("api");
-                                        cx.notify();
-                                    },
-                                )),
-                            )
-                            .child(
-                                artoo_ui_kit::controls::chip(
-                                    "ways-read",
-                                    "read_api · read only",
-                                    scope == "read_api",
-                                )
-                                .on_click(cx.listener(
-                                    |this, _: &ClickEvent, _, cx| {
-                                        this.connecting.pick_scope = Some("read_api");
-                                        cx.notify();
-                                    },
-                                )),
-                            ),
-                    )
-                });
-                card = card.child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(8.))
-                        .pl(px(70.))
-                        .pr(px(14.))
-                        .pb(px(12.))
-                        .bg(theme::hover())
-                        .child(
-                            div()
-                                .text_size(px(12.))
-                                .text_color(theme::muted())
-                                .child(Self::more(way, &remote, &host)),
-                        )
-                        .children(scopes)
-                        .when(way.via == Via::Hand, |d| d.child(self.token_field(cx))),
-                );
-            }
-        }
-        let go = chosen.map(|way| {
-            let leaves = match web_host.token_source().map(|(_, f)| f) {
-                Some(f) if f.contains("CLI") => {
-                    let (_, program) = connect::cli_name(remote.github);
-                    format!("{program} keeps its token; Artoo stops using it.")
+        let open = self.is_open();
+        let picked = (self.connecting.pick.as_ref()).and_then(|_| {
+            self.ways()?.0.into_iter().find_map(|r| match r {
+                Row::Way(way) if way.via == Via::Ssh => Some(way),
+                _ => None,
+            })
+        });
+        let list = match &picked {
+            Some(way) => Some(self.scope_row(&remote, way, cx)),
+            None => self.list(&remote, open, cx),
+        };
+        let foot = picked.clone().map(|way| {
+            let scope = self.connecting.pick_scope.unwrap_or("api");
+            let busy = self.busy(&way);
+            let make = match busy {
+                Some(busy) => {
+                    components::button_off("ways-go", Kind::Primary, Size::Row).child(busy)
                 }
-                Some("Settings") if self.made_in_use().is_some() => {
-                    "The token Artoo made is revoked.".to_owned()
-                }
-                Some("Settings") => "The token kept now is forgotten.".to_owned(),
-                _ => String::new(),
+                None => button_with("ways-go", Kind::Primary, Size::Row, None, "Make a token")
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.take_way(way.clone(), Some(scope), cx)
+                    })),
             };
-            let scope = (way.via == Via::Ssh).then(|| {
-                self.connecting
-                    .pick_scope
-                    .unwrap_or(if can_write { "api" } else { "read_api" })
-            });
             div()
                 .flex()
                 .items_center()
+                .justify_end()
                 .gap(px(8.))
                 .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .text_size(px(12.))
-                        .text_color(theme::faint())
-                        .child(leaves),
-                )
-                .child(
-                    discussion::button("ways-cancel", "Cancel", None, Kind::Quiet).on_click(
+                    button_with("ways-cancel", Kind::Outlined, Size::Row, None, "Cancel").on_click(
                         cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.connecting.pick = None;
                             this.connecting.pick_scope = None;
@@ -1305,120 +1398,94 @@ impl Panel {
                         }),
                     ),
                 )
-                .child(self.way_button("ways-go", &way, true, false, scope, cx))
+                .child(make)
         });
-        // No token is said on the host's own row.
-        let status = self.ways_status().filter(|(text, _)| text != NO_TOKEN);
         Some(
             div()
                 .flex()
                 .flex_col()
-                .gap(px(12.))
+                .gap(px(8.))
                 // A token set where Artoo started is the one fact to say here (#202).
-                .children(env.then(|| {
+                .children(fixed.then(|| {
                     div()
                         .text_size(px(12.))
                         .text_color(theme::muted())
                         .child("A token set where Artoo started is in use: the ways below wait until it is not.")
                 }))
-                .child(card)
-                .children(go)
-                .children(status.map(|(text, color)| {
-                    div().text_size(px(12.)).text_color(color).child(text)
-                }))
-                .children(not_here(&not, &remote))
+                .children(self.reason(&remote).map(card::why))
+                .children(list)
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .children(picked.is_none().then(|| {
+                            card::more(open).on_click(
+                                cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_ways(cx)),
+                            )
+                        }))
+                        .child(div().flex_1())
+                        .children(foot),
+                )
                 .into_any_element(),
         )
     }
 
-    /// The line under Settings' ways: being made or copied, why not, or what a test said.
-    fn ways_status(&self) -> Option<(String, Rgba)> {
-        let web_host = self.host.clone()?;
-        if self.connecting.making.is_some() {
-            return Some((
-                "Making a token with your SSH key…".to_owned(),
-                theme::muted(),
-            ));
-        }
-        if let Some(e) = &self.connecting.error {
-            return Some((e.clone(), theme::removed()));
-        }
-        match (&self.check, web_host.token_source()) {
-            (Some(Ok(who)), _) => Some((format!("Connected as {who}"), theme::added())),
-            (Some(Err(e)), _) => Some((e.clone(), theme::removed())),
-            (None, None) => Some((NO_TOKEN.to_owned(), theme::attention_text())),
-            (None, Some(_)) => None,
-        }
+    /// The SSH key picked: what its token may do.
+    fn scope_row(&self, remote: &WebRemote, way: &Way, cx: &mut Context<Self>) -> AnyElement {
+        let (glyph, name, sub) = self.describe(&Row::Way(way.clone()), remote);
+        let picked = self.connecting.pick_scope.unwrap_or("api");
+        let chip = |id: &'static str, words: &'static str, scope: &'static str| {
+            artoo_ui_kit::controls::chip(id, words, picked == scope).on_click(cx.listener(
+                move |this: &mut Self, _: &ClickEvent, _, cx| {
+                    this.connecting.pick_scope = Some(scope);
+                    cx.notify();
+                },
+            ))
+        };
+        card::list()
+            .child(card::row(
+                "ways-ssh",
+                Mark::Glyph(glyph),
+                name,
+                sub,
+                false,
+                true,
+            ))
+            .child(
+                div().flex().pl(px(56.)).pr(px(16.)).pb(px(12.)).child(
+                    artoo_ui_kit::controls::group()
+                        .child(chip("ways-api", "api · read and write", "api"))
+                        .child(chip("ways-read", "read_api · read only", "read_api")),
+                ),
+            )
+            .into_any_element()
+    }
+}
+
+/// The host's CLI, as a name.
+pub(crate) fn cli_word(remote: &WebRemote) -> &'static str {
+    match remote.github {
+        true => "GitHub CLI",
+        false => "GitLab CLI",
+    }
+}
+
+/// What the host runs, as a name.
+pub(crate) fn host_word(remote: &WebRemote) -> &'static str {
+    match remote.github {
+        true => "GitHub",
+        false => "GitLab",
     }
 }
 
 /// What Settings says of a host with no token.
 pub(crate) const NO_TOKEN: &str = "No token";
 
-/// The ways found that cannot be used, each with why.
-fn not_here(not: &[NotHere], remote: &WebRemote) -> Option<AnyElement> {
-    // A token for cloning only is not said at all: it can do nothing here (the owner, 2026-11-26).
-    let not: Vec<&NotHere> = (not.iter())
-        .filter(|n| cloning_only(&n.why).is_none())
-        .collect();
-    (!not.is_empty()).then(|| {
-        let (cli, _) = connect::cli_name(remote.github);
-        div()
-            .w_full()
-            .max_w(px(CARD))
-            .flex()
-            .flex_col()
-            .gap(px(4.))
-            .children(not.iter().map(|n| {
-                let why = n.why.clone();
-                let (icon, name) = match &n.via {
-                    Via::Cli => ("terminal", cli.to_owned()),
-                    Via::Git(from) => ("branch", capital(from)),
-                    Via::Ssh => ("key", "Your SSH key".to_owned()),
-                    Via::Ide(account) => ("code", account.product.clone()),
-                    Via::Hand => ("external", String::new()),
-                };
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .text_size(px(12.))
-                    .text_color(theme::faint())
-                    .id(SharedString::from(format!("not-here-{name}")))
-                    .child(icons::icon(icon).size(px(14.)).text_color(theme::faint()))
-                    .child(name)
-                    .tooltip_show_delay(artoo_ui_kit::hover::LONG)
-                    .tooltip({
-                        let why = SharedString::from(why);
-                        move |_, cx| cx.new(|_| hover::TipOwned(why.clone())).into()
-                    })
-            }))
-            .into_any_element()
-    })
-}
-
 /// The scopes of a token refused for being for cloning only, as `connect::refused` says it.
 fn cloning_only(why: &str) -> Option<&str> {
     why.strip_prefix("its token is for cloning only (")?
         .strip_suffix(')')
 }
-
-/// A token's scope in a pill.
-fn scope_pill(scope: impl Into<SharedString>) -> gpui::Div {
-    div()
-        .flex_none()
-        .px(px(6.))
-        .py(px(1.))
-        .rounded(px(4.))
-        .bg(theme::overlay(6))
-        .font_family(theme::code_font())
-        .text_size(px(11.))
-        .text_color(theme::muted())
-        .child(scope.into())
-}
-
-/// The connect card's width (The Design's 226).
-const CARD: f32 = 600.;
 
 /// "git's credential helper" → "Git's credential helper", for a name that starts a row.
 pub(crate) fn capital(text: &str) -> String {
@@ -1428,93 +1495,6 @@ pub(crate) fn capital(text: &str) -> String {
         .next()
         .map(|c| c.to_uppercase().chain(chars).collect())
         .unwrap_or_default()
-}
-
-/// A way's row: its icon, the name with whose it is, then the scope
-/// and how long it lasts as a quiet pair; what it does is its tooltip (a row that is no way says it as its
-/// line). The caller adds what goes at its end.
-#[allow(clippy::too_many_arguments)]
-fn way_row(
-    id: impl Into<ElementId>,
-    icon: &'static str,
-    name: String,
-    who: Option<String>,
-    (scope, span): (Option<String>, Option<String>),
-    what: String,
-    is_way: bool,
-    on: bool,
-    dim: bool,
-) -> Stateful<Div> {
-    let tip = SharedString::from(what.clone());
-    // The Design's 226: one line — the name, whose it is, its scope and how long it lasts as pills —; the one picked
-    // lit, an accent bar at its start.
-    let row = div()
-        .id(id)
-        .flex()
-        .items_center()
-        .gap(px(10.))
-        .min_h(px(48.))
-        .pr(px(16.))
-        .pl(px(if on { 14. } else { 16. }))
-        .py(px(8.))
-        .when(on, |r| {
-            r.bg(theme::hover())
-                .border_l_2()
-                .border_color(theme::accent())
-        })
-        .when(dim, |r| r.opacity(0.6))
-        .child(
-            div()
-                .flex_none()
-                .size(px(26.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(px(6.))
-                .bg(theme::overlay(6))
-                .child(icons::icon(icon).size(px(14.)).text_color(theme::muted())),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .gap(px(2.))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(6.))
-                        .min_w_0()
-                        .text_size(px(13.))
-                        // The way's name whole; whose it is gives way first.
-                        .child(div().flex_none().text_color(theme::text()).child(name))
-                        .children(who.map(|w| {
-                            hover::cut("who", w)
-                                .min_w_0()
-                                .flex_shrink(1.)
-                                .text_color(theme::muted())
-                        }))
-                        .when(is_way, |line| {
-                            line.children(scope.map(scope_pill))
-                                .children(span.map(scope_pill))
-                        }),
-                )
-                .when(!is_way, |d| {
-                    d.child(
-                        hover::cut("what", what)
-                            .text_size(px(12.))
-                            .text_color(theme::muted()),
-                    )
-                }),
-        );
-    if is_way {
-        row.tooltip_show_delay(artoo_ui_kit::hover::LONG)
-            .tooltip(move |_, cx| cx.new(|_| hover::TipOwned(tip.clone())).into())
-    } else {
-        row
-    }
 }
 
 /// The tick of the host, or the way, in use.
@@ -1542,7 +1522,8 @@ pub(crate) fn way_name(host: &Arc<dyn Host>, from: &str) -> Option<String> {
         .made
         .is_some_and(|made| host.token_now().is_some_and(|t| made.is(&t)));
     Some(match (made, note.way.as_deref(), note.ide) {
-        (true, _, _) => "Your SSH key’s token".to_owned(),
+        (true, _, _) => "Your SSH key's token".to_owned(),
+        (false, Some("web"), _) => "Signed in in the browser".to_owned(),
         (false, Some("ide"), Some(product)) => format!("Copied from {product}"),
         _ => "A token you pasted".to_owned(),
     })
@@ -1611,11 +1592,15 @@ impl Panel {
         self.connecting.pick = None;
         self.connecting.pick_scope = None;
         self.connecting.error = None;
+        self.connecting.failed.clear();
+        self.connecting.open = None;
+        self.connecting.signing = None;
         self.check = None;
         self.token.clear();
         self.typing = false;
     }
 
+    /// The way `row` picked, as a snapshot has it: over the list, open.
     pub(crate) fn pick(&mut self, row: &str) {
         self.connecting.pick = Some(row.to_owned());
     }
@@ -1632,43 +1617,48 @@ impl Panel {
         cx.notify();
     }
 
-    /// The token's field: dots for what is pasted, a press in it gives it the keyboard.
-    fn token_field(&self, cx: &Context<Self>) -> Stateful<Div> {
+    /// The token's field: dots for what is pasted, a press in it gives it the keyboard. A list's has its key and, on the
+    /// panel, where it has the keyboard from the start (↑ ↓ walk the ways from it), its ring only while words are in it.
+    fn token_field(&self, listed: bool, cx: &Context<Self>) -> Stateful<Div> {
         let active = self.typing && self.keyboard;
         let look = Look {
             mask: true,
             ..Default::default()
         };
-        let el = div()
-            .id("token-field")
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap_2()
-            .px_2()
-            .h(px(artoo_ui_kit::height::FIELD))
-            .rounded(px(artoo_ui_kit::ROW_RADIUS))
-            // A hairline as The Design's 226 has it; the ring while words are in it (the panel's field has the
-            // keyboard from the start, for ⌘V, and ↑ ↓ walk the ways from it).
-            .border_1()
-            .border_color(if active && (self.in_settings || !self.token.is_empty()) {
-                theme::focus()
-            } else {
-                theme::island_border()
-            })
-            .bg(theme::overlay(2))
-            .cursor_text()
+        let ring = active && (!listed || self.in_settings || !self.token.is_empty());
+        let el = components::field_frame("token-field", ring, artoo_ui_kit::height::FIELD)
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.take_field(cx)))
-            .child(icons::icon("key").size(px(14.)).text_color(theme::faint()))
+            .children(listed.then(|| icons::icon("key").size(px(14.)).text_color(theme::faint())))
             .child(self.area.field_look_of(
                 &self.token,
                 active,
-                "Paste a token",
+                if listed {
+                    "Paste a token"
+                } else {
+                    "Paste it here"
+                },
                 look,
                 |p: &mut Panel| Some(&mut p.area),
                 cx.entity().downgrade(),
             ));
         artoo_shell_api::input_box(el, INPUT, &self.frame)
+    }
+
+    /// Under the field: asked of the host now, or why the token was not taken.
+    fn token_said(&self) -> Option<AnyElement> {
+        if self.testing {
+            return Some(
+                div()
+                    .text_size(px(tokens::FONT_SIZE_SMALL))
+                    .text_color(theme::muted())
+                    .child("Checking…")
+                    .into_any_element(),
+            );
+        }
+        match &self.check {
+            Some(Err(why)) => Some(components::mistake(why.clone()).into_any_element()),
+            _ => None,
+        }
     }
 
     /// A key while the field has the keyboard: ↑ ↓ walk the ways, ↵ presses the one focused while nothing is
@@ -1686,10 +1676,25 @@ impl Panel {
             }
             _ => {}
         }
+        let before = self.token.len();
         match input::edit(&mut self.token, &mut self.area.edit, key, cx) {
+            Edit::Escape if self.connecting.signing.is_some() => self.connecting.signing = None,
             Edit::Escape => return Typed::Leave,
             Edit::Enter { .. } => self.submit(cx),
-            Edit::Changed | Edit::Selected | Edit::Ignored => {}
+            Edit::Changed => {
+                self.check = None;
+                // The field is on the list, or on the card of a token made by hand: one shows what is typed.
+                let by_hand = self.suggested().is_some_and(|w| w.via == Via::Hand);
+                if !self.token.is_empty() && !by_hand && !self.is_open() {
+                    self.toggle_ways(cx);
+                }
+                // A token pasted whole connects by itself.
+                let token = self.token.trim();
+                if token.len() >= before + 8 && !token.contains(char::is_whitespace) {
+                    self.submit(cx);
+                }
+            }
+            Edit::Selected | Edit::Ignored => {}
         }
         cx.notify();
         Typed::Kept

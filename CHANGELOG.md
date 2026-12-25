@@ -6,6 +6,9 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **Signing in is one button.** Artoo offers the easiest way this computer has, with whose account it is; when it does not
+  work it says why and offers the next. Every other way is under Other ways, a token you paste connects by itself, and the
+  welcome and Settings → Accounts have the same.
 - **A plugin's row says what it needs.** One button a row: Update, Install of the plugin it lacks ("Install Jira"), Enable
   or Disable; why it is not running stands under its name. Its page lists its dependencies and what needs it, each a click
   away, and Disable asks first when another plugin would stop with it.

@@ -57,10 +57,13 @@ fn source(remote: &WebRemote, run: bool) -> Option<(String, &'static str)> {
         return None;
     }
     let home = crate::tokens::home()?;
-    if let Ok((host, _)) = api(remote)
-        && let Some(t) = crate::tokens::saved(&host).and_then(clean)
-    {
-        return Some((t, "Settings"));
+    if let Ok((host, _)) = api(remote) {
+        if run {
+            crate::browser::renew(remote, &host);
+        }
+        if let Some(t) = crate::tokens::saved(&host).and_then(clean) {
+            return Some((t, "Settings"));
+        }
     }
     crate::connect::borrowed_token(remote, run).or_else(|| {
         std::fs::read_to_string(home.join(".config/gitlab-token"))
@@ -1049,6 +1052,16 @@ pub(crate) fn read_text(remote: &WebRemote, endpoint: &str) -> Result<String> {
     }
 }
 
+/// The header `token` goes in: a personal one's own, or `Authorization` for one of a sign-in (OAuth's 64 hex digits, the
+/// GitLab CLI's and the browser's), which GitLab does not read from the other.
+pub(crate) fn auth(token: &str) -> (&'static str, String) {
+    if token.len() == 64 && token.bytes().all(|b| b.is_ascii_hexdigit()) {
+        ("Authorization", format!("Bearer {token}"))
+    } else {
+        ("PRIVATE-TOKEN", token.to_owned())
+    }
+}
+
 /// `send` with `token`.
 fn send_with(
     remote: &WebRemote,
@@ -1061,7 +1074,7 @@ fn send_with(
     api(remote)?;
     let mut request = http::Request::get(url)
         .method(method)
-        .header("PRIVATE-TOKEN", token)
+        .header(auth(token).0, auth(token).1)
         .form(form);
     if let Some(json) = json {
         request = request
@@ -1893,7 +1906,7 @@ pub fn upload_file(
     })?;
     let request = http::Request::get(format!("{host}/api/v4/projects/{project}/uploads"))
         .method("POST")
-        .header("PRIVATE-TOKEN", token)
+        .header(auth(&token).0, auth(&token).1)
         .upload("file", path.to_path_buf())
         .timeout(300);
     let answer = http::send_with_progress(&request, &|p| progress(p))?;

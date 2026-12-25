@@ -18,8 +18,31 @@ pub(crate) fn save(host: &str, token: &str) -> Result<()> {
     }
     std::fs::write(&file, format!("{}\n", token.trim()))?;
     crate::platform::owner_only(&file)?;
+    // What renewed the one before does not renew this one.
+    let _ = std::fs::remove_file(renewal_file(&home, host));
     crate::kept::forget();
     Ok(())
+}
+
+/// What renews the token kept for `host` and when it ends (seconds since 1970), for one signed in with in the browser
+/// that does not last (`browser::renew`).
+pub(crate) fn renewal(host: &str) -> Option<(String, u64)> {
+    let text = std::fs::read_to_string(renewal_file(&home()?, host)).ok()?;
+    let (renew, until) = text.trim().split_once(' ')?;
+    Some((renew.to_owned(), until.parse().ok()?))
+}
+
+/// Keeps it, after the token itself (`save` forgets the one before).
+pub(crate) fn save_renewal(host: &str, (renew, until): &(String, u64)) -> Result<()> {
+    let home = home().ok_or_else(|| anyhow!("no home directory"))?;
+    let file = renewal_file(&home, host);
+    std::fs::write(&file, format!("{renew} {until}\n"))?;
+    crate::platform::owner_only(&file)?;
+    Ok(())
+}
+
+fn renewal_file(home: &Path, host: &str) -> PathBuf {
+    file(home, &format!("{host}~renew"))
 }
 
 /// Removes the token kept for `host` (a wrong one, after a failed test).
@@ -27,6 +50,7 @@ pub(crate) fn forget(host: &str) {
     crate::kept::forget();
     if let Some(home) = home() {
         let _ = std::fs::remove_file(file(&home, host));
+        let _ = std::fs::remove_file(renewal_file(&home, host));
     }
 }
 

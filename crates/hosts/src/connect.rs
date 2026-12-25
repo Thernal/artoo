@@ -568,6 +568,8 @@ pub enum Via {
     Git(&'static str),
     /// Made with the SSH key over GitLab Shell; Artoo's own.
     Ssh,
+    /// Signed in with in the browser (`crate::browser`): github.com and gitlab.com alone.
+    Web,
     /// Copied once from a JetBrains IDE, with the developer's yes.
     Ide(crate::ide::Account),
     /// Made by hand on the host's page, and pasted.
@@ -581,6 +583,7 @@ impl Via {
             Via::Cli => "cli",
             Via::Git(_) => "git",
             Via::Ssh => "ssh",
+            Via::Web => "web",
             Via::Ide(_) => "ide",
             Via::Hand => "pasted",
         }
@@ -593,6 +596,8 @@ pub struct Way {
     pub via: Via,
     /// The account it signs in as (`ann`), when known before it is used.
     pub user: Option<String>,
+    /// Their name, as the host says it.
+    pub name: Option<String>,
     /// Its scopes, as the host says; empty where it does not.
     pub scopes: Vec<String>,
     /// Whether it may write — comment, approve, merge: `api` on GitLab.
@@ -601,15 +606,16 @@ pub struct Way {
 }
 
 impl Way {
-    /// Easiest first: one there that writes (a CLI's, then git's), one made with the SSH key, one
-    /// copied from an IDE; then those that only read; by hand last.
+    /// Easiest first: one there that writes (a CLI's, then git's), one made with the SSH key, the browser,
+    /// one copied from an IDE; then those that only read; by hand last.
     fn rank(&self) -> (bool, bool, u8) {
         let kind = match self.via {
             Via::Cli => 0,
             Via::Git(_) => 1,
             Via::Ssh => 2,
-            Via::Ide(_) => 3,
-            Via::Hand => 4,
+            Via::Web => 3,
+            Via::Ide(_) => 4,
+            Via::Hand => 5,
         };
         (self.via == Via::Hand, !self.write, kind)
     }
@@ -632,6 +638,7 @@ pub struct NotHere {
 pub struct Access {
     /// `Ann Example (@ann)`.
     pub who: String,
+    pub name: Option<String>,
     pub user: String,
     pub scopes: Vec<String>,
     pub expires: Option<String>,
@@ -644,6 +651,7 @@ impl Access {
         Way {
             via,
             user: Some(self.user),
+            name: self.name,
             scopes: self.scopes,
             write,
             expires: self.expires,
@@ -664,6 +672,7 @@ pub fn check(remote: &WebRemote, token: &str) -> Result<Access, String> {
             let (scopes, expires) = info.unwrap_or_default();
             Ok(Access {
                 who: format!("{name} (@{user})"),
+                name: (!name.is_empty()).then_some(name),
                 user,
                 scopes,
                 expires,
@@ -684,7 +693,7 @@ fn refused(error: &str, scopes: Option<Vec<String>>, host: &str) -> String {
     }
 }
 
-/// The checks' answers: `tokens.txt`, a line a token — `<token> <user> <scopes,…> [<expires>]`, its
+/// The checks' answers: `tokens.txt`, a line a token — `<token> <user> <scopes,…> [<expires>|- [<name>]]`, its
 /// user `-` when the host refuses it; a token not listed is refused.
 fn fixture_check(dir: &Path, token: &str, host: &str) -> Result<Access, String> {
     let text = std::fs::read_to_string(dir.join("tokens.txt")).unwrap_or_default();
@@ -702,9 +711,10 @@ fn fixture_check(dir: &Path, token: &str, host: &str) -> Result<Access, String> 
     match words.get(1) {
         Some(&user) if user != "-" => Ok(Access {
             who: format!("Fixture (@{user})"),
+            name: words.get(4).map(|_| words[4..].join(" ")),
             user: user.to_owned(),
             scopes,
-            expires: words.get(3).map(|e| (*e).to_owned()),
+            expires: (words.get(3).filter(|e| **e != "-")).map(|e| (*e).to_owned()),
         }),
         _ => Err(refused("refused", Some(scopes), host)),
     }
@@ -750,6 +760,7 @@ pub fn look_here(root: &Path, url: &str, remote: &WebRemote) -> Looked {
         } else {
             looked.ways.push(Way {
                 user: Some(account.user.clone()),
+                name: None,
                 via: Via::Ide(account),
                 scopes: Vec::new(),
                 write: true,
@@ -829,6 +840,30 @@ pub fn look_ssh(url: &str, remote: &WebRemote) -> Result<Known, String> {
         return Err("GitHub says who you are over SSH, but makes no tokens".to_owned());
     }
     whoami(&Ssh::of(url, remote))
+}
+
+/// The hosts the CLIs on this computer are signed in to, each with its way in, its token checked: the welcome's, with no
+/// repository to go by. Slow (processes, the network): off the window's thread.
+pub fn cli_hosts() -> Vec<(WebRemote, Way)> {
+    let mut out: Vec<(WebRemote, Way)> = Vec::new();
+    for (github, first) in [(false, "gitlab.com"), (true, "github.com")] {
+        let at = |host: &str| WebRemote {
+            base: format!("https://{host}/-/-"),
+            github,
+        };
+        let hosts = match cli(&at(first)) {
+            CliSaid::Absent => continue,
+            CliSaid::Token(..) => vec![first.to_owned()],
+            CliSaid::Elsewhere(hosts) => hosts,
+        };
+        for host in hosts {
+            let remote = at(&host);
+            if let Some(Ok(way)) = look_cli(&remote) {
+                out.push((remote, way));
+            }
+        }
+    }
+    out
 }
 
 /// Hosts whose borrowed token was read this run (`borrow`).
@@ -1116,6 +1151,7 @@ mod tests {
         let way = |via: Via, write: bool| Way {
             via,
             user: None,
+            name: None,
             scopes: Vec::new(),
             write,
             expires: None,

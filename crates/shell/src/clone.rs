@@ -2,7 +2,7 @@
 //! the last one picked kept; Design round 73 B2) with the user's own git, then the clone opened in the tab
 //! (`Frame::open_project`). Its field is one of the tab's inputs.
 
-use artoo_shell_api::welcome::{Card, Field, Tone, Way};
+use artoo_shell_api::welcome::{Card, Field, Shown, Tone, Way};
 use artoo_shell_api::{Frame, Input, Parts, Typed};
 use artoo_ui_kit::hover::Hover;
 use artoo_ui_kit::input::{self, Area, Edit, Look};
@@ -165,7 +165,7 @@ impl Cloning {
     }
 
     /// The card, while it is open.
-    fn card(&self, typing: Option<&'static str>, cx: &mut Context<Self>) -> Option<Card> {
+    fn card(&self, typing: Option<&'static str>, cx: &mut Context<Self>) -> Option<Shown> {
         if !self.open {
             return None;
         }
@@ -213,7 +213,7 @@ impl Cloning {
                     }),
             )
             .into_any_element();
-        Some(Card {
+        Some(Shown::Card(Card {
             title: "Clone from a URL",
             text: "",
             fields: vec![Field {
@@ -255,7 +255,7 @@ impl Cloning {
                     go.update(cx, |c, cx| c.clone_it(cx)).ok();
                 }),
             ),
-        })
+        }))
     }
 }
 
