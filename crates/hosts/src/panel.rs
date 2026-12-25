@@ -1249,14 +1249,19 @@ impl Panel {
             None => self.suggested_card(&remote, cx),
         };
         div()
+            .id("connect-ways")
             .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
             .flex()
             .flex_col()
             .items_center()
-            .justify_center()
             .px(px(24.))
+            .pt(px(card::TOP))
+            .pb(px(40.))
             .child(
                 div()
+                    .flex_none()
                     .size(px(40.))
                     .flex()
                     .items_center()

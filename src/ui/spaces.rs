@@ -53,7 +53,7 @@ impl Missing {
     fn line(self) -> &'static str {
         match self {
             Missing::Remote => "Needs a GitLab or GitHub remote",
-            Missing::Token => "Connect a GitLab token",
+            Missing::Token => "Not connected",
             Missing::Git => "Not a git repository · git init",
         }
     }

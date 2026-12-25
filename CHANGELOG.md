@@ -45,6 +45,8 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **`:art:` and the like show as 🎨** in the titles of requests and in commit messages too, as they do in comments.
 - **An archived chat's comments leave the count** on the Agents icon; taken out of the archive, they are counted again.
 - **Add an account no longer closes Artoo**, nor does a project's own token: the field in Settings → Accounts opens again.
+- **⇧↓ and a click with shift pick commits on every branch's page**; after another branch's commit was picked, the first
+  one did nothing.
 - **⌘A picks every file of a request's Changes** when their list has the keyboard, as ⇧↓ grows the run there; it took the
   code's lines before.
 - **Settings → Agents says when Codex is connected**: a tick and Connect again in Connect's place, as for Claude Code.

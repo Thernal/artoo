@@ -216,10 +216,14 @@ impl Workspace {
 
     /// Settings' path in the window's header: Settings, then the section open (Design round 66, A4).
     pub(super) fn settings_path(&self, cx: &mut Context<Self>) -> AnyElement {
-        let section = (artoo_shell_api::settings_sections(cx).iter())
-            .find(|s| s.id == self.settings_section)
-            .map_or("", |s| s.title)
-            .to_owned();
+        // While something is searched for, the page is the search's (Design round 95, S2).
+        let section = match self.settings_query.trim().is_empty() {
+            false => "Search",
+            true => (artoo_shell_api::settings_sections(cx).iter())
+                .find(|s| s.id == self.settings_section)
+                .map_or("", |s| s.title),
+        }
+        .to_owned();
         bar::page_path(
             bar::BarPath {
                 mark: None,

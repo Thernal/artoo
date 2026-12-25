@@ -111,9 +111,8 @@ impl History {
         let Some(from) = self.picked() else {
             return;
         };
-        if self.pick.is_none() {
-            self.pick = self.commits.get(from).map(|c| c.id);
-        }
+        // The pick kept may be another branch's: the run begins at the one shown as picked.
+        self.pick = self.commits.get(from).map(|c| c.id);
         let end = (self.pick_to)
             .and_then(|id| self.commits.iter().position(|c| c.id == id))
             .unwrap_or(from);
@@ -139,11 +138,9 @@ impl History {
     fn click_pick(&mut self, ix: usize, shift: bool, clicks: usize) -> bool {
         let id = self.commits.get(ix).map(|c| c.id);
         if shift {
-            if self.pick.is_none() {
-                self.pick = self
-                    .picked()
-                    .and_then(|at| self.commits.get(at).map(|c| c.id));
-            }
+            self.pick = self
+                .picked()
+                .and_then(|at| self.commits.get(at).map(|c| c.id));
             self.pick_to = id;
             return false;
         }
@@ -763,6 +760,8 @@ fn commit_versions(commits: &[git2::Oid], tips: &[(usize, git2::Oid)]) -> Vec<Op
 #[cfg(test)]
 mod tests {
     use super::{commit_versions, first_line_of_body};
+    use crate::history::History;
+    use artoo_core::git::CommitInfo;
     use git2::Oid;
 
     fn id(n: u8) -> Oid {
@@ -800,5 +799,33 @@ mod tests {
             [Some(2), Some(2), Some(2)]
         );
         assert_eq!(commit_versions(&[id(1)], &[]), [None]);
+    }
+
+    /// Commits 3, 2, 1, newest first, a commit of another branch's page still the one picked.
+    fn after_another_branch() -> History {
+        let commit = |n| CommitInfo {
+            id: id(n),
+            summary: String::new(),
+            message: String::new(),
+            author: String::new(),
+            email: String::new(),
+            time: 0,
+        };
+        History {
+            commits: vec![commit(3), commit(2), commit(1)],
+            pick: Some(id(9)),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_run_begins_at_the_commit_shown_as_picked() {
+        let mut h = after_another_branch();
+        assert_eq!(h.picked(), Some(0));
+        h.extend_pick(true);
+        assert_eq!(h.picked_run(), Some((0, 1)));
+        let mut h = after_another_branch();
+        h.click_pick(2, true, 1);
+        assert_eq!(h.picked_run(), Some((0, 2)));
     }
 }
