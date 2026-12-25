@@ -1059,7 +1059,7 @@ impl Accounts {
                     .text_color(theme::muted())
                     .child(text)
             }))
-            .children(ways.map(|ways| div().px(px(16.)).pb(px(12.)).child(ways)))
+            .children(ways)
             .into_any_element()
     }
 }

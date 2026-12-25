@@ -1330,21 +1330,17 @@ impl Compose {
             .text_size(px(crate::tokens::FONT_SIZE_SMALL))
             .whitespace_nowrap()
             .bg(gpui::Rgba { a: 0.10, ..tone })
-            // A chat's hue is its letter's: its name stays easy to read on any of them.
+            // A chat's hue is its glyph's: its name stays easy to read on any of them.
             .text_color(match audience.mark.filter(|_| agent) {
                 Some(_) => theme::text(),
                 None => tone,
             })
-            .child(match audience.mark {
-                Some((letter, hue)) if agent => {
-                    crate::monogram::letter(letter, hue, 14.).into_any_element()
-                }
-                _ => icons::icon(if agent { "bot" } else { "users" })
+            .child(
+                icons::icon(if agent { "bot" } else { "users" })
                     .size(px(12.))
                     .flex_none()
-                    .text_color(tone)
-                    .into_any_element(),
-            })
+                    .text_color(tone),
+            )
             .child(hover::cut("compose-audience-words", audience.words.clone()).min_w_0())
             .when(choice, |s| {
                 s.child(

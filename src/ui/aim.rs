@@ -256,14 +256,13 @@ impl Workspace {
             _ if !draft => "To your agent".to_owned(),
             _ => self.aim_words(&aim, cx),
         };
-        artoo_ui_kit::controls::badge_look("", Some(tone))
+        artoo_ui_kit::controls::badge_frame(Some(tone))
             .id(("comment-to", id))
             .flex_shrink(1.)
             .min_w_0()
             .max_w(px(280.))
-            // The hue is the letter's and the frame's: the words stay easy to read.
+            // The hue is the frame's: the words stay easy to read.
             .when(mark.is_some(), |s| s.text_color(theme::text()))
-            .children(mark.map(|(letter, hue)| artoo_ui_kit::monogram::letter(letter, hue, 12.)))
             .child(super::hover::cut(("comment-to-words", id), words).min_w_0())
             .when(draft, |s| {
                 s.child(

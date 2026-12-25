@@ -432,7 +432,8 @@ impl History {
                 (!versions)
                     .then(|| self.pill(acts))
                     .flatten()
-                    .map(|pill| pill.mt(px(6.)).mb(px(0.))),
+                    // In line with the rows under it, as far from them as from the head.
+                    .map(|pill| pill.mx(px(10.)).mt(px(8.)).mb(px(4.))),
             )
             .child(if flat {
                 let (acts, n) = (acts.clone(), self.commits.len());

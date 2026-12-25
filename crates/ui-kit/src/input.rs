@@ -420,12 +420,7 @@ pub fn field(
         // the keyboard.
         let over = |c: Div| {
             let at = div().absolute().left_0().top_0().flex();
-            if look.wrap {
-                at.pt(px(2.))
-            } else {
-                at.bottom_0().items_center()
-            }
-            .child(c)
+            if look.wrap { at } else { at.bottom_0() }.child(c)
         };
         return row
             .relative()
@@ -444,9 +439,26 @@ pub fn field(
     row.child(body())
 }
 
-/// A caret standing alone: in an empty field.
+/// A caret standing alone, in an empty field: a line of its text high, as the caret among words is.
 pub fn caret() -> Div {
-    div().flex_none().w(px(1.5)).h(px(15.)).bg(theme::text())
+    use gpui::{Bounds, canvas, fill, point, size};
+    div().flex_none().w(px(1.5)).h_full().child(
+        canvas(
+            |_, _, _| (),
+            |bounds, _, window, _| {
+                let height = window.line_height();
+                let above = ((bounds.size.height - height) / 2.).max(gpui::px(0.));
+                window.paint_quad(fill(
+                    Bounds::new(
+                        point(bounds.origin.x, bounds.origin.y + above),
+                        size(gpui::px(1.5), height),
+                    ),
+                    theme::text(),
+                ));
+            },
+        )
+        .size_full(),
+    )
 }
 
 /// Applies `key` to a multi-line `edit`: the caret and selection move (⌥ by words, ⌘ to the line's

@@ -519,7 +519,7 @@ fn fault(item: &Item, all: &[Item], loaded: &Loaded, market: &Market) -> Option<
                 .map(|n| n.name.clone())
                 .collect();
             if !missing.is_empty() {
-                Some(format!("Not running: needs {}", listed_names(&missing)))
+                Some(format!("Needs {}", listed_names(&missing)))
             } else if needs.is_empty() {
                 Some(format!("Not running: {why}"))
             } else {
@@ -1384,11 +1384,9 @@ impl Page {
         Some(match act {
             Act::Install => press(row_button(("plugin-install", n), "Install", true), cx),
             Act::Need(fix, name) => press(
-                row_button(
-                    ("plugin-need", n),
-                    &format!("{} {name}", fix.label()),
-                    *fix == Fix::Install,
-                ),
+                // One word on every row (the owner, 2026-12-26): what of is on the line under the name, and the tip's.
+                row_button(("plugin-need", n), fix.label(), *fix == Fix::Install)
+                    .tip(format!("{} {name}", fix.label())),
                 cx,
             ),
             Act::TryAgain(why) => press(
@@ -2058,7 +2056,10 @@ impl Page {
                 "plugin-why",
                 Tone::Warning,
                 "triangle-alert",
-                why.replacen(": needs ", ": it needs ", 1),
+                match why.strip_prefix("Needs ") {
+                    Some(what) => format!("Not running: it needs {what}"),
+                    None => why,
+                },
                 None,
             )
             .mx_0()
@@ -3358,7 +3359,7 @@ mod tests {
             (Act::Flip(false), Some("Stopped Artoo twice".to_owned()))
         );
         // What it needs, by the name of the plugin offered under the contract's first word.
-        let lacks = Some("Not running: needs Jira".to_owned());
+        let lacks = Some("Needs Jira".to_owned());
         assert_eq!(
             of("sprint", &loaded, &market),
             (Act::Need(Fix::Install, "Jira".to_owned()), lacks.clone())
@@ -3435,7 +3436,7 @@ mod tests {
         }
         assert_eq!(
             look("sprint", &loaded, &market).1,
-            Some("Not running: needs a newer Jira".to_owned())
+            Some("Needs a newer Jira".to_owned())
         );
     }
 

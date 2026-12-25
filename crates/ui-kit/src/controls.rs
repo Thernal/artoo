@@ -906,6 +906,11 @@ pub fn badge(
 
 /// `badge`'s look, with no id: a word on a row or a head that nothing hovers (`latest`, `new`, `dev`).
 pub fn badge_look(words: impl Into<SharedString>, color: Option<Rgba>) -> Div {
+    badge_frame(color).child(words.into())
+}
+
+/// `badge_look` with nothing in it yet: for words cut to its room.
+pub fn badge_frame(color: Option<Rgba>) -> Div {
     div()
         .flex_none()
         .h(px(18.))
@@ -924,7 +929,6 @@ pub fn badge_look(words: impl Into<SharedString>, color: Option<Rgba>) -> Div {
                 .text_color(color),
             None => s.border_color(theme::border()).text_color(theme::muted()),
         })
-        .child(words.into())
 }
 
 /// A small rounded label in a preview's head: the pipeline, the approvals.

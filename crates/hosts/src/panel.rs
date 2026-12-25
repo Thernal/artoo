@@ -1094,42 +1094,38 @@ impl Panel {
         };
         let page = signing.page.clone();
         Some(
-            card::card()
-                .children(code)
-                .child(card::waits(waits))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_end()
-                        .gap(px(8.))
-                        .child(
-                            button_with(
-                                "connect-cancel",
-                                Kind::Outlined,
-                                Size::Row,
-                                None,
-                                "Cancel",
-                            )
-                            .on_click(cx.listener(
-                                |this, _: &ClickEvent, _, cx| {
-                                    this.connecting.signing = None;
-                                    cx.notify();
-                                },
-                            )),
+            (if self.in_settings {
+                card::plain()
+            } else {
+                card::card()
+            })
+            .children(code)
+            .child(card::waits(waits))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_end()
+                    .gap(px(8.))
+                    .child(
+                        button_with("connect-cancel", Kind::Outlined, Size::Row, None, "Cancel")
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.connecting.signing = None;
+                                cx.notify();
+                            })),
+                    )
+                    .children(page.map(|page| {
+                        button_with(
+                            "connect-again",
+                            Kind::Outlined,
+                            Size::Row,
+                            Some("external"),
+                            "Open again",
                         )
-                        .children(page.map(|page| {
-                            button_with(
-                                "connect-again",
-                                Kind::Outlined,
-                                Size::Row,
-                                Some("external"),
-                                "Open again",
-                            )
-                            .on_click(move |_: &ClickEvent, _, cx| cx.open_url(&page))
-                        })),
-                )
-                .into_any_element(),
+                        .on_click(move |_: &ClickEvent, _, cx| cx.open_url(&page))
+                    })),
+            )
+            .into_any_element(),
         )
     }
 
@@ -1142,14 +1138,30 @@ impl Panel {
         let suggested = self.suggested();
         let fixed = (source.as_ref()).is_some_and(|(_, from)| from.ends_with("variable"));
         let focus = self.focused(&rows);
-        let mut list = card::list();
+        let plain = self.in_settings;
+        let line = |id: ElementId, mark, name, sub, off, first| match plain {
+            true => card::plain_row(id, mark, name, sub, off),
+            false => card::row(id, mark, name, sub, off, first),
+        };
+        let mut list = if plain {
+            card::plain_list()
+        } else {
+            card::list()
+        };
         let mut first = true;
         if self.in_settings
             && let Some((name, what)) = self.own_in_use(&rows)
         {
             list = list.child(
-                card::row("ways-own", Mark::Glyph("key"), name, what, false, true)
-                    .child(in_use_mark("ways-in-use")),
+                line(
+                    "ways-own".into(),
+                    Mark::Glyph("key"),
+                    name,
+                    what,
+                    false,
+                    true,
+                )
+                .child(in_use_mark("ways-in-use")),
             );
             first = false;
         }
@@ -1189,7 +1201,7 @@ impl Panel {
                 (!fixed).then(|| self.way_button(("way", i), way, on, cx))
             });
             list = list.child(
-                card::row(("way-row", i), mark, name, sub, way.is_none(), first).children(button),
+                line(("way-row", i).into(), mark, name, sub, way.is_none(), first).children(button),
             );
             first = false;
             hand |= way.is_some_and(|w| w.via == Via::Hand);
@@ -1203,7 +1215,7 @@ impl Panel {
                     _ => ("key", "Your SSH key".to_owned()),
                 };
                 let id = ElementId::from(SharedString::from(format!("not-here-{name}")));
-                list = list.child(card::row(
+                list = list.child(line(
                     id,
                     Mark::Glyph(glyph),
                     name,
@@ -1215,7 +1227,11 @@ impl Panel {
             }
         }
         if hand && !fixed {
-            list = list.child(card::foot(self.token_field(true, cx), self.token_said()));
+            let (field, said) = (self.token_field(true, cx), self.token_said());
+            list = list.child(match plain {
+                true => card::plain_foot(field, said),
+                false => card::foot(field, said),
+            });
         }
         Some(list.into_any_element())
     }
@@ -1409,18 +1425,26 @@ impl Panel {
             div()
                 .flex()
                 .flex_col()
-                .gap(px(8.))
                 // A token set where Artoo started is the one fact to say here (#202).
                 .children(fixed.then(|| {
                     div()
+                        .pl(px(card::UNDER))
+                        .pr(px(16.))
+                        .pb(px(8.))
                         .text_size(px(12.))
                         .text_color(theme::muted())
                         .child("A token set where Artoo started is in use: the ways below wait until it is not.")
                 }))
-                .children(self.reason(&remote).map(card::why))
+                .children(self.reason(&remote).map(|why| {
+                    card::why(why).pl(px(card::UNDER)).pr(px(16.)).pb(px(8.))
+                }))
                 .children(list)
                 .child(
                     div()
+                        .pl(px(card::UNDER))
+                        .pr(px(16.))
+                        .pt(px(4.))
+                        .pb(px(12.))
                         .flex()
                         .items_center()
                         .children(picked.is_none().then(|| {
@@ -1447,21 +1471,25 @@ impl Panel {
                 },
             ))
         };
-        card::list()
-            .child(card::row(
+        card::plain_list()
+            .child(card::plain_row(
                 "ways-ssh",
                 Mark::Glyph(glyph),
                 name,
                 sub,
                 false,
-                true,
             ))
             .child(
-                div().flex().pl(px(56.)).pr(px(16.)).pb(px(12.)).child(
-                    artoo_ui_kit::controls::group()
-                        .child(chip("ways-api", "api · read and write", "api"))
-                        .child(chip("ways-read", "read_api · read only", "read_api")),
-                ),
+                div()
+                    .flex()
+                    .pl(px(card::UNDER))
+                    .pr(px(16.))
+                    .pb(px(12.))
+                    .child(
+                        artoo_ui_kit::controls::group()
+                            .child(chip("ways-api", "api · read and write", "api"))
+                            .child(chip("ways-read", "read_api · read only", "read_api")),
+                    ),
             )
             .into_any_element()
     }

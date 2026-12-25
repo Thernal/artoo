@@ -84,6 +84,80 @@ pub(crate) fn list() -> Div {
     edge(div()).overflow_hidden()
 }
 
+/// Where a way's words start in Settings: under the account's name.
+pub(crate) const UNDER: f32 = 52.;
+
+/// The list of every way in Settings: rows of the account's own card, no box in the box (the owner, 2026-12-26).
+pub(crate) fn plain_list() -> Div {
+    div().w_full().flex().flex_col()
+}
+
+/// What stands in the account's card in Settings instead of its ways: the browser's sign-in.
+pub(crate) fn plain() -> Div {
+    div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .gap(px(12.))
+        .pl(px(UNDER))
+        .pr(px(16.))
+        .py(px(12.))
+        .border_t_1()
+        .border_color(theme::island_border())
+}
+
+/// `row` in Settings: a line over each, its glyph with no tile of its own under the account's, its name under the
+/// account's name.
+pub(crate) fn plain_row(
+    id: impl Into<ElementId>,
+    glyph: Mark,
+    name: String,
+    sub: String,
+    off: bool,
+) -> Stateful<Div> {
+    let id = id.into();
+    let glyph = match glyph {
+        Mark::Face(name) => discussion::avatar(&name, false, 26.).into_any_element(),
+        Mark::Glyph(glyph) => icons::icon(glyph)
+            .size(px(15.))
+            .text_color(theme::muted())
+            .into_any_element(),
+    };
+    div()
+        .id(id.clone())
+        .min_h(px(48.))
+        .px(px(16.))
+        .flex()
+        .items_center()
+        .gap(px(10.))
+        .border_t_1()
+        .border_color(theme::island_border())
+        .child(
+            div()
+                .flex_none()
+                .size(px(26.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(glyph),
+        )
+        .child(words(id, name, sub, off))
+}
+
+/// `foot` in Settings: of the way over it, so no line between them.
+pub(crate) fn plain_foot(field: impl IntoElement, said: Option<AnyElement>) -> Div {
+    div()
+        .pl(px(UNDER))
+        .pr(px(16.))
+        .pt(px(4.))
+        .pb(px(8.))
+        .flex()
+        .flex_col()
+        .gap(px(6.))
+        .child(field)
+        .children(said)
+}
+
 /// Whose account a card is about, and where it was found.
 pub(crate) fn who(face: Mark, name: String, sub: String) -> Div {
     div()
