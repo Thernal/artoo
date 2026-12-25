@@ -41,22 +41,23 @@ pub(crate) fn band(
                 .size(px(14.))
                 .text_color(theme::attention_text()),
         )
-        .child(
-            div()
+        .child(match host.is_empty() {
+            true => hover::cut("why", lead).flex_1().min_w_0(),
+            false => div()
                 .id("why")
                 .flex_1()
                 .min_w_0()
                 .flex()
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .child(lead)
-                .when(!host.is_empty(), |s| {
-                    s.child(div().font_weight(FontWeight::MEDIUM).child(host))
-                })
+                .child(div().flex_none().child(lead))
+                .child(
+                    hover::cut("host", host)
+                        .min_w_0()
+                        .font_weight(FontWeight::MEDIUM),
+                )
                 // Its question too (is the VPN on?), on the hover.
                 .tooltip_show_delay(hover::LONG)
                 .tooltip(move |_, cx| cx.new(|_| hover::TipOwned(whole.clone())).into()),
-        )
+        })
         .children(at.map(|at| {
             let read: SharedString = format!("Read {}", hover::full_date(at)).into();
             div()

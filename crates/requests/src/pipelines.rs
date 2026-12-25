@@ -330,11 +330,10 @@ impl Pipelines {
                 div()
                     .id("job-log-line")
                     .min_w_0()
-                    .truncate()
                     .cursor_pointer()
                     .text_color(theme::link())
                     .hover(|s| s.underline())
-                    .child(format!("{name}:{line}"))
+                    .child(hover::cut("job-log-at", format!("{name}:{line}")))
                     .tip(path.clone())
                     .on_click(move |_: &ClickEvent, _, cx| {
                         if let Some(acts) = &acts {
@@ -352,17 +351,13 @@ impl Pipelines {
                 .font_family(theme::code_font())
                 .line_height(px(20.))
                 .children(end.lines.iter().enumerate().map(|(ix, (line, bad))| {
-                    div()
-                        .id(("job-log", ix))
+                    hover::cut(("job-log", ix), line.clone())
                         .h(px(20.))
-                        .truncate()
                         .text_color(if *bad {
                             theme::danger_text()
                         } else {
                             theme::muted()
                         })
-                        .child(line.clone())
-                        .when(line.len() > 40, |s| s.tip(line.clone()))
                 })),
         )
         .child(

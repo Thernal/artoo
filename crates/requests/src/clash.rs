@@ -6,7 +6,7 @@ use artoo_core::git::Repo;
 use artoo_hosts_api::{Mr, MrState};
 use artoo_ui_kit::components::{self, Kind, Size};
 use artoo_ui_kit::format::plural;
-use artoo_ui_kit::hover::Hover;
+use artoo_ui_kit::hover::{self, Hover};
 use artoo_ui_kit::{icons, px, theme};
 use gpui::{AnyElement, ClickEvent, Context, FontWeight, div, point, prelude::*};
 use std::path::Path;
@@ -163,12 +163,10 @@ fn card(m: &Mr, files: &[String], editor: Option<&str>, acts: &Acts) -> impl Int
                                 .child(name.to_owned()),
                         )
                         .child(
-                            div()
+                            hover::cut(("conflict-folder", ix), folder.to_owned())
                                 .min_w_0()
-                                .truncate()
                                 .text_size(px(12.))
-                                .text_color(theme::muted())
-                                .child(folder.to_owned()),
+                                .text_color(theme::muted()),
                         )
                         .tip(path.clone())
                 })),
