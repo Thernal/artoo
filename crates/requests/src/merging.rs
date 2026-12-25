@@ -7,6 +7,7 @@ use crate::merge::{self, Block, Fix, Merge, MergeChoice, Method, Squash, Stand};
 use crate::requests::{Act, Acts, Event, Requests};
 use crate::waiting::FADED;
 use artoo_hosts_api::{Host, Mr};
+use artoo_ui_kit::controls::{band_link, outline_button};
 use artoo_ui_kit::discussion::{Kind, button};
 use artoo_ui_kit::format::plural;
 use artoo_ui_kit::hover::Hover;
@@ -738,15 +739,12 @@ fn held_row(ix: usize, held: Held, acts: &Acts) -> impl IntoElement + use<> {
         .child(div().flex_1().min_w_0().child(held.said))
         .children(held.way.map(|(words, fix)| {
             let acts = acts.clone();
-            div()
-                .id(("merge-fix", ix))
-                .flex_none()
-                .text_size(px(12.))
-                .text_color(theme::muted())
-                .cursor_pointer()
-                .hover(|s| s.text_color(theme::text()))
-                .child(words)
-                .on_click(move |_: &ClickEvent, _, cx| acts(Act::GoFix(fix.clone()), cx))
+            // What acts is a button; a way to another place is a link (Design round 96, A1).
+            match &fix {
+                Fix::Remind(_) => outline_button(words).flex_none().id(("merge-fix", ix)),
+                _ => band_link(("merge-fix", ix), words).text_size(px(12.)),
+            }
+            .on_click(move |_: &ClickEvent, _, cx| acts(Act::GoFix(fix.clone()), cx))
         }))
 }
 

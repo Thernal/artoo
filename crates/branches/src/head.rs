@@ -644,7 +644,7 @@ fn summary(diff: &Diff, look: &HeadLook, text: Selectable, acts: &Acts) -> gpui:
                     .rounded(px(ROW_RADIUS))
                     .bg(theme::warning_bg())
                     .text_size(px(12.))
-                    .text_color(theme::warning())
+                    .text_color(theme::attention_text())
                     .child(div().flex_1().min_w_0().child(text))
                     .child(
                         button
@@ -748,7 +748,7 @@ fn summary(diff: &Diff, look: &HeadLook, text: Selectable, acts: &Acts) -> gpui:
                         format::short(to.tip)
                     ))
                     .when(*rebased, |s| {
-                        s.child(div().text_color(theme::warning()).child(format!(
+                        s.child(div().text_color(theme::attention_text()).child(format!(
                             "rebased onto {} — upstream changes hidden",
                             to.base.map(format::short).unwrap_or_default()
                         )))

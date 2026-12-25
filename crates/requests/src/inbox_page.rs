@@ -144,21 +144,15 @@ impl InboxPage {
         let rows = view.rows(notices, &answers, &parts, &query, cx);
         // Nothing listed because a read failed is never "nothing" (#185): the message says why.
         let requests = self.requests.read(cx);
-        let failed = if requests.error.is_some() {
-            Some("Couldn't read the merge requests")
-        } else {
-            notices.failed.then_some("Couldn't read the discussions")
-        };
+        let failed = (requests.error.clone())
+            .or_else(|| (notices.failed).then(|| notices.current.why.clone()));
         // Only a host is waited for: without one (no remote, no token, no git) the Inbox has its plugins' and
         // agents' news alone, at once.
         let waiting = requests.available && !notices.loaded;
         let alone = if waiting && rows.is_empty() && (notices.reading() || failed.is_none()) {
             Some(div().flex_1().into_any_element())
-        } else if let Some(failed) = failed.filter(|_| rows.is_empty()) {
-            Some(inbox_view::failed(
-                failed,
-                requests.error.clone().unwrap_or_default(),
-            ))
+        } else if let Some(why) = failed.as_ref().filter(|_| rows.is_empty()) {
+            Some(inbox_view::failed(why, &on))
         } else if rows.is_empty() && notices.leaving(Instant::now()).is_empty() {
             let others = !notices.list.is_empty() || !answers.is_empty() || !parts.is_empty();
             let source = (view.filter.source)
@@ -176,6 +170,31 @@ impl InboxPage {
         } else {
             None
         };
+        // What was kept stays under one band that says its host is away, how old it is and Try again (`reach`).
+        let list_head =
+            match failed.filter(|_| alone.is_none() && !requests.refused && !notices.reading()) {
+                None => list_head,
+                Some(why) => {
+                    let on = on.clone();
+                    Some(
+                        div()
+                            .flex_none()
+                            .flex()
+                            .flex_col()
+                            .children(list_head)
+                            .child(
+                                crate::reach::band(
+                                    "inbox-offline",
+                                    &why,
+                                    notices.current.read_at,
+                                    move |cx| on(artoo_requests_api::InboxEvent::Retry, cx),
+                                )
+                                .m(px(12.)),
+                            )
+                            .into_any_element(),
+                    )
+                }
+            };
         let body = match alone {
             Some(alone) => self.beside(list_head, alone, handle, cx),
             None => self.panes(&rows, &answers, &parts, &host, &on, handle, list_head, cx),
@@ -396,6 +415,7 @@ impl InboxPage {
                 place(&mut list, was, gone_row(n));
             }
             // Several picked: those lit, the one selected among them or not.
+            let several = view.picks.many() && view.picks.contains(&row);
             let picked = if view.picks.is_empty() {
                 current == Some(row)
             } else {
@@ -406,6 +426,7 @@ impl InboxPage {
                     let look = RowLook {
                         fresh: notices.unread_at(ix),
                         on: picked,
+                        picked: several,
                         wide,
                     };
                     let n = &notices.list[ix];
@@ -427,6 +448,7 @@ impl InboxPage {
                     let look = RowLook {
                         fresh: (answers.iter()).any(|a| a.id == id && !notices.is_read(&a.key)),
                         on: picked,
+                        picked: several,
                         wide,
                     };
                     host.answer_row(id, look, cx)
@@ -436,6 +458,7 @@ impl InboxPage {
                         let look = RowLook {
                             fresh: notices.part_fresh(r),
                             on: picked,
+                            picked: several,
                             wide,
                         };
                         let (mark, _, badge) = marked(r);
@@ -450,29 +473,9 @@ impl InboxPage {
         for (was, n) in gone {
             place(&mut list, was, gone_row(n));
         }
-        // Several picked: how many, and what E does to them, in place of one's preview.
+        // Several picked: how many, and what is done to them, in place of one's preview.
         let many = view.picks.many().then(|| {
-            let n = view.picks.set().len();
-            let none = div()
-                .size_full()
-                .flex()
-                .flex_col()
-                .gap(px(6.))
-                .items_center()
-                .justify_center()
-                .child(
-                    div()
-                        .text_color(theme::text())
-                        .font_weight(gpui::FontWeight::MEDIUM)
-                        .child(format!("{n} notifications picked")),
-                )
-                .child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(theme::muted())
-                        .child("E marks them done · esc lets them go"),
-                )
-                .into_any_element();
+            let none = inbox_view::picked(view.picks.set().len(), on);
             (None, none)
         });
         let preview = many

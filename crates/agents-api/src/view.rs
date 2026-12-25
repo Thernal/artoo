@@ -152,6 +152,8 @@ pub struct AnswerLook {
     pub fresh: bool,
     /// Selected.
     pub on: bool,
+    /// One of several picked: in the accent.
+    pub picked: bool,
     /// The list has 260 px (#79): when, and the start of what it wrote.
     pub wide: bool,
 }

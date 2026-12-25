@@ -12,6 +12,14 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **Every question comes in the middle of the window**, the rest dimmed: a new version, opening a project, naming one, a
   plugin that stopped Artoo, the chat to send to, the keyboard card. The card's keys are key caps, and Change keys opens
   their settings.
+- **A host that does not answer is said in one place**: a band over the list, the Inbox or the request, with when it was read
+  and Try again; with nothing to show, the middle of the page says what could not be read, why, and Try again.
+- **Several rows picked have buttons**: Done, Snooze and Mark read in the Inbox, Review as one on a branch's commits.
+- **Files are viewed, everywhere.** ⌘K, the menus and the keyboard card said reviewed for the same tick.
+- **News stays quiet**: a version that arrived and new commits no longer look like a warning, and the way back says where it
+  goes: Back to v2.
+- **A mistake stands under its field**: a title left empty in a new merge request or a report, an account's host.
+- **Warnings can be read in the light theme**, and the time on the chosen row is a step brighter.
 - **A request's pipeline is one line on its Overview**, how it went and of how many jobs; its jobs are in the Pipelines window, a click away.
 - **`:art:` and the like show as 🎨** in the titles of requests and in commit messages too, as they do in comments.
 - **An archived chat's comments leave the count** on the Agents icon; taken out of the archive, they are counted again.

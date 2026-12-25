@@ -562,7 +562,7 @@ impl AgentsWindow {
         // What it is doing, in words, in its tooltip.
         let said: gpui::SharedString = format!("{}\n{}", s.tip(), s.line()).into();
         // Its second line: the agent, then that it needs you in its colour; what it does is said by its tooltip.
-        let state = s.waits().then_some(("needs you", theme::warning()));
+        let state = s.waits().then_some(("needs you", theme::attention_text()));
         let who = chat.agent.clone();
         let group: gpui::SharedString = format!("session-row-{ix}").into();
         let (archive_id, delete_id) = (chat.session.clone(), chat.session.clone());
@@ -1253,7 +1253,7 @@ impl AgentsWindow {
                 div()
                     .text_size(px(12.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(theme::warning())
+                    .text_color(theme::attention_text())
                     .child(others_wait.to_string())
             }))
             .on_click({

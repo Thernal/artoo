@@ -361,7 +361,7 @@ fn structure(tab: WeakEntity<Workspace>) -> Finds {
     })
 }
 
-/// Switching to a branch or a merge request; ⇥ keeps only what is not reviewed yet.
+/// Switching to a branch or a merge request; ⇥ keeps only what is not viewed yet.
 fn switch(tab: WeakEntity<Workspace>) -> List {
     let only: Rc<Cell<bool>> = Rc::default();
     let (said, found, opened, flipped) = (only.clone(), only.clone(), only.clone(), only);
@@ -371,12 +371,12 @@ fn switch(tab: WeakEntity<Workspace>) -> List {
         says: Rc::new(move |_| match said.get() {
             true => Said {
                 title: None,
-                placeholder: "Switch to — only what is not reviewed yet   ⇥ all".into(),
+                placeholder: "Switch to — only what is not viewed yet   ⇥ all".into(),
                 empty: "Nothing left to review here.",
             },
             false => Said {
                 title: None,
-                placeholder: "Switch to a branch or a merge request   ⇥ only not reviewed".into(),
+                placeholder: "Switch to a branch or a merge request   ⇥ only not viewed".into(),
                 empty: "No branch or merge request by that name.",
             },
         }),
@@ -399,10 +399,10 @@ fn switch_finds(
     cx: &App,
 ) -> Vec<Find> {
     let state = |head: Option<Oid>| match head {
-        Some(h) if this.rv().head_reviewed(h, cx) => (true, "✓ reviewed".to_owned()),
+        Some(h) if this.rv().head_reviewed(h, cx) => (true, "✓ viewed".to_owned()),
         Some(h) => match this.rv().head_part(h, cx) {
-            Some((done, total)) => (false, format!("{done}/{total} reviewed")),
-            None => (false, "not reviewed".to_owned()),
+            Some((done, total)) => (false, format!("{done}/{total} viewed")),
+            None => (false, "not viewed".to_owned()),
         },
         None => (false, String::new()),
     };

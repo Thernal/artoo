@@ -468,15 +468,15 @@ impl Notices {
         // Only a read that came in makes the next ones news: after a failed first read nothing old is told.
         let mut found = match found {
             Ok(found) => found,
-            Err(_) => {
-                self.reading_ends(true, false);
+            Err(e) => {
+                self.reading_ends(true, Some(format!("{e:#}")));
                 return None;
             }
         };
         self.take_loaded(std::mem::take(&mut found.loaded));
         let first = !self.loaded;
         self.loaded = true;
-        self.reading_ends(true, true);
+        self.reading_ends(true, None);
         found.list.retain(|n| !self.is_pending(n));
         // What came since the last read, not read yet: to the system too (#26).
         let news = self.news(&found.list, first);
@@ -546,11 +546,14 @@ impl Notices {
     /// The to-dos alone were read (opening the Inbox): they replace the listed to-dos, the notices from discussions
     /// stay. The notices new among them. A failed read changes nothing.
     pub fn arrive_todos(&mut self, found: anyhow::Result<Vec<Todo>>) -> Vec<Notice> {
-        let Ok(todos) = found else {
-            self.reading_ends(false, false);
-            return Vec::new();
+        let todos = match found {
+            Ok(todos) => todos,
+            Err(e) => {
+                self.reading_ends(false, Some(format!("{e:#}")));
+                return Vec::new();
+            }
         };
-        self.reading_ends(false, true);
+        self.reading_ends(false, None);
         let mut fresh: Vec<Notice> = todos.iter().map(from_todo).collect();
         fresh.retain(|n| !self.is_pending(n));
         // Before the first full read has come in nothing is known as read or told: it tells nothing.

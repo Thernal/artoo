@@ -76,16 +76,31 @@ impl Render for Tabs {
                 .child(skeleton("request-loading", 4))
                 .into_any_element();
         };
-        if self.overview {
+        let offline = (frame.services().get::<artoo_requests_api::Acts>())
+            .and_then(|acts| crate::reach::over_page(self.requests.read(cx), &acts));
+        let page = if self.overview {
             self.overview(&m, &frame, cx)
         } else {
             self.commits(&m, &frame, cx)
+        };
+        // Its host away: one band over what was kept of it (Design round 95).
+        match offline {
+            None => page,
+            Some(band) => div()
+                .flex_1()
+                .min_w_0()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .child(band)
+                .child(page)
+                .into_any_element(),
         }
     }
 }
 
 impl Tabs {
-    /// Request `number` not read: why, and Retry.
+    /// Request `number` not read: why, and Try again.
     fn not_read(&self, number: u64, why: String, cx: &mut Context<Self>) -> AnyElement {
         let github = (self.requests.read(cx).web.as_ref()).is_some_and(|w| w.github);
         let name = match github {
@@ -93,24 +108,16 @@ impl Tabs {
             false => format!("!{number}"),
         };
         let requests = self.requests.clone();
-        let retry = div()
-            .id("request-retry")
-            .child(artoo_ui_kit::controls::outline_button("Retry"))
-            .on_click(move |_: &gpui::ClickEvent, _, cx| {
-                requests.update(cx, |rq, cx| {
-                    if let Some(host) = rq.host(cx) {
-                        rq.retry_one(number, host, cx);
-                    }
-                })
-            });
+        let retry = move |cx: &mut App| {
+            requests.update(cx, |rq, cx| {
+                if let Some(host) = rq.host(cx) {
+                    rq.retry_one(number, host, cx);
+                }
+            })
+        };
         island()
             .flex_1()
-            .child(artoo_ui_kit::controls::empty_state(
-                "cloud-off",
-                format!("Couldn't read {name}"),
-                why.trim_end_matches('.').replace(" — ", " · "),
-                Some(retry.into_any_element()),
-            ))
+            .child(crate::reach::not_read(&name, &why, retry))
             .into_any_element()
     }
 

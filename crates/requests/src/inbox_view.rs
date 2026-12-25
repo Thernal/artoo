@@ -573,16 +573,68 @@ fn skeleton_preview() -> Div {
         )
 }
 
-/// Nothing listed because `what` could not be read (#185).
-pub fn failed(what: &str, why: String) -> AnyElement {
+/// Nothing listed because the host could not be read (#185): why, and Try again.
+pub fn failed(why: &str, on: &OnInbox) -> AnyElement {
+    let on = on.clone();
     island()
         .flex_1()
-        .child(controls::empty_state(
-            "inbox",
-            words::say(what).into_owned(),
-            why,
-            None,
-        ))
+        .child(crate::reach::not_read("the Inbox", why, move |cx| {
+            on(InboxEvent::Retry, cx)
+        }))
+        .into_any_element()
+}
+
+/// Several rows picked, in place of one's preview: how many, and what is done to them all (Design round 95).
+pub fn picked(count: usize, on: &OnInbox) -> AnyElement {
+    let (done, snooze, read) = (on.clone(), on.clone(), on.clone());
+    let button = |id, kind, icon, words| {
+        components::button_with(id, kind, components::Size::Row, icon, words)
+    };
+    div()
+        .size_full()
+        .flex()
+        .flex_col()
+        .gap(px(12.))
+        .items_center()
+        .justify_center()
+        .child(
+            div()
+                .text_color(theme::muted())
+                .child(format!("{count} notifications picked")),
+        )
+        .child(
+            div()
+                .flex()
+                .gap(px(8.))
+                .child(
+                    button(
+                        "picked-done",
+                        components::Kind::Primary,
+                        Some("check"),
+                        "Done",
+                    )
+                    .tip("Done  E")
+                    .on_click(move |_: &ClickEvent, _, cx| done(InboxEvent::DonePicked, cx)),
+                )
+                .child(
+                    components::button(
+                        "picked-snooze",
+                        components::Kind::Outlined,
+                        components::Size::Row,
+                    )
+                    .w(px(components::Size::Row.height()))
+                    .px(px(0.))
+                    .child(icons::icon("clock").size(px(14.)).text_color(theme::text()))
+                    .tip("Snooze  H")
+                    .on_click(move |e: &ClickEvent, _, cx| {
+                        snooze(InboxEvent::Snooze(e.position()), cx)
+                    }),
+                )
+                .child(
+                    button("picked-read", components::Kind::Outlined, None, "Mark read")
+                        .on_click(move |_: &ClickEvent, _, cx| read(InboxEvent::ReadPicked, cx)),
+                ),
+        )
         .into_any_element()
 }
 
@@ -872,7 +924,12 @@ fn draw_row(row: RowDraw) -> Stateful<Div> {
         source,
         look,
     } = row;
-    let RowLook { fresh, on, wide } = look;
+    let RowLook {
+        fresh,
+        on,
+        picked,
+        wide,
+    } = look;
     let [title_cut, gist_cut, project_cut] = [(); 3].map(|_| WasCut::default());
     let mut cut: Vec<(Option<WasCut>, SharedString)> =
         vec![(Some(title_cut.clone()), title.clone().into())];
@@ -897,9 +954,10 @@ fn draw_row(row: RowDraw) -> Stateful<Div> {
     .mb(px(components::LIST_ITEM_GAP))
     // The keys on it: Design's focus ring inside its edge, until the pointer moves.
     .when(
-        on && artoo_ui_kit::focus::ringed(artoo_ui_kit::focus::LIST),
+        on && !picked && artoo_ui_kit::focus::ringed(artoo_ui_kit::focus::LIST),
         artoo_ui_kit::components::focus_ring,
     )
+    .when(picked, components::many_picked)
     // Read where it is: the dot fades and the title's weight goes regular (round 41).
     .child(motion::toward(
         div()
@@ -946,7 +1004,7 @@ fn draw_row(row: RowDraw) -> Stateful<Div> {
                     .child(
                         format::time_cell(at)
                             .text_size(px(11.))
-                            .text_color(theme::faint()),
+                            .text_color(theme::time_on(on)),
                     ),
             )
             .children(gist.map(|gist| {
@@ -1045,6 +1103,7 @@ pub fn gone_row(n: &Notice, source: &str, wide: bool, heights: &Heights) -> AnyE
     let look = RowLook {
         fresh: false,
         on: false,
+        picked: false,
         wide,
     };
     let still: OnInbox = Rc::new(|_, _| {});

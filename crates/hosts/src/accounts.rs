@@ -574,7 +574,7 @@ impl Accounts {
             Form::Token(web) | Form::Own(web) => web,
         };
         if text.len() < 8 || text.contains(char::is_whitespace) {
-            t.said = Some("That does not look like a token.".to_owned());
+            t.said = Some("That does not look like a token".to_owned());
             return cx.notify();
         }
         let own = matches!(t.form, Form::Own(_));
@@ -671,12 +671,7 @@ impl Accounts {
                 .flex_col()
                 .gap(px(6.))
                 .child(artoo_shell_api::input_box(el, INPUT, &self.frame))
-                .children(t.said.clone().map(|why| {
-                    div()
-                        .text_size(px(12.))
-                        .text_color(theme::removed())
-                        .child(why)
-                }))
+                .children(t.said.clone().map(components::mistake))
                 .into_any_element(),
         )
     }
@@ -813,7 +808,7 @@ impl Accounts {
                         .items_center()
                         .gap(px(4.))
                         .text_size(px(12.))
-                        .text_color(theme::warning())
+                        .text_color(theme::attention_text())
                         .child(
                             icons::icon("triangle-alert")
                                 .size(px(12.))

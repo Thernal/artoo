@@ -203,6 +203,8 @@ pub enum Act {
         ix: usize,
         at: gpui::Point<gpui::Pixels>,
     },
+    /// The run of commits picked on a Commits page, reviewed as one diff (↵).
+    ReviewPicked,
     /// A Commits page's order, clicked at `at`: Newest first or Oldest first (Design round 87, C1).
     CommitsOrder { at: gpui::Point<gpui::Pixels> },
     /// A replaced version's head on a Commits page, by its tip: its commits unfolded or folded (Design round 87, C1).

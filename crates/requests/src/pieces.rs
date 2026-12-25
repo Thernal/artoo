@@ -49,7 +49,7 @@ pub fn create_form(requests: Entity<Requests>, frame: Rc<dyn Frame>) -> Piece {
 }
 
 /// The request a route of the requests' kinds is of.
-fn request_of(route: &Route) -> Option<u64> {
+pub(crate) fn request_of(route: &Route) -> Option<u64> {
     RequestRoute::from_route(route)
         .map(|r| r.number)
         .or_else(|| RequestCommitRoute::from_route(route).map(|r| r.number))

@@ -16,15 +16,26 @@ const LIST_AFTER: Duration = Duration::from_secs(30);
 /// While a window of the project is in front, the open list is read again this often.
 const LIST_EVERY: Duration = Duration::from_secs(90);
 
-/// The list's age said in full, in three short lines (Design's `.mq-tip`: 240 wide).
-struct AgeTip(gpui::SharedString);
+/// The fetch mark's tooltip in two lines (Design round 97): what happened and when, then the address read.
+struct FetchTip {
+    said: gpui::SharedString,
+    address: Option<gpui::SharedString>,
+}
 
-impl gpui::Render for AgeTip {
+impl gpui::Render for FetchTip {
     fn render(&mut self, _: &mut gpui::Window, _: &mut Context<Self>) -> impl IntoElement {
         artoo_ui_kit::components::tooltip_box()
             .mt(px(6.))
-            .w(px(240.))
-            .child(self.0.clone())
+            .flex()
+            .flex_col()
+            .gap(px(3.))
+            .child(div().text_color(theme::body()).child(self.said.clone()))
+            .children(self.address.clone().map(|address| {
+                div()
+                    .font_family(theme::code_font())
+                    .text_color(theme::muted())
+                    .child(address)
+            }))
     }
 }
 
@@ -170,9 +181,6 @@ impl Workspace {
         .detach();
     }
 
-    /// The title bar's word on the fetch, as a fact (#202): when it last ran; a failure an amber dot and
-    /// `Can't reach origin · fetched 14:32`, the remote by its own name (any other `Fetch failed · fetched 14:32`),
-    /// Retry its own small button. Its tip keeps the host, the guess and the last fetch.
     /// The fetch status's right click (#205): Retry, Stop fetching this repository.
     fn fetch_menu(&mut self, at: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
         use super::menu::{Act, Entry};
@@ -184,43 +192,6 @@ impl Workspace {
             ),
         ];
         self.open_menu(at, vec![entries], cx);
-    }
-
-    /// On the requests list kept while its host does not answer, the status is the list's age: a clock and `As of
-    /// 10:42`, why in its tooltip (Design round 87, A3); the band over the list has Try again.
-    fn render_list_age(&self, cx: &gpui::App) -> Option<gpui::AnyElement> {
-        let list = self.nav.space == super::spaces::REQUESTS && self.nav_page().is_none();
-        let artoo_ui_kit::fresh::Slot::AsOf(at) =
-            (self.requests_api()).filter(|_| list).map(|r| r.slot(cx))?
-        else {
-            return None;
-        };
-        let host = (self.web.as_ref())
-            .and_then(|w| w.base.split("://").nth(1)?.split('/').next())
-            .unwrap_or("the host");
-        let tip =
-            format!("The list as read at {at}. It refreshes itself when {host} answers again.");
-        Some(
-            div()
-                .id("list-age")
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(px(5.))
-                .px(px(8.))
-                .text_size(px(12.))
-                .text_color(theme::quiet())
-                .child(
-                    artoo_ui_kit::icons::icon("clock")
-                        .size(px(12.))
-                        .text_color(theme::quiet()),
-                )
-                // The clock says "as of" (the owner, 2026-12-22: a glyph, not the words); the hover says it whole.
-                .child(at.to_string())
-                .tooltip_show_delay(super::hover::LONG)
-                .tooltip(move |_, cx| cx.new(|_| AgeTip(tip.clone().into())).into())
-                .into_any_element(),
-        )
     }
 
     /// A snapshot's state of the fetch mark (`ARTOO_SNAPSHOT_VIEW=fetch-<state>`), no remote asked.
@@ -238,10 +209,10 @@ impl Workspace {
         cx.notify();
     }
 
+    /// The title bar's glyph on the fetch (#202), Retry its own small button after a failure. Its tip: what happened and
+    /// when — `Can't reach origin · fetched 14:32`, the remote by its own name; any other failure in git's words —, the
+    /// address under it.
     pub(super) fn render_fetch(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
-        if let Some(age) = self.render_list_age(cx) {
-            return Some(age);
-        }
         if !self.fetch.enabled {
             return None;
         }
@@ -262,19 +233,26 @@ impl Workspace {
                         .filter(|name| *name != "the remote");
                     format!("Can't reach {}", named.unwrap_or(remote))
                 } else {
-                    "Fetch failed".to_owned()
+                    // What git said, without what to do about it.
+                    e.split_once(" — ")
+                        .map_or(e, |(said, _)| said)
+                        .trim_end_matches('.')
+                        .to_owned()
                 };
                 match &fetched {
                     Some(f) => format!("{head} · {f}"),
                     None => head,
                 }
             }
-            (None, true, _) => "Fetching…".to_owned(),
+            (None, true, _) => match &fetched {
+                Some(f) => format!("Fetching… · {f}"),
+                None => "Fetching…".to_owned(),
+            },
             (None, false, Some(t)) => format!("Fetched {}", format::ago(t)),
             (None, false, None) => "Fetch waiting".to_owned(),
         };
         // The glyph says it (the owner, 2026-12-22: an icon with a tooltip, not words in the bar); the hover says it in
-        // words first, then the host, the error, the last fetch.
+        // words, the address under them.
         let glyph = match (failed, self.fetch.running, self.fetch.last) {
             (Some(e), _, _) if unreachable(e) => "cloud-off",
             (Some(_), _, _) => "triangle-alert",
@@ -286,18 +264,8 @@ impl Workspace {
             Some(_) => theme::warning(),
             None => theme::muted(),
         };
-        let mut lines: Vec<String> = vec![text];
-        if let Some(w) = &self.web {
-            lines.push(format!("{remote} · {}", w.base));
-        }
-        if let Some(e) = failed {
-            lines.push(e.to_owned());
-        }
-        if let Some(t) = self.fetch.last {
-            lines.push(format!("Last fetched {}", super::hover::full_date(t)));
-        }
-        lines.push("A click fetches now".into());
-        let tip: gpui::SharedString = lines.join("\n").into();
+        let said: gpui::SharedString = text.into();
+        let address: Option<gpui::SharedString> = self.web.as_ref().map(|w| w.base.clone().into());
         let status = div()
             .id("fetch-status")
             .flex_none()
@@ -309,7 +277,13 @@ impl Workspace {
             .cursor_pointer()
             .hover(|s| s.bg(theme::hover()))
             .tooltip_show_delay(super::hover::LONG)
-            .tooltip(move |_, cx| cx.new(|_| super::TipOwned(tip.clone())).into())
+            .tooltip(move |_, cx| {
+                cx.new(|_| FetchTip {
+                    said: said.clone(),
+                    address: address.clone(),
+                })
+                .into()
+            })
             .child(
                 artoo_ui_kit::icons::icon(glyph)
                     .size(px(14.))

@@ -102,7 +102,7 @@ impl Requests {
                 .border_b_1()
                 .border_color(theme::island_border())
                 .text_size(px(12.))
-                .child(div().text_color(theme::warning()).child(line))
+                .child(div().text_color(theme::attention_text()).child(line))
                 .child(group().children(pairs.into_iter().map(|(a, b)| {
                     let label = if (a, b) == (0, last) {
                         format!("v{} → v{} · {whose}", number(a), number(b))

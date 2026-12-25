@@ -842,12 +842,12 @@ pub fn list(rq: &Requests, look: &ListLook, acts: &Acts) -> Body {
     // Each group a band, its rows under it unless it is folded (#81).
     let mut rows: Vec<AnyElement> = Vec::new();
     let mut reach = false;
-    // The open list kept while its host does not answer: an amber band over it says so, with Try again (Design
-    // round 87, A3); the head's slot keeps the list's age.
+    // The open list kept while its host does not answer: one amber band over it says so, how old it is and Try again
+    // (`reach`, Design round 95).
     if past.is_none() && rq.error.is_some() && !rq.refused && !rq.loading && rq.listed_at.is_some()
     {
         reach = true;
-        rows.push(out_of_reach(rq.error.as_deref().unwrap_or_default(), acts));
+        rows.extend(crate::reach::over_list(rq, acts));
     }
     let first = rows.len();
     let mut bands: Vec<(usize, Group, usize)> = Vec::new();
@@ -1456,7 +1456,12 @@ fn row(
                                     format::time_cell(when_time)
                                         .font_features(even_digits())
                                         .text_size(px(12.))
-                                        .text_color(theme::muted())
+                                        // A step brighter on the chosen row (Design round 95).
+                                        .text_color(if picked {
+                                            theme::secondary()
+                                        } else {
+                                            theme::muted()
+                                        })
                                 })),
                         )
                         .child(
@@ -1501,7 +1506,7 @@ fn row(
                                             waiting.to_string(),
                                             waiting_words(waiting),
                                         )
-                                        .text_color(theme::warning()),
+                                        .text_color(theme::attention_text()),
                                     )
                                 })
                                 .when(merged, |s| {
@@ -1754,7 +1759,7 @@ fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
     };
     if let Some((done, total)) = reviewed.filter(|_| open && !mine) {
         facts_rows.push(fact(
-            "Files reviewed",
+            "Viewed",
             text(format!("{done} of {}", plural(total, "file"))),
         ));
     }
@@ -1932,71 +1937,6 @@ fn next_to_review(open: &[bool], at: Option<usize>) -> Option<usize> {
         .find(|&ix| Some(ix) != at && open[ix])
 }
 
-/// The band over a kept list whose host does not answer: `Can't reach` and the host in bold, the error's question as a
-/// sentence of its own, and Try again (Design round 87, A3).
-fn out_of_reach(error: &str, acts: &Acts) -> AnyElement {
-    let (lead, host, rest) = reach_words(error);
-    let acts = acts.clone();
-    div()
-        // Design's `.mq-off`, 12 from the bar's rule too (the owner, 2026-12-20).
-        .mx(px(12.))
-        .my(px(12.))
-        .h(px(40.))
-        .pl(px(10.))
-        .pr(px(6.))
-        .flex()
-        .items_center()
-        .gap(px(8.))
-        .rounded(px(8.))
-        .border_1()
-        .border_color(theme::tint(theme::T::Warning, 22))
-        .bg(theme::tint(theme::T::Warning, 8))
-        .text_size(px(12.5))
-        .text_color(theme::attention_text())
-        .child(
-            icons::icon("cloud-off")
-                .size(px(14.))
-                .text_color(theme::attention_text()),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .child(lead.to_owned())
-                .when(!host.is_empty(), |s| {
-                    s.child(div().font_weight(FontWeight::MEDIUM).child(host.to_owned()))
-                })
-                .child(rest),
-        )
-        .child(
-            outline_button("Try again")
-                .id("requests-try-again")
-                .on_click(move |_: &ClickEvent, _, cx| acts(Act::Relist, cx)),
-        )
-        .into_any_element()
-}
-
-/// An unreachable host's error as the band says it: `Can't reach `, the host, and the rest — `— is the VPN on?` as a
-/// sentence of its own (`. Is the VPN on?`); an error in other words, whole.
-fn reach_words(error: &str) -> (&'static str, String, String) {
-    let error = error.trim_end_matches('.');
-    let Some(after) = error.strip_prefix("Can't reach ") else {
-        return ("", String::new(), error.to_owned());
-    };
-    let (host, rest) = after.split_once(' ').unwrap_or((after, ""));
-    let rest = match rest.trim_start().strip_prefix("— ") {
-        Some(question) => {
-            let mut chars = question.chars();
-            let first = (chars.next()).map_or_else(String::new, |c| c.to_uppercase().collect());
-            format!(". {first}{}", chars.as_str())
-        }
-        None if rest.is_empty() => ".".to_owned(),
-        None => format!(" {}", rest.trim_start()),
-    };
-    ("Can't reach ", host.to_owned(), rest)
-}
-
 /// The row's title: a draft's without the prefix its host keeps in it (`Draft:`, `[Draft]`, `WIP:`, as GitLab
 /// reads them), as the row's tag says it.
 fn shown_title(m: &Mr) -> String {
@@ -2020,26 +1960,6 @@ fn shown_title(m: &Mr) -> String {
 mod tests {
 
     use super::*;
-
-    #[test]
-    fn an_unreachable_host_reads_as_two_sentences_the_host_in_its_own_part() {
-        assert_eq!(
-            super::reach_words("Can't reach gitlab.example.com — is the VPN on?"),
-            (
-                "Can't reach ",
-                "gitlab.example.com".to_owned(),
-                ". Is the VPN on?".to_owned()
-            )
-        );
-        assert_eq!(
-            super::reach_words("Can't reach gitlab.example"),
-            ("Can't reach ", "gitlab.example".to_owned(), ".".to_owned())
-        );
-        assert_eq!(
-            super::reach_words("Timed out."),
-            ("", String::new(), "Timed out".to_owned())
-        );
-    }
 
     #[test]
     fn a_merged_request_stands_under_the_day_it_was_merged() {

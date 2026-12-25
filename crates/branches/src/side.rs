@@ -257,7 +257,7 @@ pub fn commit_row(
 ) -> Div {
     let commit = &h.commits[ix];
     let selected = h.selection == Selection::Commit(ix);
-    // In a run picked as one diff (round 72 B1): lit in the added colour with its edge, the run one block.
+    // In a run picked as one diff (round 72 B1): lit in the accent, the run one block.
     let picked = matches!(h.selection, Selection::Commits { newest, oldest } if (newest..=oldest).contains(&ix));
     // Its anatomy (#79): the title and sha always; who and when while the panel has 260 px;
     // its labels under 360 px leave first. Its card holds them all.
@@ -272,23 +272,14 @@ pub fn commit_row(
             let Selection::Commits { newest, oldest } = h.selection else {
                 return s;
             };
-            // One block: its corners at its two ends, a line down its side.
+            // One block in the accent, as the Inbox's picked (Design round 95): its corners at its two ends.
             let (top, bottom) = (ix == newest, ix == oldest);
             let corner = |on: bool| px(if on { artoo_ui_kit::ROW_RADIUS } else { 0. });
             s.relative()
                 .rounded_none()
                 .rounded_t(corner(top))
                 .rounded_b(corner(bottom))
-                .bg(theme::tint(theme::T::Success, 8))
-                .child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .rounded_tl(corner(top))
-                        .rounded_bl(corner(bottom))
-                        .border_l_2()
-                        .border_color(theme::added()),
-                )
+                .bg(theme::tint(theme::T::Accent, 16))
         })
         // Its card on a long hover; F1 opens its whole message (#184).
         .row_whole(selected, artoo_core::emoji::shown(commit.message.trim()))
@@ -327,7 +318,7 @@ pub fn commit_row(
                     .child(
                         format::time_cell(commit.time)
                             .text_size(px(12.))
-                            .text_color(theme::faint()),
+                            .text_color(theme::time_on(selected || picked)),
                     )
                 }),
         )
@@ -480,7 +471,7 @@ pub fn compare_row(
                 .child(
                     format::time_cell(info.time)
                         .text_size(px(12.))
-                        .text_color(theme::faint()),
+                        .text_color(theme::time_on(on)),
                 ),
         )
         .child(
@@ -533,7 +524,11 @@ pub fn working_chip(count: usize, selected: bool, acts: &Acts) -> Option<Statefu
             .child("WT")
             .tooltip_show_delay(hover::LONG)
             .tooltip(|_, cx| cx.new(|_| hover::Tip("Working tree against HEAD")).into())
-            .child(div().text_color(theme::warning()).child(count.to_string()))
+            .child(
+                div()
+                    .text_color(theme::attention_text())
+                    .child(count.to_string()),
+            )
             // In the Commits heading: picking it does not fold the section.
             .on_click(move |_, _, cx| {
                 cx.stop_propagation();

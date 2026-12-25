@@ -409,6 +409,11 @@ pub fn warning() -> Rgba {
     get(T::Attention)
 }
 
+/// A row's time: quiet, a step brighter on the row chosen, whose ground is lighter (Design round 95).
+pub fn time_on(chosen: bool) -> Rgba {
+    if chosen { muted() } else { faint() }
+}
+
 /// A wait, as words. `--attention-text`
 pub fn attention_text() -> Rgba {
     get(T::AttentionText)

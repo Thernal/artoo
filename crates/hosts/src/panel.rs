@@ -1346,7 +1346,7 @@ impl Panel {
         match (&self.check, web_host.token_source()) {
             (Some(Ok(who)), _) => Some((format!("Connected as {who}"), theme::added())),
             (Some(Err(e)), _) => Some((e.clone(), theme::removed())),
-            (None, None) => Some((NO_TOKEN.to_owned(), theme::warning())),
+            (None, None) => Some((NO_TOKEN.to_owned(), theme::attention_text())),
             (None, Some(_)) => None,
         }
     }

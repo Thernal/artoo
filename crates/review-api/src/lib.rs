@@ -962,8 +962,8 @@ pub struct PageLook {
 /// A change the user did not ask for, with the way back.
 pub struct Notice {
     pub text: String,
-    /// The versions compared before (from, to), to go back to.
-    pub undo: Option<(usize, usize)>,
+    /// The versions compared before (from, to), to go back to, and the button's words: `Back to v2`.
+    pub undo: Option<((usize, usize), String)>,
 }
 
 /// A view option, for the toolbar and the View menu.

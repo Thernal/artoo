@@ -344,7 +344,7 @@ impl Review {
                             div()
                                 .flex_none()
                                 .text_size(px(12.))
-                                .text_color(theme::warning())
+                                .text_color(theme::attention_text())
                                 .child(self.stale_chip(ix, host, cx))
                         });
                         div()

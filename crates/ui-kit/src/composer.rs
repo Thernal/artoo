@@ -1013,7 +1013,7 @@ impl Compose {
                 Upload::Failed(why) => hover::cut(("compose-tile-why", id as usize), why.clone())
                     .min_w_0()
                     .text_size(px(11.5))
-                    .text_color(theme::warning())
+                    .text_color(theme::attention_text())
                     .into_any_element(),
                 Upload::Done(_) => {
                     said(size_words(a.size), theme::quiet_on_card()).into_any_element()

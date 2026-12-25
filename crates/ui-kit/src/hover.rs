@@ -829,13 +829,13 @@ pub fn issue_card(card: &IssueCard, actions: Option<gpui::Div>) -> gpui::Div {
                 .py(px(6.))
                 .rounded(px(crate::tokens::RADIUS_SM))
                 .bg(theme::tint(theme::T::Warning, 8))
-                .text_color(theme::needs_you())
+                .text_color(theme::attention_text())
                 .text_size(px(12.))
                 .child(
                     crate::icons::icon("triangle-alert")
                         .size(px(12.))
                         .flex_none()
-                        .text_color(theme::needs_you()),
+                        .text_color(theme::attention_text()),
                 )
                 .child(
                     div()
@@ -854,7 +854,7 @@ pub fn issue_card(card: &IssueCard, actions: Option<gpui::Div>) -> gpui::Div {
                         .child(
                             crate::icons::icon("clock")
                                 .size(px(12.))
-                                .text_color(theme::needs_you()),
+                                .text_color(theme::attention_text()),
                         )
                         .child(at.clone())
                         .tip(format!("As read at {at}")),

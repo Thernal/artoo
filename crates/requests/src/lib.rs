@@ -31,6 +31,7 @@ mod pagefresh;
 mod parts_done;
 mod pieces;
 mod pipelines;
+mod reach;
 mod reactions;
 mod reading;
 mod requests;
@@ -224,6 +225,7 @@ fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts {
             pieces::create_form(requests.clone(), frame.clone()),
             outdated::since_piece(requests.clone(), services.clone()),
             pieces::done(requests.clone(), services),
+            reach::piece(requests.clone(), frame.clone()),
         ],
         links: vec![numbers],
         link_kinds: vec![link_kind],

@@ -537,7 +537,7 @@ impl History {
                 div()
                     .flex_none()
                     .text_size(px(tokens::FONT_SIZE_SMALL))
-                    .text_color(theme::added())
+                    .text_color(theme::accent_words())
                     .child(format!("{} picked", oldest.abs_diff(newest) + 1))
                     .into_any_element(),
             );

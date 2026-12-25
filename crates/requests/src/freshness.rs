@@ -186,29 +186,14 @@ pub(crate) fn unselected() -> AnyElement {
     message("No request selected".to_owned(), None, None).into_any_element()
 }
 
-/// Why the list could not be read, in the failed pane's words.
-fn why(rq: &Requests) -> String {
-    if rq.refused {
-        return "Token expired".to_owned();
-    }
-    let error = rq.error.as_deref().unwrap_or_default();
-    error.trim_end_matches('.').replace(" — ", " · ")
-}
-
 /// The list pane when nothing is kept and the read failed.
 pub(crate) fn failed(rq: &Requests, acts: &Acts) -> Div {
     let acts = acts.clone();
-    let retry = div()
-        .id("requests-failed-retry")
-        .cursor_pointer()
-        .text_color(theme::accent_text())
-        .child("Retry ⌘R")
-        .on_click(move |_: &ClickEvent, _, cx| acts(Act::Relist, cx));
-    message(
-        "The list could not be read".to_owned(),
-        Some(why(rq)),
-        Some(retry.into_any_element()),
-    )
+    let why = match rq.refused {
+        true => "Token expired",
+        false => rq.error.as_deref().unwrap_or_default(),
+    };
+    crate::reach::not_read("the merge requests", why, move |cx| acts(Act::Relist, cx))
 }
 
 /// The list pane when an answer holds nothing of this tab's.
@@ -497,7 +482,6 @@ mod tests {
         rq.loading = false;
         rq.error = Some("Can't reach gitlab.example — is the VPN on?".into());
         assert_eq!(stage(&rq, true), Stage::Failed);
-        assert_eq!(why(&rq), "Can't reach gitlab.example · is the VPN on?");
         rq.loading = true;
         assert_eq!(stage(&rq, true), Stage::Loading);
         // An answer with nothing: empty, and it stays so when a later refresh fails.

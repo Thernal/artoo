@@ -137,7 +137,7 @@ fn zen_keys(one: bool) -> impl IntoElement {
         .text_size(px(12.))
         .text_color(theme::muted())
         .child(pair("[ ]", "files"))
-        .child(pair("v", "reviewed, next"))
+        .child(pair("v", "viewed, next"))
         .child(pair("⌥↓", "next request"))
         .child(pair("c", "comment"))
         .child(pair(

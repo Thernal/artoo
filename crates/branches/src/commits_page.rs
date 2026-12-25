@@ -394,15 +394,25 @@ impl History {
                         div()
                             .text_size(px(12.))
                             .text_color(theme::muted())
-                            .child(format!(
-                                "{} picked · ↵ reviews them as one",
-                                oldest - newest + 1
-                            ))
+                            .child(format!("{} picked", oldest - newest + 1))
                     }))
                     .tip(
                         "↵ opens one, esc comes back here · shift and a click picks a run of them",
                     ),
             )
+            // What ↵ does with them, to press (Design round 95).
+            .children(run.map(|_| {
+                let acts = acts.clone();
+                artoo_ui_kit::components::button_with(
+                    "commits-as-one",
+                    artoo_ui_kit::components::Kind::Outlined,
+                    artoo_ui_kit::components::Size::Row,
+                    None,
+                    "Review as one",
+                )
+                .tip("Review as one  ↵")
+                .on_click(move |_, _, cx| acts(Act::ReviewPicked, cx))
+            }))
             .child(
                 artoo_ui_kit::components::select(
                     "commits-order",

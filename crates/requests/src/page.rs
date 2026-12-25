@@ -365,7 +365,7 @@ impl Requests {
                 None => facts.versions.clone(),
             };
             let said = match facts.versions.split_once(" \u{2192} ") {
-                Some((at, latest)) => format!("You reviewed {at}; the latest is {latest}"),
+                Some((at, latest)) => format!("You viewed {at}; the latest is {latest}"),
                 None => format!("The latest version is {}", facts.versions),
             };
             pills = pills.child(
@@ -485,7 +485,7 @@ impl Requests {
                     reviewers.into_iter().enumerate().map(|(ix, r)| {
                         let (word, color) = match r.said {
                             "approved" => ("Approved", theme::added()),
-                            "requested changes" => ("Changes requested", theme::warning()),
+                            "requested changes" => ("Changes requested", theme::attention_text()),
                             _ => ("Waiting", theme::muted()),
                         };
                         let mine = me.is_some() && r.login.as_deref() == me;

@@ -6,15 +6,16 @@
 
 use crate::review::{Host, PaneEvent, Review};
 use crate::reviewed::State;
+use crate::stack::CARD_MARGIN;
 use crate::toolbar::ToolRoom;
 use artoo_review_api::viewers::Drawing;
 use artoo_review_api::{SinceRead, ToolbarFold};
-use artoo_ui_kit::components;
+use artoo_ui_kit::components::{self, Size, icon_button, news_band};
+use artoo_ui_kit::controls::outline_button;
 use artoo_ui_kit::hover::Hover;
 use artoo_ui_kit::{ISLAND_RADIUS, ROW_RADIUS, island, keys, px, theme};
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, FontWeight, MouseButton, Rgba, Stateful, canvas, div,
-    prelude::*,
+    AnyElement, ClickEvent, Context, Div, MouseButton, Rgba, Stateful, canvas, div, prelude::*,
 };
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -256,7 +257,7 @@ impl Review {
                         (!f.hunks.is_empty())
                             .then_some(f.note.clone())
                             .flatten()
-                            .map(|n| div().text_color(theme::warning()).child(n)),
+                            .map(|n| div().text_color(theme::attention_text()).child(n)),
                     )
                     .children(mode_note.clone().map(|n| {
                         let unavailable = n.starts_with("Structural diff");
@@ -264,7 +265,7 @@ impl Review {
                             .flex_none()
                             .text_size(px(12.))
                             .text_color(if unavailable {
-                                theme::warning()
+                                theme::attention_text()
                             } else {
                                 theme::faint()
                             })
@@ -272,40 +273,20 @@ impl Review {
                     }))
             }))
             .children(over)
+            // News, quiet and as wide as the files' cards under it (Design rounds 95 and 96).
             .children(self.notice.as_ref().map(|notice| {
-                div()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .mx(px(8.))
-                    .mt(px(6.))
-                    .px_3()
-                    .py(px(6.))
-                    .rounded(px(ROW_RADIUS))
-                    .bg(theme::warning_bg())
-                    .text_size(px(12.))
-                    .text_color(theme::warning())
-                    .child(div().flex_1().child(notice.text.clone()))
-                    .child(
-                        div()
+                news_band("layers", notice.text.clone())
+                    .mx(px(CARD_MARGIN))
+                    .my(px(CARD_MARGIN))
+                    .children(notice.undo.as_ref().map(|(_, back)| {
+                        outline_button(back)
+                            .flex_none()
                             .id("notice-undo")
-                            .px_2()
-                            .rounded(px(ROW_RADIUS))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .cursor_pointer()
-                            .hover(|s| s.bg(theme::hover()))
-                            .child("Undo")
-                            .on_click(event(|| PaneEvent::UndoNotice)),
-                    )
+                            .on_click(event(|| PaneEvent::UndoNotice))
+                    }))
                     .child(
-                        div()
-                            .id("notice-dismiss")
-                            .px_2()
-                            .rounded(px(ROW_RADIUS))
-                            .cursor_pointer()
-                            .hover(|s| s.bg(theme::hover()))
-                            .child("✕")
+                        icon_button("notice-dismiss", "x", Size::Row)
+                            .tip("Close")
                             .on_click(event(|| PaneEvent::DismissNotice)),
                     )
             }))
@@ -445,9 +426,9 @@ impl Review {
                 .cursor_pointer()
                 .hover(|s| s.bg(theme::hover()).text_color(theme::text()))
                 .child(match state {
-                    State::Done => "✓ Reviewed".to_owned(),
+                    State::Done => "✓ Viewed".to_owned(),
                     State::Stale => self.stale_chip(ix, host, cx),
-                    State::Open => "Mark reviewed".to_owned(),
+                    State::Open => "Mark viewed".to_owned(),
                 })
                 .child(keys::caps(
                     if state == State::Done { "⇧V" } else { "V" },

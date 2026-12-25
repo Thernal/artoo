@@ -8,6 +8,7 @@ use crate::requests::{Act, Acts, Requests};
 use crate::waiting::{FADED, is_temp, is_temp_thread};
 use artoo_core::markdown as text;
 use artoo_requests_api::Suggestion;
+use artoo_ui_kit::components::{self, Size, bin_button};
 use artoo_ui_kit::discussion::{self, Kind, Source, icon_button};
 use artoo_ui_kit::format;
 use artoo_ui_kit::hover::{self, CutInTip, Hover};
@@ -244,7 +245,7 @@ pub fn render_thread(
                         }))
                         // One's own note goes from GitLab too, after a confirm (#76).
                         .children((editable && reveal).then(|| {
-                            delete_button(note_id, look.confirm == Some(note_id), tight, on.clone())
+                            delete_button(note_id, look.confirm == Some(note_id), on.clone())
                         }))
                         // The first note holds the discussion's ⋯ (Design's note): the menu its right click opens.
                         .children((n == 0).then(|| {
@@ -434,25 +435,15 @@ pub fn render_thread(
 }
 
 /// Delete on one's own note `note`; `asking`, "Delete on GitLab?" with Delete and Cancel (#76).
-fn delete_button(note: u64, asking: bool, tight: bool, on: OnThread) -> AnyElement {
+fn delete_button(note: u64, asking: bool, on: OnThread) -> AnyElement {
     if !asking {
-        return icon_button(
-            ("delete-note", note as usize),
-            "trash",
-            "Delete",
-            None,
-            None,
-            // A trash is the danger's, everywhere (the owner, 2026-11-27).
-            Kind::Danger,
-            tight,
-        )
-        .h(px(22.))
-        .px(px(6.))
-        .on_click(move |_, _, cx| {
-            cx.stop_propagation();
-            on(ThreadEvent::AskDelete(note), cx);
-        })
-        .into_any_element();
+        return bin_button(("delete-note", note as usize), Size::Row)
+            .tip("Delete")
+            .on_click(move |_, _, cx| {
+                cx.stop_propagation();
+                on(ThreadEvent::AskDelete(note), cx);
+            })
+            .into_any_element();
     }
     let (yes, no) = (on.clone(), on);
     div()
@@ -522,28 +513,19 @@ pub fn render_draft(
     let acts = waits.is_none() && !is_temp(id) && !editing;
     let one = look.one;
     // GitHub publishes a pending comment only with its review: there it says so (#138).
-    let send = icon_button(
-        ("draft-send", ix),
-        "send",
-        "Send this now",
-        None,
-        Some(if one {
-            "Publishes this comment alone; the others stay pending"
+    let send = components::icon_button(("draft-send", ix), "send", Size::Row)
+        .tip(if one {
+            "Send now"
         } else {
-            "GitHub sends a pending comment only with its review: Submit review sends it"
-        }),
-        Kind::Plain,
-        look.tight,
-    )
-    .h(px(24.))
-    .px(px(8.))
-    .map(|b| {
-        if one {
-            b.on_click(move |_, _, cx| send(DraftEvent::Send, cx))
-        } else {
-            b.opacity(0.45).cursor_default()
-        }
-    });
+            "GitHub sends a pending comment only with its review"
+        })
+        .map(|b| {
+            if one {
+                b.on_click(move |_, _, cx| send(DraftEvent::Send, cx))
+            } else {
+                b.opacity(0.45).cursor_default()
+            }
+        });
     let bar = discussion::bar(("draft-bar", ix), true)
         .cursor_default()
         .child(discussion::source_pill(Source::Pending))
@@ -570,33 +552,15 @@ pub fn render_draft(
         }))
         // It can be written again before the review is sent (#200).
         .children(acts.then(|| {
-            icon_button(
-                ("draft-edit", ix),
-                "pencil",
-                "Edit",
-                None,
-                None,
-                if look.tight { Kind::Quiet } else { Kind::Plain },
-                look.tight,
-            )
-            .h(px(24.))
-            .px(px(8.))
-            .on_click(move |_, _, cx| edit(DraftEvent::Edit, cx))
+            components::icon_button(("draft-edit", ix), "pencil", Size::Row)
+                .tip("Edit")
+                .on_click(move |_, _, cx| edit(DraftEvent::Edit, cx))
         }))
         .children(acts.then_some(send))
         .children(acts.then(|| {
-            icon_button(
-                ("draft-delete", ix),
-                "trash",
-                "Delete",
-                None,
-                None,
-                Kind::Danger,
-                look.tight,
-            )
-            .h(px(24.))
-            .px(px(8.))
-            .on_click(move |_, _, cx| delete(DraftEvent::Delete, cx))
+            bin_button(("draft-delete", ix), Size::Row)
+                .tip("Delete")
+                .on_click(move |_, _, cx| delete(DraftEvent::Delete, cx))
         }));
     div()
         .w_full()

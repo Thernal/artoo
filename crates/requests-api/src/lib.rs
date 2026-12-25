@@ -184,6 +184,8 @@ pub struct RowLook {
     pub fresh: bool,
     /// Selected.
     pub on: bool,
+    /// One of several picked: in the accent (Design round 95).
+    pub picked: bool,
     /// The list has 260 px (#79): when, and the start of what was written.
     pub wide: bool,
 }
@@ -224,7 +226,13 @@ pub enum InboxEvent {
     OpenRequest(u64),
     /// Every row read: the list's first row, `2 unread · Read all` (Design round 73 A1).
     ReadAll,
-    /// Snooze's menu for the row selected, at `0` (Design round 73 B1: its clock in the pane's head, H).
+    /// Done with every row picked.
+    DonePicked,
+    /// The rows picked read, still listed.
+    ReadPicked,
+    /// The host asked again, after it did not answer.
+    Retry,
+    /// Snooze's menu for the row selected, or those picked, at `0` (Design round 73 B1: its clock in the pane's head, H).
     Snooze(gpui::Point<gpui::Pixels>),
     /// The ⋯ in the pane's head, at `0`: the row selected's menu (Design's "More: Unsubscribe, Mark unread").
     More(gpui::Point<gpui::Pixels>),
@@ -1125,6 +1133,8 @@ pub trait Requests {
         until: i64,
         cx: &mut App,
     ) -> Option<Dismissed>;
+    /// Rows `rows` (with the agents' `answers`) read, still listed.
+    fn read_rows(&self, rows: &[InboxRow], answers: Answers, cx: &mut App);
     /// The times Snooze offers, by their words: later today, tomorrow, next week (`snoozed::choices`).
     fn snooze_choices(&self) -> Vec<(&'static str, i64)>;
     /// Everything listed read, and `others` (the agents' answers' keys) with it; key `key` read.

@@ -907,8 +907,8 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                         }
                         "notice" => {
                             let notice = Notice {
-                                text: "v3 arrived — this comparison now ends at v3.".into(),
-                                undo: None,
+                                text: "v3 arrived · this comparison ends at it".into(),
+                                undo: Some(((0, 1), "Back to v2".into())),
                             };
                             this.rv().set_notice(Some(notice), cx);
                             continue;
@@ -2891,7 +2891,7 @@ impl Workspace {
                     .key("⌥A")
                     .checked(o.one_file),
                     Entry::new(
-                        "Fold reviewed files",
+                        "Fold viewed files",
                         Act::new(|this, _, cx| this.toggle(Opt::FoldReviewed, cx)),
                     )
                     .checked(o.fold_reviewed),

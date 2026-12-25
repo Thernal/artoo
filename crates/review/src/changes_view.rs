@@ -142,7 +142,7 @@ impl Review {
             diff.files[0].path().to_owned()
         } else {
             match self.review_progress() {
-                Some((done, total)) => format!("{done} / {total} reviewed"),
+                Some((done, total)) => format!("{done} / {total} viewed"),
                 None => plural(diff.file_count(), "file"),
             }
         };
@@ -983,10 +983,10 @@ impl Review {
             };
         }
         match (state, at) {
-            (State::Open, _) => "Mark as reviewed  ⇧V".into(),
-            (State::Done, Some(at)) => format!("Reviewed{at} — click to unmark  ⇧V"),
-            (State::Done, None) => "Reviewed — click to unmark  ⇧V".into(),
-            (State::Stale, Some(at)) => format!("Changed since you reviewed it{at}  V"),
+            (State::Open, _) => "Mark as viewed  ⇧V".into(),
+            (State::Done, Some(at)) => format!("Viewed{at} — click to unmark  ⇧V"),
+            (State::Done, None) => "Viewed — click to unmark  ⇧V".into(),
+            (State::Stale, Some(at)) => format!("Changed since you viewed it{at}  V"),
             (State::Stale, None) => "Changed since you marked it  V".into(),
         }
     }

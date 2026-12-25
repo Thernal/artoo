@@ -43,9 +43,6 @@ pub enum Slot {
     Waiting(String, usize, Held),
     /// The host does not answer: `Can't reach · from 09:43 ↻`.
     CantReach(String),
-    /// The host does not answer and a band over the list says so with its Try again: the list's age alone,
-    /// `As of 09:43` (Design round 87, A3).
-    AsOf(String),
     /// `Token expired · Reconnect`.
     TokenExpired,
     /// Nothing kept, the read failed: `Can't read the list ↻`.
@@ -95,7 +92,6 @@ impl Slot {
                 ]
             }
             Slot::CantReach(at) => vec![(format!("Can't reach · from {at} ↻"), Ink::Amber)],
-            Slot::AsOf(at) => vec![(format!("As of {at}"), Ink::Grey)],
             Slot::TokenExpired => vec![("Token expired · Reconnect".into(), Ink::Amber)],
             Slot::CantRead => vec![("Can't read the list ↻".into(), Ink::Amber)],
             Slot::MergedBy(who) => vec![(format!("Merged by {who}"), Ink::Grey)],
@@ -114,7 +110,6 @@ impl Slot {
             Slot::CantReach(_) | Slot::CantRead => Some(SlotAction::Retry),
             Slot::TokenExpired => Some(SlotAction::Reconnect),
             Slot::Kept(_)
-            | Slot::AsOf(_)
             | Slot::Reading
             | Slot::Refreshing
             | Slot::Updated(_)
@@ -302,14 +297,6 @@ pub fn slot(
             .items_center()
             .justify_end()
             .whitespace_nowrap()
-            // A kept list's age carries the clock (Design round 87, A3).
-            .children(matches!(slot, Slot::AsOf(_)).then(|| {
-                crate::icons::icon("clock")
-                    .flex_none()
-                    .mr(px(4.))
-                    .size(px(12.))
-                    .text_color(ink_color(Ink::Grey))
-            }))
             .children(slot.parts().into_iter().map(|(text, ink)| {
                 div()
                     .text_color(ink_color(ink))
@@ -358,7 +345,7 @@ fn ink_color(ink: Ink) -> gpui::Rgba {
     match ink {
         Ink::Grey => theme::faint(),
         Ink::Blue => theme::accent(),
-        Ink::Amber => theme::warning(),
+        Ink::Amber => theme::attention_text(),
     }
 }
 
@@ -460,12 +447,9 @@ mod tests {
             Slot::Reading,
             Slot::Refreshing,
             Slot::Updated("09:43".into()),
-            Slot::AsOf("09:43".into()),
         ] {
             assert!(!slot.failed());
         }
-        assert_eq!(Slot::AsOf("09:43".into()).text(), "As of 09:43");
-        assert_eq!(Slot::AsOf("09:43".into()).action(), None);
     }
 
     #[test]

@@ -36,6 +36,7 @@ pub fn answer_row(c: &Comment, from: From, look: AnswerLook, on: &OnAnswer) -> S
         fresh,
         on: picked,
         wide,
+        ..
     } = look;
     let From { agent, chat, about } = from;
     let id = c.id;
@@ -78,6 +79,7 @@ pub fn answer_row(c: &Comment, from: From, look: AnswerLook, on: &OnAnswer) -> S
     )
     .mx(px(components::LIST_SIDE))
     .mb(px(components::LIST_ITEM_GAP))
+    .when(look.picked, components::many_picked)
     // Read where it is, as the requests' rows (round 41).
     .child(motion::toward(
         div()
@@ -134,7 +136,7 @@ pub fn answer_row(c: &Comment, from: From, look: AnswerLook, on: &OnAnswer) -> S
                     .child(
                         format::time_cell(at)
                             .text_size(px(11.))
-                            .text_color(theme::faint()),
+                            .text_color(theme::time_on(look.on)),
                     ),
             )
             .children(wide.then(|| {

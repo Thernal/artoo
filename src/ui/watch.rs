@@ -221,12 +221,12 @@ impl Workspace {
         let place = self.rv().place(cx);
         self.rv().restore_at(place.clone(), cx);
         let file = place.map(|(path, _)| path);
-        let undo = Some((from, to));
+        let undo = Some(((from, to), format!("Back to v{}", versions[to].0)));
         self.load_versions(from, latest, file, cx);
         let number = versions[latest].0;
         // `load_versions` clears the notice of the diff it replaces; this one belongs to the new.
         let notice = super::Notice {
-            text: format!("v{number} arrived — this comparison now ends at v{number}."),
+            text: format!("v{number} arrived · this comparison ends at it"),
             undo,
         };
         self.rv().set_notice(Some(notice), cx);
@@ -237,7 +237,7 @@ impl Workspace {
         let Some(notice) = self.rv().take_notice(cx) else {
             return;
         };
-        let Some((from, to)) = notice.undo else {
+        let Some(((from, to), _)) = notice.undo else {
             return;
         };
         let place = self.rv().place(cx);

@@ -339,8 +339,7 @@ impl Workspace {
             Some(shown[at.map_or(n - 1, |a| (a + n - 1) % n)].clone())
         };
         let Some(next) = next.map(|m| m.iid) else {
-            self.error =
-                Some("Every other merge request in the list is reviewed, or yours.".into());
+            self.error = Some("Every other merge request in the list is viewed, or yours.".into());
             return cx.notify();
         };
         self.rv().close_done(cx);

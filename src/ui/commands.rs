@@ -380,7 +380,7 @@ pub(super) fn own() -> Vec<Action> {
             .at(3, 1),
         Action::new("review.mark-reviewed", MarkReviewed)
             .heading(Heading::Requests)
-            .words("Mark the file reviewed, go to the next")
+            .words("Mark the file viewed, go to the next")
             .icon("check")
             .order(at(59) + 6)
             .key("v", NOT_TYPING),
@@ -820,13 +820,13 @@ pub(super) fn own() -> Vec<Action> {
             .order(at(45)),
         Action::new("review.all-reviewed", ToggleAllReviewed)
             .heading(Heading::Requests)
-            .words("Mark all files reviewed, or unmark all")
+            .words("Mark all files viewed, or unmark all")
             .icon("list-checks")
             .order(at(46))
             .key("alt-shift-v", NOT_TYPING),
         Action::new("requests.next", NextRequest)
             .heading(Heading::Move)
-            .words("Next merge request not reviewed yet")
+            .words("Next merge request not viewed yet")
             .icon("down")
             .here("Next merge request")
             .order(at(47))

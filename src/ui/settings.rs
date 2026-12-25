@@ -1725,7 +1725,7 @@ impl Workspace {
                     .items_center()
                     .gap(px(4.))
                     .text_size(px(11.))
-                    .text_color(theme::warning())
+                    .text_color(theme::attention_text())
                     .child(
                         icons::icon("triangle-alert")
                             .size(px(13.))

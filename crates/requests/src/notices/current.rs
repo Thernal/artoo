@@ -24,7 +24,9 @@ pub struct Current {
     /// The keys that just landed, and when.
     landed: Option<(HashSet<String>, Instant)>,
     /// When what is listed was read.
-    read_at: Option<i64>,
+    pub(crate) read_at: Option<i64>,
+    /// Why the last read failed, while it has.
+    pub(crate) why: String,
     /// What is listed is the copy the last run kept.
     from_disk: bool,
     /// The read of everything, and the one of the to-dos alone, under way.
@@ -74,14 +76,15 @@ impl Notices {
         self.current.clock.begin(nothing, Instant::now());
     }
 
-    /// That read answered, `ok` or not. A to-do read alone does not date the list: only a read of everything does.
-    pub(super) fn reading_ends(&mut self, all: bool, ok: bool) {
+    /// That read answered, or `failed` with an error. A to-do read alone does not date the list: only a read of everything does.
+    pub(super) fn reading_ends(&mut self, all: bool, failed: Option<String>) {
         match all {
             true => self.current.reading_all = false,
             false => self.current.reading_todos = false,
         }
-        self.failed = !ok;
-        if ok && all {
+        self.failed = failed.is_some();
+        self.current.why = failed.unwrap_or_default();
+        if !self.failed && all {
             self.current.read_at = Some(format::now());
             self.current.from_disk = false;
         }
@@ -254,10 +257,14 @@ impl Notices {
                     self.show_list(list);
                 }
             }
-            "error" => self.failed = true,
+            "error" => {
+                self.failed = true;
+                self.current.why = "Can't reach gitlab.example.com — is the VPN on?".to_owned();
+            }
             "failed" => {
                 self.list.clear();
                 self.failed = true;
+                self.current.why = "Can't reach gitlab.example.com — is the VPN on?".to_owned();
                 self.loaded = false;
                 self.current.read_at = None;
             }

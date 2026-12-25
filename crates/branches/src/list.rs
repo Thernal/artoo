@@ -575,7 +575,7 @@ fn branch_row(
                                     .size(px(11.))
                                     .text_color(theme::added()),
                             )
-                            .child("reviewed")
+                            .child("viewed")
                     }))
                     .children(fact.filter(|_| room.second()).map(|f| {
                         format::time_cell(f.time)

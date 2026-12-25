@@ -34,6 +34,8 @@ pub struct PageFresh {
     pub(crate) kept: bool,
     /// The last read failed; whether the host refused the token.
     pub(crate) failed: Option<bool>,
+    /// That read's error, for the band over the page.
+    pub(crate) error: String,
     /// The notes by others that came in under the page shown and were not gone to yet.
     pub(crate) new_notes: Vec<u64>,
     /// Who merged it elsewhere while its page was open.
@@ -209,11 +211,22 @@ impl Requests {
         self.page.fresh.end(Instant::now());
     }
 
-    /// A read of the page failed: what shows stays, the slot says it.
+    /// A read of the page failed: what shows stays, the band over it says it.
     pub(crate) fn page_failed(&mut self, error: &str) {
         self.page.reading = false;
         self.page.failed = Some(error.contains("token"));
+        self.page.error = error.to_owned();
         self.page.fresh.end(Instant::now());
+    }
+
+    /// The page is kept while its host does not answer: the error its band says.
+    pub(crate) fn page_offline(&self) -> Option<&str> {
+        matches!(self.page_slot(), Slot::CantReach(_)).then_some(self.page.error.as_str())
+    }
+
+    /// When what the page shows was read.
+    pub(crate) fn page_read_at(&self) -> Option<i64> {
+        self.page.read_at
     }
 
     /// What the page's slot says.
@@ -372,7 +385,10 @@ impl Requests {
                 self.merge = None;
                 self.page.merged_by = Some("Ember Lind".into());
             }
-            "error" => self.page.failed = Some(false),
+            "error" => {
+                self.page.failed = Some(false);
+                self.page.error = "Can't reach gitlab.example.com — is the VPN on?".to_owned();
+            }
             // `loaded`, and anything else.
             _ => {}
         }

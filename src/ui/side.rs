@@ -29,6 +29,7 @@ impl Workspace {
                     this.pick(Selection::Commit(ix), cx)
                 }
                 Act::CommitMenu { ix, at } => this.commit_context(ix, at, cx),
+                Act::ReviewPicked => this.open_commit_pick(cx),
                 Act::CommitsOrder { at } => this.commits_order_menu(at, cx),
                 Act::ShowCommit(id) => this.go_to(crate::links::Target::Commit(id.to_string()), cx),
                 Act::PickCompare { ix, span } => {

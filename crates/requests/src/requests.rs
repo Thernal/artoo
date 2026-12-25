@@ -410,6 +410,41 @@ struct Handle(
 );
 
 impl Handle {
+    /// The Inbox's row `row`: its key, and what it is about in a few words.
+    fn row_said(
+        &self,
+        row: InboxRow,
+        answers: artoo_requests_api::Answers,
+        cx: &App,
+    ) -> Option<(String, String)> {
+        let notices = self.notices()?;
+        Some(match row {
+            InboxRow::Notice(ix) => {
+                let n = notices.read(cx).list.get(ix)?;
+                (
+                    n.key.clone(),
+                    format!(
+                        "{} {}",
+                        artoo_ui_kit::words::number(n.iid),
+                        artoo_core::emoji::shown(&n.title)
+                    ),
+                )
+            }
+            InboxRow::Agent(id) => {
+                let a = answers.iter().find(|a| a.id == id)?;
+                (
+                    a.key.clone(),
+                    a.text.lines().next().unwrap_or_default().to_owned(),
+                )
+            }
+            InboxRow::Part(id) => {
+                let r = (self.shown(cx).into_iter())
+                    .find(|r| artoo_shell_api::notices::row_id(&r.key) == id)?;
+                (r.key, r.about)
+            }
+        })
+    }
+
     /// Runs `f` on the requests with their host, when they have one.
     fn with_host(
         &self,
@@ -787,12 +822,13 @@ impl artoo_requests_api::Requests for Handle {
             return None;
         }
         // Current, it says nothing here: the title bar says when it was fetched (Design's list head has none), as
-        // the Inbox's; its host away, the title bar says how old it is.
+        // the Inbox's; its host away, the band under it does, or the empty list's middle (`reach`).
         if matches!(
             rq.slot(),
             artoo_ui_kit::fresh::Slot::Updated(_)
                 | artoo_ui_kit::fresh::Slot::Kept(_)
-                | artoo_ui_kit::fresh::Slot::AsOf(_)
+                | artoo_ui_kit::fresh::Slot::CantReach(_)
+                | artoo_ui_kit::fresh::Slot::CantRead
         ) {
             return None;
         }
@@ -829,8 +865,13 @@ impl artoo_requests_api::Requests for Handle {
         let rq = requests.read(cx);
         rq.current?;
         // Current, it says nothing the window's Fetched does not: Design's bar has no slot (round 86). Reading, kept
-        // from disk, out of reach or holding new notes, it stays.
-        if matches!(rq.page_slot(), artoo_ui_kit::fresh::Slot::Updated(_)) {
+        // from disk or holding new notes, it stays; out of reach, the band under the bar says it (`reach`).
+        if matches!(
+            rq.page_slot(),
+            artoo_ui_kit::fresh::Slot::Updated(_)
+                | artoo_ui_kit::fresh::Slot::CantReach(_)
+                | artoo_ui_kit::fresh::Slot::CantRead
+        ) {
             return None;
         }
         let this = self.0.clone();
@@ -880,9 +921,13 @@ impl artoo_requests_api::Requests for Handle {
         let waiting = n.waiting_new().filter(|n| n.listed(cx)).count();
         let slot = n.slot(waiting, rq.error.is_some(), rq.refused);
         // Current, it says nothing here: the title bar says when it was fetched (Design round 73 A1's head has none).
+        // Its host away, the band under it says so, or the empty list's middle (`reach`).
         if matches!(
             slot,
-            artoo_ui_kit::fresh::Slot::Updated(_) | artoo_ui_kit::fresh::Slot::Kept(_)
+            artoo_ui_kit::fresh::Slot::Updated(_)
+                | artoo_ui_kit::fresh::Slot::Kept(_)
+                | artoo_ui_kit::fresh::Slot::CantReach(_)
+                | artoo_ui_kit::fresh::Slot::CantRead
         ) {
             return None;
         }
@@ -1399,31 +1444,7 @@ impl artoo_requests_api::Requests for Handle {
         cx: &mut App,
     ) -> Option<artoo_requests_api::Dismissed> {
         let notices = self.notices()?;
-        let (key, about) = match row {
-            InboxRow::Notice(ix) => {
-                let n = notices.read(cx).list.get(ix)?;
-                (
-                    n.key.clone(),
-                    format!(
-                        "{} {}",
-                        artoo_ui_kit::words::number(n.iid),
-                        artoo_core::emoji::shown(&n.title)
-                    ),
-                )
-            }
-            InboxRow::Agent(id) => {
-                let a = answers.iter().find(|a| a.id == id)?;
-                (
-                    a.key.clone(),
-                    a.text.lines().next().unwrap_or_default().to_owned(),
-                )
-            }
-            InboxRow::Part(id) => {
-                let r = (self.shown(cx).into_iter())
-                    .find(|r| artoo_shell_api::notices::row_id(&r.key) == id)?;
-                (r.key, r.about)
-            }
-        };
+        let (key, about) = self.row_said(row, answers, cx)?;
         notices.update(cx, |n, cx| {
             n.mark_unread(&key);
             cx.notify();
@@ -1433,6 +1454,21 @@ impl artoo_requests_api::Requests for Handle {
             about,
             undo: Rc::new(move |cx| crate::snoozed::wake(&key, cx)),
         })
+    }
+
+    fn read_rows(&self, rows: &[InboxRow], answers: artoo_requests_api::Answers, cx: &mut App) {
+        let keys: Vec<String> = (rows.iter())
+            .filter_map(|&row| self.row_said(row, answers, cx))
+            .map(|(key, _)| key)
+            .collect();
+        if let Some(notices) = self.notices() {
+            notices.update(cx, |n, cx| {
+                for key in keys {
+                    n.mark_read(key);
+                }
+                cx.notify();
+            });
+        }
     }
 
     fn snooze_choices(&self) -> Vec<(&'static str, i64)> {

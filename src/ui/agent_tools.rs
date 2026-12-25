@@ -95,7 +95,7 @@ const TOOLS: &[(&str, &str, &str, Run)] = &[
     ),
     (
         "artoo.commands",
-        "The commands Artoo's ⌘K offers, each with its id and words: what artoo_run_command runs. Those that send, approve, merge, resolve or mark reviewed are the reviewer's and are not listed.",
+        "The commands Artoo's ⌘K offers, each with its id and words: what artoo_run_command runs. Those that send, approve, merge, resolve or mark viewed are the reviewer's and are not listed.",
         COMMANDS,
         Run::Tab(commands),
     ),

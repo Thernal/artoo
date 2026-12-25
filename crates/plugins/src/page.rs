@@ -2461,7 +2461,7 @@ impl Page {
                     "Loaded",
                     div()
                         .text_color(if bad {
-                            theme::warning()
+                            theme::attention_text()
                         } else {
                             theme::muted()
                         })
@@ -2504,9 +2504,12 @@ impl Page {
             Some(State::Refused(why))
                 if item.plugin.as_ref().is_some_and(|p| p.stamp.is_none()) =>
             {
-                (why.clone(), theme::warning())
+                (why.clone(), theme::attention_text())
             }
-            Some(State::Refused(_)) => ("Built for another Artoo".to_owned(), theme::warning()),
+            Some(State::Refused(_)) => (
+                "Built for another Artoo".to_owned(),
+                theme::attention_text(),
+            ),
             Some(_) => ("✓ Stamp matches".to_owned(), theme::added()),
             None => ("Loads when Artoo restarts".to_owned(), theme::muted()),
         };

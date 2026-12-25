@@ -89,9 +89,9 @@ pub fn render_done_card(look: DoneLook, on: OnDone) -> AnyElement {
                         .text_color(theme::added())
                         .child(match current {
                             Some(iid) => {
-                                format!("All {} of !{iid} reviewed ✓", plural(look.files, "file"))
+                                format!("All {} of !{iid} viewed ✓", plural(look.files, "file"))
                             }
-                            None => format!("All {} reviewed ✓", plural(look.files, "file")),
+                            None => format!("All {} viewed ✓", plural(look.files, "file")),
                         }),
                 )
                 .child(
@@ -122,9 +122,9 @@ pub fn render_done_card(look: DoneLook, on: OnDone) -> AnyElement {
             div()
                 .text_color(theme::muted())
                 .child(if current.is_some() {
-                    "Nothing left to review: every other merge request is reviewed too."
+                    "Nothing left to review: every other merge request is viewed too."
                 } else {
-                    "Nothing left to review: every other branch is reviewed too."
+                    "Nothing left to review: every other branch is viewed too."
                 })
         }))
         .into_any_element()

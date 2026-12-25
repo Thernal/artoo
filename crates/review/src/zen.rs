@@ -89,7 +89,7 @@ impl Review {
                     .flex_none()
                     .text_size(px(12.))
                     .text_color(theme::muted())
-                    .child(format!("{done} / {total} reviewed"))
+                    .child(format!("{done} / {total} viewed"))
             }))
             .into_any_element()
     }

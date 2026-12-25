@@ -31,6 +31,9 @@ const ID: &str = "report";
 /// The preview's fold, as its motion knows it.
 const PREVIEW: &str = "report-preview";
 
+/// The title's own mistake, said right under it.
+const NO_TITLE: &str = "A report needs a title";
+
 /// How often an agent's draft is looked for (the agents' beat).
 const BEAT: Duration = Duration::from_secs(2);
 
@@ -414,7 +417,7 @@ impl Report {
     fn send(&mut self, cx: &mut Context<Self>) {
         let title = self.title(cx);
         if title.is_empty() {
-            self.say(Some(Err("Give it a title.".to_owned())));
+            self.say(Some(Err(NO_TITLE.to_owned())));
             self.focus = Focus::Title;
             return cx.notify();
         }
@@ -1242,6 +1245,7 @@ impl Render for Report {
                     .into_any_element(),
             );
         } else {
+            let untitled = matches!(&self.said, Some(Err(e)) if e == NO_TITLE);
             if let Some(by) = &self.draft.by {
                 body.push(
                     note(
@@ -1275,6 +1279,8 @@ impl Render for Report {
                         "In a few words",
                         false,
                     ))
+                    // Its mistake right under it (Design round 95).
+                    .children(untitled.then(|| artoo_ui_kit::components::mistake(NO_TITLE)))
                     .into_any_element(),
             );
             body.push(
@@ -1303,7 +1309,7 @@ impl Render for Report {
                     .into_any_element(),
             );
             body.push(self.preview(cx).into_any_element());
-            if let Some(Err(e)) = &self.said {
+            if let Some(Err(e)) = self.said.as_ref().filter(|_| !untitled) {
                 body.push(
                     div()
                         .text_size(px(12.))

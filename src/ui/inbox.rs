@@ -572,17 +572,39 @@ impl Workspace {
         self.open_menu(Point::new(at.x, at.y + px(18.)), vec![entries], cx);
     }
 
-    /// The row selected snoozed until `until`: the next one selected, a toast to undo it.
+    /// The rows H and the picked ones' buttons act on: those picked, else the one selected.
+    fn inbox_acted(&self, cx: &App) -> Vec<InboxRow> {
+        let picks = self
+            .requests_api()
+            .map(|r| r.inbox_picks(cx).set().to_vec());
+        match picks.filter(|p| !p.is_empty()) {
+            Some(picks) => picks,
+            None => self.inbox_current(cx).into_iter().collect(),
+        }
+    }
+
+    /// The row selected, or every one picked, snoozed until `until`: the next one selected, a toast to undo it.
     fn snooze_current(&mut self, until: i64, cx: &mut Context<Self>) {
-        let Some(row) = self.inbox_current(cx) else {
+        let Some(requests) = self.requests_api() else {
             return;
         };
         let answers = self.agents.inbox_answers(cx);
-        let Some(snoozed) = self
-            .requests_api()
-            .and_then(|r| r.snooze_row(row, &answers, until, cx))
-        else {
+        let mut snoozed: Vec<_> = (self.inbox_acted(cx).into_iter())
+            .filter_map(|row| requests.snooze_row(row, &answers, until, cx))
+            .collect();
+        requests.set_inbox_picks(Default::default(), cx);
+        let Some(one) = snoozed.pop() else {
             return;
+        };
+        let snoozed = match snoozed.len() {
+            0 => one,
+            n => artoo_requests_api::Dismissed {
+                about: format!("{} notifications", n + 1),
+                undo: Rc::new(move |cx| {
+                    (one.undo)(cx);
+                    snoozed.iter().for_each(|s| (s.undo)(cx));
+                }),
+            },
         };
         // The first row left selected, as after Done.
         if let Some(&first) = self.inbox_rows(cx).first() {
@@ -825,6 +847,15 @@ impl Workspace {
             InboxEvent::OnWeb(iid) => self.open_request_or_browser(iid, true, cx),
             InboxEvent::OpenRequest(iid) => self.open_request_or_browser(iid, false, cx),
             InboxEvent::ReadAll => self.read_all_notices(cx),
+            InboxEvent::DonePicked => self.inbox_done(cx),
+            InboxEvent::ReadPicked => {
+                let (rows, answers) = (self.inbox_acted(cx), self.agents.inbox_answers(cx));
+                if let Some(requests) = self.requests_api() {
+                    requests.read_rows(&rows, &answers, cx);
+                }
+                cx.notify();
+            }
+            InboxEvent::Retry => self.reload(cx),
             InboxEvent::Snooze(at) => self.snooze_menu(at, cx),
             InboxEvent::NoteMenu { key, note, at } => {
                 if let Some(ix) = self.requests_api().and_then(|r| r.notice_by_key(&key, cx)) {
@@ -930,6 +961,7 @@ impl artoo_requests_api::InboxHost for InboxHost {
         let look = AnswerLook {
             fresh: look.fresh,
             on: look.on,
+            picked: look.picked,
             wide: look.wide,
         };
         let on = Workspace::answer_on(self.0.clone());

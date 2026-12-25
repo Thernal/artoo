@@ -154,6 +154,8 @@ struct Fits {
 
 /// How many of your last merged requests say who reviews them.
 const LAST: usize = 5;
+/// The title's own mistake, said right under it.
+const NO_TITLE: &str = "A merge request needs a title";
 /// How many likely reviewers stand under the field.
 const LIKELY: usize = 3;
 
@@ -1121,7 +1123,7 @@ impl Requests {
             return None;
         }
         if n.title.trim().is_empty() {
-            n.error = Some("A merge request needs a title.".to_owned());
+            n.error = Some(NO_TITLE.to_owned());
             cx.notify();
             return None;
         }
@@ -1570,7 +1572,8 @@ impl Requests {
                             _ if local => Some(quiet_end("not on origin".to_owned())),
                             Some(0) => Some(quiet_end("clean".to_owned())),
                             Some(files) => Some(
-                                quiet_end(plural(files, "conflict")).text_color(theme::needs_you()),
+                                quiet_end(plural(files, "conflict"))
+                                    .text_color(theme::attention_text()),
                             ),
                             None => None,
                         };
@@ -1751,6 +1754,7 @@ impl Requests {
                     .children(target_list),
             )
             .child(self.render_merge_state(n));
+        let untitled = n.error.as_deref() == Some(NO_TITLE);
         let title = div()
             .id("create-title")
             .cursor_text()
@@ -2365,10 +2369,12 @@ impl Requests {
                             .gap(px(10.))
                             .child(branches)
                             .child(title)
+                            // Its own mistake right under it (Design round 95); the host's stays under the form.
+                            .children(untitled.then(|| components::mistake(NO_TITLE)))
                             .children(note),
                     )
                     .child(editor)
-                    .children(n.error.clone().map(|e| {
+                    .children(n.error.clone().filter(|_| !untitled).map(|e| {
                         div()
                             .text_size(px(tokens::FONT_SIZE_SMALL))
                             .text_color(theme::removed())

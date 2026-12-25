@@ -514,12 +514,12 @@ impl Workspace {
                     .and_then(|m| git2::Oid::from_str(&m.head).ok());
                 match head {
                     Some(h) if self.rv().head_reviewed(h, cx) => {
-                        Some(("all".to_owned(), "Reviewed by you: every file".to_owned()))
+                        Some(("all".to_owned(), "Viewed by you: every file".to_owned()))
                     }
                     Some(h) => self.rv().head_part(h, cx).map(|(done, total)| {
                         (
                             format!("{done}/{total}"),
-                            format!("Reviewed by you: {done} of {total} files"),
+                            format!("Viewed by you: {done} of {total} files"),
                         )
                     }),
                     None => None,

@@ -668,6 +668,12 @@ pub fn list_item(row: Stateful<Div>, picked: bool) -> Stateful<Div> {
     }
 }
 
+/// One of several items picked: in the accent, its edge too (Design round 95).
+pub fn many_picked(row: Stateful<Div>) -> Stateful<Div> {
+    row.bg(theme::tint(theme::T::Accent, 16))
+        .border_color(theme::tint(theme::T::Accent, 60))
+}
+
 /// The room between a list's items (`list_item`).
 pub const LIST_ITEM_GAP: f32 = 6.;
 
@@ -775,6 +781,48 @@ pub fn tooltip_box() -> Div {
         .text_size(px(tokens::FONT_SIZE_SMALL))
         .line_height(px(tokens::LINE_HEIGHT_SMALL))
         .text_color(theme::muted())
+}
+
+/// A field's mistake, right under its field (Design round 95, `.st-ferr`).
+pub fn mistake(text: impl Into<SharedString>) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .text_size(px(tokens::FONT_SIZE_SMALL))
+        .text_color(theme::danger_text())
+        .child(
+            crate::icons::icon("triangle-alert")
+                .flex_none()
+                .size(px(12.))
+                .text_color(theme::danger_text()),
+        )
+        .child(div().min_w_0().child(text.into()))
+}
+
+/// News that needs nothing (a version that arrived, new commits): a quiet band, `icon` and `text` at its start, the
+/// caller's buttons after them; amber stays for what failed or waits (Design round 95, `.st-notice`).
+pub fn news_band(icon: &'static str, text: String) -> Div {
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .px(px(12.))
+        .py(px(6.))
+        .rounded(px(tokens::RADIUS_MD))
+        .border_1()
+        .border_color(theme::island_border())
+        .bg(theme::hover())
+        .text_size(px(tokens::FONT_SIZE_SMALL))
+        .text_color(theme::secondary())
+        .child(
+            crate::icons::icon(icon)
+                .flex_none()
+                .size(px(14.))
+                .text_color(theme::muted()),
+        )
+        .child(div().flex_1().min_w_0().child(text))
 }
 
 /// A card that floats over the page (a toast, rounds 40, 63, 68): the lg corner on the floating surface, its hairline
