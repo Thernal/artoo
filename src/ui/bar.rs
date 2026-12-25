@@ -539,6 +539,7 @@ impl Workspace {
             (BRANCHES, Some(Page::Branch(refname)))
                 if self.branches().is_some_and(|b| b.main_line(refname, cx)) =>
             {
+                out.extend(self.push_action(refname, true, &tab, cx));
                 out.push(
                     BarAction::new(
                         "compare",
@@ -606,7 +607,11 @@ impl Workspace {
                     .branch_list(cx)
                     .iter()
                     .position(|b| &b.refname == refname);
-                match ix.and_then(|ix| self.request_of_branch(ix, cx).map(|m| m.iid)) {
+                let request = ix.and_then(|ix| self.request_of_branch(ix, cx).map(|m| m.iid));
+                // With no request yet Create is the one filled: it pushes too.
+                let fills = request.is_some() || !self.requests_available(cx);
+                out.extend(self.push_action(refname, fills, &tab, cx));
+                match request {
                     // Its request has a page of its own: the way there.
                     Some(iid) => {
                         let label = words::number(iid);
@@ -978,7 +983,24 @@ impl Workspace {
     fn more_of(&self, page: Option<&Page>, cx: &mut Context<Self>) -> Vec<MenuItem> {
         let iid = match page {
             Some(Page::Request(iid)) => iid,
-            Some(Page::File(path) | Page::Folder(path)) => return self.code_more(path),
+            Some(Page::File(path)) => {
+                let mut rows = self.code_more(path);
+                // The commits that changed it (Design round 96, C1).
+                if !self.plain && !std::path::Path::new(path).is_absolute() {
+                    let tab = cx.weak_entity();
+                    rows.push(
+                        MenuItem::new(
+                            "History",
+                            on_tab(&tab, |this, cx| {
+                                this.set_tool(Some(artoo_code_api::HISTORY), cx)
+                            }),
+                        )
+                        .icon("history"),
+                    );
+                }
+                return rows;
+            }
+            Some(Page::Folder(path)) => return self.code_more(path),
             Some(Page::BranchCommit(_, commit) | Page::RequestCommit(_, commit)) => {
                 return self.commit_more(*commit, cx);
             }
@@ -1103,7 +1125,7 @@ fn merge_row(stand: Option<Stand>, tab: &WeakEntity<Workspace>) -> Option<MenuIt
 }
 
 /// A row of `⋯` that runs `act` on the tab.
-fn on_tab(
+pub(super) fn on_tab(
     tab: &WeakEntity<Workspace>,
     act: impl Fn(&mut Workspace, &mut Context<Workspace>) + 'static,
 ) -> impl Fn(&mut Window, &mut App) + 'static {

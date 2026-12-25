@@ -910,6 +910,11 @@ pub trait Requests {
     /// number and title.
     fn of_branch(&self, branch: &BranchRef, cx: &App) -> Option<(u64, String)>;
 
+    /// The merged requests read, by their source branch: its head when it was merged, the request's number.
+    /// `read_merged` (Branches opened): yours and the newest of everyone's are read, at most every few minutes.
+    fn merged_sources(&self, cx: &App) -> Rc<std::collections::HashMap<String, (String, u64)>>;
+    fn read_merged(&self, cx: &mut App);
+
     /// The request open, by its number: the one whose branch is read.
     fn current(&self, cx: &App) -> Option<u64>;
 

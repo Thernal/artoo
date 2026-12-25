@@ -25,6 +25,8 @@ pub struct Facts {
     pub behind: usize,
     /// Its upstream, with how far it is ahead of it and behind it; none when it was never pushed.
     pub upstream: Option<(String, usize, usize)>,
+    /// Its upstream's tip, as last fetched.
+    pub upstream_tip: Option<Oid>,
     /// The files of its Changes, once read.
     pub files: Option<usize>,
 }
@@ -52,9 +54,44 @@ impl Facts {
             ahead,
             behind,
             upstream: repo.tracking(name),
+            upstream_tip: repo.upstream_tip(name),
             files: None,
         }
     }
+}
+
+/// Of `ahead` commits its upstream has not, the branch's own: rebased, it has the main line's newer ones too.
+fn own(f: &Facts, ahead: usize) -> usize {
+    match (&f.base, f.ahead) {
+        (Some(_), own) if own > 0 => ahead.min(own),
+        _ => ahead,
+    }
+}
+
+/// What the branch of `f`, `refname`, has not pushed: beside its upstream, or, never pushed, its own commits.
+pub fn unpushed(f: &Facts, refname: &str, main: bool) -> Option<artoo_branches_api::Unpushed> {
+    let name = refname.strip_prefix("refs/heads/")?;
+    if f.refname != refname {
+        return None;
+    }
+    let (remote, commits, over) = match &f.upstream {
+        Some((up, ahead, behind)) => (
+            up.split('/').next().unwrap_or("origin").to_owned(),
+            own(f, *ahead),
+            f.upstream_tip
+                .filter(|_| *behind > 0)
+                .map(|tip| (*behind, tip)),
+        ),
+        None => ("origin".to_owned(), f.ahead, None),
+    };
+    // The main line is never pushed over: what came to it is taken in first.
+    (commits > 0 && !(main && over.is_some())).then(|| artoo_branches_api::Unpushed {
+        name: name.to_owned(),
+        remote,
+        commits,
+        over,
+        main,
+    })
 }
 
 /// A branch's line over its page with tabs (`Slot::Identity`): its request's number the requests' (`Requests`), a
@@ -101,7 +138,7 @@ pub fn inline(f: &Facts) -> Option<Div> {
                         f.behind
                     )),
             )
-            .child(origin_fact(f.upstream.as_ref())),
+            .child(origin_fact(f)),
     )
 }
 
@@ -167,7 +204,7 @@ pub fn branch_line(
                     .child(format!("↓{}", f.behind))
                     .tip(ahead),
             )
-            .child(origin_fact(f.upstream.as_ref()))
+            .child(origin_fact(f))
             .children(checked_out.map(|name| {
                 div()
                     .flex()
@@ -198,7 +235,7 @@ pub fn main_line(h: &History) -> Option<AnyElement> {
     let id = format::short(latest.id);
     Some(
         facts_row()
-            .child(origin_fact(f.upstream.as_ref()))
+            .child(origin_fact(f))
             .child(
                 div()
                     .id("fact-latest")
@@ -222,9 +259,11 @@ pub fn main_line(h: &History) -> Option<AnyElement> {
 }
 
 /// Where a branch is pushed, `upstream` its upstream with how far it is ahead of it and behind it: the cloud and
-/// the remote's name (`origin`), `↑2` after it while commits are not pushed, `↓3` while it is behind; `not pushed`
-/// without one. The sentence is its tooltip.
-fn origin_fact(upstream: Option<&(String, usize, usize)>) -> gpui::Stateful<Div> {
+/// the remote's name, then what is not pushed (`origin · 2 not pushed`, Design round 96, B1), `↓3` while it is behind;
+/// a cloud struck out and `not pushed` without one. The sentence is its tooltip.
+fn origin_fact(f: &Facts) -> gpui::Stateful<Div> {
+    let upstream = f.upstream.as_ref();
+    let mine = upstream.map_or(0, |(_, ahead, _)| own(f, *ahead));
     let (word, tip) = match upstream {
         None => (
             "not pushed".to_owned(),
@@ -235,11 +274,20 @@ fn origin_fact(upstream: Option<&(String, usize, usize)>) -> gpui::Stateful<Div>
             format!("In sync with {up}"),
         ),
         Some((up, ahead, 0)) => (
-            format!("{} ↑{ahead}", up.split('/').next().unwrap_or(up)),
+            format!(
+                "{} · {ahead} not pushed",
+                up.split('/').next().unwrap_or(up)
+            ),
             format!("{} not pushed to {up}", plural(*ahead, "commit")),
         ),
         Some((up, ahead, behind)) => (
-            format!("{} ↑{ahead} ↓{behind}", up.split('/').next().unwrap_or(up)),
+            match ahead {
+                0 => format!("{} ↓{behind}", up.split('/').next().unwrap_or(up)),
+                _ => format!(
+                    "{} · {mine} not pushed · ↓{behind}",
+                    up.split('/').next().unwrap_or(up)
+                ),
+            },
             format!("{ahead} ahead of {up}, {behind} behind"),
         ),
     };
@@ -249,9 +297,13 @@ fn origin_fact(upstream: Option<&(String, usize, usize)>) -> gpui::Stateful<Div>
         .items_center()
         .gap(px(6.))
         .child(
-            icons::icon("cloud")
-                .size(px(14.))
-                .text_color(theme::faint()),
+            icons::icon(if upstream.is_some() {
+                "cloud"
+            } else {
+                "cloud-off"
+            })
+            .size(px(14.))
+            .text_color(theme::faint()),
         )
         .child(div().child(word))
         .tip(tip)

@@ -73,6 +73,34 @@ fn paths(files: &[FileDiff]) -> Vec<&str> {
 }
 
 #[test]
+fn a_branch_a_merge_brought_in_is_merged_and_one_just_made_is_not() {
+    let mut fx = Fixture::new();
+    let a = fx.commit("refs/heads/main", &[], &[("a.txt", "1\n")], "first");
+    let side = fx.commit("refs/heads/side", &[a], &[("b.txt", "1\n")], "side");
+    let open = fx.commit("refs/heads/open", &[a], &[("c.txt", "1\n")], "open");
+    let two = [("a.txt", "1\n"), ("b.txt", "1\n")];
+    let main = fx.commit("refs/heads/main", &[a, side], &two, "merge");
+    // `a` is where a new branch with no commit stands: a step of main's own line.
+    let merged = fx.open().merged_into(main, &[a, side, open, main], 100);
+    assert_eq!(merged.into_iter().collect::<Vec<_>>(), [side]);
+}
+
+#[test]
+fn what_changed_lately_is_said_once_each_and_only_what_is_there() {
+    let mut fx = Fixture::new();
+    let a = fx.commit(
+        "refs/heads/main",
+        &[],
+        &[("a.txt", "1\n"), ("gone.txt", "1\n")],
+        "first",
+    );
+    let b = fx.commit("refs/heads/main", &[a], &[("a.txt", "2\n")], "second");
+    let found = fx.open().changed_lately(b, 5, |p| p != "gone.txt");
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].0, "a.txt");
+}
+
+#[test]
 fn log_lists_newest_first() {
     let mut fx = Fixture::new();
     let a = fx.commit("refs/heads/main", &[], &[("a.txt", "1\n")], "first");

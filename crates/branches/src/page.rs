@@ -122,6 +122,9 @@ pub fn pages(
                     let Some(history) = listed.upgrade() else {
                         return;
                     };
+                    if let Some(requests) = services.get::<Rc<dyn Requests>>() {
+                        requests.read_merged(cx);
+                    }
                     history.update(cx, |h, cx| {
                         h.roots.picked = h.roots.picked.or(h.first_row());
                         h.read_facts(cx);
@@ -169,6 +172,15 @@ impl RootPage {
         let filter = self.frame.filter(cx);
         let acts = services.get::<Acts>().unwrap_or_else(|| Rc::new(|_, _| {}));
         let naming = self.frame.typing(cx) == Some(crate::roots::NAME_INPUT);
+        // The requests that merged its branches, as the requests know them now.
+        let merged_by = services
+            .get::<Rc<dyn Requests>>()
+            .map(|r| r.merged_sources(cx))
+            .unwrap_or_default();
+        if self.history.read(cx).roots.merged_by != *merged_by {
+            self.history
+                .update(cx, |h, _| h.roots.merged_by = (*merged_by).clone());
+        }
         let h = self.history.read(cx);
         let rows = h.rows(&filter);
         let picked = h

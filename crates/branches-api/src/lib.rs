@@ -236,6 +236,8 @@ pub enum Act {
     PickRow { row: BranchRow, clicks: usize },
     /// A row of Branches opened: the working tree, a draft's form, or the branch.
     OpenRow(BranchRow),
+    /// The merged branches deleted from this Mac, together (Design round 96, B2).
+    DeleteMerged,
     /// Request draft `ix` discarded (#222).
     DeleteDraft(usize),
     /// A branch's request, by its number.
@@ -287,6 +289,20 @@ pub struct TabActs(pub Acts);
 #[derive(Clone, Default)]
 pub struct EditorName(pub std::rc::Rc<std::cell::Cell<Option<&'static str>>>);
 
+/// What a branch has that its remote has not (`Branches::unpushed`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unpushed {
+    pub name: String,
+    /// `origin`.
+    pub remote: String,
+    /// Its commits not pushed; for a branch never pushed, its own.
+    pub commits: usize,
+    /// The branch was rewritten: how many commits the remote has that it has not, and the remote's tip as last fetched.
+    pub over: Option<(usize, git2::Oid)>,
+    /// The main line: pushed on, never pushed over.
+    pub main: bool,
+}
+
 /// How a view asks an `Act`.
 pub type Acts = std::rc::Rc<dyn Fn(Act, &mut App)>;
 
@@ -330,6 +346,12 @@ pub trait Branches {
 
     /// Request draft `ix` of the list's group.
     fn draft(&self, ix: usize, cx: &App) -> Option<artoo_core::request_drafts::Kept>;
+
+    /// What the branch open as `refname` has not pushed yet; none while there is nothing to push, or it is a remote's.
+    fn unpushed(&self, refname: &str, cx: &App) -> Option<Unpushed>;
+
+    /// The merged local branches of the list's group, by name.
+    fn merged(&self, cx: &App) -> Vec<String>;
 
     /// How many commits of the branch open are listed.
     fn commit_count(&self, cx: &App) -> usize;

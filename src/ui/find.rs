@@ -102,6 +102,8 @@ impl Workspace {
             } else if self.rv().done_open(cx) {
                 self.rv().close_done(cx);
                 cx.notify();
+            } else if self.pushing_over.take().is_some() {
+                cx.notify();
             } else if self.label_edit.is_some() {
                 self.close_label(cx);
             } else if self.overlay_open() {

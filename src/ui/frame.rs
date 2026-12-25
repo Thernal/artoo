@@ -987,6 +987,7 @@ impl Render for Workspace {
             .children(self.rv().render_blame_tip(cx))
             .children(self.render_open_ask(cx))
             .children(self.render_label_card(cx))
+            .children(self.render_push_over(cx))
             .children(self.overlay_view())
             .children(self.render_merge_card(cx))
             .children(self.render_shortcuts(cx))

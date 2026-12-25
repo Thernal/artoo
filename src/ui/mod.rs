@@ -1772,6 +1772,8 @@ pub struct Workspace {
     plain: bool,
     /// The file Code opens once the folder being opened is read: About's settings.txt (The Design's 110).
     pending_file: Option<String>,
+    /// The file to pick once a commit's diff is in, and the commit.
+    commit_file: Option<(git2::Oid, String)>,
     /// How many writes of settings.txt this tab has taken (`SETTINGS_WRITES`).
     settings_writes: u64,
     /// The project's main working tree: where its notes for the agents are kept, whatever
@@ -1936,6 +1938,8 @@ pub struct Workspace {
     folds: motion::Folds,
     /// The card naming a project or a chat (`labeling.rs`), and the name being typed.
     label_edit: Option<labeling::LabelEdit>,
+    /// A rewritten branch about to go over its remote's: asked first.
+    pushing_over: Option<artoo_branches_api::Unpushed>,
     label_name: String,
     /// The names given to open pages under a space (`storage::NAMES`), and the page being renamed in its row, its
     /// name typed in `label_name` (`Field::Rename`).
@@ -2083,6 +2087,7 @@ impl Workspace {
             services: services.clone(),
             plain: false,
             pending_file: None,
+            commit_file: None,
             settings_writes: SETTINGS_WRITES.load(std::sync::atomic::Ordering::Relaxed),
             project: None,
             zone: zones::Zone::default(),
@@ -2150,6 +2155,7 @@ impl Workspace {
             heights: Default::default(),
             folds: Default::default(),
             label_edit: None,
+            pushing_over: None,
             label_name: String::new(),
             page_names: storage::load_names(),
             renaming: None,
@@ -2717,6 +2723,7 @@ impl Workspace {
                 if let Some(ix) = *file {
                     self.select_file(ix, cx);
                 }
+                self.pick_commit_file(cx);
                 self.resolve_spot(false, cx);
                 // What changed since the version you read says so on its files (#187); the version is kept for the
                 // switch.

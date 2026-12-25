@@ -15,6 +15,12 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **A host that does not answer is said in one place**: a band over the list, the Inbox or the request, with when it was read
   and Try again; with nothing to show, the middle of the page says what could not be read, why, and Try again.
 - **Several rows picked have buttons**: Done, Snooze and Mark read in the Inbox, Review as one on a branch's commits.
+- **Push a branch from its page**: Push 2 commits in its bar, and Push in the toast after a commit. One you rewrote asks
+  first, and never goes over a commit you have not seen.
+- **Branches already merged have a group of their own**, with one Delete for all of them and Undo.
+- **A file's history in Code**: the commits that changed it, beside it; a click opens the commit at that file.
+- **Code's first page lists what changed here lately** when the project has no README, and Recent says a file's name first.
+- **Naming a new branch is one small form** under the branch, and says in plain words why a name cannot be.
 - **Files are viewed, everywhere.** ⌘K, the menus and the keyboard card said reviewed for the same tick.
 - **A comment that did not go is not lost.** It stays where you wrote it, says it was not sent and why, and has Try
   again, Edit and Delete there; after a restart, too.

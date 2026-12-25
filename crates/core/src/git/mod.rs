@@ -5,6 +5,7 @@
 
 mod diff;
 pub mod fetch;
+pub mod file_log;
 #[cfg(any(test, feature = "sandbox"))]
 pub mod fixture;
 mod versions;
@@ -357,6 +358,27 @@ impl Repo {
         Ok(())
     }
 
+    /// Of `tips`, those a merge brought into the main line at `main`: it reaches them, and they are not steps of its own
+    /// line (a branch made off it with no commit yet is not merged). Its last `most` steps are looked at.
+    pub fn merged_into(&self, main: Oid, tips: &[Oid], most: usize) -> HashSet<Oid> {
+        let mut left: HashSet<Oid> = (tips.iter().copied())
+            .filter(|tip| *tip != main && self.contains(main, *tip))
+            .collect();
+        if left.is_empty() {
+            return left;
+        }
+        let Ok(mut walk) = self.inner.revwalk() else {
+            return HashSet::new();
+        };
+        if walk.push(main).is_err() || walk.simplify_first_parent().is_err() {
+            return HashSet::new();
+        }
+        for id in walk.take(most).flatten() {
+            left.remove(&id);
+        }
+        left
+    }
+
     /// How many commits `tip` reaches, counted up to `most`: a branch's Commits (Design round 72 A1).
     pub fn commit_count(&self, tip: Oid, most: usize) -> Option<usize> {
         let mut walk = self.inner.revwalk().ok()?;
@@ -386,6 +408,44 @@ impl Repo {
             }
         }
         None
+    }
+
+    /// `HEAD`'s commit; none before the first.
+    pub fn head_tip(&self) -> Option<Oid> {
+        self.inner.head().ok()?.target()
+    }
+
+    /// The files the newest commits from `rev` changed, the latest first, each with when: at most `most` of those `has`
+    /// says are still there.
+    pub fn changed_lately(
+        &self,
+        rev: Oid,
+        most: usize,
+        has: impl Fn(&str) -> bool,
+    ) -> Vec<(String, i64)> {
+        const WALK: usize = 60;
+        let mut out: Vec<(String, i64)> = Vec::new();
+        for commit in self.log(rev, 0, WALK, None).unwrap_or_default() {
+            // A merge says again what its branch's commits did.
+            if self
+                .inner
+                .find_commit(commit.id)
+                .is_ok_and(|c| c.parent_count() > 1)
+            {
+                continue;
+            }
+            for (_, paths) in self.changed_paths(&[commit.id]) {
+                for path in paths {
+                    if has(&path) && !out.iter().any(|(p, _)| *p == path) {
+                        out.push((path, commit.time));
+                    }
+                    if out.len() == most {
+                        return out;
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// Every file of `HEAD`'s tree, by path (at most `limit`): search everywhere's Files tab.
@@ -1136,6 +1196,17 @@ impl Repo {
         let (tip, up) = (local.get().target()?, upstream.get().target()?);
         let (ahead, behind) = self.inner.graph_ahead_behind(tip, up).ok()?;
         Some((lossy(upstream.get().shorthand_bytes()), ahead, behind))
+    }
+
+    /// The tip of local branch `name` on its remote, as last fetched; none while what it tracks is another branch (made
+    /// from `origin/main`, it tracks that until it is pushed).
+    pub fn upstream_tip(&self, name: &str) -> Option<Oid> {
+        let local = self.inner.find_branch(name, BranchType::Local).ok()?;
+        let upstream = local.upstream().ok()?;
+        let up = lossy(upstream.get().shorthand_bytes());
+        (up.split_once('/').is_some_and(|(_, n)| n == name))
+            .then(|| upstream.get().target())
+            .flatten()
     }
 
     pub fn stale(&self, name: &str) -> Option<Stale> {

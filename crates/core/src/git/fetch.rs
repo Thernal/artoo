@@ -80,11 +80,23 @@ pub fn fetch_branch(root: &Path, name: &str) -> Result<(), String> {
 /// for a branch the host has not got, or not all of (the owner, 2026-11-26: Create pushes first). No force: a branch
 /// that went another way on the remote is refused, said in git's words. Blocks; run it off the main thread.
 pub fn push_branch(root: &Path, name: &str) -> Result<(), String> {
+    push(root, name, None)
+}
+
+/// Branch `name` pushed over what the remote has, rewritten here (asked first): only while the remote's is still at
+/// `seen`, its tip as last fetched, so a commit that came since is never lost.
+pub fn push_over(root: &Path, name: &str, seen: git2::Oid) -> Result<(), String> {
+    push(root, name, Some(seen))
+}
+
+fn push(root: &Path, name: &str, over: Option<git2::Oid>) -> Result<(), String> {
     let remote = web_remote(root)?;
     let mut child = Command::new("git")
         .arg("-C")
         .arg(root)
-        .args(["push", "--quiet", "--set-upstream", &remote])
+        .args(["push", "--quiet", "--set-upstream"])
+        .args(over.map(|seen| format!("--force-with-lease=refs/heads/{name}:{seen}")))
+        .arg(&remote)
         .arg(format!("refs/heads/{name}:refs/heads/{name}"))
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())
@@ -112,9 +124,14 @@ pub fn push_branch(root: &Path, name: &str) -> Result<(), String> {
     if let Some(mut pipe) = child.stderr.take() {
         let _ = std::io::Read::read_to_string(&mut pipe, &mut stderr);
     }
+    if stderr.contains("stale info") {
+        return Err(format!(
+            "{remote} has commits you have not seen: fetch and look first"
+        ));
+    }
     if stderr.contains("[rejected]") || stderr.contains("non-fast-forward") {
         return Err(format!(
-            "{name} went another way on {remote}: pull or rebase it first, then Create"
+            "{name} went another way on {remote}: pull or rebase it first"
         ));
     }
     Err(explain(&stderr))

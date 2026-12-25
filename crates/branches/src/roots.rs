@@ -25,6 +25,8 @@ pub struct Fact {
     pub tracks: Option<(String, usize, usize)>,
     /// How many commits it holds, for the default branch (Design round 72 A1: "128 · the default branch").
     pub commits: Option<usize>,
+    /// A merge brought it into the main line (`Repo::merged_into`).
+    pub merged: bool,
 }
 
 impl Fact {
@@ -64,6 +66,9 @@ pub struct Roots {
     /// The working tree's files as last read, with the fingerprint they were read at.
     pub tree: Option<(u64, Vec<TreeFile>)>,
     tree_task: Option<Task<()>>,
+    /// The merged requests by their source branch: its head when it was merged, the request's number (a squash leaves
+    /// no trace git sees).
+    pub merged_by: HashMap<String, (String, u64)>,
     /// A new branch being named in the preview (Design round 72 A1, New branch from here).
     pub naming: Option<Naming>,
 }
@@ -100,6 +105,11 @@ impl History {
         if name.is_empty() {
             return false;
         }
+        if let Some(why) = refused(&self.branches, &name) {
+            n.said = Some(why);
+            cx.notify();
+            return false;
+        }
         let made = Repo::open(&root).and_then(|repo| repo.create_branch(&name, tip));
         match made {
             Ok(()) => {
@@ -108,12 +118,41 @@ impl History {
                 self.reload(cx);
                 true
             }
-            Err(e) => {
-                n.said = Some(format!("{e:#}"));
+            Err(_) => {
+                n.said = Some(format!("Git could not make a branch called {name}"));
                 cx.notify();
                 false
             }
         }
+    }
+
+    /// Local branch `ix` is merged and done with: a merge brought it in, or its request was merged with the commit it is
+    /// still at. Never the one checked out, nor the main line.
+    pub fn is_merged(&self, ix: usize) -> bool {
+        let Some(b) = (self.branches.get(ix)).filter(|b| b.kind == RefKind::Local && !b.is_head)
+        else {
+            return false;
+        };
+        let fact = self.roots.facts.get(&b.refname);
+        if fact.is_some_and(|f| f.commits.is_some()) {
+            return false;
+        }
+        fact.is_some_and(|f| f.merged) || self.merged_by(ix).is_some()
+    }
+
+    /// The request that merged local branch `ix` as it is.
+    pub fn merged_by(&self, ix: usize) -> Option<u64> {
+        let b = self.branches.get(ix)?;
+        let (head, iid) = self.roots.merged_by.get(&b.name)?;
+        (*head == b.tip.to_string()).then_some(*iid)
+    }
+
+    /// The local branches still going, and those merged: the list's two groups, in the branches' order.
+    pub fn local_groups(&self) -> (Vec<usize>, Vec<usize>) {
+        (self.branches.iter().enumerate())
+            .filter(|(_, b)| b.kind == RefKind::Local)
+            .map(|(ix, _)| ix)
+            .partition(|ix| !self.is_merged(*ix))
     }
 
     /// The kept drafts of new requests, read from their store (#222).
@@ -146,6 +185,13 @@ impl History {
                     let main_tip = main
                         .as_deref()
                         .and_then(|m| tip(m).or_else(|| tip(&format!("origin/{m}"))));
+                    let locals: Vec<git2::Oid> = (branches.iter())
+                        .filter(|b| b.kind == RefKind::Local)
+                        .map(|b| b.tip)
+                        .collect();
+                    let merged = main_tip
+                        .map(|main| repo.merged_into(main, &locals, 5_000))
+                        .unwrap_or_default();
                     let facts: HashMap<String, Fact> = branches
                         .iter()
                         .filter_map(|b| {
@@ -172,6 +218,7 @@ impl History {
                                 commits: default
                                     .then(|| repo.commit_count(b.tip, 100_000))
                                     .flatten(),
+                                merged: b.kind == RefKind::Local && merged.contains(&b.tip),
                             };
                             Some((b.refname.clone(), fact))
                         })
@@ -235,6 +282,26 @@ impl History {
         }
         cx.notify();
     }
+}
+
+/// Why a new branch cannot be called `name`, in plain words; `None` when it can.
+fn refused(branches: &[BranchRef], name: &str) -> Option<String> {
+    let local = |b: &&BranchRef| b.kind == RefKind::Local;
+    if branches.iter().filter(local).any(|b| b.name == name) {
+        return Some(format!("A branch called {name} exists"));
+    }
+    // Git keeps branches as files: `fix` and `fix/fees` cannot both be.
+    let under = |a: &str, b: &str| a.strip_prefix(b).is_some_and(|rest| rest.starts_with('/'));
+    if let Some(b) =
+        (branches.iter().filter(local)).find(|b| under(&b.name, name) || under(name, &b.name))
+    {
+        return Some(format!("{} exists, so {name} cannot", b.name));
+    }
+    if name.contains(char::is_whitespace) {
+        return Some("A branch's name has no spaces".to_owned());
+    }
+    (!git2::Reference::is_valid_name(&format!("refs/heads/{name}")) || name.starts_with('-'))
+        .then(|| format!("{name} is no name git takes for a branch"))
 }
 
 /// Remote `remote`'s fold in the list: its mark, and the key its height is kept by.
@@ -305,14 +372,12 @@ impl History {
         if open(crate::list::DRAFTS) {
             out.extend((0..self.roots.drafts.len()).map(BranchRow::Draft));
         }
+        let (going, merged) = self.local_groups();
         if open(crate::list::LOCAL) {
-            out.extend(
-                self.branches
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, b)| b.kind == RefKind::Local)
-                    .map(|(ix, _)| BranchRow::Branch(ix)),
-            );
+            out.extend(going.into_iter().map(BranchRow::Branch));
+        }
+        if open(crate::list::MERGED) {
+            out.extend(merged.into_iter().map(BranchRow::Branch));
         }
         out
     }

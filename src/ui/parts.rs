@@ -500,7 +500,9 @@ impl Workspace {
 
     /// The parts' tool windows, in the order the features were installed.
     pub(super) fn part_tools(&self) -> impl Iterator<Item = &artoo_shell_api::Tool> {
-        self.parts.iter().filter_map(|p| p.tool.as_ref())
+        self.parts
+            .iter()
+            .flat_map(|p| p.tool.iter().chain(&p.tools))
     }
 
     pub(super) fn part_tool(&self, id: &str) -> Option<&artoo_shell_api::Tool> {

@@ -286,6 +286,22 @@ impl artoo_branches_api::Branches for Handle {
         self.0.upgrade().is_some_and(|h| h.read(cx).main_changes)
     }
 
+    fn unpushed(&self, refname: &str, cx: &gpui::App) -> Option<artoo_branches_api::Unpushed> {
+        let h = self.0.upgrade()?;
+        let h = h.read(cx);
+        crate::facts::unpushed(h.page.as_ref()?, refname, h.main_line(refname))
+    }
+
+    fn merged(&self, cx: &gpui::App) -> Vec<String> {
+        let Some(h) = self.0.upgrade() else {
+            return Vec::new();
+        };
+        let h = h.read(cx);
+        (h.local_groups().1.into_iter())
+            .map(|ix| h.branches[ix].name.clone())
+            .collect()
+    }
+
     fn facts(&self, cx: &gpui::App) -> Option<gpui::AnyElement> {
         let h = self.0.upgrade()?;
         let h = h.read(cx);

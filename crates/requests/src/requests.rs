@@ -159,6 +159,9 @@ pub struct Requests {
     pub from: u64,
     /// The changes sent to the host and not yet read back, on any request (#139).
     pub waiting: crate::waiting::Waiting,
+    /// The merged requests by their source branch (`read_merged`), and when they were read for which project.
+    pub merged_sources: Rc<std::collections::HashMap<String, (String, u64)>>,
+    pub merged_read: Option<(String, i64)>,
     /// The project whose comments that did not go were read from disk.
     pub unsent_of: Option<String>,
     pub reload_task: Option<Task<()>>,
@@ -559,6 +562,16 @@ impl artoo_requests_api::Requests for Handle {
         let requests = self.0.upgrade()?;
         let m = requests.read(cx).of_branch(branch)?;
         Some((m.iid, m.title.clone()))
+    }
+
+    fn merged_sources(&self, cx: &App) -> Rc<std::collections::HashMap<String, (String, u64)>> {
+        (self.0.upgrade())
+            .map(|rq| rq.read(cx).merged_sources.clone())
+            .unwrap_or_default()
+    }
+
+    fn read_merged(&self, cx: &mut App) {
+        self.with_host(cx, |rq, host, cx| rq.read_merged(host, cx));
     }
 
     fn current(&self, cx: &App) -> Option<u64> {

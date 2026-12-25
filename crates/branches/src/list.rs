@@ -95,6 +95,7 @@ pub enum Item {
 pub const TREE: &str = "@working-tree";
 pub const DRAFTS: &str = "@drafts";
 pub const LOCAL: &str = "@local";
+pub const MERGED: &str = "@merged";
 
 /// The list's lines, `rows` in the order it shows them: under a filter the matching branches, else the working
 /// tree, the local branches and each remote under its name. Built from the data, not drawn: a remote's branches
@@ -160,18 +161,16 @@ pub fn items(h: &History, rows: &[BranchRow], filter: &str) -> Vec<Item> {
     {
         list.extend((0..h.roots.drafts.len()).map(|ix| row(BranchRow::Draft(ix), false)));
     }
-    let local = h.branches.iter().filter(|b| b.kind == RefKind::Local);
-    if group(&mut list, LOCAL, "Local", Some(local.clone().count())) {
-        list.extend(
-            h.branches
-                .iter()
-                .enumerate()
-                .filter(|(_, b)| b.kind == RefKind::Local)
-                .map(|(ix, _)| row(BranchRow::Branch(ix), false)),
-        );
-        if let (Some(only), 1) = (local.clone().next(), local.count()) {
-            list.push(Item::OnlyOne(only.name.clone()));
+    let (going, merged) = h.local_groups();
+    if group(&mut list, LOCAL, "Local", Some(going.len())) {
+        list.extend((going.iter()).map(|ix| row(BranchRow::Branch(*ix), false)));
+        if let ([only], []) = (&going[..], &merged[..]) {
+            list.push(Item::OnlyOne(h.branches[*only].name.clone()));
         }
+    }
+    // Those a merge or a merged request is done with, deleted together (Design round 96, B2).
+    if !merged.is_empty() && group(&mut list, MERGED, "Merged", Some(merged.len())) {
+        list.extend((merged.into_iter()).map(|ix| row(BranchRow::Branch(ix), false)));
     }
     list.push(Item::Tail);
     list
@@ -203,13 +202,35 @@ pub fn draw(h: &History, item: &Item, look: &ListLook, acts: &Acts) -> AnyElemen
             open,
         } => {
             let (key, acts) = (*key, acts.clone());
+            let delete = (key == MERGED).then(|| {
+                let acts = acts.clone();
+                components::button(
+                    "branches-delete-merged",
+                    components::Kind::Outlined,
+                    components::Size::Bar,
+                )
+                .child(
+                    icons::icon("trash")
+                        .flex_none()
+                        .size(px(14.))
+                        .text_color(theme::danger_text()),
+                )
+                .child(format!("Delete {}", count.unwrap_or_default()))
+                .tip("Delete them from this Mac")
+                .on_click(move |_: &ClickEvent, _, cx| {
+                    cx.stop_propagation();
+                    acts(Act::DeleteMerged, cx)
+                })
+            });
             div()
                 .px(px(components::LIST_SIDE))
-                .child(components::fold_head(
-                    *name,
-                    count.map(|n| n.to_string()),
-                    Some(!*open),
-                ))
+                // Its button stands off the first row under it.
+                .when(delete.is_some(), |s| s.pt(px(6.)).pb(px(8.)))
+                .child(
+                    components::fold_head(*name, count.map(|n| n.to_string()), Some(!*open))
+                        .child(div().flex_1())
+                        .children(delete),
+                )
                 .id(SharedString::from(format!("branches-group{key}")))
                 .cursor_pointer()
                 .on_click(move |e: &ClickEvent, _, cx| {
@@ -587,7 +608,22 @@ fn branch_row(
                 // its request's number.
                 let mut parts: Vec<AnyElement> = Vec::new();
                 let mut end: Vec<AnyElement> = Vec::new();
-                let against = fact.and_then(crate::roots::Fact::counted);
+                let merged = h.is_merged(ix);
+                let request = match merged {
+                    true => h.merged_by(ix),
+                    false => beside.request.as_ref().map(|(iid, _)| *iid),
+                };
+                let against = fact
+                    .and_then(crate::roots::Fact::counted)
+                    .filter(|_| !merged);
+                if merged {
+                    let into = fact.and_then(|f| f.against.as_ref()).map(|a| a.0.as_str());
+                    parts.push(
+                        div()
+                            .child(format!("Merged into {}", into.unwrap_or("the main line")))
+                            .into_any_element(),
+                    );
+                }
                 match against {
                     // The branch alone here and its upstream's (Design round 89, A2), or another one no commit apart.
                     Some((up, 0, 0)) if !b.is_head || alone => {
@@ -603,7 +639,7 @@ fn branch_row(
                             .into_any_element(),
                     );
                 }
-                if let Some((iid, _)) = beside.request.filter(|_| room.second()) {
+                if let Some(iid) = request.filter(|_| room.second()) {
                     let (acts, menu) = (acts.clone(), acts.clone());
                     end.push(
                         div()
@@ -630,7 +666,7 @@ fn branch_row(
                             .cursor_pointer()
                             .hover(|s| s.underline())
                             .child(
-                                icons::icon("pull-request")
+                                icons::icon(if merged { "merge" } else { "pull-request" })
                                     .size(px(12.))
                                     .text_color(theme::area(theme::Area::Requests)),
                             )
@@ -1065,9 +1101,17 @@ fn branch_preview(
     // The tip's code, who and when on its first line, then its whole message on the lines under it: a fact that
     // seldom changes, read whole, never cut (the owner, 2026-12-22).
     if let Some(f) = fact {
+        // Its title first, then who, its code and when, the rest of its message under them (Design round 96, A6).
         let message = match f.message.is_empty() {
             true => artoo_core::emoji::shown(&f.summary),
             false => artoo_core::emoji::shown(&f.message),
+        };
+        let (title, body) = message.split_once('\n').unwrap_or((&message, ""));
+        let small = || {
+            div()
+                .flex_none()
+                .text_size(px(12.))
+                .text_color(theme::muted())
         };
         rows.push(fact_row(
             "Last commit",
@@ -1079,37 +1123,36 @@ fn branch_preview(
                 .gap(px(4.))
                 .child(
                     div()
-                        .flex()
-                        .items_center()
-                        .gap(px(8.))
-                        .child(
-                            div()
-                                .flex_none()
-                                .font_family(theme::code_font())
-                                .text_size(px(12.))
-                                .text_color(theme::muted())
-                                .child(format::short(b.tip)),
-                        )
-                        .child(discussion::avatar(&f.author, false, 18.))
-                        .child(
-                            div()
-                                .flex_none()
-                                .text_size(px(12.))
-                                .text_color(theme::faint())
-                                .child(format::short_ago(f.time)),
-                        ),
+                        .min_w_0()
+                        .whitespace_normal()
+                        .line_height(px(20.))
+                        .text_color(theme::text())
+                        .child(title.to_owned()),
                 )
                 .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(discussion::avatar(&f.author, false, 16.))
+                        .child(small().child(f.author.clone()))
+                        .child(
+                            small()
+                                .font_family(theme::code_font())
+                                .child(format::short(b.tip)),
+                        )
+                        .child(small().child(format::short_ago(f.time))),
+                )
+                .children((!body.trim().is_empty()).then(|| {
                     div()
                         .min_w_0()
                         .whitespace_normal()
                         .line_height(px(19.))
+                        .text_color(theme::muted())
                         .children(
-                            message
-                                .lines()
-                                .map(|l| div().min_h(px(19.)).child(l.to_owned())),
-                        ),
-                )
+                            (body.trim().lines()).map(|l| div().min_h(px(19.)).child(l.to_owned())),
+                        )
+                }))
                 .into_any_element(),
         ));
     }
@@ -1174,7 +1217,8 @@ fn branch_preview(
     }
     let name_field = naming.zip(typing).map(|(field, n)| {
         let input = components::field_frame("branch-name", field.active, artoo_ui_kit::height::ROW)
-            .w(px(320.))
+            .flex_1()
+            .min_w_0()
             .child(
                 icons::icon("branch")
                     .flex_none()
@@ -1184,38 +1228,68 @@ fn branch_preview(
             .child(n.area.field_of(
                 &n.text,
                 field.active,
-                &format!("New branch from {}", b.name),
+                "Its name",
                 false,
                 |h: &mut History| h.roots.naming.as_mut().map(|n| &mut n.area),
                 field.this.clone(),
             ));
+        let (make, stop, frame) = (field.this.clone(), field.this.clone(), field.frame.clone());
+        let ready = !n.text.trim().is_empty() && n.said.is_none();
         div()
+            .mt(px(6.))
             .flex()
             .flex_col()
             .gap(px(6.))
             .child(
                 div()
+                    .text_size(px(12.))
+                    .text_color(theme::muted())
+                    .child(format!("New branch from {}", b.name)),
+            )
+            .child(
+                div()
                     .flex()
                     .items_center()
-                    .gap(px(10.))
+                    .gap(px(8.))
                     .child(artoo_shell_api::input_box(
                         input,
                         crate::roots::NAME_INPUT,
                         field.frame,
                     ))
                     .child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(theme::faint())
-                            .child("↵ creates it · esc"),
+                        components::button_with(
+                            "branch-name-create",
+                            components::Kind::Primary,
+                            components::Size::Bar,
+                            None,
+                            "Create",
+                        )
+                        .map(|s| match ready {
+                            true => s.on_click(move |_: &ClickEvent, _, cx| {
+                                make.update(cx, |h, cx| h.create_named(cx)).ok();
+                            }),
+                            false => components::off(s),
+                        }),
+                    )
+                    .child(
+                        components::button_with(
+                            "branch-name-cancel",
+                            components::Kind::Outlined,
+                            components::Size::Bar,
+                            None,
+                            "Cancel",
+                        )
+                        .on_click(move |_: &ClickEvent, _, cx| {
+                            stop.update(cx, |h, cx| {
+                                h.roots.naming = None;
+                                cx.notify();
+                            })
+                            .ok();
+                            frame.leave_keyboard(crate::roots::NAME_INPUT, cx);
+                        }),
                     ),
             )
-            .children(n.said.clone().map(|said| {
-                div()
-                    .text_size(px(12.))
-                    .text_color(theme::removed())
-                    .child(said)
-            }))
+            .children(n.said.clone().map(components::mistake))
     });
     if let Some((iid, _)) = &request {
         let (iid, acts, menu) = (*iid, acts.clone(), acts.clone());

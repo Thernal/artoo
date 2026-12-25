@@ -46,6 +46,7 @@ impl Workspace {
                 Act::BranchMenu { ix, at } => this.branch_context(ix, at, cx),
                 Act::PickRow { row, clicks } => this.pick_branch_row(row, clicks, cx),
                 Act::OpenRow(row) => this.open_branch_row(row, cx),
+                Act::DeleteMerged => this.delete_merged(cx),
                 Act::DeleteDraft(ix) => this.discard_request_draft(ix, cx),
                 Act::ShowRequest(iid) => this.open_request(iid, cx),
                 Act::ShowRequestOnWeb(iid) => this.open_request_or_browser(iid, true, cx),

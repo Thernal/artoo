@@ -15,6 +15,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
+/// Code's History tool window, by its id: the file's ⋯ opens it.
+pub const HISTORY: &str = "history";
+
 /// The Code space, by its id (`artoo_shell_api::spaces`): Code offers it, its pages are in it.
 pub const SPACE: &str = "code";
 
@@ -116,6 +119,8 @@ pub trait Host {
     fn pick_file(&self, path: String, in_diff: bool, cx: &mut App);
     /// Folder `folder` of the tree opened: its rows fade in.
     fn tree_opening(&self, folder: String, cx: &mut App);
+    /// Commit `id`'s diff opened at the file `path` it changed (History's click).
+    fn open_commit_at(&self, id: git2::Oid, path: String, cx: &mut App);
     /// Line `line` of the file read brought into view, among the notes the tab pins on its lines (Outline's click).
     fn reveal_line(&self, line: u32, cx: &mut App);
     /// The repository's search while it is open (⌥⌘F): its view, which Code's side panel draws in the tree's place

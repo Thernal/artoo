@@ -60,6 +60,7 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
             })),
         }),
         tool: None,
+        tools: Vec::new(),
         // Under the window root's General.
         settings: vec![artoo_shell_api::settings::Rows::new(
             artoo_shell_api::settings::ABOUT,

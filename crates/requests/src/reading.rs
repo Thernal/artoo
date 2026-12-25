@@ -283,6 +283,57 @@ impl Requests {
 
     /// The next page of `scope`'s merged or closed requests, unless one is on its way or none
     /// follows.
+    pub fn read_merged(&mut self, host: Arc<dyn Host>, cx: &mut Context<Self>) {
+        const EVERY: i64 = 5 * 60;
+        let Some(project) = self.web.as_ref().map(|w| w.base.clone()) else {
+            return;
+        };
+        let now = artoo_ui_kit::format::now();
+        if (self.merged_read.as_ref()).is_some_and(|(of, at)| *of == project && now - at < EVERY) {
+            return;
+        }
+        if (self.merged_read.as_ref()).is_some_and(|(of, _)| *of != project) {
+            self.merged_sources = Default::default();
+        }
+        self.merged_read = Some((project.clone(), now));
+        let mine = self.login.clone().map(mr::Whose::Author);
+        let read = cx.background_executor().spawn(async move {
+            let page = |whose: &mr::Whose| host.list_past(mr::MrState::Merged, whose, None);
+            // Yours, then everyone's newest: a branch here may be one you read.
+            let mut list = match &mine {
+                Some(mine) => page(mine)?.list,
+                None => Vec::new(),
+            };
+            list.extend(page(&mr::Whose::All)?.list);
+            anyhow::Ok(list)
+        });
+        cx.spawn(async move |this, cx| {
+            let read = read.await;
+            this.update(cx, |rq, cx| {
+                if rq.web.as_ref().map(|w| &w.base) != Some(&project) {
+                    return;
+                }
+                match read {
+                    Ok(list) => {
+                        // Newest first: the last request of a branch is the one that says how it ended.
+                        let mut sources = std::collections::HashMap::new();
+                        for m in list.iter().filter(|m| !m.fork) {
+                            sources
+                                .entry(m.source.clone())
+                                .or_insert((m.head.clone(), m.iid));
+                        }
+                        rq.merged_sources = std::rc::Rc::new(sources);
+                        cx.notify();
+                    }
+                    // Asked again the next time Branches opens.
+                    Err(_) => rq.merged_read = None,
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     pub fn load_past_page(&mut self, scope: Scope, host: Arc<dyn Host>, cx: &mut Context<Self>) {
         self.load_past_of(false, scope, host.clone(), cx);
         // All states reads the closed beside the merged.

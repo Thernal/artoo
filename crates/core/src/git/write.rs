@@ -172,6 +172,60 @@ pub fn unstash(root: &Path, made: &str) -> Result<(), String> {
     .map(drop)
 }
 
+/// A local branch deleted, as `restore_branches` puts it back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Gone {
+    pub name: String,
+    pub tip: String,
+    /// `origin/feature/x`, when it had one.
+    pub upstream: Option<String>,
+}
+
+/// Local branches `names` deleted here, whether git knows them merged or not (a squash is none it sees); the remote's
+/// stay. Those that went, and why the first that did not stayed.
+pub fn delete_branches(root: &Path, names: &[String]) -> (Vec<Gone>, Option<String>) {
+    let mut gone = Vec::new();
+    let mut why = None;
+    for name in names {
+        let full = format!("refs/heads/{name}");
+        let read = |format: &str| {
+            git(
+                root,
+                &["for-each-ref", &format!("--format={format}"), &full],
+                None,
+            )
+            .map(|s| s.trim().to_owned())
+        };
+        let done = read("%(objectname)").and_then(|tip| {
+            let upstream = read("%(upstream:short)").ok().filter(|u| !u.is_empty());
+            git(root, &["branch", "-q", "-D", "--", name], None)?;
+            Ok(Gone {
+                name: name.clone(),
+                tip,
+                upstream,
+            })
+        });
+        match done {
+            Ok(one) => gone.push(one),
+            Err(e) => why = why.or(Some(e)),
+        }
+    }
+    (gone, why)
+}
+
+/// Branches deleted put back where they were, their upstreams too: Delete undone. One made again since stays as it is.
+pub fn restore_branches(root: &Path, gone: &[Gone]) -> Result<(), String> {
+    for b in gone {
+        git(root, &["branch", "-q", "--", &b.name, &b.tip], None)?;
+        if let Some(up) = &b.upstream {
+            // Its remote branch may be gone by now: the branch is back all the same.
+            let to = format!("--set-upstream-to={up}");
+            git(root, &["branch", "-q", &to, "--", &b.name], None).ok();
+        }
+    }
+    Ok(())
+}
+
 /// `git -C root <args>`, `stdin` given it; its output, or why it failed.
 fn git(root: &Path, args: &[&str], stdin: Option<&str>) -> Result<String, String> {
     let mut child = Command::new("git")
@@ -293,6 +347,26 @@ mod tests {
         run(root, &["add", "a.txt"]);
         run(root, &["commit", "-q", "-m", "First"]);
         dir
+    }
+
+    #[test]
+    fn deleted_branches_come_back_where_they_were() {
+        let dir = repo();
+        let root = dir.path();
+        run(root, &["checkout", "-q", "-b", "fix/one"]);
+        std::fs::write(root.join("b.txt"), "b\n").unwrap();
+        run(root, &["add", "b.txt"]);
+        run(root, &["commit", "-q", "-m", "Second"]);
+        let tip = run(root, &["rev-parse", "HEAD"]).trim().to_owned();
+        run(root, &["checkout", "-q", "main"]);
+        // Not merged as git sees it (a squash): it goes all the same; the one checked out stays, said.
+        let (gone, why) = delete_branches(root, &["fix/one".into(), "main".into()]);
+        assert_eq!(gone.len(), 1);
+        assert_eq!(gone[0].tip, tip);
+        assert!(why.is_some());
+        assert!(!run(root, &["branch"]).contains("fix/one"));
+        restore_branches(root, &gone).unwrap();
+        assert_eq!(run(root, &["rev-parse", "fix/one"]).trim(), tip);
     }
 
     fn status(root: &Path) -> String {

@@ -139,7 +139,11 @@ impl Workspace {
         let repo = Repo::open(self.root.as_ref()?).ok()?;
         let id = repo.resolve(sha).ok()?;
         let mut order: Vec<usize> = (0..self.branch_list(cx).len()).collect();
-        order.sort_by_key(|&ix| self.branch_list(cx)[ix].kind != crate::git::RefKind::Local);
+        // The one checked out first: a merged commit is on others too.
+        order.sort_by_key(|&ix| {
+            let b = &self.branch_list(cx)[ix];
+            (!b.is_head, b.kind != crate::git::RefKind::Local)
+        });
         order
             .into_iter()
             .find(|&ix| repo.contains(self.branch_list(cx)[ix].tip, id))

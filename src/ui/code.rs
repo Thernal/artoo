@@ -28,6 +28,22 @@ impl Workspace {
         }
     }
 
+    /// The file asked for in a commit (`artoo_code_api::Host::open_commit_at`), picked once that commit's diff is in.
+    pub(super) fn pick_commit_file(&mut self, cx: &mut Context<Self>) {
+        let Some((id, path)) = &self.commit_file else {
+            return;
+        };
+        let loaded = self.loaded_page(cx).and_then(|r| Page::from_route(&r));
+        if !matches!(loaded, Some(Page::BranchCommit(_, at)) if at == *id) {
+            return;
+        }
+        let at = (self.shown_diff(cx)).and_then(|d| d.files.iter().position(|f| f.path() == path));
+        if let Some(ix) = at {
+            self.commit_file = None;
+            self.select_file(ix, cx);
+        }
+    }
+
     /// Code, as the tab asks it (`artoo_code_api`); none in a build without it.
     pub(super) fn code(&self) -> Option<Rc<dyn artoo_code_api::Code>> {
         self.services.get()
@@ -182,6 +198,15 @@ impl Host for CodeHost {
 
     fn tree_opening(&self, folder: String, cx: &mut App) {
         self.later(cx, move |tab, cx| tab.tree_opening(&folder, cx));
+    }
+
+    fn open_commit_at(&self, id: git2::Oid, path: String, cx: &mut App) {
+        self.later(cx, move |tab, cx| {
+            tab.commit_file = Some((id, path));
+            tab.go_to(crate::links::Target::Commit(id.to_string()), cx);
+            // Its diff may be the one loaded already.
+            tab.pick_commit_file(cx);
+        });
     }
 
     fn reveal_line(&self, line: u32, cx: &mut App) {

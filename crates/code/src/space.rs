@@ -55,6 +55,10 @@ pub struct Code {
     tab_scroll: gpui::ScrollHandle,
     /// The root's README at the revision: its path and text.
     readme: Option<(String, String)>,
+    /// The files changed here lately and when, for the root's page while it has no README.
+    lately: Vec<(String, i64)>,
+    /// How many times the files were read again: a commit made, a file written.
+    reads: u64,
     /// The root's README shown as its source, not rendered (Design round 89, C4).
     readme_source: bool,
     /// The folder page's README (#97): the folder, then its README's path and text, read at
@@ -774,6 +778,7 @@ impl CodeSpace {
         };
         let plain = self.plain;
         self.code.read_at = Some(at);
+        self.code.reads += 1;
         self.code.task = Some(cx.spawn(async move |this, cx| {
             let read = cx
                 .background_executor()
@@ -791,13 +796,26 @@ impl CodeSpace {
                         }?;
                         Some((path, text))
                     });
-                    (files, readme)
+                    const LATELY: usize = 6;
+                    let lately = match (&repo, &readme) {
+                        (_, Some(_)) => Vec::new(),
+                        (Some(repo), None) => {
+                            let here: std::collections::HashSet<&str> =
+                                files.iter().map(String::as_str).collect();
+                            (at.or_else(|| repo.head_tip()))
+                                .map(|rev| repo.changed_lately(rev, LATELY, |p| here.contains(p)))
+                                .unwrap_or_default()
+                        }
+                        (None, None) => written_lately(&root, &files, LATELY),
+                    };
+                    (files, readme, lately)
                 })
                 .await;
             this.update(cx, |this, cx| {
                 if this.code.read_at == Some(at) {
                     this.code.task = None;
                     (this.code.files, this.code.readme) = (Arc::new(read.0), read.1);
+                    this.code.lately = read.2;
                     // The unread folders open stay read, read again.
                     let open: Vec<String> = this.code.open.iter().cloned().collect();
                     for dir in open {
@@ -882,6 +900,23 @@ impl CodeSpace {
             self.code.tabs.push(key.to_owned());
             cx.notify();
         }
+    }
+
+    /// The file on screen whose commits History lists: its repository, its path, the revision it is read at (none, the
+    /// working tree) and how many times the files were read again. None in a plain folder, or for a file outside it.
+    pub(crate) fn history_of(&self) -> Option<(PathBuf, String, Option<Oid>, u64)> {
+        let Some(Page::File(path)) = self.shown.as_ref().filter(|_| !self.plain) else {
+            return None;
+        };
+        if std::path::Path::new(path).is_absolute() {
+            return None;
+        }
+        Some((
+            self.root.clone()?,
+            path.clone(),
+            self.code.at(),
+            self.code.reads,
+        ))
     }
 
     /// The repository's folder.
@@ -1957,75 +1992,113 @@ impl CodeSpace {
             .into_any_element()
     }
 
-    /// Code's folder page when it has no README: Go to a file, and the files opened lately.
+    /// Code's folder page when it has no README (Design round 95, B3): the files changed here lately, in its middle.
     fn render_root(
         &self,
         shown: Option<&Page>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let recent = self.host.recent_files(cx);
+        let mut rows = Vec::new();
+        for (ix, (path, time)) in self.code.lately.iter().enumerate() {
+            let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
+            let open = path.clone();
+            rows.push(
+                artoo_ui_kit::row(("code-lately", ix), false)
+                    .h(px(32.))
+                    .px(px(10.))
+                    .gap(px(8.))
+                    .child(icons::file_icon(path, 14.))
+                    .child(
+                        artoo_ui_kit::hover::name(("code-lately-name", ix), name.to_owned())
+                            .flex_shrink(0.)
+                            .max_w_full()
+                            .text_color(theme::body()),
+                    )
+                    .children(folder_tail(("code-lately-folder", ix), folder, 2))
+                    .child(div().flex_1())
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_size(px(12.))
+                            .text_color(theme::muted())
+                            .child(artoo_ui_kit::format::short_ago(*time)),
+                    )
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.frame
+                            .open(FileRoute { path: open.clone() }.route(), cx)
+                    })),
+            );
+        }
         self.island(shown, cx)
             .flex_1()
             .items_center()
+            .justify_center()
             .bg(theme::editor())
-            .child(
+            .children((!self.code.lately.is_empty()).then(|| {
                 div()
                     .w(px(440.))
-                    .mt(px(72.))
+                    .max_w_full()
                     .flex()
                     .flex_col()
-                    .gap_3()
                     .child(
                         div()
-                            .id("code-go-to-file")
-                            .h(px(artoo_ui_kit::height::FIELD))
-                            .px(px(10.))
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .rounded(px(artoo_ui_kit::ROW_RADIUS))
-                            .border_1()
-                            .border_color(theme::island_border())
-                            .bg(theme::card())
-                            .text_color(theme::faint())
-                            .cursor_pointer()
-                            .hover(|s| s.border_color(theme::border()))
-                            .child(
-                                icons::icon("search")
-                                    .size(px(14.))
-                                    .text_color(theme::faint()),
-                            )
-                            .child(div().flex_1().child("Go to a file"))
-                            .child(keys::caps("⌘P", keys::On::Plain))
-                            .on_click(
-                                cx.listener(|this, _: &ClickEvent, _, cx| this.host.go_to_file(cx)),
-                            ),
+                            .mb(px(8.))
+                            .ml(px(10.))
+                            .text_size(px(12.))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(theme::muted())
+                            .child("Changed here lately"),
                     )
-                    .children((!recent.is_empty()).then(|| {
-                        div()
-                            .mt_2()
-                            .text_size(px(11.))
-                            .text_color(theme::faint())
-                            .child("Opened lately")
-                    }))
-                    .children(recent.into_iter().enumerate().map(|(ix, path)| {
-                        let open = path.clone();
-                        artoo_ui_kit::row(("code-recent", ix), false)
-                            .h(px(28.))
-                            .gap_2()
-                            .child(icons::file_icon(&path, 16.))
-                            .child(artoo_ui_kit::hover::path("path", path).flex_1())
-                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                this.frame
-                                    .open(FileRoute { path: open.clone() }.route(), cx)
-                            }))
-                    })),
-            )
+                    .children(rows)
+            }))
     }
 }
 
-/// Recent under Code's files (Design round 89, C4): the files opened lately, each path cut in its middle and its file
-/// kept; its head folds them. Nothing while none was opened.
+/// A file's folder after its name, quiet: its last `parts`, `…/` for what is before them, whole in its tooltip. None at
+/// the root.
+fn folder_tail(
+    id: (&'static str, usize),
+    folder: &str,
+    parts: usize,
+) -> Option<gpui::Stateful<Div>> {
+    let shown = tail(folder, parts)?;
+    Some(
+        artoo_ui_kit::hover::name_with(id, folder.to_owned(), shown)
+            .flex_shrink(1.)
+            .min_w_0()
+            .text_size(px(12.))
+            .text_color(theme::faint()),
+    )
+}
+
+fn tail(folder: &str, parts: usize) -> Option<String> {
+    if folder.is_empty() {
+        return None;
+    }
+    let all: Vec<&str> = folder.split('/').collect();
+    Some(match all.len() > parts {
+        true => format!("…/{}", all[all.len() - parts..].join("/")),
+        false => folder.to_owned(),
+    })
+}
+
+/// The files of `files` changed last on disk, the latest first: a plain folder's, which has no commits.
+fn written_lately(root: &std::path::Path, files: &[String], most: usize) -> Vec<(String, i64)> {
+    const LOOKED_AT: usize = 5_000;
+    let mut found: Vec<(String, i64)> = (files.iter().take(LOOKED_AT))
+        .filter_map(|path| {
+            let at = std::fs::metadata(root.join(path)).ok()?.modified().ok()?;
+            let at = at.duration_since(std::time::UNIX_EPOCH).ok()?;
+            Some((path.clone(), at.as_secs() as i64))
+        })
+        .collect();
+    found.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    found.truncate(most);
+    found
+}
+
+/// Recent under Code's files (Design rounds 89, C4, and 95, B2): the files opened lately, each by its name, whole, its
+/// folder after it; its head folds them. Nothing while none was opened.
 pub struct RecentFiles {
     host: Rc<dyn Host>,
     frame: Rc<dyn Frame>,
@@ -2066,29 +2139,19 @@ impl Render for RecentFiles {
             }));
         let rows = recent.into_iter().enumerate().map(|(ix, path)| {
             let open = path.clone();
-            // Its folder quiet and small, cut in its middle; its name kept (Design round 89, C4).
-            let (folder, name) = match path.rsplit_once('/') {
-                Some((folder, name)) => (Some(format!("{folder}/")), name.to_owned()),
-                None => (None, path.clone()),
-            };
+            let (folder, name) = path.rsplit_once('/').unwrap_or(("", &path));
             artoo_ui_kit::row(("code-recent-side", ix), false)
                 .h(px(28.))
                 .mx(px(6.))
                 .px(px(6.))
                 .gap(px(6.))
                 .child(icons::file_icon(&path, 14.))
-                .children(folder.map(|folder| {
-                    artoo_ui_kit::hover::name(("code-recent-folder", ix), folder)
-                        .flex_shrink(1.)
-                        .min_w_0()
-                        .text_size(px(11.))
-                        .text_color(theme::faint())
-                }))
                 .child(
-                    artoo_ui_kit::hover::name(("code-recent-name", ix), name)
+                    artoo_ui_kit::hover::name(("code-recent-name", ix), name.to_owned())
                         .flex_shrink(0.)
                         .max_w_full(),
                 )
+                .children(folder_tail(("code-recent-folder", ix), folder, 1))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.frame
                         .open(FileRoute { path: open.clone() }.route(), cx)
@@ -2291,6 +2354,14 @@ mod tests {
         assert_eq!(kept_pins(&text, "me"), ["c.rs"]);
         assert_eq!(kept_pins(&text, "other"), ["x.rs"]);
         assert!(kept_pins(&with_pins(&text, "me", &[]), "me").is_empty());
+    }
+
+    #[test]
+    fn a_folder_after_a_name_keeps_its_last_parts() {
+        assert_eq!(super::tail("", 2), None);
+        assert_eq!(super::tail("docs", 2).as_deref(), Some("docs"));
+        assert_eq!(super::tail("a/b/c/login", 2).as_deref(), Some("…/c/login"));
+        assert_eq!(super::tail("a/login", 1).as_deref(), Some("…/login"));
     }
 
     #[test]

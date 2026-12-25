@@ -1246,6 +1246,8 @@ pub struct Parts {
     pub title: Option<TitleItem>,
     pub overlay: Option<Overlay>,
     pub tool: Option<Tool>,
+    /// More of them, for a part with several (Code: Outline and History).
+    pub tools: Vec<Tool>,
     /// Its rows under sections of Settings, each in its place.
     pub settings: Vec<settings::Rows>,
     /// The feature's actions as this tab runs them.
