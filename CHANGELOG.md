@@ -12,8 +12,9 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **A plugin's row says what it needs.** One button a row: Update, Install of the plugin it lacks ("Install Jira"), Enable
   or Disable; why it is not running stands under its name. Its page lists its dependencies and what needs it, each a click
   away, and Disable asks first when another plugin would stop with it.
-- **Every question comes in the middle of the window**, the rest dimmed: a new version, opening a project, naming one, a
-  plugin that stopped Artoo, the chat to send to, the keyboard card. The card's keys are key caps, and Change keys opens
+- **Every dialog dims the rest of the window.** A plain question or an alert is in its middle; one with more in it (a new
+  version, opening a project, naming one, the chat to send to, the keyboard card) is a little higher, where ⌘K is. The
+  keyboard card's keys are key caps, and Change keys opens
   their settings.
 - **A host that does not answer is said in one place**: a band over the list, the Inbox or the request, with when it was read
   and Try again; with nothing to show, the middle of the page says what could not be read, why, and Try again.

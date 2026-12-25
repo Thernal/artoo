@@ -4,7 +4,7 @@
 use artoo_shell_api::Hook;
 use artoo_shell_api::shortcuts::{Group, Keys, OnPreset, ShortcutsRenderer};
 use artoo_ui_kit::components::{
-    Kind, Size, button_with, dialog_card, dialog_ground, dialog_title, icon_button, keycap_large,
+    Kind, Size, button_with, dialog_card, dialog_title, icon_button, keycap_large, raised_ground,
 };
 use artoo_ui_kit::hover::Hover;
 use artoo_ui_kit::{ROW_RADIUS, keys, px, theme, words};
@@ -66,10 +66,11 @@ fn card(
             }))
     });
     let shut = close.clone();
-    dialog_ground("shortcuts-backdrop")
+    raised_ground("shortcuts-backdrop")
         .on_mouse_down(MouseButton::Left, move |_, _, cx| shut(cx))
         .child(
             dialog_card(760.)
+                .max_h(gpui::relative(1.))
                 .child(
                     div()
                         .flex()

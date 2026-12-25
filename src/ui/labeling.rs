@@ -5,7 +5,7 @@
 
 use super::lists::Field;
 use super::{Workspace, keys, px, theme};
-use artoo_ui_kit::components::{dialog_card, dialog_ground, dialog_title};
+use artoo_ui_kit::components::{dialog_card, dialog_title, raised_ground};
 use gpui::{
     Bounds, ClickEvent, Context, DragMoveEvent, MouseButton, MouseDownEvent, Pixels, div,
     prelude::*,
@@ -208,7 +208,7 @@ impl Workspace {
         };
         let reset_project = edit.hue.is_some() || !self.label_name.is_empty();
         Some(
-            dialog_ground("label-backdrop")
+            raised_ground("label-backdrop")
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _, _, cx| this.close_label(cx)),

@@ -10,7 +10,7 @@ use crate::view::{limited, limits_of};
 use crate::window::{Act, AgentsHost};
 use artoo_core::labels;
 use artoo_shell_api::{Frame, Overlay};
-use artoo_ui_kit::components::{dialog_card, dialog_ground, dialog_title};
+use artoo_ui_kit::components::{dialog_card, dialog_title, raised_ground};
 use artoo_ui_kit::keys::{self, On};
 use artoo_ui_kit::{ROW_RADIUS, hover, icons, px, theme};
 use gpui::{
@@ -320,7 +320,7 @@ impl Render for CardView {
                     this.card.update(cx, |c, cx| c.pick(ix, &frame, cx));
                 }))
         });
-        dialog_ground("agent-pick-backdrop")
+        raised_ground("agent-pick-backdrop")
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {

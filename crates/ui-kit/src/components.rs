@@ -852,8 +852,9 @@ pub fn floating_card() -> Div {
         .shadow(theme::shadow(5))
 }
 
-/// What a dialog that waits for an answer lies on (Design round 95, E2): the whole window, dimmed, the pointer kept from
-/// what is under it, its card in the middle. A press on it closes the dialog: the caller's.
+/// What a plain question or an alert lies on (Design round 95, E2): the whole window, dimmed, the pointer kept from what
+/// is under it, its card in the middle. A press on it closes the dialog: the caller's. A dialog with more in it than a
+/// sentence and its buttons (a form, a list, choices) is on `raised_ground`.
 pub fn dialog_ground(id: impl Into<ElementId>) -> Stateful<Div> {
     div()
         .id(id)
@@ -866,7 +867,13 @@ pub fn dialog_ground(id: impl Into<ElementId>) -> Stateful<Div> {
         .bg(theme::scrim())
 }
 
-/// The card of a dialog, on `dialog_ground`: the xl corner on the floating surface, 16 in, its parts in a column; never
+/// What every other dialog lies on (the owner, 2026-12-25): as `dialog_ground`, its card where ⌘K is, 96 from the top, so
+/// its head stays in place whatever its height.
+pub fn raised_ground(id: impl Into<ElementId>) -> Stateful<Div> {
+    dialog_ground(id).items_start().pt(px(96.)).pb(px(24.))
+}
+
+/// The card of a dialog, on `dialog_ground` or `raised_ground`: the xl corner on the floating surface, 16 in, its parts in a column; never
 /// taller than the window.
 pub fn dialog_card(width: f32) -> Div {
     div()

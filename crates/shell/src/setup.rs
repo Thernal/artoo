@@ -8,7 +8,7 @@
 use artoo_core::storage;
 use artoo_shell_api::setup::{Part, SetUp};
 use artoo_shell_api::{Frame, Parts};
-use artoo_ui_kit::components::{dialog_card, dialog_ground, dialog_title};
+use artoo_ui_kit::components::{dialog_card, dialog_title, raised_ground};
 use artoo_ui_kit::discussion::{Kind, button};
 use artoo_ui_kit::{icons, px, theme};
 use gpui::{
@@ -333,7 +333,7 @@ fn page(
         )
         .on_click(move |_: &ClickEvent, _, cx| go_to(&forward, next, cx))
     };
-    dialog_ground("setup-backdrop")
+    raised_ground("setup-backdrop")
         .child(
             dialog_card(680.)
                 .p_0()

@@ -8,7 +8,7 @@ use super::px;
 use super::{ROW_RADIUS, Workspace, theme};
 use crate::links::Target;
 use crate::storage::OpenIn;
-use artoo_ui_kit::components::{dialog_card, dialog_ground, dialog_title};
+use artoo_ui_kit::components::{dialog_card, dialog_title, raised_ground};
 use gpui::{ClickEvent, Context, FontWeight, KeyDownEvent, MouseButton, div, prelude::*};
 use std::path::PathBuf;
 
@@ -184,7 +184,7 @@ impl Workspace {
         };
         let remember = ask.remember;
         Some(
-            dialog_ground("open-ask-backdrop")
+            raised_ground("open-ask-backdrop")
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _, _, cx| {

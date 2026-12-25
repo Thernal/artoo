@@ -7,7 +7,7 @@
 
 use crate::{CheckForUpdates, Release};
 use artoo_shell_api::{Frame, Overlay, Parts, TitleItem};
-use artoo_ui_kit::components::{dialog_card, dialog_ground, dialog_title};
+use artoo_ui_kit::components::{dialog_card, dialog_title, raised_ground};
 use artoo_ui_kit::motion::{self, Folds, Marks};
 use artoo_ui_kit::room::Heights;
 use artoo_ui_kit::{ROW_RADIUS, components, format, hover, icons, keys, markdown, px, theme};
@@ -380,7 +380,7 @@ impl Render for Card {
             .published
             .map(|t| format!(" · out {}", format::ago(t)))
             .unwrap_or_default();
-        dialog_ground("update-backdrop")
+        raised_ground("update-backdrop")
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| this.hide_here(cx)),
