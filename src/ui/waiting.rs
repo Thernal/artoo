@@ -22,12 +22,36 @@ impl Workspace {
         refused: impl FnOnce(&mut Self, String, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) {
+        self.send_then(iid, change, None, refused, cx)
+    }
+
+    /// `send_change`, and `then` once the host took `change`: never both at once, and not at all when it did not.
+    pub(super) fn send_then(
+        &mut self,
+        iid: u64,
+        change: Change,
+        then: Option<Change>,
+        refused: impl FnOnce(&mut Self, String, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
         let Some(requests) = self.requests_api() else {
             return;
         };
         // Touched: its open row stays (#194).
         self.nav.touched(iid);
-        if requests.send(iid, change, self.answered(iid, refused, cx), cx) {
+        let (this, after) = (cx.weak_entity(), self.answered(iid, refused, cx));
+        let answered: Answered = Box::new(move |result, cx| {
+            let then = then.filter(|_| result.is_ok());
+            after(result, cx);
+            if let Some(then) = then {
+                this.update(cx, |this, cx| {
+                    this.settled(&then, cx);
+                    this.send_change(iid, then, Self::say_refused, cx)
+                })
+                .ok();
+            }
+        });
+        if requests.send(iid, change, answered, cx) {
             self.show_waiting(iid, cx);
             cx.notify();
         }

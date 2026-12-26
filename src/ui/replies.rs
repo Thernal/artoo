@@ -238,6 +238,27 @@ impl Workspace {
 
     /// Writes the reply being composed to the discussion it answers.
     pub(super) fn post_reply(&mut self, ix: usize, cx: &mut Context<Self>) {
+        self.reply_then(ix, None, cx)
+    }
+
+    /// The reply being composed sent, then its discussion resolved, or opened again when it is resolved (#199). One
+    /// after the other: a reply the host does not take leaves the discussion as it was. Nothing written, resolved alone.
+    pub(super) fn reply_and_resolve(&mut self, ix: usize, cx: &mut Context<Self>) {
+        let written = (self.compose.as_ref()).is_some_and(|c| !c.edit.text().trim().is_empty());
+        if !written {
+            return self.toggle_resolved(ix, cx);
+        }
+        let Some(t) = self.request_thread(ix, cx) else {
+            return;
+        };
+        let then = Change::Resolve {
+            thread: t.id.clone(),
+            resolved: !t.resolved,
+        };
+        self.reply_then(ix, Some(then), cx)
+    }
+
+    fn reply_then(&mut self, ix: usize, then: Option<Change>, cx: &mut Context<Self>) {
         if self.compose_waits() {
             return;
         }
@@ -252,7 +273,7 @@ impl Workspace {
         if body.is_empty() || self.is_temp_thread(&id) {
             return;
         }
-        self.submit_compose(iid, Change::Reply { thread: id, body }, cx);
+        self.submit_then(iid, Change::Reply { thread: id, body }, then, cx);
     }
 
     /// Sends what the composer holds, as `change` on request `iid`: the composer closes
@@ -260,6 +281,17 @@ impl Workspace {
     /// and the reason when nothing else is being written and its place still shows; else its text
     /// goes to the clipboard and the error bar says why.
     pub(super) fn submit_compose(&mut self, iid: u64, change: Change, cx: &mut Context<Self>) {
+        self.submit_then(iid, change, None, cx)
+    }
+
+    /// `submit_compose`, and `then` once the host took it.
+    fn submit_then(
+        &mut self,
+        iid: u64,
+        change: Change,
+        then: Option<Change>,
+        cx: &mut Context<Self>,
+    ) {
         if self.web.is_none() {
             return;
         }
@@ -321,6 +353,6 @@ impl Workspace {
             }
             cx.notify();
         };
-        self.send_change(iid, change, refused, cx);
+        self.send_then(iid, change, then, refused, cx);
     }
 }

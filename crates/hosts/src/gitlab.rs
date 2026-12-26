@@ -1006,6 +1006,19 @@ fn graphql(remote: &WebRemote, query: &str, variables: Value) -> Result<Value> {
     Ok(value)
 }
 
+/// What a 403 says: a token that only reads, or, of a change, what GitLab says of it — the token is good, the change is
+/// not let. A read keeps the refused token's words.
+fn forbidden(method: &str, body: &str) -> String {
+    let said = serde_json::from_str::<Value>(body).unwrap_or(Value::Null);
+    if said["error"].as_str() == Some("insufficient_scope") {
+        return format!("{REFUSED}: it may only read");
+    }
+    match method {
+        "GET" => REFUSED.to_owned(),
+        _ => format!("GitLab does not let you do that: {}", message(body)),
+    }
+}
+
 /// What a refused token's call ends with.
 const REFUSED: &str = "GitLab refused the token";
 
@@ -1024,8 +1037,7 @@ fn send(
     let sent = send_with(remote, &token, url, method, form, json);
     match sent {
         Err(e) if e.to_string() == REFUSED && from.contains("CLI") => {
-            crate::connect::drop_cli(&api_host(remote));
-            match self::token(remote).filter(|fresh| *fresh != token) {
+            match crate::connect::cli_again(remote, &token) {
                 Some(fresh) => send_with(remote, &fresh, url, method, form, json),
                 None => Err(e),
             }
@@ -1101,7 +1113,8 @@ fn send_with(
                 Err(e) => Err(e.into()),
             }
         }
-        401 | 403 => bail!(REFUSED),
+        401 => bail!(REFUSED),
+        403 => bail!("{}", forbidden(method, body)),
         404 => bail!("GitLab does not know this project (or the token cannot see it)"),
         400 | 422 => bail!("GitLab would not take that: {}", message(body)),
         405 | 409 => bail!("GitLab refused it: {}", message(body)),
@@ -2357,6 +2370,19 @@ mod tests {
     use super::*;
     use crate::fixture::TEST_FIXTURE;
     use serde_json::json;
+
+    #[test]
+    fn a_change_that_is_not_let_does_not_blame_the_token() {
+        let not_let = r#"{"message":"403 Forbidden"}"#;
+        assert_eq!(forbidden("GET", not_let), REFUSED);
+        let said = forbidden("POST", not_let);
+        assert!(
+            !said.contains("token") && said.contains("403 Forbidden"),
+            "{said}"
+        );
+        let reads = r#"{"error":"insufficient_scope","scope":"api"}"#;
+        assert!(forbidden("PUT", reads).ends_with("it may only read"));
+    }
 
     #[test]
     fn only_reviewers_who_requested_changes_are_named() {

@@ -230,6 +230,7 @@ impl History {
     ) {
         self.message_open = false;
         self.selection = Selection::WorkingTree;
+        self.keep_request(None);
         // The branch checked out, off its main line: its whole work, one list (#209).
         let since = self.checked_out();
         let only_unstaged = only_unstaged && since.is_none();
@@ -241,6 +242,14 @@ impl History {
             keep,
             cx,
         );
+    }
+
+    /// The diff of request `request` comes, or one that is no request's: a request open that it is not of is not
+    /// open any more, so going back to it reads it again, not the comparison left in its place.
+    fn keep_request(&mut self, request: Option<u64>) {
+        if self.open_request.as_ref().map(|r| r.2) != request {
+            self.open_request = None;
+        }
     }
 
     /// What `head` changed against `base`, since their merge base or directly, a request's diff or not.
@@ -256,6 +265,7 @@ impl History {
         review.clear(cx);
         self.message_open = false;
         self.selection = Selection::None;
+        self.keep_request(request);
         let compare = Source::Compare {
             base,
             head,
@@ -281,5 +291,51 @@ impl History {
         self.selection = Selection::None;
         review.open(Source::Commits { newest, oldest }, keep, cx);
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use artoo_core::git::{BranchRef, RefKind};
+    use artoo_core::route::Place;
+    use artoo_requests_api::RequestRoute;
+    use artoo_review_api::diff::Header;
+    use std::sync::Arc;
+
+    #[test]
+    fn a_comparison_over_a_request_open_is_not_taken_for_it() {
+        let id = |n: u8| git2::Oid::from_bytes(&[n; 20]).unwrap();
+        let side = |name: &str, n: u8| (name.to_owned(), id(n));
+        let mut h = History {
+            branches: Arc::new(vec![BranchRef {
+                name: "feature".into(),
+                refname: "refs/heads/feature".into(),
+                kind: RefKind::Local,
+                tip: id(3),
+                time: 0,
+                is_head: false,
+            }]),
+            branch: Some(0),
+            open_request: Some((side("main", 1), side("feature", 3), 7)),
+            ..Default::default()
+        };
+        let request = RequestRoute { number: 7 }.route();
+        // Its own diff, or that diff being read: the request.
+        h.keep_request(Some(7));
+        assert_eq!(h.loaded_route(None, Some(7), None), Some(request.clone()));
+        // Two other branches compared, loaded or still being read: not the request.
+        h.keep_request(None);
+        assert_ne!(h.loaded_route(None, Some(7), None), Some(request.clone()));
+        let other = Header::Compare {
+            base: side("main", 1),
+            head: side("release", 9),
+            since_merge_base: true,
+            start: id(1),
+            commits: 1,
+            request: None,
+            stale: None,
+        };
+        assert_ne!(h.loaded_route(Some(&other), Some(7), None), Some(request));
     }
 }

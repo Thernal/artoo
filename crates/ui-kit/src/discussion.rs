@@ -64,6 +64,9 @@ impl Source {
     }
 }
 
+/// The most a discussion's card is wide, and the box a new one is written in.
+pub const WIDE: f32 = 720.;
+
 /// The card of a discussion: a quiet surface, a rail on its left edge in the source's colour bending with the card's
 /// corners (`Source::rail`).
 pub fn frame(source: Source, selected: bool) -> Div {
@@ -72,7 +75,7 @@ pub fn frame(source: Source, selected: bool) -> Div {
     div()
         .relative()
         .w_full()
-        .max_w(px(720.))
+        .max_w(px(WIDE))
         .flex()
         .flex_col()
         .rounded(px(8.))

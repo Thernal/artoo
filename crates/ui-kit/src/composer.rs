@@ -1237,11 +1237,9 @@ pub enum FootEvent {
     Cancel,
     /// The readers' pill at a point: who can read it (#200).
     Readers(Point<Pixels>),
-    /// Added to the review, pending until it is submitted: a comment on a line, a reply (#200).
+    /// Kept to go later: added to the review, pending until it is submitted (#200); one for the agent, to the drafts.
     AddToReview,
-    /// The agent's ▾ at a point: the chat, Copy (#50 F).
-    More(Point<Pixels>),
-    /// The primary: added for the agent, or posted.
+    /// The primary: sent to the agent's chat, or posted.
     Add,
     /// The primary's own ▾ at S, at a point: what folded into it.
     Folded(Point<Pixels>),
@@ -1262,6 +1260,31 @@ fn waiting_foot(waits: bool, on: OnFoot) -> OnFoot {
             on(event, cx)
         }
     })
+}
+
+/// Add to drafts beside what sends a note to the agent: a quiet icon, its words and key in its hover.
+fn drafts_button(id: &'static str, on: OnFoot) -> AnyElement {
+    crate::components::icon_button(id, "layers", crate::components::Size::Row)
+        .tooltip_show_delay(hover::LONG)
+        .tooltip(|_, cx| {
+            cx.new(|_| {
+                hover::TipTwo(
+                    "Add to drafts  ⇧⌘↵".into(),
+                    "Waits until you send your drafts".into(),
+                )
+            })
+            .into()
+        })
+        .on_click(move |_, _, cx| on(FootEvent::AddToReview, cx))
+        .into_any_element()
+}
+
+/// What Send says of a note for the agent: the chat it goes to, or that it asks which.
+fn send_words(audience: &Audience) -> SharedString {
+    match audience.mark {
+        Some(_) => format!("Send it to {}  ⌘↵", audience.words).into(),
+        None => "Send  ⌘↵\nYou choose the chat next".into(),
+    }
 }
 
 impl FootEvent {
@@ -1359,8 +1382,8 @@ impl Compose {
     }
 
     /// A new comment's foot: what sends it, at a row's height (The Design's `.ctools`). A comment on the request as a
-    /// whole: Comment alone, Esc folds it. A note on a paragraph: Cancel and Add to drafts, its pill's ▾ picking the
-    /// chat. On a line: ✕, and the primary with its ▾ (Add to review; Choose the chat…, Copy as markdown).
+    /// whole: Comment alone, Esc folds it. On a line: ✕, and Comment with its ▾ (Add to review). For the agent, on a line
+    /// or a paragraph (Design round 100, A1 A2): Send to the chat its pill names, Add to drafts a quiet icon beside it.
     pub fn foot(&self, look: FootLook, on: OnFoot) -> Vec<AnyElement> {
         let waits = self.waiting();
         let on = waiting_foot(waits, on);
@@ -1396,26 +1419,33 @@ impl Compose {
                     .into_any_element(),
             ),
         }
+        if agent {
+            tail.push(drafts_button("compose-keep", on.clone()));
+        }
         let add = on.clone();
-        // A comment on a line for the agent is kept as a draft; its own send is on the comment (#220).
-        let primary = if agent { "Add to drafts" } else { "Comment" };
-        let said: SharedString = if waits {
+        let said = if waits {
             "Waits for the upload".into()
         } else if agent {
-            "Keep it as a draft, in the Agents tab's Drafts  ⌘↵\nIts own send is on the comment"
-                .into()
+            send_words(&look.audience)
         } else {
             "Comment  ⌘↵".into()
         };
         let add_button =
             crate::components::button_fill("compose-add", fill, crate::components::Size::Row)
-                .child(primary)
+                .when(agent, |s| {
+                    s.child(
+                        icons::icon("send")
+                            .size(px(13.))
+                            .text_color(theme::on_accent()),
+                    )
+                })
+                .child(if agent { "Send" } else { "Comment" })
                 // An upload going: dimmed, and it says why (#214).
                 .when(waits, |s| s.opacity(0.5).cursor_default())
                 .tooltip_show_delay(hover::LONG)
                 .tooltip(move |_, cx| cx.new(|_| hover::TipOwned(said.clone())).into())
                 .on_click(move |_, _, cx| add(FootEvent::Add, cx));
-        let more = !whole && !paragraph && (agent || look.review);
+        let more = !whole && !paragraph && !agent && look.review;
         tail.push(if !more {
             add_button.into_any_element()
         } else {
@@ -1431,30 +1461,16 @@ impl Compose {
                         crate::components::Size::Row,
                     )
                     .tooltip_show_delay(hover::LONG)
-                    .tooltip(move |_, cx| {
-                        if agent {
-                            cx.new(|_| hover::Tip("Send to another chat… · Copy as markdown"))
-                                .into()
-                        } else {
-                            cx.new(|_| {
-                                hover::TipTwo(
-                                    "Add to review  ⇧⌘↵".into(),
-                                    "It goes with your review when you submit it".into(),
-                                )
-                            })
-                            .into()
-                        }
+                    .tooltip(|_, cx| {
+                        cx.new(|_| {
+                            hover::TipTwo(
+                                "Add to review  ⇧⌘↵".into(),
+                                "It goes with your review when you submit it".into(),
+                            )
+                        })
+                        .into()
                     })
-                    .on_click(move |event, _, cx| {
-                        on(
-                            if agent {
-                                FootEvent::More(event.position())
-                            } else {
-                                FootEvent::Folded(event.position())
-                            },
-                            cx,
-                        )
-                    }),
+                    .on_click(move |event, _, cx| on(FootEvent::Folded(event.position()), cx)),
                 )
                 .into_any_element()
         });
@@ -1522,7 +1538,7 @@ impl Compose {
             );
         }
         // One for the agent can wait with the drafts, as that waits for the review.
-        if matches!(self.target, Target::Answer(_)) {
+        if matches!(self.target, Target::Answer(_) | Target::ThreadNote(_)) {
             let keep = on.clone();
             tail.push(
                 discussion::icon_button(
@@ -1545,14 +1561,14 @@ impl Compose {
         // room it takes is its key's, said in the tooltip.
         let with_more = matches!(self.target, Target::Reply(_)) && !agent;
         let cap = room == Room::L || (room == Room::M && !with_more);
+        let sends = matches!(self.target, Target::ThreadNote(_));
         let reply = discussion::button(
             "reply-send",
-            if matches!(self.target, Target::Answer(_)) {
-                "Reply"
-            } else if agent {
-                "Add to drafts"
-            } else {
-                "Reply"
+            match self.target {
+                Target::ThreadNote(_) => "Send",
+                // A form's own value goes with the form.
+                Target::AnswerValue(_) => "Add to drafts",
+                _ => "Reply",
             },
             cap.then_some("⌘↵"),
             Kind::Primary(tone),
@@ -1565,6 +1581,8 @@ impl Compose {
                 cx.new(|_| {
                     hover::Tip(if waits {
                         "Waits for the upload"
+                    } else if sends {
+                        "Send  ⌘↵"
                     } else {
                         "Reply  ⌘↵"
                     })

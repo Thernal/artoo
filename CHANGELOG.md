@@ -28,6 +28,17 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **Files are viewed, everywhere.** ⌘K, the menus and the keyboard card said reviewed for the same tick.
 - **A comment that did not go is not lost.** It stays where you wrote it, says it was not sent and why, and has Try
   again, Edit and Delete there; after a restart, too.
+- **A note for your agent goes at once**: Send is the button, to the chat its pill names (⌘↵); Add to drafts is the icon beside
+  it (⇧⌘↵), on a line, a paragraph or a discussion.
+- **A new comment on a line is as wide as those beside it**, with no picture of you next to it.
+- **Mermaid diagrams are drawn** wherever Artoo shows Markdown, in the theme's colours: a click opens one over the window, to
+  zoom and copy as an image. A commit that changes one shows it before and now, what is new in green. One that cannot be
+  drawn stays code, with the line at fault and why.
+- **An outdated comment is answered and resolved like any other**: Reply stands on it, on its line or, with the line gone,
+  in the Discussions window, and once resolved it moves from Outdated to Resolved.
+- **Reply and resolve does both**: the reply first, then the resolve, never two at once. A change GitLab does not let you make
+  says so, and no longer that it refused the token.
+- **A merge request shows its own changes after a comparison**: two branches compared over it left theirs in its place.
 - **Why a pipeline failed, without the browser**: a failed job opens the end of its log, the file it names a click away,
   and hands it to your agent.
 - **Conflicts name their files**: a click on Conflicts with main lists them, opens them in your editor or asks your agent.

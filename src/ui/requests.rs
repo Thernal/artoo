@@ -867,6 +867,17 @@ impl Workspace {
         }
     }
 
+    /// Whether discussion `ix` stands on a line of the request's diff, or of the versions compared since it: where its
+    /// reply is written. A general one has none, nor one whose line went since.
+    fn on_a_line(&self, ix: usize, cx: &App) -> bool {
+        let Some(path) = self.request_thread(ix, cx).and_then(|t| t.path) else {
+            return false;
+        };
+        let on = |list: Vec<(usize, bool, u32)>| list.iter().any(|(i, ..)| *i == ix);
+        on((self.requests_api()).map_or_else(Vec::new, |r| r.threads_in(&path, cx)))
+            || on(self.since_thread_in(&path, cx))
+    }
+
     /// Resolves discussion `ix`, or opens it again: it folds, or opens, at once (#139).
     pub(super) fn toggle_resolved(&mut self, ix: usize, cx: &mut Context<Self>) {
         let Some(t) = self.request_thread(ix, cx) else {
@@ -876,10 +887,24 @@ impl Workspace {
             return;
         }
         let (thread, resolved) = (t.id.clone(), !t.resolved);
-        // Shown as its new state shows it.
-        self.mark_motion(&format!("thread-{ix}"), cx);
-        self.toggled_mr.remove(&ix);
-        self.request_action(Change::Resolve { thread, resolved }, cx);
+        let change = Change::Resolve { thread, resolved };
+        self.settled(&change, cx);
+        self.request_action(change, cx);
+    }
+
+    /// A discussion about to be resolved or opened again (`change`) is shown as its new state shows it.
+    pub(super) fn settled(&mut self, change: &Change, cx: &mut Context<Self>) {
+        let Change::Resolve { thread, .. } = change else {
+            return;
+        };
+        if let Some(ix) = self
+            .request_threads(cx)
+            .iter()
+            .position(|t| &t.id == thread)
+        {
+            self.mark_motion(&format!("thread-{ix}"), cx);
+            self.toggled_mr.remove(&ix);
+        }
     }
 
     /// `a`: approves the open request, or takes one's approval back.
@@ -1715,10 +1740,10 @@ impl artoo_requests_api::DiscussionsHost for DiscussionsHost {
         let this = tab.read(cx);
         let compose = this.compose.as_ref()?;
         let which = match compose.target {
-            // A general discussion's reply: no line in the diff holds it (#199).
+            // A general discussion's reply, and one's whose line is gone: no line in the diff holds it (#199).
             // The same as on Overview and in the diff, a note for your agent (⇥) too.
             super::composer::Target::Reply(ix) | super::composer::Target::ThreadNote(ix)
-                if compose.path.is_empty() && this.overview_reply != Some(ix) =>
+                if !this.on_a_line(ix, cx) && this.overview_reply != Some(ix) =>
             {
                 let editor = this.reply_editor(self.0.clone(), cx)?;
                 return Some((Some(ix), editor.into_any_element()));

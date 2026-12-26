@@ -207,9 +207,8 @@ fn send(remote: &WebRemote, url: &str, method: &str, body: Option<&Value>) -> Re
     })?;
     match send_with(&token, url, method, body) {
         Err(e) if e.to_string() == REFUSED && from.contains("CLI") => {
-            crate::connect::drop_cli(&format!("https://{}", host(remote)));
-            match token_source(remote, true).filter(|(fresh, _)| *fresh != token) {
-                Some((fresh, _)) => send_with(&fresh, url, method, body),
+            match crate::connect::cli_again(remote, &token) {
+                Some(fresh) => send_with(&fresh, url, method, body),
                 None => Err(e),
             }
         }

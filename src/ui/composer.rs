@@ -23,6 +23,14 @@ pub(super) use artoo_ui_kit::composer::{
 use artoo_ui_kit::emoji_picker::PickerKey;
 use gpui::{App, Context, KeyDownEvent, WeakEntity, div, prelude::*};
 
+/// Whether what is written at `target` is a note the agent is sent, ⌘↵, or kept with the drafts, ⇧⌘↵.
+fn for_agent(target: Target) -> bool {
+    matches!(
+        target,
+        Target::Agent | Target::Overview(..) | Target::ThreadNote(_)
+    )
+}
+
 impl Workspace {
     /// The lines selected in the file read in Code, first and last (1-based); a selection that
     /// ends at the start of a line does not take that line (#104).
@@ -594,6 +602,14 @@ impl Workspace {
         cx.notify();
     }
 
+    /// ⌘↵ on a note for the agent: sent to the chat its pill names (Design round 100, A1 A2). No chat to take it: it
+    /// waits with the drafts, and the card asks which.
+    fn send_comment(&mut self, cx: &mut Context<Self>) {
+        if let Some(id) = self.add_agent_comment(cx) {
+            self.send_agent(vec![id], cx);
+        }
+    }
+
     /// Typing into the composer: a real text field (caret, selection, ⌥ words, ⌘ lines, undo),
     /// return carries a list on, ⇧↵ a plain new line; ⌘B ⌘I ⌘⇧X ⌘⇧E ⌘⇧K for markdown, ⌘⇧P to
     /// preview it, Tab for who sees it, ⌘↵ to send, ⇧⌘↵ to add it to the review, esc to cancel —
@@ -627,13 +643,18 @@ impl Workspace {
             {
                 return self.save_answer_note(id, true, cx);
             }
-            // An agent comment is kept as a draft, whatever the modifiers: its own send is on the comment (#220).
+            // Any other for the agent: ⌘↵ sends it, ⇧⌘↵ keeps it with the drafts (Design round 100, A1 A2).
+            if target.is_some_and(for_agent) {
+                return match m.shift {
+                    true => self.add_comment(cx),
+                    false => self.send_comment(cx),
+                };
+            }
             // A reply: ⌥⌘↵ sends it and resolves its discussion, or opens it again when resolved (#199).
             if m.alt
                 && let Some(Target::Reply(ix)) = target
             {
-                self.post_reply(ix, cx);
-                return self.toggle_resolved(ix, cx);
+                return self.reply_and_resolve(ix, cx);
             }
             return self.add_comment(cx);
         }
@@ -918,8 +939,9 @@ impl Workspace {
         discussion::rich_switch(id, self.settings.rich_comments)
     }
 
-    /// The composer of a new comment, drawn under its line: my avatar beside the box. A reply is
-    /// not drawn here but inside its discussion (`requests::render_request_thread`).
+    /// The composer of a new comment, drawn under its line where its comment will stand: as wide as a discussion's
+    /// card, with no avatar beside it (the owner, 2026-12-26). A reply is not drawn here but inside its discussion
+    /// (`requests::render_request_thread`).
     pub(super) fn render_composer(
         &self,
         indent: f32,
@@ -929,7 +951,7 @@ impl Workspace {
         let Some(boxed) = self.compose_box(this, cx) else {
             return div().into_any_element();
         };
-        // Under 520 px of row the avatar and the indent give way and the box takes the row
+        // Under 520 px of row the indent gives way and the box takes the row
         // (Design shell rounds 4 and 6, #129).
         let row = self.widths.width("composer-row");
         let roomy = row == 0. || row >= 520.;
@@ -939,17 +961,9 @@ impl Workspace {
             .child(self.widths.measure("composer-row"))
             .pl(px(if roomy { indent } else { 8. }))
             .pr(px(if roomy { 12. } else { 8. }))
-            .py(px(6.))
-            .child(
-                div()
-                    // The box at most 760 px, as drawn, so a wide diff reaches L.
-                    .max_w(px(800.))
-                    .flex()
-                    .items_start()
-                    .gap(px(12.))
-                    .children(roomy.then(|| discussion::avatar(&self.me, true, 28.).mt(px(3.))))
-                    .child(boxed),
-            );
+            .pt(px(10.))
+            .pb(px(12.))
+            .child(div().max_w(px(discussion::WIDE)).flex().child(boxed));
         // It grows from under its line, just opened (`take_keyboard`'s mark).
         self.folding("line-composer", "composer", true, field)
             .unwrap_or_else(|| div().into_any_element())
@@ -980,10 +994,10 @@ impl Workspace {
         let aim = matches!(compose.target, Target::Agent | Target::Overview(..))
             .then(|| self.compose_aim(cx));
         let words = match compose.target {
-            Target::Request(iid) => format!("Everyone on !{iid}"),
+            Target::Request(iid) => format!("Everyone on {}", super::words::number(iid)),
             // A reply in the Inbox, or a comment on the request from Discussions (#199).
             Target::InboxReply => match self.inbox_reply(cx) {
-                Some((iid, _)) => format!("Everyone on !{iid}"),
+                Some((iid, _)) => format!("Everyone on {}", super::words::number(iid)),
                 None => "Everyone on the request".to_owned(),
             },
             // The chat it will go to (`aim`).
@@ -1083,38 +1097,17 @@ impl Workspace {
                 Some(Target::Request(iid)) => self.post_comment(iid, true, cx),
                 Some(Target::Reply(ix)) => self.reply_to_review(ix, cx),
                 Some(Target::Answer(id)) => self.save_answer_note(id, true, cx),
+                Some(target) if for_agent(target) => self.add_comment(cx),
                 _ => {}
             },
-            FootEvent::Add => self.add_comment(cx),
+            FootEvent::Add => match self.compose.as_ref().map(|c| c.target) {
+                Some(target) if for_agent(target) => self.send_comment(cx),
+                _ => self.add_comment(cx),
+            },
             FootEvent::Suggest => self.suggest_lines(cx),
-            // ▾: the chat it goes to, Copy as markdown (#50 F).
-            FootEvent::More(at) => self.open_menu(
-                at,
-                vec![
-                    vec![Entry::new(
-                        "Send to another chat…",
-                        Act::new(|this, _, cx| this.add_and_pick_chat(cx)),
-                    )],
-                    vec![Entry::new(
-                        "Copy as markdown",
-                        Act::new(|this, _, cx| this.add_and_copy(cx)),
-                    )],
-                ],
-                cx,
-            ),
             // At S, what folded: into the primary's own ▾.
             FootEvent::Folded(at) => {
                 let more = match self.compose.as_ref().map(|c| c.target) {
-                    Some(Target::Agent | Target::Overview(..)) => vec![
-                        vec![Entry::new(
-                            "Send to another chat…",
-                            Act::new(|this, _, cx| this.add_and_pick_chat(cx)),
-                        )],
-                        vec![Entry::new(
-                            "Copy as markdown",
-                            Act::new(|this, _, cx| this.add_and_copy(cx)),
-                        )],
-                    ],
                     Some(Target::Request(iid)) => vec![vec![
                         Entry::new(
                             "Add to review",
@@ -1132,10 +1125,7 @@ impl Workspace {
                                 } else {
                                     "Reply and resolve"
                                 },
-                                Act::new(move |this, _, cx| {
-                                    this.post_reply(ix, cx);
-                                    this.toggle_resolved(ix, cx)
-                                }),
+                                Act::new(move |this, _, cx| this.reply_and_resolve(ix, cx)),
                             )
                             .key("⌥⌘↵"),
                         ]]
@@ -1161,7 +1151,7 @@ impl Workspace {
             Target::Reply(_) => Some(Audience {
                 words: self.current_request(cx).map_or_else(
                     || "Everyone on the request".to_owned(),
-                    |iid| format!("Everyone on !{iid}"),
+                    |iid| format!("Everyone on {}", super::words::number(iid)),
                 ),
                 mark: None,
                 both: false,
@@ -1268,7 +1258,7 @@ impl Workspace {
             if !matches!(target, Target::Overview(_, k) if k > 0) {
                 groups.push(vec![
                     Entry::new(
-                        format!("Everyone on !{iid}"),
+                        format!("Everyone on {}", super::words::number(iid)),
                         Act::new(move |this: &mut Self, _, cx| {
                             if agent {
                                 this.toggle_target(cx)
@@ -1295,10 +1285,16 @@ impl Workspace {
             groups.push(chats);
         }
         if matches!(target, Target::Agent | Target::Overview(..)) {
-            groups.push(vec![Entry::new(
-                "Send to another chat…",
-                Act::new(|this, _, cx| this.add_and_pick_chat(cx)),
-            )]);
+            groups.push(vec![
+                Entry::new(
+                    "Send to another chat…",
+                    Act::new(|this, _, cx| this.add_and_pick_chat(cx)),
+                ),
+                Entry::new(
+                    "Copy as markdown",
+                    Act::new(|this, _, cx| this.add_and_copy(cx)),
+                ),
+            ]);
         }
         if !groups.is_empty() {
             self.open_wide(at, groups, super::aim::LIST, cx);

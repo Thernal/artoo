@@ -32,7 +32,7 @@ No IDE to open, no worktrees to create.
 | 🕘 | **Versions of a branch** | after an amend, a rebase or a force push: what changed between two versions, without the rebase's noise |
 | 🤖 | **Comments for your agent** | write them on lines, files or folders; Claude Code or Codex changes the code and answers each one |
 | 📥 | **Inbox** | mentions, review requests, replies and your agents' answers in one list, answered in place |
-| 🗂️ | **Code** | the project's tree at the working tree, a branch or a commit; files open as tabs, Markdown rendered |
+| 🗂️ | **Code** | the project's tree at the working tree, a branch or a commit; files open as tabs, Markdown rendered, Mermaid drawn |
 | 🎨 | **Made yours** | five themes and your own, any installed face for the interface and the code, every key rebindable (Artoo, Android Studio or VS Code keys), zoom |
 
 Artoo reads your repository and writes to it only when you press: a file staged, a commit, a stash in the working
@@ -136,7 +136,7 @@ replaces.
 - Any two revisions compared (⌥⌘C).
 - A link to what is on screen copied without the browser (⌥⇧⌘C), or from a merge request's, a branch's or a
   commit's right click.
-- Images as 2-up, Swipe or Onion skin; an SVG as image or source; a changed Markdown file rendered with its
+- Images as 2-up, Swipe or Onion skin; an SVG as image or source; a changed Markdown file rendered, its Mermaid diagrams drawn before and now, with its
   changed blocks marked.
 - **Zen** (⌘.): the diff alone; ⌥⌘. shows one file at a time at a reading width.
 - ⌘F finds in every file, ⌥⌘F in the whole diff, both with regular expressions; ⌥⌘B shows who wrote each line;
@@ -185,8 +185,8 @@ changes the way in use. `GITLAB_TOKEN`, `GITHUB_TOKEN` / `GH_TOKEN` and `~/.conf
 <details>
 <summary><b>🤖 Agents</b></summary>
 
-Comments for your agent are drafts until you send them — ⌥⌘A, or while writing one Send all (⇧⌘↵) or Send
-this only (⌥⌘↵). The agent
+A comment for your agent goes at once to the chat its pill names (⌘↵), or waits with your drafts (⇧⌘↵) until you
+send them together (⌥⌘A). The agent
 changes the code and answers each comment, or asks back with a form (pick one, confirm, a plan, versions of
 code…) answered with a click or a key; you resolve or reopen it. The Agents window (⇧⌘A) lists the chats and
 their notes, and a file another chat is changing says so over its diff.
@@ -264,6 +264,7 @@ tracks what was reviewed, or sends comments back to an agent.
 |---|---|
 | UI | [GPUI](https://www.gpui.rs), Zed's GPU-accelerated framework |
 | Git | `git2` (libgit2, vendored), read-only; the `git` CLI only to fetch and clone |
+| Diagrams | `mermaid-rs-renderer`, Mermaid laid out and drawn with no web view |
 | Highlighting | `tree-sitter` for Kotlin, Java, Rust, Swift, TypeScript, JavaScript, Go, Python, JSON, YAML, Markdown; `syntect` for the rest |
 | Requests | GitLab's REST API, GitHub's REST and GraphQL |
 | Agents | an MCP server on stdio in the same binary (`Artoo mcp`) |

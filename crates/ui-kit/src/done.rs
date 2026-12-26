@@ -89,7 +89,11 @@ pub fn render_done_card(look: DoneLook, on: OnDone) -> AnyElement {
                         .text_color(theme::added())
                         .child(match current {
                             Some(iid) => {
-                                format!("All {} of !{iid} viewed ✓", plural(look.files, "file"))
+                                format!(
+                                    "All {} of {} viewed ✓",
+                                    plural(look.files, "file"),
+                                    crate::words::number(iid)
+                                )
                             }
                             None => format!("All {} viewed ✓", plural(look.files, "file")),
                         }),

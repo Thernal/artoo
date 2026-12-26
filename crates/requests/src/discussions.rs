@@ -726,11 +726,8 @@ impl Requests {
                 foot: None,
             };
         }
-        // Written on an earlier version: listed apart (#46), the newest version's first.
         let old: Vec<usize> = match look.showing {
-            true => (self.outdated_by_version().into_iter())
-                .flat_map(|(_, l)| l)
-                .collect(),
+            true => self.outdated_open(),
             false => Vec::new(),
         };
         let (resolved, open): (Vec<_>, Vec<_>) = (threads.iter().enumerate())
@@ -841,6 +838,15 @@ impl Requests {
                     .on_click(move |_: &ClickEvent, _, cx| acts(Act::CommentOnRequest, cx)),
             )
             .into_any_element()
+    }
+
+    /// The discussions under Outdated: written on an earlier version and not resolved, listed apart (#46), the newest
+    /// version's first. Resolved, one is with the resolved: left under Outdated, it read as if Resolve had done nothing.
+    fn outdated_open(&self) -> Vec<usize> {
+        (self.outdated_by_version().into_iter())
+            .flat_map(|(_, list)| list)
+            .filter(|&ix| !self.threads[ix].resolved)
+            .collect()
     }
 
     /// Whether note `n` is yours.
@@ -972,7 +978,8 @@ impl Requests {
     /// An outdated discussion: what became of its line since — `Changed` or `Line gone`, nothing when unchanged — beside
     /// when it began, no version (Design round 88, A4). A click shows its line where it is now, else the versions
     /// compared since; one whose line is gone with nothing to compare opens one level down. Outdated is not done: it
-    /// is resolved here as an open one is (the owner, 2026-12-03).
+    /// is answered and resolved here as an open one is (the owner, 2026-12-03, 2026-12-25), its reply written on its
+    /// line where that still is, else one level down.
     fn outdated_row(
         &self,
         ix: usize,
@@ -1002,7 +1009,17 @@ impl Requests {
                 .tip(self.since_comment(ix).unwrap_or_default());
             end.insert(0, chip.into_any_element());
         }
-        let row_acts = self.row_acts(ix, t, None, acts);
+        let reply: OnAct = {
+            let (acts, on_fold, id) = (acts.clone(), on_fold.clone(), t.id.clone());
+            Rc::new(move |cx| {
+                match line_now {
+                    Some(_) => acts(Act::ShowThread(ix), cx),
+                    None => on_fold(Fold::Level(id.clone()), cx),
+                }
+                acts(Act::Reply(ix), cx)
+            })
+        };
+        let row_acts = self.row_acts(ix, t, (!t.resolved).then_some(reply), acts);
         let (acts_, on_fold, id) = (acts.clone(), on_fold.clone(), t.id.clone());
         let written = history.is_some();
         self.thread_card(ix, t, look, end, row_acts, acts)
@@ -1319,6 +1336,20 @@ mod tests {
             commit: None,
             outdated: false,
         }
+    }
+
+    #[test]
+    fn an_outdated_discussion_resolved_leaves_outdated() {
+        let old = |resolved| Thread {
+            path: Some("a.rs".to_owned()),
+            outdated: true,
+            ..thread(vec![note("ann", "Ann")], true, resolved)
+        };
+        let rq = Requests {
+            threads: vec![old(false), old(true)],
+            ..Default::default()
+        };
+        assert_eq!(rq.outdated_open(), [0]);
     }
 
     #[test]

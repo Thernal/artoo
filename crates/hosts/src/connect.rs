@@ -454,6 +454,23 @@ pub fn drop_cli(host: &str) {
     }
 }
 
+/// The CLI's token for the host of `remote` after it refused `old`, read again. One at a time: glab renews a sign-in with
+/// a key that works once, so of two calls refused together the second takes what the first one read, and does not ask
+/// glab for another.
+pub(crate) fn cli_again(remote: &WebRemote, old: &str) -> Option<String> {
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let host = crate::hosts::of(remote).api_host();
+    if let Some(fresh) = cli_token_now(&host).filter(|t| t != old) {
+        return Some(fresh);
+    }
+    drop_cli(&host);
+    match cli(remote) {
+        CliSaid::Token(token, _) if token != old => Some(token),
+        _ => None,
+    }
+}
+
 /// The CLI's name: what it is called in a sentence and its program.
 pub fn cli_name(github: bool) -> (&'static str, &'static str) {
     if github {
@@ -1007,6 +1024,41 @@ mod tests {
             base: "https://gitlab.example.com/g/p".into(),
             github: false,
         }
+    }
+
+    #[test]
+    fn a_refused_cli_token_is_read_again_once_for_every_call_it_refused() {
+        let dir = tempfile::TempDir::new().unwrap();
+        TEST_FIXTURE.with(|f| *f.borrow_mut() = Some(dir.path().to_path_buf()));
+        let remote = WebRemote {
+            base: "https://again.example.com/g/p".into(),
+            github: false,
+        };
+        let says = |token: &str| {
+            std::fs::write(
+                dir.path().join("glab.txt"),
+                format!(
+                    "again.example.com\n  ✓ Logged in to again.example.com as ann (keyring)\n  ✓ Token found in keyring: {token}\n"
+                ),
+            )
+            .unwrap();
+        };
+        says("glpat-first1");
+        assert!(matches!(cli(&remote), CliSaid::Token(t, _) if t == "glpat-first1"));
+        // Refused and nothing newer: no second try with the same one.
+        assert_eq!(cli_again(&remote, "glpat-first1"), None);
+        says("glpat-second2");
+        assert_eq!(
+            cli_again(&remote, "glpat-first1").as_deref(),
+            Some("glpat-second2")
+        );
+        // The other call the first one refused takes what was just read, and glab is not asked again.
+        says("glpat-third3");
+        assert_eq!(
+            cli_again(&remote, "glpat-first1").as_deref(),
+            Some("glpat-second2")
+        );
+        TEST_FIXTURE.with(|f| *f.borrow_mut() = None);
     }
 
     #[test]

@@ -72,7 +72,7 @@ impl Workspace {
     }
 
     /// Adds the agent comment being written; its id, when it was added.
-    fn add_agent_comment(&mut self, cx: &mut Context<Self>) -> Option<u64> {
+    pub(super) fn add_agent_comment(&mut self, cx: &mut Context<Self>) -> Option<u64> {
         let before = self.comments(cx).iter().map(|c| c.id).max().unwrap_or(0);
         self.add_comment(cx);
         self.comments(cx)
@@ -94,14 +94,14 @@ impl Workspace {
         cx.notify();
     }
 
-    /// ▾ → Send to another chat…: adds it and asks where it goes.
+    /// The pill's ▾ → Send to another chat…: adds it and asks where it goes.
     pub(super) fn add_and_pick_chat(&mut self, cx: &mut Context<Self>) {
         if let Some(new) = self.add_agent_comment(cx) {
             self.open_agent_pick_for(vec![new], cx);
         }
     }
 
-    /// ▾ → Copy as markdown: adds it and copies every open comment for an agent.
+    /// The pill's ▾ → Copy as markdown: adds it and copies every open comment for an agent.
     pub(super) fn add_and_copy(&mut self, cx: &mut Context<Self>) {
         if self.add_agent_comment(cx).is_some() {
             self.copy_for_agent(cx);

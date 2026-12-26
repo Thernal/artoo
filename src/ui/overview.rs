@@ -125,7 +125,7 @@ impl Workspace {
                             .size(px(13.))
                             .text_color(theme::quiet()),
                     )
-                    .child(format!("Everyone on !{iid}")),
+                    .child(format!("Everyone on {}", super::words::number(iid))),
             )
             .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                 this.update(cx, |this, cx| this.start_overview_comment(iid, cx))
@@ -189,7 +189,7 @@ impl Workspace {
         cx.notify();
     }
 
-    /// ⌘↵ on a note on request `iid`'s Overview: kept as a draft on its place, paragraph `k` of the description
+    /// ⇧⌘↵ on a note on request `iid`'s Overview: kept as a draft on its place, paragraph `k` of the description
     /// or with 0 the request. Whether it was.
     pub(super) fn add_overview_note(&mut self, iid: u64, k: u32, cx: &mut Context<Self>) -> bool {
         let Some(compose) = self.compose.as_ref() else {
