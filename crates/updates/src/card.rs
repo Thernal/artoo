@@ -76,14 +76,14 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
             (
                 "update",
                 Rc::new(move |_, cx| {
-                    crate::check();
+                    crate::check(None);
                     shot.update(cx, |card, cx| card.show(cx));
                 }),
             ),
             (
                 "update-commits",
                 Rc::new(move |_, cx| {
-                    crate::check();
+                    crate::check(None);
                     shot_commits.update(cx, |card, cx| {
                         card.show(cx);
                         card.unfolded.extend(
@@ -181,10 +181,11 @@ impl Card {
         }
         self.checking = true;
         cx.notify();
+        let team = artoo_hosts_api::team::get(cx);
         cx.spawn(async move |this, cx| {
             let check = cx
                 .background_executor()
-                .spawn(async { crate::check() })
+                .spawn(async move { crate::check(team.as_deref()) })
                 .await;
             this.update(cx, |this, cx| {
                 this.checking = false;

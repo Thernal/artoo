@@ -1,10 +1,12 @@
 //! Plugins from private hosts (#179): the hosts Artoo holds a token for, and a read-only search of their repositories
 //! with a topic. Nothing here writes to a host: it lists which hosts are connected and what a search finds on one.
+//! And GitHub's public pages read as the account signed in to there (`github`), for its higher limit.
 //!
 //! - `team::get(cx)` is what searches; the hosts' crate provides it (`provide`), the plugins' page asks it.
 //! - Every call blocks (curl): off the window's thread.
 
 use anyhow::Result;
+use artoo_core::http::{HttpError, Response};
 use gpui::{App, Global};
 use std::sync::Arc;
 
@@ -71,6 +73,36 @@ pub trait Team: Send + Sync {
 
     /// An asset's bytes into the file `to`, with the token: a read. `url` is a `TeamAsset`'s.
     fn download(&self, host: &str, url: &str, to: &std::path::Path) -> Result<()>;
+
+    /// Anything public on GitHub's API (`url` under `GITHUB`), as the account signed in to on github.com when there is
+    /// one: GitHub gives an account 5,000 calls an hour, an address without one 60. Without an account, or when GitHub
+    /// does not take its token for this, asked without: a read.
+    fn github(&self, url: &str, accept: &str) -> std::result::Result<Response, HttpError>;
+}
+
+/// GitHub's API, all `Team::github` reads from.
+pub const GITHUB: &str = "https://api.github.com/";
+
+/// `Team::github`, or the same read without an account when no feature offered one.
+pub fn github(
+    team: Option<&dyn Team>,
+    url: &str,
+    accept: &str,
+) -> std::result::Result<Response, HttpError> {
+    match team {
+        Some(team) => team.github(url, accept),
+        None => artoo_core::http::send(&github_request(url, accept)),
+    }
+}
+
+/// The read without an account.
+pub fn github_request(url: &str, accept: &str) -> artoo_core::http::Request {
+    artoo_core::http::Request::get(url)
+        .header("Accept", accept)
+        .header("User-Agent", format!("Artoo/{}", env!("CARGO_PKG_VERSION")))
+        // A moved or renamed repository answers with a redirect to where it is now.
+        .follow()
+        .timeout(20)
 }
 
 #[derive(Default)]

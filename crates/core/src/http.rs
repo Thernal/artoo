@@ -218,7 +218,7 @@ static TRANSPORT: Mutex<Option<Arc<Transport>>> = Mutex::new(None);
 /// Under a test transport: the clock (`None` is the real one) and the pauses taken.
 static NOW: Mutex<Option<i64>> = Mutex::new(None);
 static SLEPT: Mutex<Vec<Duration>> = Mutex::new(Vec::new());
-/// Per host, the Unix second before which it asked not to be called.
+/// Per caller of a host (`caller`), the Unix second before which it asked not to be called.
 static CLOSED: Mutex<Vec<(String, i64)>> = Mutex::new(Vec::new());
 /// One test at a time owns the transport.
 static CACHE: Mutex<Cache> = Mutex::new(Cache::new());
@@ -446,7 +446,8 @@ const DEFAULT_WAIT: i64 = 60;
 
 fn guarded(request: &Request, progress: Option<&dyn Fn(f32)>) -> Result<Response, HttpError> {
     let host = request.host();
-    if let Some(until) = closed_until(&host) {
+    let caller = caller(request);
+    if let Some(until) = closed_until(&caller) {
         return Err(HttpError::limited(&host, until));
     }
     let again = request.method.eq_ignore_ascii_case("GET");
@@ -465,16 +466,16 @@ fn guarded(request: &Request, progress: Option<&dyn Fn(f32)>) -> Result<Response
             Ok(r) => {
                 let now = now();
                 if let Some(until) = used_up(r, now) {
-                    close(&host, until);
+                    close(&caller, until);
                 }
                 if let Some(until) = limit(r, now) {
                     let wait = until - now;
                     if can_retry && wait <= LONGEST_WAIT {
                         // Waiting it out: the host stays open.
-                        unclose(&host);
+                        unclose(&caller);
                         Duration::from_secs(wait.max(0) as u64)
                     } else {
-                        close(&host, until);
+                        close(&caller, until);
                         return Err(HttpError::limited(&host, until));
                     }
                 } else if can_retry && matches!(r.status, 502..=504) {
@@ -514,21 +515,40 @@ fn now() -> i64 {
     (*lock(&NOW)).unwrap_or_else(|| chrono::Utc::now().timestamp())
 }
 
-fn closed_until(host: &str) -> Option<i64> {
+/// Whose allowance a call is counted in: the host, and the account when the call carries one. GitHub counts the calls
+/// without an account by address and an account's by the account, so one used up says nothing of the other.
+fn caller(request: &Request) -> String {
+    use sha2::{Digest, Sha256};
+    let mut caller = request.host();
+    for (name, value) in &request.headers {
+        if ["authorization", "private-token"].contains(&name.to_ascii_lowercase().as_str()) {
+            caller.push(' ');
+            // The token itself is not kept.
+            caller.extend(
+                Sha256::digest(value.as_bytes())
+                    .iter()
+                    .map(|b| format!("{b:02x}")),
+            );
+        }
+    }
+    caller
+}
+
+fn closed_until(caller: &str) -> Option<i64> {
     let now = now();
     let mut closed = lock(&CLOSED);
     closed.retain(|(_, until)| *until > now);
-    closed.iter().find(|(h, _)| h == host).map(|(_, u)| *u)
+    closed.iter().find(|(c, _)| c == caller).map(|(_, u)| *u)
 }
 
-fn close(host: &str, until: i64) {
+fn close(caller: &str, until: i64) {
     let mut closed = lock(&CLOSED);
-    closed.retain(|(h, _)| h != host);
-    closed.push((host.to_owned(), until));
+    closed.retain(|(c, _)| c != caller);
+    closed.push((caller.to_owned(), until));
 }
 
-fn unclose(host: &str) {
-    lock(&CLOSED).retain(|(h, _)| h != host);
+fn unclose(caller: &str) {
+    lock(&CLOSED).retain(|(c, _)| c != caller);
 }
 
 fn clock_time(unix: i64) -> String {
@@ -825,6 +845,24 @@ mod tests {
                 .status,
             403
         );
+    }
+
+    #[test]
+    fn a_limit_without_an_account_does_not_hold_the_account() {
+        let spent = [
+            ("x-ratelimit-remaining", "0"),
+            ("x-ratelimit-reset", "1003600"),
+        ];
+        let (_g, _) = scripted(vec![
+            answer(403, &spent, "API rate limit exceeded"),
+            answer(200, &[], "read"),
+        ]);
+        let plain = Request::get("https://api.github.com/x");
+        assert_eq!(send(&plain).unwrap_err().kind, Kind::Limited);
+        let signed = plain.clone().header("Authorization", "Bearer t");
+        assert_eq!(send(&signed).unwrap().text(), "read");
+        // The one without an account is still held.
+        assert_eq!(send(&plain).unwrap_err().kind, Kind::Limited);
     }
 
     #[test]

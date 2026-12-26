@@ -5,7 +5,8 @@
 //! `plugin.json`, is checked the same way.
 //!
 //! What is read, and when (Design's handoff P8): the list is one search, run when the plugins' page first opens and
-//! kept for the session — typing filters it here, so GitHub's anonymous limit is not spent on keystrokes. A
+//! kept for the session — typing filters it here, so GitHub's limit is not spent on keystrokes; every read is made as
+//! the account signed in to on GitHub, when there is one. A
 //! repository's releases (its build for this Artoo, its downloads) and its README are read when it is selected or
 //! installed. The installed plugins' releases are read for updates as Artoo starts and once a day after.
 //!
@@ -14,13 +15,14 @@
 
 use crate::{file, load};
 use artoo_core::{applog, http, platform, storage};
+use artoo_hosts_api::team::{self, Team};
 use gpui::{App, Global};
 use semver::Version;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-const SEARCH: &str = "https://api.github.com/search/repositories?q=topic:artoo-plugin&sort=stars&order=desc&per_page=20";
+const SEARCH: &str = "https://api.github.com/search/repositories?q=topic:artoo-plugin+is:public&sort=stars&order=desc&per_page=20";
 const ARTOO: &str = env!("CARGO_PKG_VERSION");
 const TARGET: &str = env!("ARTOO_TARGET");
 /// The largest library taken out of an asset.
@@ -262,8 +264,8 @@ fn fixture_name(url: &str) -> String {
 }
 
 /// GitHub's answer, or a fixture's: `ARTOO_PLUGINS_FIXTURE` is a folder of them (`fixture_name`). A README is asked
-/// for raw.
-fn get(url: &str) -> Result<String, String> {
+/// for raw. Asked as the account signed in to on GitHub, when there is one (the owner, 2026-12-26).
+fn get(team: Option<&dyn Team>, url: &str) -> Result<String, String> {
     if let Some(dir) = std::env::var_os("ARTOO_PLUGINS_FIXTURE") {
         return std::fs::read_to_string(Path::new(&dir).join(fixture_name(url)))
             .map_err(|e| e.to_string());
@@ -273,12 +275,7 @@ fn get(url: &str) -> Result<String, String> {
     } else {
         "application/vnd.github+json"
     };
-    let request = http::Request::get(url)
-        .header("Accept", accept)
-        .header("User-Agent", format!("Artoo/{ARTOO}"))
-        .follow()
-        .timeout(20);
-    let answer = http::send(&request).map_err(|e| e.to_string())?;
+    let answer = team::github(team, url, accept).map_err(|e| e.to_string())?;
     match answer.status {
         200 => Ok(answer.text()),
         404 => Err("not found".to_owned()),
@@ -390,22 +387,23 @@ pub(crate) struct TeamSource {
 const SOURCES_ON: &str = "plugin-sources.txt";
 
 /// Every repository offering a plugin, as the search says them (off the window's thread).
-fn find() -> Result<Vec<Offer>, String> {
-    let search: Search = serde_json::from_str(&get(SEARCH)?).map_err(|e| e.to_string())?;
+fn find(team: Option<&dyn Team>) -> Result<Vec<Offer>, String> {
+    let search: Search = serde_json::from_str(&get(team, SEARCH)?).map_err(|e| e.to_string())?;
     Ok(search.items.into_iter().map(offer_of).collect())
 }
 
 /// A repository's releases, read for its build for this Artoo.
-fn releases(repo: &str) -> Result<Vec<Release>, String> {
-    let text = get(&format!(
-        "https://api.github.com/repos/{repo}/releases?per_page=10"
-    ))?;
+fn releases(team: Option<&dyn Team>, repo: &str) -> Result<Vec<Release>, String> {
+    let text = get(
+        team,
+        &format!("https://api.github.com/repos/{repo}/releases?per_page=10"),
+    )?;
     serde_json::from_str(&text).map_err(|e| e.to_string())
 }
 
 /// What a repository's releases and README say (off the window's thread): its README missing is no failure.
-fn detail(repo: &str) -> Result<Detail, String> {
-    let releases = releases(repo)?;
+fn detail(team: Option<&dyn Team>, repo: &str) -> Result<Detail, String> {
+    let releases = releases(team, repo)?;
     let build = build_for(&releases, ARTOO, TARGET);
     let downloads = (releases.iter())
         .flat_map(|r| &r.assets)
@@ -423,7 +421,7 @@ fn detail(repo: &str) -> Result<Detail, String> {
         published: ours
             .and_then(|r| r.published_at.as_deref())
             .map_or(0, epoch),
-        readme: get(&format!("https://api.github.com/repos/{repo}/readme")).ok(),
+        readme: get(team, &format!("https://api.github.com/repos/{repo}/readme")).ok(),
         from: String::new(),
     })
 }
@@ -473,13 +471,16 @@ pub(crate) fn github_repo(url: &str) -> Option<String> {
 }
 
 /// The installed plugins' newer builds, by id: each from its own repository (off the window's thread).
-fn updates_of(installed: &[(String, String, String)]) -> BTreeMap<String, Update> {
+fn updates_of(
+    team: Option<&dyn Team>,
+    installed: &[(String, String, String)],
+) -> BTreeMap<String, Update> {
     let mut out = BTreeMap::new();
     for (id, version, repository) in installed {
         let Some(repo) = github_repo(repository) else {
             continue;
         };
-        let Ok(releases) = releases(&repo) else {
+        let Ok(releases) = releases(team, &repo) else {
             continue;
         };
         if let Build::Ready {
@@ -787,8 +788,12 @@ pub(crate) fn ask(cx: &mut App) {
         return;
     }
     cx.global_mut::<Market>().found = Found::Asking;
+    let team = team::get(cx);
     cx.spawn(async move |cx| {
-        let found = cx.background_executor().spawn(async { find() }).await;
+        let found = cx
+            .background_executor()
+            .spawn(async move { find(team.as_deref()) })
+            .await;
         cx.update(|cx| {
             cx.global_mut::<Market>().found = match found {
                 Ok(offers) => Found::Got(offers),
@@ -839,11 +844,11 @@ fn install_from(id: String, url: String, host: &str, cx: &mut App) {
 
 /// A plugin of the fixture's installed, as its button does (the snapshot view `plugin-install:<id>`).
 pub(crate) fn install_found(wanted: &str, cx: &mut App) {
-    for offer in find().unwrap_or_default() {
+    for offer in find(None).unwrap_or_default() {
         if let Ok(Detail {
             build: Build::Ready { id, zip, .. },
             ..
-        }) = detail(&offer.repo)
+        }) = detail(None, &offer.repo)
             && id == wanted
         {
             install(id, zip, cx);
@@ -858,17 +863,11 @@ pub(crate) fn read(repo: &str, host: &str, cx: &mut App) {
         return;
     }
     // A team's repository is read from its own host, with its token: a snapshot only from the hosts' fixture.
-    let team = if host.is_empty() {
-        if !may_ask() {
-            return;
-        }
-        None
-    } else {
-        match artoo_hosts_api::team::get(cx).filter(|_| may_ask_team()) {
-            Some(team) => Some(team),
-            None => return,
-        }
-    };
+    let public = host.is_empty();
+    let team = team::get(cx).filter(|_| public || may_ask_team());
+    if if public { !may_ask() } else { team.is_none() } {
+        return;
+    }
     cx.global_mut::<Market>()
         .details
         .insert(key.clone(), Read::Reading);
@@ -880,9 +879,9 @@ pub(crate) fn read(repo: &str, host: &str, cx: &mut App) {
         let got = cx
             .background_executor()
             .spawn(async move {
-                match team {
-                    Some(team) => team_detail(team.as_ref(), &from, &asked),
-                    None => detail(&asked),
+                match team.as_deref() {
+                    Some(team) if !public => team_detail(team, &from, &asked),
+                    team => detail(team, &asked),
                 }
             })
             .await;
@@ -948,10 +947,11 @@ pub(crate) fn check_updates(installed: Vec<(String, String, String)>, cx: &mut A
     if !may_ask() || installed.is_empty() {
         return;
     }
+    let team = team::get(cx);
     cx.spawn(async move |cx| {
         let updates = cx
             .background_executor()
-            .spawn(async move { updates_of(&installed) })
+            .spawn(async move { updates_of(team.as_deref(), &installed) })
             .await;
         cx.update(|cx| cx.global_mut::<Market>().updates = updates);
     })
@@ -1418,6 +1418,9 @@ mod tests {
     struct Fake(Option<artoo_hosts_api::team::TeamRelease>);
 
     impl artoo_hosts_api::team::Team for Fake {
+        fn github(&self, url: &str, _: &str) -> Result<http::Response, http::HttpError> {
+            http::reply(200, &format!("read as the account: {url}"))
+        }
         fn hosts(&self) -> Vec<artoo_hosts_api::team::TeamHost> {
             Vec::new()
         }
@@ -1437,6 +1440,13 @@ mod tests {
         fn download(&self, _: &str, _: &str, _: &Path) -> anyhow::Result<()> {
             Ok(())
         }
+    }
+
+    #[test]
+    fn a_public_repository_is_read_as_the_account_signed_in() {
+        let url = "https://api.github.com/repos/a/b/readme";
+        let text = get(Some(&Fake(None)), url).unwrap();
+        assert_eq!(text, format!("read as the account: {url}"));
     }
 
     #[test]

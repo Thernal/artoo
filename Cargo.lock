@@ -628,6 +628,7 @@ version = "2.4.0"
 dependencies = [
  "anyhow",
  "artoo-core",
+ "artoo-hosts-api",
  "artoo-shell-api",
  "artoo-ui-kit",
  "chrono",

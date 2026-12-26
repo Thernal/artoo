@@ -12,6 +12,8 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **A plugin's row says what it needs.** One button a row: Update, Install of the plugin it lacks, Enable
   or Disable; why it is not running stands under its name. Its page lists its dependencies and what needs it, each a click
   away, and Disable asks first when another plugin would stop with it.
+- **Plugins and the update check use your GitHub sign-in.** Signed in, GitHub allows 5,000 requests an hour, not the 60 it
+  gives an address without an account. When those 60 are used up, GitHub's merge requests go on working.
 - **Every dialog dims the rest of the window.** A plain question or an alert is in its middle; one with more in it (a new
   version, opening a project, naming one, the chat to send to, the keyboard card) is a little higher, where ⌘K is. The
   keyboard card's keys are key caps, and Change keys opens

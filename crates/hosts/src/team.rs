@@ -9,7 +9,7 @@ use crate::git::WebRemote;
 use crate::{fixture, github, gitlab, tokens};
 use anyhow::{Result, anyhow, bail};
 use artoo_core::http;
-use artoo_hosts_api::team::{Team, TeamAsset, TeamHost, TeamRelease, TeamRepo};
+use artoo_hosts_api::team::{self, Team, TeamAsset, TeamHost, TeamRelease, TeamRepo};
 use serde_json::Value;
 use std::path::Path;
 
@@ -168,6 +168,14 @@ impl Team for Held {
             Got::Body(_) => Ok(()),
             Got::Missing => bail!("{host} does not have that file"),
         }
+    }
+
+    fn github(&self, url: &str, accept: &str) -> Result<http::Response, http::HttpError> {
+        // The token goes to GitHub's API and nowhere else; a fixture's run has none.
+        let token = (url.starts_with(team::GITHUB) && fixture::fixture().is_none())
+            .then(|| github::token_source(&remote_of("github.com"), true))
+            .flatten();
+        as_account(&team::github_request(url, accept), token.map(|(t, _)| t))
     }
 
     fn search(&self, host: &str, topic: &str) -> Result<Vec<TeamRepo>> {
@@ -368,6 +376,24 @@ fn fetch(host: &str, url: &str, accept: &str, to: Option<&Path>) -> Result<Got> 
     }
 }
 
+/// `request` with `token`, and without it when there is none or GitHub refuses it: one that ended, or one its owner's
+/// organization keeps from a repository anyone can read. A limit is the account's answer, not a refusal.
+fn as_account(
+    request: &http::Request,
+    token: Option<String>,
+) -> Result<http::Response, http::HttpError> {
+    if let Some(token) = token {
+        let signed = request
+            .clone()
+            .header("Authorization", format!("Bearer {token}"));
+        let answer = http::send(&signed)?;
+        if !matches!(answer.status, 401 | 403) {
+            return Ok(answer);
+        }
+    }
+    http::send(request)
+}
+
 /// The fixture's answer for `repo` on `host`: its entry in `team.json`.
 fn fixture_repo(host: &str, repo: &str) -> Option<Value> {
     let team = fixture_team()?;
@@ -398,6 +424,27 @@ fn epoch(stamp: &str) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_public_read_carries_the_token_and_goes_without_one_when_it_is_refused() {
+        let _guard = http::with_transport(|r| {
+            let signed = r.headers.iter().any(|(n, _)| n == "Authorization");
+            match (signed, r.url.ends_with("/refused")) {
+                (true, true) => http::reply(401, "Bad credentials"),
+                (true, false) => http::reply(200, "as the account"),
+                (false, _) => http::reply(200, "without"),
+            }
+        });
+        let read = |path: &str, token: Option<&str>| {
+            let request = team::github_request(&format!("{}{path}", team::GITHUB), "*/*");
+            as_account(&request, token.map(str::to_owned))
+                .unwrap()
+                .text()
+        };
+        assert_eq!(read("x", Some("t")), "as the account");
+        assert_eq!(read("refused", Some("t")), "without");
+        assert_eq!(read("x", None), "without");
+    }
     use serde_json::json;
 
     #[test]

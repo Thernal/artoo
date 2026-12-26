@@ -4,7 +4,8 @@
 //! so updating stays the user's (README → Releases). Settings → General turns the asking off.
 
 use anyhow::{Result, anyhow, bail};
-use artoo_core::{applog, http, storage};
+use artoo_core::{applog, storage};
+use artoo_hosts_api::team::{self, Team};
 use artoo_shell_api::{Action, Menu};
 use gpui::App;
 use semver::Version;
@@ -36,7 +37,10 @@ pub fn install(cx: &mut App) {
     cx.spawn(async move |cx| {
         loop {
             if storage::Settings::load().check_updates && due() {
-                cx.background_executor().spawn(async { check() }).await;
+                let team = cx.update(|cx| team::get(cx));
+                cx.background_executor()
+                    .spawn(async move { check(team.as_deref()) })
+                    .await;
                 cx.update(|cx| cx.refresh_windows());
             }
             cx.background_executor()
@@ -113,8 +117,8 @@ pub(crate) fn current() -> Version {
 
 /// Asks GitHub (or `ARTOO_RELEASES_FIXTURE`, a file of its answer) and keeps what it found.
 /// Blocking: run it off the window's thread.
-pub(crate) fn check() -> Check {
-    let check = match fetch().and_then(|text| parse(&text, &current())) {
+pub(crate) fn check(team: Option<&dyn Team>) -> Check {
+    let check = match fetch(team).and_then(|text| parse(&text, &current())) {
         Ok(newer) => Check {
             newer,
             at: Some(SystemTime::now()),
@@ -208,18 +212,14 @@ fn save(seen: &Seen) {
     crate::storage::save("updates.txt", text);
 }
 
-/// GitHub's answer, as text. No token: the releases are public, and 60 asks an hour is plenty.
-fn fetch() -> Result<String> {
+/// GitHub's answer, as text: asked as the account signed in to there when there is one, as an address without one has
+/// 60 asks an hour for every program on it.
+fn fetch(team: Option<&dyn Team>) -> Result<String> {
     if let Some(file) = std::env::var_os("ARTOO_RELEASES_FIXTURE") {
         return Ok(std::fs::read_to_string(file)?);
     }
-    // A moved or renamed repository answers with a redirect to where it is now.
-    let request = http::Request::get(RELEASES)
-        .header("Accept", "application/vnd.github+json")
-        .header("User-Agent", format!("Artoo/{}", env!("CARGO_PKG_VERSION")))
-        .follow()
-        .timeout(20);
-    let answer = http::send(&request).map_err(|e| anyhow!("{e}"))?;
+    let answer =
+        team::github(team, RELEASES, "application/vnd.github+json").map_err(|e| anyhow!("{e}"))?;
     match answer.status {
         200 => Ok(answer.text()),
         403 | 429 => bail!("GitHub asks to wait — too many checks from this address"),
