@@ -14,6 +14,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   away, and Disable asks first when another plugin would stop with it.
 - **Plugins and the update check use your GitHub sign-in.** Signed in, GitHub allows 5,000 requests an hour, not the 60 it
   gives an address without an account. When those 60 are used up, GitHub's merge requests go on working.
+- **GitHub's limit is lifted where you meet it.** When it is used up, Plugins and Settings → About say so and until when, with
+  Sign in beside it; what waited goes on once you are signed in, an install too, and by itself when the limit is over.
 - **Every dialog dims the rest of the window.** A plain question or an alert is in its middle; one with more in it (a new
   version, opening a project, naming one, the chat to send to, the keyboard card) is a little higher, where ⌘K is. The
   keyboard card's keys are key caps, and Change keys opens

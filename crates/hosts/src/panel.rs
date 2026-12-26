@@ -10,12 +10,13 @@ use crate::accounts::Accounts;
 use crate::card::{self, Mark};
 use crate::connect::{self, Known, NotHere, Refused, Via, Way};
 use crate::git::WebRemote;
+use crate::lift::Lift;
 use artoo_hosts_api::Host;
 use artoo_hosts_api::connect::{Connect, Here, INPUT, OnConnected};
 use artoo_shell_api::{Frame, Input, Typed};
 use artoo_ui_kit::components::{self, Kind, Size, button_with};
 use artoo_ui_kit::input::{self, Area, Edit, Look};
-use artoo_ui_kit::{hover, icons, px, theme, tokens, words};
+use artoo_ui_kit::{controls, hover, icons, px, theme, tokens, words};
 use gpui::{
     AnyElement, App, AppContext, ClickEvent, Context, Div, ElementId, Entity, FontWeight,
     SharedString, Stateful, div, prelude::*,
@@ -43,6 +44,10 @@ pub(crate) struct Panel {
     keyboard: bool,
     /// Drawn last in Settings: ↵ there presses no way of the panel's.
     in_settings: bool,
+    /// Its host is not the tab's repository's (`crate::lift`: github.com, wherever the tab is).
+    apart: bool,
+    /// Drawn in a dialog over the page: its own ground, no box in the box, and the keyboard its already.
+    pub(crate) over: bool,
     /// What asking the host who the token is said (Test, a token pasted).
     check: Option<Result<String, String>>,
     testing: bool,
@@ -130,6 +135,11 @@ fn renewed() -> &'static Mutex<Vec<String>> {
     RENEWED.get_or_init(Default::default)
 }
 
+/// What signing in to GitHub does while its limit is used up (Design round 103).
+const LIFT: &str = "Sign in to lift GitHub's limit";
+/// The dialog's width.
+const DIALOG: f32 = 400.;
+
 /// What a token made over SSH is named on the host.
 fn token_name() -> String {
     format!("Artoo ({})", crate::platform::computer_name())
@@ -190,6 +200,11 @@ impl Panel {
     /// The remote's URL as git has it, and where ssh reaches its host.
     fn ssh_of(&self) -> Option<(String, connect::Ssh)> {
         let remote = self.web.as_ref()?;
+        if self.apart {
+            let url = format!("https://{}/", crate::hosts::of(remote).host());
+            let ssh = connect::Ssh::of(&url, remote);
+            return Some((url, ssh));
+        }
         let repo = crate::git::Repo::open(self.root.as_ref()?).ok()?;
         let url = repo.web_remote_url()?;
         let ssh = connect::Ssh::of(&url, remote);
@@ -979,9 +994,7 @@ impl Panel {
                 this.take_way(way.clone(), None, cx)
             })
         };
-        let name = self.person(&way);
-        let read = if way.write { "" } else { " · read only" };
-        let (mark, sub) = match &way.via {
+        let (mark, name, sub) = match &way.via {
             // The lone button needs no box round it.
             Via::Web => {
                 let words = format!("Sign in with {}", host_word(remote));
@@ -1005,38 +1018,10 @@ impl Panel {
                         card::wide("connect-go", Some("external"), "Make a token", false)
                             .on_click(press(way.clone())),
                     )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(6.))
-                            .child(
-                                div()
-                                    .text_size(px(tokens::FONT_SIZE_SMALL))
-                                    .text_color(theme::muted())
-                                    .child("Token"),
-                            )
-                            .child(self.token_field(false, cx))
-                            .children(self.token_said()),
-                    )
+                    .child(self.labelled_field(cx))
                     .into_any_element();
             }
-            Via::Cli => (
-                Mark::Face(name.clone()),
-                format!("Signed in to the {}{read}", cli_word(remote)),
-            ),
-            Via::Git(from) => (
-                Mark::Face(name.clone()),
-                format!("{} has a token{read}", capital(from)),
-            ),
-            Via::Ssh => (
-                Mark::Glyph("key"),
-                format!("With your SSH key · makes a token{read}"),
-            ),
-            Via::Ide(account) => (
-                Mark::Glyph("code"),
-                format!("With {}'s token · macOS asks first", account.product),
-            ),
+            _ => self.whose(&way, remote),
         };
         let busy = self.busy(&way);
         card::card()
@@ -1052,6 +1037,47 @@ impl Panel {
                 .when(busy.is_none(), |b| b.on_click(press(way))),
             )
             .into_any_element()
+    }
+
+    /// The token's field under its name, and what the host said of it.
+    fn labelled_field(&self, cx: &Context<Self>) -> Div {
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .child(
+                div()
+                    .text_size(px(tokens::FONT_SIZE_SMALL))
+                    .text_color(theme::muted())
+                    .child("Token"),
+            )
+            .child(self.token_field(false, cx))
+            .children(self.token_said())
+    }
+
+    /// Whose account `way` is, and where it was found.
+    fn whose(&self, way: &Way, remote: &WebRemote) -> (Mark, String, String) {
+        let name = self.person(way);
+        let read = if way.write { "" } else { " · read only" };
+        let (mark, sub) = match &way.via {
+            Via::Cli => (
+                Mark::Face(name.clone()),
+                format!("Signed in to the {}{read}", cli_word(remote)),
+            ),
+            Via::Git(from) => (
+                Mark::Face(name.clone()),
+                format!("{} has a token{read}", capital(from)),
+            ),
+            Via::Ide(account) => (
+                Mark::Glyph("code"),
+                format!("With {}'s token · macOS asks first", account.product),
+            ),
+            _ => (
+                Mark::Glyph("key"),
+                format!("With your SSH key · makes a token{read}"),
+            ),
+        };
+        (mark, name, sub)
     }
 
     /// The card while the browser has the sign-in: GitHub's code to type there, what is waited for, Cancel and the page
@@ -1094,10 +1120,10 @@ impl Panel {
         };
         let page = signing.page.clone();
         Some(
-            (if self.in_settings {
-                card::plain()
-            } else {
-                card::card()
+            (match (self.in_settings, self.over) {
+                (true, _) => card::plain(),
+                (_, true) => div().w_full().flex().flex_col().gap(px(12.)),
+                _ => card::card(),
             })
             .children(code)
             .child(card::waits(waits))
@@ -1139,11 +1165,15 @@ impl Panel {
         let fixed = (source.as_ref()).is_some_and(|(_, from)| from.ends_with("variable"));
         let focus = self.focused(&rows);
         let plain = self.in_settings;
+        let over = self.over;
         let line = |id: ElementId, mark, name, sub, off, first| match plain {
             true => card::plain_row(id, mark, name, sub, off),
-            false => card::row(id, mark, name, sub, off, first),
+            // The dialog's own sides are the list's.
+            false => {
+                (card::row(id, mark, name, sub, off, first)).when(over, |r| r.pl(px(0.)).pr(px(0.)))
+            }
         };
-        let mut list = if plain {
+        let mut list = if plain || over {
             card::plain_list()
         } else {
             card::list()
@@ -1230,7 +1260,7 @@ impl Panel {
             let (field, said) = (self.token_field(true, cx), self.token_said());
             list = list.child(match plain {
                 true => card::plain_foot(field, said),
-                false => card::foot(field, said),
+                false => card::foot(field, said).when(over, |f| f.px(px(0.)).pb(px(0.))),
             });
         }
         Some(list.into_any_element())
@@ -1242,12 +1272,125 @@ impl Panel {
         let Some(remote) = self.web.clone() else {
             return div().into_any_element();
         };
-        let host = crate::hosts::of(&remote).host();
+        // A long host is cut in its middle.
+        let host = hover::name("connect-host", crate::hosts::of(&remote).host())
+            .font_family(theme::code_font())
+            .into_any_element();
+        let title = words::say("Connect to see merge requests").into_owned();
+        self.render_page("pull-request", title, host, card::TOP, cx)
+    }
+
+    /// The card in the place of a list GitHub's limit kept from being read, until `until` (Design round 103).
+    pub(crate) fn render_limited(&self, until: i64, cx: &mut Context<Self>) -> AnyElement {
+        let back = controls::back_at(until).into_any_element();
+        // Under the list's bar, its head where it is on a page of its own.
+        let top = card::TOP - card::BAR;
+        self.render_page("triangle-alert", LIFT.to_owned(), back, top, cx)
+    }
+
+    /// Whether a token to paste is what the card asks for.
+    pub(crate) fn asks_for_a_token(&self) -> bool {
+        !self.is_open() && self.suggested().is_some_and(|w| w.via == Via::Hand)
+    }
+
+    /// The same as a dialog over the page: its title, whose account or the ways, and its buttons on the last row (Design
+    /// round 103, A4). `cancel` closes it.
+    pub(crate) fn render_dialog(
+        &self,
+        cancel: Rc<dyn Fn(&mut App)>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(remote) = self.web.clone() else {
+            return div().into_any_element();
+        };
+        if let Some(signing) = self.signing_card(cx) {
+            return components::dialog_card(DIALOG)
+                .child(components::dialog_title(format!(
+                    "Sign in to {}",
+                    host_word(&remote)
+                )))
+                .child(signing)
+                .into_any_element();
+        }
+        let open = self.is_open();
+        let way = self.suggested().filter(|_| !open);
+        let why = self.reason(&remote).map(card::why);
+        let body = match &way {
+            _ if open => self.list(&remote, true, cx),
+            None => Some(card::waits("Looking on this computer…".to_owned()).into_any_element()),
+            Some(way) => match way.via {
+                Via::Web => None,
+                Via::Hand => Some(self.labelled_field(cx).into_any_element()),
+                _ => {
+                    let (mark, name, sub) = self.whose(way, &remote);
+                    Some(card::who(mark, name, sub).into_any_element())
+                }
+            },
+        };
+        let go = way.map(|way| {
+            let (glyph, words) = match way.via {
+                Via::Web => (None, format!("Sign in with {}", host_word(&remote))),
+                Via::Hand => (Some("external"), "Make a token".to_owned()),
+                _ => (None, "Continue".to_owned()),
+            };
+            match self.busy(&way) {
+                Some(busy) => {
+                    components::button_off("connect-go", Kind::Primary, Size::Row).child(busy)
+                }
+                None => button_with("connect-go", Kind::Primary, Size::Row, glyph, &words)
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.take_way(way.clone(), None, cx)
+                    })),
+            }
+        });
+        components::dialog_card(DIALOG)
+            .child(components::dialog_title(LIFT))
+            .children(why)
+            .children(body.map(|body| {
+                div()
+                    .id("connect-dialog-body")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .child(body)
+            }))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        card::more(open).on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_ways(cx)),
+                        ),
+                    )
+                    .child(div().flex_1())
+                    .child(
+                        button_with("connect-close", Kind::Outlined, Size::Row, None, "Cancel")
+                            .on_click(move |_: &ClickEvent, _, cx| cancel(cx)),
+                    )
+                    .children(go),
+            )
+            .into_any_element()
+    }
+
+    /// A page that asks to sign in: a glyph on its tile, a title and a line under it, then the card or every way.
+    fn render_page(
+        &self,
+        glyph: &'static str,
+        title: String,
+        line: AnyElement,
+        top: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(remote) = self.web.clone() else {
+            return div().into_any_element();
+        };
         let signing = self.signing_card(cx);
         let open = self.is_open() && signing.is_none();
         let title = match &signing {
             Some(_) => format!("Sign in to {}", host_word(&remote)),
-            None => words::say("Connect to see merge requests").into_owned(),
+            None => title,
         };
         let more = signing.is_none().then(|| {
             card::more(open)
@@ -1273,7 +1416,7 @@ impl Panel {
             .flex_col()
             .items_center()
             .px(px(24.))
-            .pt(px(card::TOP))
+            .pt(px(top))
             .pb(px(40.))
             .child(
                 div()
@@ -1284,11 +1427,7 @@ impl Panel {
                     .justify_center()
                     .rounded(px(tokens::RADIUS_LG))
                     .bg(theme::overlay(6))
-                    .child(
-                        icons::icon("pull-request")
-                            .size(px(20.))
-                            .text_color(theme::muted()),
-                    ),
+                    .child(icons::icon(glyph).size(px(20.)).text_color(theme::muted())),
             )
             .child(
                 div()
@@ -1306,10 +1445,8 @@ impl Panel {
                     .flex()
                     .justify_center()
                     .text_size(px(12.5))
-                    .font_family(theme::code_font())
                     .text_color(theme::muted())
-                    // A long host is cut in its middle.
-                    .child(hover::name("connect-host", host)),
+                    .child(line),
             )
             .child(
                 div()
@@ -1583,6 +1720,8 @@ impl Panel {
             typing: false,
             keyboard: false,
             in_settings: false,
+            apart: false,
+            over: false,
             check: None,
             testing: false,
             done: None,
@@ -1605,8 +1744,23 @@ impl Panel {
         }
     }
 
-    /// The tab told a way connected (`OnConnected`).
+    /// The panel of a host that is not the tab's.
+    pub(crate) fn apart(frame: Rc<dyn Frame>) -> Self {
+        Self {
+            apart: true,
+            ..Self::new(frame)
+        }
+    }
+
+    /// The tab told a way connected (`OnConnected`), and those GitHub's limit kept waiting.
     fn tell(&self, said: Option<String>, cx: &mut App) {
+        if let Some(host) = &self.host {
+            // Signed in to on purpose: an account turned off in Settings is on again.
+            if self.apart {
+                connect::set_note(&host.api_host(), |n| n.disabled = false);
+            }
+            crate::team::signed_in(&host.api_host(), cx);
+        }
         if let Some(done) = self.done.clone() {
             done(said, cx);
         }
@@ -1644,16 +1798,20 @@ impl Panel {
     }
 
     /// The field given the keyboard: its ↑ ↓ ↵ walk the ways, ⌘V pastes a token.
-    fn take_field(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn take_field(&mut self, cx: &mut Context<Self>) {
         self.typing = true;
-        self.frame.take_keyboard(INPUT, cx);
+        // A dialog has the keyboard while it is open.
+        if !self.over {
+            self.frame.take_keyboard(INPUT, cx);
+        }
         cx.notify();
     }
 
     /// The token's field: dots for what is pasted, a press in it gives it the keyboard. A list's has its key and, on the
     /// panel, where it has the keyboard from the start (↑ ↓ walk the ways from it), its ring only while words are in it.
     fn token_field(&self, listed: bool, cx: &Context<Self>) -> Stateful<Div> {
-        let active = self.typing && self.keyboard;
+        // A dialog has the keyboard all the while it is open.
+        let active = self.over || (self.typing && self.keyboard);
         let look = Look {
             mask: true,
             ..Default::default()
@@ -1674,6 +1832,9 @@ impl Panel {
                 |p: &mut Panel| Some(&mut p.area),
                 cx.entity().downgrade(),
             ));
+        if self.over {
+            return el;
+        }
         artoo_shell_api::input_box(el, INPUT, &self.frame)
     }
 
@@ -1696,7 +1857,7 @@ impl Panel {
 
     /// A key while the field has the keyboard: ↑ ↓ walk the ways, ↵ presses the one focused while nothing is
     /// pasted, else keeps the token; esc lets the keyboard go.
-    fn key(&mut self, key: &gpui::Keystroke, cx: &mut Context<Self>) -> Typed {
+    pub(crate) fn key(&mut self, key: &gpui::Keystroke, cx: &mut Context<Self>) -> Typed {
         let panel = !self.in_settings;
         match key.key.as_str() {
             "up" | "down" if panel => {
@@ -1785,7 +1946,7 @@ impl Panel {
 
 /// A tab's panel as its service.
 #[derive(Clone)]
-struct Handle(Entity<Panel>, Fields);
+struct Handle(Entity<Panel>, Fields, Entity<Lift>);
 
 impl Connect for Handle {
     fn on_connected(&self, done: OnConnected, cx: &mut App) {
@@ -1817,8 +1978,16 @@ impl Connect for Handle {
         });
     }
 
+    fn limited(&self, until: i64, cx: &mut App) -> AnyElement {
+        self.2.update(cx, |l, cx| l.page(until, &self.1, cx))
+    }
+
+    fn lift(&self, then: Rc<dyn Fn(&mut App)>, cx: &mut App) {
+        self.2.update(cx, |l, cx| l.show(then, cx));
+    }
+
     fn panel(&self, here: Here, cx: &mut App) -> AnyElement {
-        self.1.settings_drawn.set(false);
+        self.1.drawn.set(Drawn::Tab);
         self.0.update(cx, |p, cx| {
             p.at(here, cx);
             p.render_ways(cx)
@@ -1826,7 +1995,7 @@ impl Connect for Handle {
     }
 
     fn take_keyboard(&self, cx: &mut App) {
-        self.1.settings_drawn.set(false);
+        self.1.drawn.set(Drawn::Tab);
         self.0.update(cx, |p, cx| p.take_field(cx));
     }
 }
@@ -1841,22 +2010,32 @@ pub(crate) fn here(frame: &dyn Frame, cx: &mut App) -> Here {
     }
 }
 
-/// The panels the tab's one token field may type into: the connect panel's and Settings' open host's.
+/// Which of the panels with a token's field was drawn last: the field typed into.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Drawn {
+    #[default]
+    Tab,
+    Settings,
+    /// GitHub's, in the place of a list its limit kept from being read.
+    Limit,
+}
+
+/// The panels the tab's one token field may type into: the connect panel's, Settings' open host's and GitHub's limit's.
 #[derive(Clone)]
 pub(crate) struct Fields {
     tab: gpui::WeakEntity<Panel>,
     /// Settings' open host, once a row has opened.
     pub(crate) open: Rc<RefCell<Option<Entity<Panel>>>>,
-    /// Which was drawn last.
-    pub(crate) settings_drawn: Rc<Cell<bool>>,
+    limit: gpui::WeakEntity<Panel>,
+    pub(crate) drawn: Rc<Cell<Drawn>>,
 }
 
 impl Fields {
     fn now(&self) -> Option<Entity<Panel>> {
-        if self.settings_drawn.get() {
-            self.open.borrow().clone()
-        } else {
-            self.tab.upgrade()
+        match self.drawn.get() {
+            Drawn::Settings => self.open.borrow().clone(),
+            Drawn::Tab => self.tab.upgrade(),
+            Drawn::Limit => self.limit.upgrade(),
         }
     }
 }
@@ -1923,14 +2102,18 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, cx: &mut App) -> artoo_shell_api::Part
     // Drawn inside the tab: a change draws the tab again.
     let redraw = frame.clone();
     cx.observe(&panel, move |_, cx| redraw.redraw(cx)).detach();
+    let lift = cx.new(|cx| Lift::new(frame.clone(), panel.clone(), cx));
     let fields = Fields {
         tab: panel.downgrade(),
         open: Default::default(),
-        settings_drawn: Default::default(),
+        limit: lift.read(cx).panel.downgrade(),
+        drawn: Default::default(),
     };
-    frame
-        .services()
-        .set::<Rc<dyn Connect>>(Rc::new(Handle(panel.clone(), fields.clone())));
+    frame.services().set::<Rc<dyn Connect>>(Rc::new(Handle(
+        panel.clone(),
+        fields.clone(),
+        lift.clone(),
+    )));
     let accounts = cx.new(|_| Accounts::new(frame.clone(), panel.clone(), fields.clone()));
     let make = panel.downgrade();
     let account_input = account_input(&accounts, cx);
@@ -1940,6 +2123,7 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, cx: &mut App) -> artoo_shell_api::Part
         accounts.downgrade(),
     );
     artoo_shell_api::Parts {
+        overlay: Some(crate::lift::overlay(&lift, cx)),
         // Settings → Accounts, in the section and as Settings' search shows it, live (#203): the hosts are read
         // again each time it opens.
         settings: vec![

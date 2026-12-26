@@ -379,7 +379,7 @@ impl Accounts {
             .as_ref()
             .is_some_and(|web| crate::hosts::of(web).api_host() == row.key);
         let done = own.then(|| self.tab.read(cx).done.clone()).flatten();
-        self.fields.settings_drawn.set(true);
+        self.fields.drawn.set(panel::Drawn::Settings);
         let here = Here {
             root: Some(row.root.clone()),
             web: Some(row.web.clone()),
@@ -453,6 +453,9 @@ impl Accounts {
             self.users.remove(key);
         }
         self.reread_tab(key, cx);
+        if !disabled {
+            crate::team::signed_in(key, cx);
+        }
         self.read = None;
         cx.notify();
     }
@@ -650,6 +653,7 @@ impl Accounts {
                         }
                         a.typing = None;
                         a.reread_tab(&key, cx);
+                        crate::team::signed_in(&key, cx);
                         a.read = None;
                     }
                     Err(why) => {

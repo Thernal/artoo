@@ -100,6 +100,8 @@ pub(crate) fn install(plugins: Vec<Plugin>, crash: Option<Crash>, cx: &mut App) 
     );
     artoo_shell_api::add_parts(cx, page::parts);
     artoo_shell_api::add_parts(cx, crate::card::parts);
+    // An account signed in on GitHub lifts its limit: what that kept is read.
+    artoo_hosts_api::team::on_signed_in(cx, std::rc::Rc::new(market::lifted));
     daily_updates(cx);
 }
 

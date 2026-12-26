@@ -15,7 +15,7 @@
 
 use crate::{file, load};
 use artoo_core::{applog, http, platform, storage};
-use artoo_hosts_api::team::{self, Team};
+use artoo_hosts_api::team::{self, Limit, Team};
 use gpui::{App, Global};
 use semver::Version;
 use serde::Deserialize;
@@ -263,24 +263,42 @@ fn fixture_name(url: &str) -> String {
     }
 }
 
+/// Why a read of GitHub came to nothing, and its limit when that is why.
+#[derive(Debug)]
+struct Why {
+    said: String,
+    limit: Option<Limit>,
+}
+
+impl From<String> for Why {
+    fn from(said: String) -> Self {
+        Why { said, limit: None }
+    }
+}
+
 /// GitHub's answer, or a fixture's: `ARTOO_PLUGINS_FIXTURE` is a folder of them (`fixture_name`). A README is asked
 /// for raw. Asked as the account signed in to on GitHub, when there is one (the owner, 2026-12-26).
-fn get(team: Option<&dyn Team>, url: &str) -> Result<String, String> {
+fn get(team: Option<&dyn Team>, url: &str) -> Result<String, Why> {
     if let Some(dir) = std::env::var_os("ARTOO_PLUGINS_FIXTURE") {
         return std::fs::read_to_string(Path::new(&dir).join(fixture_name(url)))
-            .map_err(|e| e.to_string());
+            .map_err(|e| e.to_string().into());
     }
     let accept = if url.ends_with("/readme") {
         "application/vnd.github.raw"
     } else {
         "application/vnd.github+json"
     };
-    let answer = team::github(team, url, accept).map_err(|e| e.to_string())?;
+    let answer = team::github(team, url, accept).map_err(|e| Why {
+        said: e.to_string(),
+        limit: team::limit(team, &e),
+    })?;
     match answer.status {
         200 => Ok(answer.text()),
-        404 => Err("not found".to_owned()),
-        403 | 429 => Err("GitHub asks to wait: too many requests from this address".to_owned()),
-        code => Err(format!("GitHub answered {code}")),
+        404 => Err("not found".to_owned().into()),
+        403 | 429 => Err("GitHub asks to wait: too many requests from this address"
+            .to_owned()
+            .into()),
+        code => Err(format!("GitHub answered {code}").into()),
     }
 }
 
@@ -387,22 +405,23 @@ pub(crate) struct TeamSource {
 const SOURCES_ON: &str = "plugin-sources.txt";
 
 /// Every repository offering a plugin, as the search says them (off the window's thread).
-fn find(team: Option<&dyn Team>) -> Result<Vec<Offer>, String> {
+fn find(team: Option<&dyn Team>) -> Result<Vec<Offer>, Why> {
     let search: Search = serde_json::from_str(&get(team, SEARCH)?).map_err(|e| e.to_string())?;
     Ok(search.items.into_iter().map(offer_of).collect())
 }
 
 /// A repository's releases, read for its build for this Artoo.
-fn releases(team: Option<&dyn Team>, repo: &str) -> Result<Vec<Release>, String> {
+fn releases(team: Option<&dyn Team>, repo: &str) -> Result<Vec<Release>, Why> {
     let text = get(
         team,
         &format!("https://api.github.com/repos/{repo}/releases?per_page=10"),
     )?;
-    serde_json::from_str(&text).map_err(|e| e.to_string())
+    serde_json::from_str(&text).map_err(|e| e.to_string().into())
 }
 
-/// What a repository's releases and README say (off the window's thread): its README missing is no failure.
-fn detail(team: Option<&dyn Team>, repo: &str) -> Result<Detail, String> {
+/// What a repository's releases and README say (off the window's thread): its README missing is no failure, one GitHub's
+/// limit kept from being read is read again with the rest.
+fn detail(team: Option<&dyn Team>, repo: &str) -> Result<Detail, Why> {
     let releases = releases(team, repo)?;
     let build = build_for(&releases, ARTOO, TARGET);
     let downloads = (releases.iter())
@@ -415,13 +434,17 @@ fn detail(team: Option<&dyn Team>, repo: &str) -> Result<Detail, String> {
         }
         _ => releases.iter().find(|r| !r.draft),
     };
+    let readme = match get(team, &format!("https://api.github.com/repos/{repo}/readme")) {
+        Err(why) if why.limit.is_some() => return Err(why),
+        readme => readme.ok(),
+    };
     Ok(Detail {
         build,
         downloads,
         published: ours
             .and_then(|r| r.published_at.as_deref())
             .map_or(0, epoch),
-        readme: get(team, &format!("https://api.github.com/repos/{repo}/readme")).ok(),
+        readme,
         from: String::new(),
     })
 }
@@ -474,14 +497,19 @@ pub(crate) fn github_repo(url: &str) -> Option<String> {
 fn updates_of(
     team: Option<&dyn Team>,
     installed: &[(String, String, String)],
-) -> BTreeMap<String, Update> {
+) -> (BTreeMap<String, Update>, Option<Limit>) {
+    let mut limit = None;
     let mut out = BTreeMap::new();
     for (id, version, repository) in installed {
         let Some(repo) = github_repo(repository) else {
             continue;
         };
-        let Ok(releases) = releases(team, &repo) else {
-            continue;
+        let releases = match releases(team, &repo) {
+            Ok(releases) => releases,
+            Err(why) => {
+                limit = limit.or(why.limit);
+                continue;
+            }
         };
         if let Build::Ready {
             id: built,
@@ -502,7 +530,7 @@ fn updates_of(
             );
         }
     }
-    out
+    (out, limit)
 }
 
 fn staged_root() -> Option<PathBuf> {
@@ -669,6 +697,18 @@ pub(crate) struct Market {
     pub(crate) trusted: BTreeSet<String>,
     /// The hosts with a token, each searched or switched off (Sources, #179).
     pub(crate) team: Vec<TeamSource>,
+    /// GitHub's limit, met; `limit` says whether it still holds.
+    pub(crate) limit: Option<Limit>,
+    /// The repositories it kept from being read, and the installed plugins whose updates it did.
+    pub(crate) unread: BTreeSet<String>,
+    pub(crate) unchecked: Vec<(String, String, String)>,
+}
+
+impl Market {
+    /// GitHub's limit while it holds.
+    pub(crate) fn limit(&self) -> Option<Limit> {
+        (self.limit).filter(|l| l.until > artoo_ui_kit::format::now())
+    }
 }
 
 impl Global for Market {}
@@ -782,6 +822,50 @@ pub(crate) fn set_team(host: &str, on: bool, cx: &mut App) {
     }
 }
 
+/// GitHub's limit met by a read: when it is over, what it kept is read by itself.
+fn limited(limit: Option<Limit>, cx: &mut App) {
+    let Some(limit) = limit else {
+        return;
+    };
+    if cx.global_mut::<Market>().limit.replace(limit) == Some(limit) {
+        return;
+    }
+    let wait = (limit.until - artoo_ui_kit::format::now()).max(0) as u64 + 1;
+    cx.spawn(async move |cx| {
+        cx.background_executor()
+            .timer(std::time::Duration::from_secs(wait))
+            .await;
+        cx.update(|cx| {
+            if cx.global::<Market>().limit == Some(limit) {
+                lifted(cx);
+            }
+        });
+    })
+    .detach();
+}
+
+/// The limit is over, or an account signed in on GitHub: what it kept from being read is read now.
+pub(crate) fn lifted(cx: &mut App) {
+    let Some(market) = (cx.try_global::<Market>()).filter(|m| m.limit.is_some()) else {
+        return;
+    };
+    let again = matches!(market.found, Found::Failed(_));
+    let market = cx.global_mut::<Market>();
+    market.limit = None;
+    let unread = std::mem::take(&mut market.unread);
+    let unchecked = std::mem::take(&mut market.unchecked);
+    for repo in &unread {
+        market.details.remove(repo);
+    }
+    if again {
+        ask(cx);
+    }
+    for repo in unread {
+        read(&repo, "", cx);
+    }
+    check_updates(unchecked, cx);
+}
+
 pub(crate) fn ask(cx: &mut App) {
     if !may_ask() {
         cx.global_mut::<Market>().found = Found::Got(Vec::new());
@@ -795,10 +879,12 @@ pub(crate) fn ask(cx: &mut App) {
             .spawn(async move { find(team.as_deref()) })
             .await;
         cx.update(|cx| {
-            cx.global_mut::<Market>().found = match found {
-                Ok(offers) => Found::Got(offers),
-                Err(why) => Found::Failed(why),
+            let (found, limit) = match found {
+                Ok(offers) => (Found::Got(offers), None),
+                Err(why) => (Found::Failed(why.said), why.limit),
             };
+            cx.global_mut::<Market>().found = found;
+            limited(limit, cx);
         });
     })
     .detach();
@@ -880,13 +966,14 @@ pub(crate) fn read(repo: &str, host: &str, cx: &mut App) {
             .background_executor()
             .spawn(async move {
                 match team.as_deref() {
-                    Some(team) if !public => team_detail(team, &from, &asked),
+                    Some(team) if !public => team_detail(team, &from, &asked).map_err(Why::from),
                     team => detail(team, &asked),
                 }
             })
             .await;
         cx.update(|cx| {
-            let read = got.map_or_else(Read::Failed, Read::Got);
+            let limit = got.as_ref().err().and_then(|why| why.limit);
+            let read = got.map_or_else(|why| Read::Failed(why.said), Read::Got);
             let ready = match &read {
                 Read::Got(Detail {
                     build: Build::Ready { id, zip, .. },
@@ -897,16 +984,21 @@ pub(crate) fn read(repo: &str, host: &str, cx: &mut App) {
             };
             let market = cx.global_mut::<Market>();
             market.details.insert(key.clone(), read);
+            if limit.is_some() {
+                market.unread.insert(key.clone());
+            }
             // Install was pressed before its build was known.
             if market.starting.remove(&key) {
                 match ready {
                     Some((id, zip, from)) => install_from(id, zip, &from, cx),
+                    None if limit.is_some() => {}
                     None => {
                         let why = "it has no build for this Artoo".to_owned();
                         applog::line(&format!("plugin {key}: not installed: {why}"));
                     }
                 }
             }
+            limited(limit, cx);
         });
     })
     .detach();
@@ -949,11 +1041,18 @@ pub(crate) fn check_updates(installed: Vec<(String, String, String)>, cx: &mut A
     }
     let team = team::get(cx);
     cx.spawn(async move |cx| {
-        let updates = cx
+        let ((updates, limit), installed) = cx
             .background_executor()
-            .spawn(async move { updates_of(team.as_deref(), &installed) })
+            .spawn(async move { (updates_of(team.as_deref(), &installed), installed) })
             .await;
-        cx.update(|cx| cx.global_mut::<Market>().updates = updates);
+        cx.update(|cx| {
+            let market = cx.global_mut::<Market>();
+            market.updates = updates;
+            if limit.is_some() {
+                market.unchecked = installed;
+            }
+            limited(limit, cx);
+        });
     })
     .detach();
 }
@@ -1179,6 +1278,7 @@ pub(crate) fn sample() -> Market {
         ]),
         trusted: BTreeSet::from(["someone".to_owned()]),
         team: Vec::new(),
+        ..Market::default()
     }
 }
 
@@ -1421,6 +1521,9 @@ mod tests {
         fn github(&self, url: &str, _: &str) -> Result<http::Response, http::HttpError> {
             http::reply(200, &format!("read as the account: {url}"))
         }
+        fn lifts(&self) -> bool {
+            false
+        }
         fn hosts(&self) -> Vec<artoo_hosts_api::team::TeamHost> {
             Vec::new()
         }
@@ -1447,6 +1550,35 @@ mod tests {
         let url = "https://api.github.com/repos/a/b/readme";
         let text = get(Some(&Fake(None)), url).unwrap();
         assert_eq!(text, format!("read as the account: {url}"));
+    }
+
+    #[test]
+    fn a_read_githubs_limit_stops_says_until_when() {
+        let until = artoo_core::clock::now() + 1500;
+        let _guard = http::with_transport(move |_| {
+            http::reply(403, "API rate limit exceeded").map(|r| http::Response {
+                headers: vec![
+                    ("x-ratelimit-remaining".to_owned(), "0".to_owned()),
+                    ("x-ratelimit-reset".to_owned(), until.to_string()),
+                ],
+                ..r
+            })
+        });
+        let why = detail(None, "limited/artoo-x").err().unwrap();
+        // No hosts' crate to sign in with: nothing lifts it.
+        assert_eq!(
+            why.limit,
+            Some(Limit {
+                until,
+                lifts: false
+            })
+        );
+        let installed = [(
+            "x".to_owned(),
+            "1.0.0".to_owned(),
+            "https://github.com/limited/x".to_owned(),
+        )];
+        assert_eq!(updates_of(None, &installed).1, why.limit);
     }
 
     #[test]

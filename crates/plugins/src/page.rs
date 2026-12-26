@@ -11,6 +11,8 @@ use crate::market::{self, Build, Detail, Done, Found, Market, Offer, Read};
 use crate::state::{self, Loaded};
 use artoo_core::git::WebRemote;
 use artoo_core::route::{Place, Route};
+use artoo_hosts_api::connect::Connect;
+use artoo_hosts_api::team::Limit;
 use artoo_shell_api::bar::BarAction;
 use artoo_shell_api::search::{AllOf, Ask, Find, Opens, Search};
 use artoo_shell_api::settings::Rows;
@@ -19,7 +21,7 @@ use artoo_shell_api::{
     Screen, Snap, Typed, input_box,
 };
 use artoo_ui_kit::controls::{
-    Tone, band, band_link, bar_button, empty_state, outline_button, skeleton, tag,
+    Tone, back_at, band, band_link, bar_button, empty_state, outline_button, skeleton, tag,
 };
 use artoo_ui_kit::hover::{self, Hover};
 use artoo_ui_kit::input::{self, Area, Edit};
@@ -41,6 +43,8 @@ pub(crate) const GO: &str = "plugins.open";
 const SEARCH: &str = "plugins.search";
 /// The trust question's words (P5): at the decision, never over the list.
 const RIGHTS: &str = "Runs with all of Artoo's rights, over your files and accounts.";
+/// GitHub's limit, met (Design round 103).
+const LIMIT: &str = "GitHub's limit is used up";
 /// This Artoo's version, what a build must be for.
 const ARTOO: &str = env!("CARGO_PKG_VERSION");
 
@@ -653,6 +657,8 @@ pub(crate) struct Page {
     inside: Vec<Key>,
     /// The question before a plugin others need is turned off.
     stopping: Entity<Stopping>,
+    /// Install pressed here while its build is read: GitHub's limit may keep it from being read (`met_limit`).
+    pressed: Option<Offer>,
     scroll: ScrollHandle,
     /// The search has the keyboard, as the page last drew: its field is the bar's, which reads no tab's state.
     searching: bool,
@@ -661,7 +667,11 @@ pub(crate) struct Page {
 impl Page {
     fn new(frame: Rc<dyn Frame>, cx: &mut Context<Self>) -> Self {
         cx.observe_global::<Loaded>(|_, cx| cx.notify()).detach();
-        cx.observe_global::<Market>(|_, cx| cx.notify()).detach();
+        cx.observe_global::<Market>(|p, cx| {
+            p.met_limit(cx);
+            cx.notify();
+        })
+        .detach();
         let stopping = cx.new(|_| Stopping {
             frame: frame.clone(),
             open: Rc::default(),
@@ -680,6 +690,7 @@ impl Page {
             asked: None,
             inside: Vec::new(),
             stopping,
+            pressed: None,
             searching: false,
             scroll: ScrollHandle::new(),
         }
@@ -900,7 +911,7 @@ impl Page {
         if cx.global::<Market>().question.is_some()
             && let Some(offer) = self.asked.as_ref().and_then(|a| a.item.offer.clone())
         {
-            market::install_offer(&offer, cx);
+            self.install(&offer, cx);
             return;
         }
         self.act(&item, Beside::Head, cx);
@@ -974,13 +985,55 @@ impl Page {
         cx.notify();
     }
 
+    /// `offer` installed; when GitHub's limit keeps its build from being read, signing in first, then it goes on (Design
+    /// round 103, A4).
+    fn install(&mut self, offer: &Offer, cx: &mut Context<Self>) {
+        let market = cx.global::<Market>();
+        let known = matches!(market.details.get(&offer.key()), Some(Read::Got(_)));
+        let public = !known && offer.host.is_empty();
+        if public && market.limit().is_some_and(|l| l.lifts) {
+            cx.global_mut::<Market>().question = None;
+            return self.sign_in_to_install(offer.clone(), cx);
+        }
+        self.pressed = public.then(|| offer.clone());
+        market::install_offer(offer, cx);
+    }
+
+    /// The build of the one pressed was read, or GitHub's limit kept it from being read: signing in goes on with it then.
+    fn met_limit(&mut self, cx: &mut Context<Self>) {
+        let market = cx.global::<Market>();
+        let Some(offer) = &self.pressed else {
+            return;
+        };
+        if market.starting.contains(&offer.key()) {
+            return;
+        }
+        let stopped = matches!(market.details.get(&offer.key()), Some(Read::Failed(_)))
+            && market.limit().is_some_and(|l| l.lifts);
+        let offer = self.pressed.take().filter(|_| stopped);
+        if let Some(offer) = offer {
+            self.sign_in_to_install(offer, cx);
+        }
+    }
+
+    fn sign_in_to_install(&self, offer: Offer, cx: &mut Context<Self>) {
+        self.sign_in(Rc::new(move |cx| market::install_offer(&offer, cx)), cx);
+    }
+
+    /// Signing in on GitHub, over the page; `then` once it is done.
+    fn sign_in(&self, then: Rc<dyn Fn(&mut App)>, cx: &mut Context<Self>) {
+        if let Some(connect) = self.frame.services().get::<Rc<dyn Connect>>() {
+            cx.defer(move |cx| connect.lift(then, cx));
+        }
+    }
+
     /// `item` installed, asked first when its author is new; the question stands `beside` what was pressed on `at`.
     fn get(&mut self, item: &Item, at: Key, beside: Beside, cx: &mut Context<Self>) {
         let Some(offer) = &item.offer else {
             return;
         };
         if cx.global::<Market>().trusted.contains(&offer.trust_key()) {
-            market::install_offer(offer, cx);
+            self.install(offer, cx);
             return;
         }
         if beside == Beside::Row {
@@ -1673,9 +1726,9 @@ impl Page {
                     )
                     .child(
                         bar_button("plugin-question-install", "Install", "↵", true).on_click(
-                            cx.listener(move |_, _: &ClickEvent, _, cx| {
+                            cx.listener(move |p, _: &ClickEvent, _, cx| {
                                 if let Some(offer) = &offer {
-                                    market::install_offer(offer, cx);
+                                    p.install(offer, cx);
                                 }
                                 cx.notify();
                             }),
@@ -1719,12 +1772,30 @@ impl Page {
     fn list(&self, list: &[Item], cx: &mut Context<Self>) -> AnyElement {
         let market = cx.global::<Market>();
         let discover = !self.typed() && self.tab == Tab::Discover;
+        let limit = market.limit();
+        let found = matches!(market.found, Found::Got(_));
         let body: AnyElement = match &market.found {
             Found::NotAsked | Found::Asking if discover => div()
                 .px(px(16.))
                 .pt(px(10.))
                 .child(skeleton("plugins-loading", 6))
                 .into_any_element(),
+            // GitHub's limit, with nothing read (Design round 103, A1): signing in here lifts it; signed in already, only
+            // until when.
+            Found::Failed(_) if discover && limit.is_some() => {
+                let limit = limit.expect("checked");
+                let connect = self.frame.services().get::<Rc<dyn Connect>>();
+                match connect.filter(|_| limit.lifts) {
+                    Some(connect) => connect.limited(limit.until, cx),
+                    None => empty_state(
+                        "triangle-alert",
+                        LIMIT.to_owned(),
+                        String::new(),
+                        Some(back_at(limit.until).into_any_element()),
+                    )
+                    .into_any_element(),
+                }
+            }
             Found::Failed(why) if discover => empty_state(
                 "alert",
                 "GitHub can't be reached".to_owned(),
@@ -1795,6 +1866,7 @@ impl Page {
         };
         let mut bands: Vec<AnyElement> = self.restart_bar(cx).into_iter().collect();
         if discover {
+            bands.extend((limit.filter(|_| found)).map(|limit| self.limit_band(limit, cx)));
             bands.extend(self.not_searched(cx));
         }
         div()
@@ -1809,6 +1881,38 @@ impl Page {
             })
             .child(body)
             .into_any_element()
+    }
+
+    /// GitHub's limit over a list read before it (Design round 103, A3 and A5): what happened, until when, and Sign in when
+    /// that lifts it.
+    fn limit_band(&self, limit: Limit, cx: &mut Context<Self>) -> AnyElement {
+        let end = div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(back_at(limit.until))
+            .when(limit.lifts, |s| {
+                s.child(
+                    outline_button("Sign in")
+                        .flex_none()
+                        .id("plugins-sign-in")
+                        .on_click(
+                            cx.listener(|p, _: &ClickEvent, _, cx| p.sign_in(Rc::new(|_| {}), cx)),
+                        ),
+                )
+            })
+            .into_any_element();
+        band(
+            "plugins-limit",
+            Tone::Warning,
+            "triangle-alert",
+            LIMIT,
+            Some(end),
+        )
+        .py(px(6.))
+        .pr(px(if limit.lifts { 6. } else { 10. }))
+        .into_any_element()
     }
 
     /// A band over the list for each host that is on and could not be searched (Design round 91, C3): the amber
@@ -2084,6 +2188,8 @@ impl Page {
                 self.frame.selecting(cx),
                 cx,
             )),
+            // The band over the list says why.
+            Some(Read::Failed(_)) if cx.global::<Market>().limit().is_some() => None,
             Some(Read::Failed(why)) => {
                 Some(faint(format!("The README can't be read: {why}")).into_any_element())
             }
@@ -3201,6 +3307,22 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
                         cx.global_mut::<Market>().found =
                             Found::Failed("GitHub can't be reached".to_owned())
                     }
+                    // GitHub's limit used up: `limit` with the list read before it, `limit+offline` with nothing read;
+                    // `signed` by the account signed in to; `lift` Sign in pressed.
+                    "limit" => {
+                        let market = cx.global_mut::<Market>();
+                        market.limit = Some(Limit {
+                            until: artoo_ui_kit::format::now() + 25 * 60,
+                            lifts: true,
+                        });
+                        market.details.clear();
+                    }
+                    "signed" => {
+                        if let Some(limit) = &mut cx.global_mut::<Market>().limit {
+                            limit.lifts = false;
+                        }
+                    }
+                    "lift" => p.sign_in(Rc::new(|_| {}), cx),
                     other if other.starts_with("pick=") => {
                         let n: usize = other["pick=".len()..].parse().unwrap_or(0);
                         let item = p.listed(cx).into_iter().nth(n);

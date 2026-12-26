@@ -16,6 +16,7 @@ mod hosts;
 mod ide;
 mod json;
 mod kept;
+mod lift;
 mod own_token;
 mod panel;
 mod pictures;

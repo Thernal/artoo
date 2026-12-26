@@ -800,6 +800,23 @@ pub fn band(
         .children(end)
 }
 
+/// When something is back: a clock and `Back at 11:25`, quiet, beside what happened (Design round 103). `at`, a Unix second.
+pub fn back_at(at: i64) -> Div {
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(px(4.))
+        .text_size(px(12.))
+        .text_color(theme::quiet())
+        .child(
+            icons::icon("clock")
+                .size(px(12.))
+                .text_color(theme::quiet()),
+        )
+        .child(format!("Back at {}", crate::format::clock(at)))
+}
+
 /// A band's way on: a link (`Accounts`).
 pub fn band_link(id: impl Into<gpui::ElementId>, label: &'static str) -> gpui::Stateful<Div> {
     div()

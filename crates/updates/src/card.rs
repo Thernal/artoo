@@ -6,11 +6,14 @@
 //! installed. Each tab has its own card, mark and Settings line (`parts`), drawn by the shell (#165).
 
 use crate::{CheckForUpdates, Release};
+use artoo_hosts_api::connect::Connect;
 use artoo_shell_api::{Frame, Overlay, Parts, TitleItem};
 use artoo_ui_kit::components::{dialog_card, dialog_title, raised_ground};
 use artoo_ui_kit::motion::{self, Folds, Marks};
 use artoo_ui_kit::room::Heights;
-use artoo_ui_kit::{ROW_RADIUS, components, format, hover, icons, keys, markdown, px, theme};
+use artoo_ui_kit::{
+    ROW_RADIUS, components, controls, format, hover, icons, keys, markdown, px, theme,
+};
 use gpui::{
     App, ClickEvent, Context, Entity, FontWeight, KeyDownEvent, MouseButton, ScrollHandle,
     SharedString, Window, canvas, div, linear_color_stop, linear_gradient, point, prelude::*,
@@ -79,6 +82,11 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
                     crate::check(None);
                     shot.update(cx, |card, cx| card.show(cx));
                 }),
+            ),
+            // GitHub's limit used up at the last check (Design round 103, B1).
+            (
+                "update-limit",
+                Rc::new(|_, _| crate::sample_limit(format::now() + 25 * 60)),
             ),
             (
                 "update-commits",
@@ -191,6 +199,16 @@ impl Card {
                 this.checking = false;
                 match (&check.error, check.newer.is_empty()) {
                     (_, false) => this.show_here(cx),
+                    // GitHub's limit: signing in lifts it, and the check goes on (Design round 103).
+                    (Some(_), true) if check.limit.is_some_and(|l| l.lifts) => {
+                        let again = cx.entity().downgrade();
+                        this.sign_in(
+                            Rc::new(move |cx| {
+                                again.update(cx, |card, cx| card.check_now(cx)).ok();
+                            }),
+                            cx,
+                        );
+                    }
                     (Some(e), true) => this
                         .frame
                         .error(format!("Could not ask GitHub for releases: {e}").into(), cx),
@@ -205,6 +223,13 @@ impl Card {
             .ok();
         })
         .detach();
+    }
+
+    /// Signing in on GitHub, over the page; `then` once it is done.
+    fn sign_in(&self, then: Rc<dyn Fn(&mut App)>, cx: &mut Context<Self>) {
+        if let Some(connect) = self.frame.services().get::<Rc<dyn Connect>>() {
+            cx.defer(move |cx| connect.lift(then, cx));
+        }
     }
 
     /// Skip this version on the left; Later and Download on the right.
@@ -495,7 +520,8 @@ impl Status {
 impl Render for Status {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let check = crate::last();
-        let said = if self.card.read(cx).checking {
+        let checking = self.card.read(cx).checking;
+        let said = if checking {
             "checking…".to_owned()
         } else {
             match &check {
@@ -513,7 +539,10 @@ impl Render for Status {
                 }
             }
         };
-        let newer = check.is_some_and(|c| !c.newer.is_empty());
+        let newer = check.as_ref().is_some_and(|c| !c.newer.is_empty());
+        // GitHub's limit, while it holds: what happened and until when, and the one way on (Design round 103, B1).
+        let limit = (check.and_then(|c| c.limit))
+            .filter(|l| !newer && !checking && l.until > format::now());
         // About's first row (Design round 74 A1): the release, then what the last check said and the build under it;
         // Check now at its end.
         let said = format!(
@@ -539,11 +568,13 @@ impl Render for Status {
                             .text_color(theme::text())
                             .child(format!("Artoo {}", artoo_core::release())),
                     )
-                    .child(
-                        hover::cut("version-line", said)
+                    .child(match limit {
+                        Some(limit) => limit_line(limit.until).into_any_element(),
+                        None => hover::cut("version-line", said)
                             .text_size(px(12.))
-                            .text_color(theme::muted()),
-                    ),
+                            .text_color(theme::muted())
+                            .into_any_element(),
+                    }),
             )
             .when(newer, |s| {
                 s.child(
@@ -554,19 +585,61 @@ impl Render for Status {
                     )),
                 )
             })
-            .child(
-                components::button_with(
+            .child(match limit {
+                Some(limit) if limit.lifts => outlined("update-sign-in", "Sign in")
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.card
+                            .update(cx, |card, cx| card.sign_in(Rc::new(|_| {}), cx));
+                    }))
+                    .into_any_element(),
+                // The account's own limit: nothing but to wait, and the check is made by itself then.
+                Some(_) => components::button_off(
                     "update-check-now",
                     components::Kind::Outlined,
                     components::Size::Row,
-                    None,
-                    "Check now",
                 )
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.card.update(cx, |card, cx| card.check_now(cx));
-                })),
-            )
+                .child("Check now")
+                .into_any_element(),
+                None => outlined("update-check-now", "Check now")
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.card.update(cx, |card, cx| card.check_now(cx));
+                    }))
+                    .into_any_element(),
+            })
     }
+}
+
+fn outlined(id: &'static str, label: &'static str) -> gpui::Stateful<gpui::Div> {
+    components::button_with(
+        id,
+        components::Kind::Outlined,
+        components::Size::Row,
+        None,
+        label,
+    )
+}
+
+/// GitHub's limit under the version, as a plugin's fault stands under its name, and until when.
+fn limit_line(until: i64) -> impl IntoElement {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .text_size(px(12.))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(5.))
+                .text_color(theme::attention_text())
+                .child(
+                    icons::icon("triangle-alert")
+                        .size(px(12.))
+                        .text_color(theme::attention_text()),
+                )
+                .child("GitHub's limit is used up"),
+        )
+        .child(controls::back_at(until))
 }
 
 /// The fade at the foot of the releases while more is below.

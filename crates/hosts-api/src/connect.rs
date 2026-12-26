@@ -46,6 +46,14 @@ pub trait Connect {
     /// The panel on Merge requests' page while the host has no token.
     fn panel(&self, here: Here, cx: &mut App) -> AnyElement;
 
+    /// Signing in on github.com, in the place of a list its limit kept from being read until `until` (a Unix second):
+    /// the same card, and `team::on_signed_in` tells when it is done.
+    fn limited(&self, until: i64, cx: &mut App) -> AnyElement;
+
+    /// The same card over the page: `then` runs once signed in, and never when it is closed instead. Asked from a
+    /// handler, not while the tab draws.
+    fn lift(&self, then: Rc<dyn Fn(&mut App)>, cx: &mut App);
+
     /// The panel's field given the keyboard: its ↑ ↓ walk the ways, ↵ presses the one focused.
     fn take_keyboard(&self, cx: &mut App);
 }

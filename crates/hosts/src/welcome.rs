@@ -110,6 +110,7 @@ impl Connecting {
             n.way = Some(way.via.key().to_owned());
             n.disabled = false;
         });
+        crate::team::signed_in(&host, cx);
         let who = (way.user.as_ref()).map_or_else(String::new, |u| format!(" as @{u}"));
         self.connected(format!("Connected{who}"), cx);
     }
@@ -381,6 +382,7 @@ impl Connecting {
                 this.busy = false;
                 match result {
                     Ok(who) => {
+                        crate::team::signed_in(&host.api_host(), cx);
                         this.said = Some(Ok(who));
                         this.token.clear();
                         this.frame.leave_keyboard(TOKEN, cx);

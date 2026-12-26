@@ -10,6 +10,8 @@ pub(crate) const CARD: f32 = 380.;
 pub(crate) const LIST: f32 = 480.;
 /// Where a page of its own starts it: it grows downwards, its head staying where it is (The Design's 180).
 pub(crate) const TOP: f32 = 180.;
+/// The bar of a list it is drawn in instead, over it.
+pub(crate) const BAR: f32 = 43.;
 
 /// What stands before a way's words: whose account it is, or the way's glyph.
 #[derive(Clone, Debug, PartialEq, Eq)]

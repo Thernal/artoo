@@ -3,9 +3,9 @@
 //! mark in the title bar (`card`). Nothing is downloaded or installed: the builds are not signed,
 //! so updating stays the user's (README → Releases). Settings → General turns the asking off.
 
-use anyhow::{Result, anyhow, bail};
+use anyhow::anyhow;
 use artoo_core::{applog, storage};
-use artoo_hosts_api::team::{self, Team};
+use artoo_hosts_api::team::{self, Limit, Team};
 use artoo_shell_api::{Action, Menu};
 use gpui::App;
 use semver::Version;
@@ -34,6 +34,23 @@ pub fn install(cx: &mut App) {
             .menu(Menu::App, "Check for Updates…"),
     );
     artoo_shell_api::add_parts(cx, card::parts);
+    // GitHub's limit kept the last check from it, and an account just signed in there: it is asked again.
+    team::on_signed_in(
+        cx,
+        std::rc::Rc::new(|cx: &mut App| {
+            if last().is_none_or(|c| c.limit.is_none()) {
+                return;
+            }
+            let team = team::get(cx);
+            cx.spawn(async move |cx| {
+                cx.background_executor()
+                    .spawn(async move { check(team.as_deref()) })
+                    .await;
+                cx.update(|cx| cx.refresh_windows());
+            })
+            .detach();
+        }),
+    );
     cx.spawn(async move |cx| {
         loop {
             if storage::Settings::load().check_updates && due() {
@@ -83,6 +100,23 @@ pub(crate) struct Check {
     pub at: Option<SystemTime>,
     /// Why there is no answer.
     pub error: Option<String>,
+    /// GitHub's limit, when that is why.
+    pub limit: Option<Limit>,
+}
+
+/// Why GitHub gave no answer, and its limit when that is why.
+struct Why {
+    said: String,
+    limit: Option<Limit>,
+}
+
+impl From<anyhow::Error> for Why {
+    fn from(e: anyhow::Error) -> Self {
+        Why {
+            said: e.to_string(),
+            limit: None,
+        }
+    }
 }
 
 /// The release as GitHub gives it.
@@ -118,17 +152,19 @@ pub(crate) fn current() -> Version {
 /// Asks GitHub (or `ARTOO_RELEASES_FIXTURE`, a file of its answer) and keeps what it found.
 /// Blocking: run it off the window's thread.
 pub(crate) fn check(team: Option<&dyn Team>) -> Check {
-    let check = match fetch(team).and_then(|text| parse(&text, &current())) {
+    let check = match fetch(team).and_then(|text| Ok(parse(&text, &current())?)) {
         Ok(newer) => Check {
             newer,
             at: Some(SystemTime::now()),
             error: None,
+            limit: None,
         },
-        Err(e) => {
-            crate::applog::line(&format!("updates: {e}"));
+        Err(Why { said, limit }) => {
+            crate::applog::line(&format!("updates: {said}"));
             Check {
                 at: Some(SystemTime::now()),
-                error: Some(e.to_string()),
+                error: Some(said),
+                limit,
                 // What an earlier check found still holds.
                 newer: last().map(|c| c.newer).unwrap_or_default(),
             }
@@ -136,6 +172,16 @@ pub(crate) fn check(team: Option<&dyn Team>) -> Check {
     };
     *LAST.lock().unwrap_or_else(|e| e.into_inner()) = Some(check.clone());
     check
+}
+
+/// The last check as GitHub's limit left it, for a snapshot.
+pub(crate) fn sample_limit(until: i64) {
+    *LAST.lock().unwrap_or_else(|e| e.into_inner()) = Some(Check {
+        at: Some(SystemTime::now()),
+        error: Some("api.github.com asks to wait".to_owned()),
+        limit: Some(Limit { until, lifts: true }),
+        ..Check::default()
+    });
 }
 
 /// The last check, if one ran.
@@ -150,7 +196,12 @@ pub(crate) fn due() -> bool {
     {
         return false;
     }
-    match last().and_then(|c| c.at) {
+    let last = last();
+    // GitHub's limit is over: the check it kept waiting is made.
+    if let Some(limit) = last.as_ref().and_then(|c| c.limit) {
+        return limit.until <= artoo_core::clock::now();
+    }
+    match last.and_then(|c| c.at) {
         None => true,
         Some(at) => at.elapsed().map_or(true, |e| e >= EVERY),
     }
@@ -214,22 +265,24 @@ fn save(seen: &Seen) {
 
 /// GitHub's answer, as text: asked as the account signed in to there when there is one, as an address without one has
 /// 60 asks an hour for every program on it.
-fn fetch(team: Option<&dyn Team>) -> Result<String> {
+fn fetch(team: Option<&dyn Team>) -> Result<String, Why> {
     if let Some(file) = std::env::var_os("ARTOO_RELEASES_FIXTURE") {
-        return Ok(std::fs::read_to_string(file)?);
+        return Ok(std::fs::read_to_string(file).map_err(anyhow::Error::from)?);
     }
-    let answer =
-        team::github(team, RELEASES, "application/vnd.github+json").map_err(|e| anyhow!("{e}"))?;
+    let answer = team::github(team, RELEASES, "application/vnd.github+json").map_err(|e| Why {
+        said: e.to_string(),
+        limit: team::limit(team, &e),
+    })?;
     match answer.status {
         200 => Ok(answer.text()),
-        403 | 429 => bail!("GitHub asks to wait — too many checks from this address"),
-        code => bail!("GitHub answered {code}"),
+        403 | 429 => Err(anyhow!("GitHub asks to wait — too many checks from this address").into()),
+        code => Err(anyhow!("GitHub answered {code}").into()),
     }
 }
 
 /// The releases newer than `current`, newest first: tags `release/v<version>`, never a draft, and a
 /// prerelease only to a prerelease build.
-fn parse(text: &str, current: &Version) -> Result<Vec<Release>> {
+fn parse(text: &str, current: &Version) -> anyhow::Result<Vec<Release>> {
     let raw: Vec<Raw> = serde_json::from_str(text)?;
     let mut newer: Vec<Release> = raw
         .into_iter()

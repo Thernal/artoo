@@ -6,10 +6,11 @@
 //! come from the file beside `team.json` named by its `url`'s last part.
 
 use crate::git::WebRemote;
-use crate::{fixture, github, gitlab, tokens};
+use crate::{fixture, github, gitlab, hosts, tokens};
 use anyhow::{Result, anyhow, bail};
 use artoo_core::http;
 use artoo_hosts_api::team::{self, Team, TeamAsset, TeamHost, TeamRelease, TeamRepo};
+use gpui::App;
 use serde_json::Value;
 use std::path::Path;
 
@@ -57,6 +58,14 @@ fn holds(host: &str) -> &'static str {
         "Private repositories"
     } else {
         "Projects and their releases"
+    }
+}
+
+/// An account signed in on `api_host`: those GitHub's limit kept waiting are told when it is github.com's.
+pub(crate) fn signed_in(api_host: &str, cx: &mut App) {
+    if api_host == hosts::of(&remote_of("github.com")).api_host() {
+        // Told from inside a panel's own update.
+        cx.defer(team::signed_in);
     }
 }
 
@@ -176,6 +185,11 @@ impl Team for Held {
             .then(|| github::token_source(&remote_of("github.com"), true))
             .flatten();
         as_account(&team::github_request(url, accept), token.map(|(t, _)| t))
+    }
+
+    fn lifts(&self) -> bool {
+        let account = github::token_source(&remote_of("github.com"), true);
+        lifted_by(account.as_ref().map(|(token, _)| &**token))
     }
 
     fn search(&self, host: &str, topic: &str) -> Result<Vec<TeamRepo>> {
@@ -376,6 +390,16 @@ fn fetch(host: &str, url: &str, accept: &str, to: Option<&Path>) -> Result<Got> 
     }
 }
 
+/// Whether signing in lifts GitHub's limit for one who has `token` there, or none: not when the limit is the account's.
+fn lifted_by(token: Option<&str>) -> bool {
+    let request = team::github_request(team::GITHUB, "");
+    token.is_none_or(|token| http::limited_until(&signed(&request, token)).is_none())
+}
+
+fn signed(request: &http::Request, token: &str) -> http::Request {
+    (request.clone()).header("Authorization", format!("Bearer {token}"))
+}
+
 /// `request` with `token`, and without it when there is none or GitHub refuses it: one that ended, or one its owner's
 /// organization keeps from a repository anyone can read. A limit is the account's answer, not a refusal.
 fn as_account(
@@ -383,10 +407,7 @@ fn as_account(
     token: Option<String>,
 ) -> Result<http::Response, http::HttpError> {
     if let Some(token) = token {
-        let signed = request
-            .clone()
-            .header("Authorization", format!("Bearer {token}"));
-        let answer = http::send(&signed)?;
+        let answer = http::send(&signed(request, &token))?;
         if !matches!(answer.status, 401 | 403) {
             return Ok(answer);
         }
@@ -444,6 +465,34 @@ mod tests {
         assert_eq!(read("x", Some("t")), "as the account");
         assert_eq!(read("refused", Some("t")), "without");
         assert_eq!(read("x", None), "without");
+    }
+
+    #[test]
+    fn signing_in_lifts_the_address_s_limit_and_not_the_account_s() {
+        let until = artoo_core::clock::now() + 1500;
+        // This address has used its hour up; the account `spent` too, `fresh` has not.
+        let _guard = http::with_transport(move |r| {
+            let fresh = (r.headers.iter()).any(|(_, v)| v == "Bearer lift-fresh");
+            http::reply(if fresh { 200 } else { 403 }, "API rate limit exceeded").map(|a| {
+                http::Response {
+                    headers: match fresh {
+                        true => Vec::new(),
+                        false => vec![
+                            ("x-ratelimit-remaining".to_owned(), "0".to_owned()),
+                            ("x-ratelimit-reset".to_owned(), until.to_string()),
+                        ],
+                    },
+                    ..a
+                }
+            })
+        });
+        let request = team::github_request(&format!("{}x", team::GITHUB), "*/*");
+        for token in ["lift-fresh", "lift-spent"] {
+            http::send(&signed(&request, token)).ok();
+        }
+        assert!(lifted_by(None));
+        assert!(lifted_by(Some("lift-fresh")));
+        assert!(!lifted_by(Some("lift-spent")));
     }
     use serde_json::json;
 

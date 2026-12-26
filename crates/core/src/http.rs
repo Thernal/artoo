@@ -541,6 +541,12 @@ fn closed_until(caller: &str) -> Option<i64> {
     closed.iter().find(|(c, _)| c == caller).map(|(_, u)| *u)
 }
 
+/// The Unix second `request`'s host asked its caller — the account of its token, else this address — to wait until;
+/// none when it may be called now.
+pub fn limited_until(request: &Request) -> Option<i64> {
+    closed_until(&caller(request))
+}
+
 fn close(caller: &str, until: i64) {
     let mut closed = lock(&CLOSED);
     closed.retain(|(c, _)| c != caller);

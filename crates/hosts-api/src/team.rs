@@ -6,8 +6,9 @@
 //! - Every call blocks (curl): off the window's thread.
 
 use anyhow::Result;
-use artoo_core::http::{HttpError, Response};
+use artoo_core::http::{HttpError, Kind, Response};
 use gpui::{App, Global};
+use std::rc::Rc;
 use std::sync::Arc;
 
 /// A host Artoo holds a token for.
@@ -78,6 +79,27 @@ pub trait Team: Send + Sync {
     /// one: GitHub gives an account 5,000 calls an hour, an address without one 60. Without an account, or when GitHub
     /// does not take its token for this, asked without: a read.
     fn github(&self, url: &str, accept: &str) -> std::result::Result<Response, HttpError>;
+
+    /// Whether signing in on github.com lifts a limit `github` met now: no account there, or one GitHub no longer takes,
+    /// so the limit is this address's own.
+    fn lifts(&self) -> bool;
+}
+
+/// GitHub's limit, met: when it answers again, and whether signing in there lifts it before that.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limit {
+    /// The Unix second GitHub may be asked again.
+    pub until: i64,
+    pub lifts: bool,
+}
+
+/// What `error`, a read of `github`'s, says of GitHub's limit; none for any other failure. Slow (`Team::lifts` may run a
+/// CLI): off the window's thread.
+pub fn limit(team: Option<&dyn Team>, error: &HttpError) -> Option<Limit> {
+    (error.kind == Kind::Limited).then(|| Limit {
+        until: error.until,
+        lifts: team.is_some_and(Team::lifts),
+    })
 }
 
 /// GitHub's API, all `Team::github` reads from.
@@ -109,6 +131,28 @@ pub fn github_request(url: &str, accept: &str) -> artoo_core::http::Request {
 struct Provided(Option<Arc<dyn Team>>);
 
 impl Global for Provided {}
+
+/// Told that an account signed in on github.com.
+pub type OnSignedIn = Rc<dyn Fn(&mut App)>;
+
+#[derive(Default)]
+struct Told(Vec<OnSignedIn>);
+
+impl Global for Told {}
+
+/// `then` runs each time an account signs in on github.com, wherever in Artoo it did: what GitHub's limit kept from
+/// being read is read then.
+pub fn on_signed_in(cx: &mut App, then: OnSignedIn) {
+    cx.default_global::<Told>().0.push(then);
+}
+
+/// An account signed in on github.com (the hosts' crate says so).
+pub fn signed_in(cx: &mut App) {
+    let told = (cx.try_global::<Told>()).map_or_else(Vec::new, |t| t.0.clone());
+    for then in told {
+        then(cx);
+    }
+}
 
 /// Offers what searches the hosts (the hosts' feature's `install`).
 pub fn provide(cx: &mut App, team: Arc<dyn Team>) {
