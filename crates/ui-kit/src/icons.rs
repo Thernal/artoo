@@ -5,7 +5,7 @@
 use super::px;
 use gpui::{AssetSource, Result, SharedString, Svg, prelude::*, svg};
 use std::borrow::Cow;
-use std::sync::RwLock;
+use std::sync::{OnceLock, RwLock};
 
 /// An icon's SVG in the kit's style from lucide's shapes: `lucide!(r#"<path d="…"/>"#)`. A plugin draws its own icons
 /// with it (`add`), so they stand beside the kit's.
@@ -447,6 +447,7 @@ const ICONS: &[(&str, &str)] = &[
         ),
     ),
     ("back", lucide!(r#"<path d="m15 18-6-6 6-6"/>"#)),
+    ("minus", lucide!(r#"<path d="M5 12h14"/>"#)),
     (
         "plus",
         lucide!(r#"<path d="M5 12h14"/>"# r#"<path d="M12 5v14"/>"#),
@@ -984,11 +985,28 @@ fn body(name: &str) -> Option<&'static str> {
     })
 }
 
-/// Serves the icons, the kit's and the plugins', to GPUI's SVG renderer.
+/// The faces an SVG's words are drawn in: the interface's and the code's.
+static FACES: OnceLock<[&'static [u8]; 2]> = OnceLock::new();
+
+/// Gives GPUI's SVG renderer the app's own faces: it draws words in the computer's, and in two it asks its assets for.
+pub fn set_faces(ui: &'static [u8], code: &'static [u8]) {
+    FACES.set([ui, code]).ok();
+}
+
+/// Serves the icons, the kit's and the plugins', to GPUI's SVG renderer, and the faces its words are in.
 pub struct Icons;
 
 impl AssetSource for Icons {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        // The two faces the renderer asks for by these names, whatever is in them.
+        let face = match path {
+            "fonts/ibm-plex-sans/IBMPlexSans-Regular.ttf" => Some(0),
+            "fonts/lilex/Lilex-Regular.ttf" => Some(1),
+            _ => None,
+        };
+        if let Some(face) = face {
+            return Ok(FACES.get().map(|f| Cow::Borrowed(f[face])));
+        }
         let name = path
             .strip_prefix("icons/")
             .and_then(|p| p.strip_suffix(".svg"));

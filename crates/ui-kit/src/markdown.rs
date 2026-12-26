@@ -2,6 +2,8 @@
 //! the raw text reads badly. *Rich* draws it formatted, *Raw* shows the text as written; the choice
 //! is a setting (⌥M), and a comment without markdown looks the same either way.
 
+use crate::diagrams::{Ask, Drawn};
+use crate::hover::Hover;
 use crate::pictures::{Picture, Pictures};
 use crate::{icons, px, theme};
 use artoo_core::highlight;
@@ -152,6 +154,8 @@ pub struct Selecting {
     pub image: Option<OnImage>,
     /// The picture open whole now, by its address as written: drawn marked where it stands.
     pub shown: Option<String>,
+    /// Where the text is, said over a diagram opened whole (`!398 · description`).
+    pub place: Option<SharedString>,
 }
 
 /// Where relative links of a comment point: GitLab writes uploads as `/uploads/…`, relative to the
@@ -347,9 +351,18 @@ pub fn doc_block(
     sel: Selecting,
     cx: &App,
 ) -> AnyElement {
-    let mut ctx = Ctx {
+    self::block(block, &mut doc_ctx(key.into(), pictures, sel, cx))
+}
+
+fn doc_ctx<'a>(
+    key: SharedString,
+    pictures: Rc<DocPictures>,
+    sel: Selecting,
+    cx: &'a App,
+) -> Ctx<'a> {
+    Ctx {
         app: cx,
-        key: key.into(),
+        key,
         next: 0,
         base: None,
         sel: Some(sel),
@@ -361,8 +374,7 @@ pub fn doc_block(
         cites: None,
         replaces: None,
         foot: None,
-    };
-    self::block(block, &mut ctx)
+    }
 }
 
 /// Does `text` look different as markdown? Only then is the Rich/Raw switch worth showing.
@@ -689,7 +701,10 @@ fn block(block: &Block, ctx: &mut Ctx) -> AnyElement {
                 .child(inline(i, ctx))
                 .into_any_element()
         }
-        Block::Code { lang, text, marks } => code_block(lang, text, marks, ctx),
+        Block::Code { lang, text, marks } if crate::diagrams::is_diagram(lang) => {
+            diagram(Ask::new(text.clone()), lang, marks, ctx)
+        }
+        Block::Code { lang, text, marks } => code_block(lang, text, marks, None, ctx),
         Block::Quote(blocks) => blocks_of(blocks, ctx)
             .pl(px(10.))
             .border_l_2()
@@ -807,10 +822,20 @@ fn block(block: &Block, ctx: &mut Ctx) -> AnyElement {
 
 /// A fenced block: highlighted by its language; GitLab's and GitHub's `suggestion` blocks as a suggested change —
 /// the lines it replaces, when the comment knows them, over the lines it would put in (Design round 70, D1).
-fn code_block(lang: &str, text: &str, marks: &[(usize, Mark)], ctx: &mut Ctx) -> AnyElement {
+/// `bad`: the line at fault, where the block is one that could not be drawn.
+fn code_block(
+    lang: &str,
+    text: &str,
+    marks: &[(usize, Mark)],
+    bad: Option<usize>,
+    ctx: &mut Ctx,
+) -> AnyElement {
     let suggestion = lang.starts_with("suggestion");
     // A document's, as The Design's rendered page has it (`.md2 pre`).
     let doc = ctx.doc.is_some() && !suggestion;
+    // A diagram's source stands in the diagram's own frame (`framed`), and a document's beside its text.
+    let source = crate::diagrams::is_diagram(lang);
+    let page = doc || source;
     let spans = if suggestion {
         vec![Vec::new(); text.lines().count()]
     } else {
@@ -867,7 +892,11 @@ fn code_block(lang: &str, text: &str, marks: &[(usize, Mark)], ctx: &mut Ctx) ->
             // In a changed document, a line added or removed (#11).
             let mark = marks.iter().find(|(at, _)| *at == n).map(|(_, m)| *m);
             div()
-                .px(px(if suggestion || doc { 10. } else { 8. }))
+                .px(px(match (source && !doc, suggestion || doc) {
+                    (true, _) => 14.,
+                    (_, true) => 10.,
+                    _ => 8.,
+                }))
                 .when(suggestion, |s| {
                     s.flex()
                         .bg(theme::added_line())
@@ -878,6 +907,7 @@ fn code_block(lang: &str, text: &str, marks: &[(usize, Mark)], ctx: &mut Ctx) ->
                 .when(mark == Some(Mark::Removed), |s| {
                     s.bg(theme::removed_line()).opacity(0.7).line_through()
                 })
+                .when(bad == Some(n), |s| s.bg(theme::removed_line()))
                 .child(div().min_w_0().child(text_block(
                     styled.into_any_element(),
                     layout,
@@ -894,15 +924,15 @@ fn code_block(lang: &str, text: &str, marks: &[(usize, Mark)], ctx: &mut Ctx) ->
     div()
         .flex()
         .flex_col()
-        .rounded(px(match (suggestion, doc) {
+        .rounded(px(match (suggestion || source, doc) {
             (true, _) => 8.,
             (_, true) => 6.,
             _ => 4.,
         }))
         .border_1()
         .border_color(theme::island_border())
-        .when(!suggestion && !doc, |s| s.bg(theme::editor()))
-        .when(doc, |s| s.bg(theme::overlay(3)))
+        .when(!suggestion && !page, |s| s.bg(theme::editor()))
+        .when(page, |s| s.bg(theme::overlay(3)))
         .overflow_hidden()
         .children(suggestion.then(|| {
             div()
@@ -929,16 +959,17 @@ fn code_block(lang: &str, text: &str, marks: &[(usize, Mark)], ctx: &mut Ctx) ->
                 .py(px(match (suggestion, doc) {
                     (true, _) => 0.,
                     (_, true) => 5.,
+                    _ if source => 10.,
                     _ => 4.,
                 }))
                 .font_family(theme::code_font())
-                .text_size(px(if suggestion || doc { 12. } else { 11.5 }))
-                .line_height(px(match (suggestion, doc) {
+                .text_size(px(if suggestion || page { 12. } else { 11.5 }))
+                .line_height(px(match (suggestion, page) {
                     (true, _) => 22.,
                     (_, true) => 20.,
                     _ => 16.,
                 }))
-                .text_color(if doc {
+                .text_color(if page {
                     theme::text()
                 } else {
                     theme::code_text()
@@ -948,6 +979,205 @@ fn code_block(lang: &str, text: &str, marks: &[(usize, Mark)], ctx: &mut Ctx) ->
         )
         .children(foot)
         .into_any_element()
+}
+
+/// The most a diagram is tall in its text; opened, it takes the window.
+const DIAGRAM_TALL: f32 = 520.;
+
+/// A diagram in a frame (Design round 100, B1): a click opens it over the window, two buttons under the pointer show
+/// its source and copy it as an image. One that cannot be drawn is its source, the line at fault marked, and why
+/// (B4).
+fn diagram(ask: Ask, lang: &str, marks: &[(usize, Mark)], ctx: &mut Ctx) -> AnyElement {
+    let Some(diagrams) = crate::diagrams::get(ctx.app) else {
+        return code_block(lang, &ask.source, marks, None, ctx);
+    };
+    ctx.next += 1;
+    let at: SharedString = format!("{}-diagram-{}", ctx.key, ctx.next).into();
+    let source = crate::diagrams::shows_source(&at, ctx.app);
+    let drawn = diagrams.draw(&ask, ctx.app);
+    if let Drawn::Not { line, why } = drawn {
+        let source = code_block(lang, &ask.source, marks, line, ctx);
+        return div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(source)
+            .child(
+                div()
+                    .flex()
+                    .gap(px(8.))
+                    .text_size(px(12.))
+                    .line_height(px(16.))
+                    .text_color(theme::muted())
+                    .child(
+                        icons::icon("alert")
+                            .size(px(14.))
+                            .mt(px(1.))
+                            .flex_none()
+                            .text_color(theme::warning()),
+                    )
+                    .child(div().min_w_0().child(format!("Not drawn: {why}"))),
+            )
+            .into_any_element();
+    }
+    let tool = |id: &str, icon: &'static str| {
+        crate::components::icon_button(
+            SharedString::from(format!("{at}-{id}")),
+            icon,
+            crate::components::Size::Inner,
+        )
+    };
+    let (group, turned) = (SharedString::from(format!("{at}-group")), at.clone());
+    let (copies, copied) = (diagrams.clone(), ask.clone());
+    let tools = div()
+        .absolute()
+        .top(px(8.))
+        .right(px(8.))
+        .p(px(2.))
+        .flex()
+        .gap(px(2.))
+        .rounded(px(6.))
+        .bg(theme::floating())
+        .border_1()
+        .border_color(theme::island_border())
+        .invisible()
+        .group_hover(group.clone(), |s| s.visible())
+        .child(
+            // An id for each: turned under the pointer, the hover's words are the new button's.
+            match source {
+                true => tool("drawing", "image"),
+                false => tool("source", "code"),
+            }
+            .tip(if source {
+                "Show the diagram"
+            } else {
+                "Show its source"
+            })
+            .on_click(move |_, _, cx| {
+                cx.stop_propagation();
+                crate::diagrams::toggle_source(turned.clone(), cx)
+            }),
+        )
+        .child(
+            tool("copy", "copy")
+                .tip("Copy as an image")
+                .on_click(move |_, window, cx| {
+                    cx.stop_propagation();
+                    copies.copy(&copied, window, cx)
+                }),
+        );
+    let body = match drawn {
+        _ if source => code_block(lang, &ask.source, marks, None, ctx),
+        Drawn::Picture(image, (w, h)) => {
+            let k = (DIAGRAM_TALL / h).min(1.);
+            let place = (ctx.sel.as_ref())
+                .and_then(|s| s.place.clone())
+                .unwrap_or_default();
+            framed()
+                .id(at)
+                .cursor_pointer()
+                // Its click is its own: a description's under it writes in it.
+                .on_click(move |_, window, cx| {
+                    cx.stop_propagation();
+                    diagrams.open(&ask, place.clone(), window, cx)
+                })
+                .child(
+                    gpui::img(image)
+                        .w(px(w * k))
+                        .max_w_full()
+                        .aspect_ratio(w / h),
+                )
+                .into_any_element()
+        }
+        _ => framed()
+            .id(at)
+            .on_click(|_, _, cx| cx.stop_propagation())
+            .h(px(120.))
+            .text_size(px(12.))
+            .text_color(theme::faint())
+            .child("Drawing the diagram…")
+            .into_any_element(),
+    };
+    div()
+        .group(group)
+        .relative()
+        .child(body)
+        .child(tools)
+        .into_any_element()
+}
+
+fn framed() -> Div {
+    div()
+        .w_full()
+        .px(px(14.))
+        .py(px(18.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(8.))
+        .border_1()
+        .border_color(theme::island_border())
+        .bg(theme::overlay(3))
+}
+
+/// Which side of a changed document a diagram is drawn for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    Before,
+    Now,
+    /// The two beside each other: a page that shows one column.
+    Both,
+}
+
+/// A diagram a commit changed (Design round 100, B3): before with what went in red, now with what is new in green.
+/// `None` when the two blocks are not a diagram's.
+pub fn changed_diagram(
+    (old, new): (&Block, &Block),
+    side: Side,
+    key: impl Into<SharedString>,
+    pictures: Rc<DocPictures>,
+    sel: Selecting,
+    cx: &App,
+) -> Option<AnyElement> {
+    let (
+        Block::Code {
+            lang,
+            text: was,
+            marks: gone,
+        },
+        Block::Code {
+            lang: to,
+            text: now,
+            marks: come,
+        },
+    ) = (old, new)
+    else {
+        return None;
+    };
+    if !crate::diagrams::is_diagram(lang) || !crate::diagrams::is_diagram(to) {
+        return None;
+    }
+    let mut ctx = doc_ctx(key.into(), pictures, sel, cx);
+    let before = |ctx: &mut Ctx| {
+        let ask = Ask::new(was.clone()).against(now.clone(), Mark::Removed);
+        diagram(ask, lang, gone, ctx)
+    };
+    let after = |ctx: &mut Ctx| {
+        let ask = Ask::new(now.clone()).against(was.clone(), Mark::Added);
+        diagram(ask, to, come, ctx)
+    };
+    Some(match side {
+        Side::Before => before(&mut ctx),
+        Side::Now => after(&mut ctx),
+        Side::Both => {
+            let sides = [before(&mut ctx), after(&mut ctx)];
+            div()
+                .flex()
+                .gap(px(12.))
+                .children(sides.map(|d| div().flex_1().min_w_0().child(d)))
+                .into_any_element()
+        }
+    })
 }
 
 /// The token's username: a mention of it is drawn on the attention tint (#51). Set each frame.

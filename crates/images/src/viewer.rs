@@ -2,6 +2,8 @@
 //! with the image's name, `2 of 2 · 214 KB · Ember Lind, 3 h ago`, `Download`, `Open in Jira ↗` and ✕; the image
 //! fitted in the room left, never drawn larger than it is; round ← → beside it while the page has more than one.
 
+use crate::diagrams::{CopyDiagram, Mermaid, OpenDiagram};
+use crate::whole::Whole;
 use artoo_images_api::{Image, Picture, Viewer};
 use artoo_shell_api::{Frame, Overlay, Parts, Snap, Toast};
 use artoo_ui_kit::hover::Hover;
@@ -24,12 +26,12 @@ gpui::actions!(
 );
 
 /// The head's height.
-const HEAD: f32 = 48.;
+pub(crate) const HEAD: f32 = 48.;
 /// Room kept around the image, and a step button's width.
-const PAD: f32 = 24.;
+pub(crate) const PAD: f32 = 24.;
 const STEP: f32 = 36.;
 
-pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts {
+pub(crate) fn parts(frame: Rc<dyn Frame>, mermaid: Arc<Mermaid>, cx: &mut App) -> Parts {
     let open = Rc::new(Cell::new(false));
     let state = cx.new(|_| State {
         frame: frame.clone(),
@@ -37,11 +39,14 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
         images: Vec::new(),
         at: 0,
         saved: None,
+        mermaid: mermaid.clone(),
+        whole: None,
     });
     frame
         .services()
         .set::<Rc<dyn Viewer>>(Rc::new(Handle(state.clone())));
     let (key, close, shot, reveal) = (state.clone(), state.clone(), state.clone(), state.clone());
+    let (opens, copies, copied) = (state.clone(), state.clone(), mermaid.clone());
     let sample: Snap = Rc::new(move |_, cx| {
         let images = sample();
         shot.update(cx, |s, cx| s.show(images, 1, cx));
@@ -54,14 +59,32 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
             close: Rc::new(move |cx| close.update(cx, |s, cx| s.hide(cx))),
             poll: None,
         }),
-        actions: vec![(
-            Box::new(ShowSavedImage),
-            Rc::new(move |_, cx| {
-                if let Some(path) = reveal.read(cx).saved.clone() {
-                    cx.reveal_path(&path);
-                }
-            }),
-        )],
+        actions: vec![
+            (
+                Box::new(ShowSavedImage),
+                Rc::new(move |_, cx| {
+                    if let Some(path) = reveal.read(cx).saved.clone() {
+                        cx.reveal_path(&path);
+                    }
+                }),
+            ),
+            (
+                Box::new(OpenDiagram),
+                Rc::new(move |_, cx| {
+                    if let Some((ask, place)) = mermaid.at_hand() {
+                        opens.update(cx, |s, cx| s.show_whole(Whole::new(ask, place), cx));
+                    }
+                }),
+            ),
+            (
+                Box::new(CopyDiagram),
+                Rc::new(move |_, cx| {
+                    if let Some((ask, _)) = copied.at_hand() {
+                        copies.update(cx, |s, cx| s.copy_diagram(&ask, &copied, cx));
+                    }
+                }),
+            ),
+        ],
         snapshots: vec![("image-viewer", sample)],
         ..Default::default()
     }
@@ -77,15 +100,15 @@ impl Viewer for Handle {
 
     fn shown(&self, cx: &App) -> Option<String> {
         let s = self.0.read(cx);
-        (s.open.get())
+        (s.open.get() && s.whole.is_none())
             .then(|| s.images.get(s.at))
             .flatten()
             .map(|i| i.key.clone())
     }
 }
 
-struct State {
-    frame: Rc<dyn Frame>,
+pub(crate) struct State {
+    pub frame: Rc<dyn Frame>,
     /// Whether it is up; the shell reads it.
     open: Rc<Cell<bool>>,
     images: Vec<Image>,
@@ -93,6 +116,9 @@ struct State {
     at: usize,
     /// The file last saved to Downloads, for the toast's Show in Finder.
     saved: Option<PathBuf>,
+    pub mermaid: Arc<Mermaid>,
+    /// A diagram open in place of the images.
+    pub whole: Option<Whole>,
 }
 
 impl State {
@@ -102,12 +128,20 @@ impl State {
         }
         self.at = at.min(images.len() - 1);
         self.images = images;
+        self.whole = None;
         self.open.set(true);
         cx.notify();
         self.frame.redraw(cx);
     }
 
-    fn hide(&mut self, cx: &mut Context<Self>) {
+    fn show_whole(&mut self, whole: Whole, cx: &mut Context<Self>) {
+        self.whole = Some(whole);
+        self.open.set(true);
+        cx.notify();
+        self.frame.redraw(cx);
+    }
+
+    pub fn hide(&mut self, cx: &mut Context<Self>) {
         self.open.set(false);
         cx.notify();
         self.frame.redraw(cx);
@@ -124,6 +158,11 @@ impl State {
         let m = &event.keystroke.modifiers;
         match event.keystroke.key.as_str() {
             "escape" => self.hide(cx),
+            "c" if self.whole.is_some() && m.secondary() => self.copy_whole(cx),
+            "=" | "+" if self.whole.is_some() => self.resize(true, cx),
+            "-" if self.whole.is_some() => self.resize(false, cx),
+            "0" if self.whole.is_some() => self.fit_diagram(cx),
+            _ if self.whole.is_some() => {}
             "left" if !m.modified() => self.step(false, cx),
             "right" if !m.modified() => self.step(true, cx),
             "s" if m.platform && !m.alt && !m.shift => self.download(cx),
@@ -273,7 +312,7 @@ fn facts(at: usize, n: usize, bytes: Option<usize>, added: Option<&(String, i64)
     facts.join(" · ")
 }
 
-fn scrim() -> Rgba {
+pub(crate) fn scrim() -> Rgba {
     Rgba {
         a: 0.94,
         ..theme::base()
@@ -281,7 +320,7 @@ fn scrim() -> Rgba {
 }
 
 /// A button of the head: its icon, its words, its key on a long hover.
-fn head_button(
+pub(crate) fn head_button(
     id: &'static str,
     icon: Option<&'static str>,
     label: String,
@@ -331,6 +370,9 @@ impl Render for State {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if !self.open.get() {
             return div().into_any_element();
+        }
+        if let Some(whole) = self.draw_whole(window, cx) {
+            return whole;
         }
         let Some(image) = self.images.get(self.at).cloned() else {
             return div().into_any_element();

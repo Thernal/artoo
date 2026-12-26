@@ -15,7 +15,9 @@ artoo-ui-kit = { path = "../ui-kit" }
 gpui.workspace = true
 # The picture's size from its header, to fit it without drawing it larger than it is.
 imagesize.workspace = true
-# The snapshot's sample pictures.
+# A Mermaid diagram read, laid out and written as an SVG; its command line and its own PNG writer left out.
+mermaid-rs-renderer.workspace = true
+# A diagram copied as a PNG, and the snapshot's sample pictures.
 image.workspace = true
 
 [dev-dependencies]

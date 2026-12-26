@@ -495,7 +495,10 @@ impl Review {
                 .child(div().max_w(px(696.)).child(markdown::page_body(
                     &view.lines.join("\n"),
                     format!("file-{}", view.path),
-                    Some(selecting),
+                    Some(Selecting {
+                        place: Some(view.path.clone().into()),
+                        ..selecting
+                    }),
                     cx,
                 )))
                 .into_any_element()

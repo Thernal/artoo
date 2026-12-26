@@ -78,8 +78,15 @@ fn collect(block: &markdown::Block, found: &mut Vec<(String, String)>) {
 }
 
 /// `sel` with a picture's click opening the request's images in the tab's viewer and the one open marked; as it
-/// was where the tab has no viewer.
+/// was where the tab has no viewer. A diagram opened from it says the request it is on.
 pub(crate) fn viewing(requests: &Entity<Requests>, sel: Selecting, cx: &App) -> Selecting {
+    let sel = Selecting {
+        place: requests
+            .read(cx)
+            .current
+            .map(|iid| artoo_ui_kit::words::number(iid).into()),
+        ..sel
+    };
     let Some(viewer) = viewer(requests, cx) else {
         return sel;
     };

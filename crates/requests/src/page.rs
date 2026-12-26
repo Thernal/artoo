@@ -90,7 +90,10 @@ impl Requests {
                 text,
                 format!("overview-{}", m.iid),
                 look.base.as_deref(),
-                look.selecting,
+                (look.selecting).map(|s| Selecting {
+                    place: (s.place.as_ref()).map(|on| format!("{on} · description").into()),
+                    ..s
+                }),
                 cx,
                 |k, drawn| {
                     let note = under.take_if(|(at, _)| *at == k).map(|(_, e)| e);

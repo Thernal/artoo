@@ -19,7 +19,7 @@ use artoo_core::{markdown, storage};
 use artoo_review_api::viewers::{Drawing, Viewer};
 use artoo_ui_kit::controls::group;
 use artoo_ui_kit::hover::{CutInTip, Hover};
-use artoo_ui_kit::markdown::{DocPictures, Selecting, doc_block};
+use artoo_ui_kit::markdown::{DocPictures, Selecting, Side, changed_diagram, doc_block};
 use artoo_ui_kit::{hover, icons, keys, motion, px, theme};
 use gpui::{AnyElement, App, ClickEvent, FontWeight, Rgba, WeakEntity, div, prelude::*};
 use std::cell::RefCell;
@@ -512,7 +512,10 @@ impl Review {
         } = look;
         let ctx = BlockCtx {
             ix,
-            sel: selecting,
+            sel: Selecting {
+                place: Some(path.clone().into()),
+                ..selecting
+            },
             on,
             notes: Rc::new(notes),
             under: RefCell::new(under),
@@ -853,14 +856,21 @@ impl BlockCtx {
             _ => return div().into_any_element(),
         };
         let struck = unified && r.change == Change::Removed;
+        let key = format!("page-{}-{k}-{old}", self.ix);
+        let diagram = match (&r.old, &r.new) {
+            (Some((was, _)), Some((now, _))) if r.change == Change::Changed => {
+                let side = match (unified, old) {
+                    (true, _) => Side::Both,
+                    (_, true) => Side::Before,
+                    _ => Side::Now,
+                };
+                let (pics, sel) = (pics.clone(), self.sel.clone());
+                changed_diagram((was, now), side, key.clone(), pics, sel, cx)
+            }
+            _ => None,
+        };
         self.frame(
-            doc_block(
-                block,
-                format!("page-{}-{k}-{old}", self.ix),
-                pics.clone(),
-                self.sel.clone(),
-                cx,
-            ),
+            diagram.unwrap_or_else(|| doc_block(block, key, pics.clone(), self.sel.clone(), cx)),
             struck,
             old,
             lines,

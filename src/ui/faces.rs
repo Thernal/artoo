@@ -28,8 +28,9 @@ pub const BUNDLED: [&[u8]; 12] = [
     include_bytes!("../../assets/fonts/jetbrains-mono/JetBrainsMono-Bold.ttf"),
 ];
 
-/// Adds the bundled faces to the text system.
+/// Adds the bundled faces to the text system, and gives the regular ones to the pictures' words (a diagram's).
 pub fn add_bundled(cx: &mut gpui::App) {
+    artoo_ui_kit::icons::set_faces(BUNDLED[0], BUNDLED[6]);
     let fonts = BUNDLED
         .iter()
         .map(|f| std::borrow::Cow::Borrowed(*f))

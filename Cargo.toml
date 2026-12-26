@@ -13,6 +13,7 @@ tempfile = "3"
 anyhow = "1"
 # Image sizes from their headers, for image review (already in GPUI's dependency graph).
 imagesize = "0.14"
+mermaid-rs-renderer = { version = "=0.3.1", default-features = false }
 # GitLab names a diff line by the SHA-1 of its file's path (already in GPUI's graph).
 sha1_smol = "1"
 # The plugin SDK's surface, read from its sources (crates/sdk-lock; already in GPUI's graph).

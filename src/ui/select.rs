@@ -173,6 +173,7 @@ impl Workspace {
             // A page whose images open whole sets these (#211).
             image: None,
             shown: None,
+            place: None,
         }
     }
 
