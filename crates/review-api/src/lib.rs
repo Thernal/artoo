@@ -370,6 +370,9 @@ pub trait Review {
     /// The diff's find steps to the next match (or the one before): its file and row.
     fn step_find(&self, forward: bool, cx: &mut App) -> Option<(usize, usize)>;
 
+    /// The match the find is at comes into view, when a folded comment was opened for it (`Event::Refold`).
+    fn reveal_found(&self, cx: &mut App);
+
     /// Row `row` of the file shown comes into view.
     fn scroll_to_row(&self, row: usize, cx: &mut App);
 
@@ -975,6 +978,8 @@ pub enum Opt {
     Whitespace,
     OneFile,
     FoldReviewed,
+    /// Runs of comment lines folded to a mark each.
+    Comments,
 }
 
 /// How a file stands in the review.
@@ -1055,6 +1060,9 @@ pub enum Event {
     FileBuilt,
     /// The rows of file `ix` of the stack were built: the tab lays them out with what is pinned on its lines.
     StackBuilt(usize),
+    /// Comments folded or opened: the tab lays the rows out again with what is pinned on their lines, the line at the
+    /// top kept there (`relayout_all`, then `reveal_found`).
+    Refold,
     /// A file the diff does not change was read and is shown in its place (`Review::read_file`).
     FileRead,
     /// What is drawn changed (blame came, a tip to show): the tab draws again.

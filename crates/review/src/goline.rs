@@ -159,11 +159,15 @@ impl Review {
         Some(Ok((old, first, last)))
     }
 
-    /// The collapsed run of unchanged lines that holds `line` opened, unless the line shows: whether there was one
+    /// The collapsed run of unchanged lines (or the folded comment) that holds `line` opened, unless the line shows: whether there was one
     /// (the rows are laid out again then).
     pub fn open_run_of(&mut self, line: u32, old: bool) -> bool {
         if self.row_of_line(line, old).is_some() {
             return false;
+        }
+        // In a folded comment, which may be in such a run itself.
+        if self.open_comment_of(line, old) {
+            return true;
         }
         let Some(data) = &self.data else {
             return false;

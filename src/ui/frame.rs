@@ -863,6 +863,7 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(Self::toggle_wrap))
             .on_action(cx.listener(Self::toggle_full_context))
+            .on_action(cx.listener(Self::toggle_comments))
             .on_action(cx.listener(Self::toggle_whitespace))
             .on_action(cx.listener(Self::toggle_one_file))
             .on_action(cx.listener(Self::toggle_expand_all_action))

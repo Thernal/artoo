@@ -174,6 +174,7 @@ actions!(
         Find,
         ToggleWrap,
         ToggleFullContext,
+        FoldComments,
         ToggleWhitespace,
         ToggleOneFile,
         ToggleExpandAll,
@@ -1158,6 +1159,7 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                         }
                         "wrap" => Opt::Wrap,
                         "all-lines" => Opt::FullContext,
+                        "comments-folded" => Opt::Comments,
                         "whitespace" => Opt::Whitespace,
                         "one-file" => Opt::OneFile,
                         // A view a feature's part opens (`artoo_shell_api::Parts::snapshots`).
@@ -2741,6 +2743,10 @@ impl Workspace {
                 self.rv().restore_file_scroll(cx);
             }
             ReviewEvent::StackBuilt(ix) => self.stack_built(*ix, cx),
+            ReviewEvent::Refold => {
+                self.relayout_all(cx);
+                self.rv().reveal_found(cx);
+            }
             ReviewEvent::FileRead => self.file_read(cx),
             ReviewEvent::Changed => {}
             ReviewEvent::Found { file, row } => self.go_found(Some((*file, *row)), cx),
@@ -2813,6 +2819,8 @@ impl Workspace {
             // Same rows, new heights.
             Opt::Wrap => self.diff_list(cx).remeasure(),
             Opt::Whitespace => self.reload_diff(cx),
+            // The review lays out what moves, then what stays (`ReviewEvent::Refold`).
+            Opt::Comments => {}
         }
         cx.notify();
     }
@@ -2848,6 +2856,21 @@ impl Workspace {
                             Act::new(move |this, _, cx| this.set_mode(mode, cx)),
                         )
                         .checked(o.mode == mode)
+                    })
+                    .collect(),
+            ),
+            (
+                Some("Comments"),
+                [("Shown", false), ("Folded", true)]
+                    .into_iter()
+                    .map(|(name, on)| {
+                        Entry::new(
+                            name,
+                            Act::new(move |this, _, cx| this.set_option(Opt::Comments, on, cx)),
+                        )
+                        // The key goes to the other one.
+                        .key(if o.fold_comments == on { "" } else { "⌥C" })
+                        .checked(o.fold_comments == on)
                     })
                     .collect(),
             ),
@@ -3816,6 +3839,10 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.toggle(Opt::FullContext, cx);
+    }
+
+    fn toggle_comments(&mut self, _: &FoldComments, _: &mut Window, cx: &mut Context<Self>) {
+        self.toggle(Opt::Comments, cx);
     }
 
     fn toggle_expand_all_action(

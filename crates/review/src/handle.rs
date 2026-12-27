@@ -560,7 +560,15 @@ impl artoo_review_api::Review for Handle {
     }
 
     fn step_find(&self, forward: bool, cx: &mut App) -> Option<(usize, usize)> {
-        self.with(cx, |rv, _| rv.step_find(forward))
+        self.with(cx, |rv, cx| {
+            let found = rv.step_find(forward);
+            rv.open_found(cx);
+            found
+        })
+    }
+
+    fn reveal_found(&self, cx: &mut App) {
+        self.with(cx, |rv, _| rv.reveal_found())
     }
 
     fn scroll_to_row(&self, row: usize, cx: &mut App) {
@@ -914,7 +922,13 @@ impl artoo_review_api::Review for Handle {
     }
 
     fn set_option(&self, opt: Opt, value: bool, cx: &mut App) -> bool {
-        self.with(cx, |rv, _| rv.set_option(opt, value))
+        self.with(cx, |rv, cx| {
+            let changed = rv.set_option(opt, value);
+            if changed && opt == Opt::Comments {
+                rv.fold_all(value, cx);
+            }
+            changed
+        })
     }
 
     fn set_mode(&self, mode: artoo_core::storage::DiffMode, cx: &mut App) -> bool {

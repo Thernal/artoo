@@ -187,6 +187,8 @@ pub struct Review {
     pub stack: Option<crate::stack::Stack>,
     /// Unchanged runs of the selected file the user opened.
     pub expanded: HashSet<usize>,
+    /// Comments folded, and which of them are open.
+    pub folds: crate::folds::Folds,
     pub diff_list: ListState,
     /// Horizontal scroll of the diff, in pixels.
     pub offset: f32,
@@ -307,6 +309,7 @@ impl Review {
             data: None,
             rows: Vec::new(),
             expanded: HashSet::new(),
+            folds: Default::default(),
             diff_list: ListState::new(0, ListAlignment::Top, px(400.)),
             stack: None,
             offset: 0.,
@@ -339,6 +342,7 @@ impl Review {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         use crate::review::LineEvent;
+        self.folds.draws(self.diff_list.viewport_bounds());
         let this = cx.entity().downgrade();
         let outer = this.clone();
         let (row_host, list_host) = (host.clone(), host);
@@ -400,6 +404,7 @@ impl Review {
                 under,
                 Some(Row::Thread(_) | Row::Request(_) | Row::Draft(_))
             );
+            style.end = under.is_none();
             style.strong = match (&review.stack, file) {
                 (Some(stack), Some((_, f))) => stack.matches.get(stack.match_at) == Some(&(f, ix)),
                 _ => review.matches.get(review.match_at) == Some(&ix),
@@ -524,9 +529,17 @@ impl Review {
                 return element;
             };
             let review = review.read(cx);
+            let height = review.row_height();
             match &review.stack {
                 Some(stack) if stack.locate(ix).1 > 0 => {
-                    let file = stack.blocks[stack.locate(ix).0].file;
+                    let (b, inside) = stack.locate(ix);
+                    let file = stack.blocks[b].file;
+                    // A page or a note has no lines.
+                    let lines = review.body(b) == crate::stack::Body::Rows;
+                    let element = match lines {
+                        true => review.moving_row(file, inside - 1, element, height),
+                        false => element,
+                    };
                     // A file just opened: its rows fade in (#56, 9).
                     let element = if list_host.opening(file, cx) {
                         motion::appear(
@@ -539,9 +552,20 @@ impl Review {
                     } else {
                         element
                     };
-                    review.card_row(element, stack.last_of_block(ix))
+                    let card = review.card_row(element, stack.last_of_block(ix));
+                    match lines {
+                        true => {
+                            let inset = crate::stack::CARD_MARGIN + 1.;
+                            review.marked_row(file, inside - 1, inset, card, &outer)
+                        }
+                        false => card,
+                    }
                 }
-                _ => element,
+                Some(_) => element,
+                None => {
+                    let element = review.moving_row(review.file, ix, element, height);
+                    review.marked_row(review.file, ix, 0., element, &outer)
+                }
             }
         })
         .flex_1();
@@ -725,6 +749,20 @@ impl Review {
             },
             None => return,
         };
+        // A line folded away since: its seam has no height to be scrolled into.
+        let seam = match &self.stack {
+            Some(stack) => {
+                let (b, inside) = stack.locate(item_ix);
+                (self.laid_out(stack.blocks[b].file))
+                    .zip(inside.checked_sub(1))
+                    .and_then(|((_, rows), at)| rows.get(at))
+            }
+            None => self.rows.get(item_ix),
+        };
+        let offset = match seam {
+            Some(Row::Comments { .. }) => px(0.),
+            _ => offset,
+        };
         self.diff_list.scroll_to(gpui::ListOffset {
             item_ix,
             offset_in_item: offset,
@@ -739,6 +777,7 @@ impl Review {
             Opt::Whitespace => self.options.ignore_whitespace,
             Opt::OneFile => self.options.one_file,
             Opt::FoldReviewed => self.options.fold_reviewed,
+            Opt::Comments => self.options.fold_comments,
         }
     }
 
@@ -820,6 +859,7 @@ impl Review {
             gutter: digits.max(2) as f32 * self.char_width + 29.6,
             last: false,
             open: false,
+            end: false,
             tab: self.tab,
         }
     }
@@ -857,7 +897,8 @@ impl Review {
                 let shown = (self.current_path())
                     .map(|path| self.pinned_lines(&path, data, pins))
                     .unwrap_or_default();
-                rows::layout_showing(data, &self.view_options(), &self.expanded, &shown)
+                let rows = rows::layout_showing(data, &self.view_options(), &self.expanded, &shown);
+                self.fold_rows(self.file, data, rows, &shown)
             })
             .unwrap_or_default();
         self.rows = self.with_pins(rows, pins);
@@ -894,6 +935,12 @@ impl Review {
         if self.stack.is_some() {
             self.expanded.insert(segment);
             self.relayout(pins);
+            return true;
+        }
+        // Lines shown may be more of a comment above or below: what changes is not the gap alone.
+        if self.options.fold_comments {
+            self.expanded.insert(segment);
+            self.relayout_all(pins);
             return true;
         }
         let Some(at) = self
@@ -988,6 +1035,7 @@ impl Review {
         self.diff = Some(Arc::new(diff));
         // The files of the diff it replaces are gone.
         self.stack = None;
+        self.forget_folds();
         self.index();
         // A request opens at its first file not reviewed (#72); anything else at the first file as
         // the island lists it (a tree sorts folders first), so → walks on from the top.
@@ -1058,6 +1106,7 @@ impl Review {
             Opt::Whitespace => self.options.ignore_whitespace = value,
             Opt::OneFile => self.options.one_file = value,
             Opt::FoldReviewed => self.options.fold_reviewed = value,
+            Opt::Comments => self.options.fold_comments = value,
         }
         true
     }

@@ -34,6 +34,8 @@ pub struct FileView {
     pub changed: Rc<std::collections::HashSet<usize>>,
     /// The rows as last drawn, its notes among its lines: where a line's row is.
     pub shown: std::cell::RefCell<Rc<Vec<Row>>>,
+    /// Which of its lines are comment alone: what folds (`folds`).
+    pub comments: Vec<bool>,
     /// Its declarations with the lines they span: the scope line over its lines names those holding the top one
     /// (#207).
     pub scopes: Rc<Vec<artoo_core::symbols::Scope>>,
@@ -54,9 +56,16 @@ pub struct FileView {
 pub type Reading = Option<Task<()>>;
 
 /// A row of the file's list: a line, a note under it, the note being written, or a name's declarations (#207).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Row {
     Line(usize),
+    /// The seam over a run of comment lines while comments fold: its first line, how many, and whether they follow
+    /// (`folds`).
+    Comments {
+        first: usize,
+        len: usize,
+        open: bool,
+    },
     Note(u64),
     Composer,
     Peek,
@@ -77,6 +86,86 @@ fn with_peek(mut rows: Vec<Row>, line: Option<usize>) -> Vec<Row> {
         rows.insert(at + 1, Row::Peek);
     }
     rows
+}
+
+/// `rows` with each run of `comments` lines under a seam of its own, its lines after it where `open` says so. One with
+/// a note on it, the composer or a peek stays as it is.
+fn fold(rows: Vec<Row>, comments: &[bool], open: impl Fn(usize) -> bool) -> Vec<Row> {
+    let comment = |r: &Row| match r {
+        Row::Line(n) => comments.get(*n).copied().unwrap_or_default(),
+        _ => false,
+    };
+    let mut out = Vec::with_capacity(rows.len());
+    let mut at = 0;
+    while at < rows.len() {
+        if !comment(&rows[at]) {
+            out.push(rows[at]);
+            at += 1;
+            continue;
+        }
+        let end = (at..rows.len())
+            .find(|&ix| matches!(rows[ix], Row::Line(_)) && !comment(&rows[ix]))
+            .unwrap_or(rows.len());
+        let run = &rows[at..end];
+        at = end;
+        let Some(Row::Line(first)) = run.first().copied() else {
+            continue;
+        };
+        if !run.iter().all(comment) {
+            out.extend(run);
+            continue;
+        }
+        let open = open(first);
+        out.push(Row::Comments {
+            first,
+            len: run.len(),
+            open,
+        });
+        if open {
+            out.extend(run);
+        }
+    }
+    out
+}
+
+/// The row of `rows` that shows line `line` (0-based), or the seam it is folded under.
+fn row_of(rows: &[Row], line: usize) -> Option<usize> {
+    let shown = (rows.iter()).position(|r| matches!(r, Row::Line(n) if *n == line));
+    shown.or_else(|| {
+        rows.iter().position(|r| {
+            matches!(r, Row::Comments { first, len, open: false } if (*first..first + len).contains(&line))
+        })
+    })
+}
+
+/// `now` shown in `view`'s list in place of what was: the line at the top stays there, whatever came or went over it.
+fn show(view: &FileView, now: Rc<Vec<Row>>) {
+    let was = view.shown.replace(now.clone());
+    if was == now && view.list.item_count() == now.len() {
+        return;
+    }
+    let mut top = view.list.logical_scroll_top();
+    let line = was.get(..=top.item_ix).and_then(|over| {
+        over.iter().rev().find_map(|r| match r {
+            Row::Line(n) => Some(*n),
+            Row::Comments { first, .. } => Some(*first),
+            _ => None,
+        })
+    });
+    if view.list.item_count() != now.len() {
+        view.list.reset(now.len());
+    }
+    if let Some(at) = line.and_then(|line| row_of(&now, line)) {
+        // On its line itself, not on what hangs under it: that is still so many rows below.
+        let under = (line.and_then(|line| row_of(&was, line)))
+            .map_or(0, |from| top.item_ix.saturating_sub(from));
+        top.item_ix = at + under;
+        if matches!(now[at], Row::Comments { .. }) {
+            top.item_ix = at;
+            top.offset_in_item = px(0.);
+        }
+    }
+    view.list.scroll_to(top);
 }
 
 impl FileView {
@@ -300,6 +389,10 @@ impl Review {
                             })
                             .collect();
                         let plain = text.iter().map(|(l, _)| l.to_string()).collect();
+                        let comments = artoo_core::rows::comment_lines(
+                            text.iter().map(|(l, spans)| (l.as_ref(), &spans[..])),
+                        );
+                        rv.forget_file_folds();
                         let own_path = path.clone();
                         rv.file_view = Some(FileView {
                             path,
@@ -310,6 +403,7 @@ impl Review {
                             plain: Rc::new(std::cell::RefCell::new(plain)),
                             list: ListState::new(0, ListAlignment::Top, px(400.)),
                             changed: Rc::new(changed),
+                            comments,
                             shown: Default::default(),
                             scopes: Rc::new(scopes),
                             rendered: true,
@@ -370,17 +464,47 @@ impl Review {
     /// The file's lines are on screen: neither an image nor a document rendered.
     /// Line `line` (0-based) of the file read comes into view, a few lines under the top (#206).
     pub fn scroll_file_to(&mut self, line: usize) {
+        self.open_line(line);
         let Some(view) = &self.file_view else {
             return;
         };
-        let shown = view.shown.borrow().clone();
-        let row = (shown.iter())
-            .position(|r| matches!(r, Row::Line(n) if *n == line))
-            .unwrap_or(line);
+        let row = row_of(&view.shown.borrow(), line).unwrap_or(line);
         view.list.scroll_to(gpui::ListOffset {
             item_ix: row.saturating_sub(3),
             offset_in_item: px(0.),
         });
+    }
+
+    /// The rows of the file in `view` with `notes` and the peek on its lines, its comments folded where they are.
+    fn file_rows(&self, view: &FileView, notes: &FileNotes) -> Vec<Row> {
+        let rows = with_peek(rows(&view.lines, notes), self.peek.as_ref().map(|p| p.line));
+        match self.file_seams() {
+            true => fold(rows, &view.comments, |first| self.file_run_laid(first)),
+            false => rows,
+        }
+    }
+
+    /// The folded comment that holds line `line` (0-based) opened, so the line shows.
+    fn open_line(&mut self, line: usize) {
+        let Some(view) = &self.file_view else {
+            return;
+        };
+        let rows = view.shown.borrow().clone();
+        let Some(at) = row_of(&rows, line) else {
+            return;
+        };
+        let Row::Comments { first, len, .. } = rows[at] else {
+            return;
+        };
+        let mut now = rows.to_vec();
+        now[at] = Row::Comments {
+            first,
+            len,
+            open: true,
+        };
+        now.splice(at + 1..at + 1, (first..first + len).map(Row::Line));
+        show(view, Rc::new(now));
+        self.open_file_run(first);
     }
 
     pub fn file_lines_shown(&self) -> bool {
@@ -399,22 +523,35 @@ impl Review {
 
     /// Line `line` of the file comes into view, its source shown; `notes` are what is on its lines.
     pub fn reveal_file_line(&mut self, line: u32, notes: &FileNotes) {
-        let peek = self.peek.as_ref().map(|p| p.line);
         self.file_target = (line as usize).checked_sub(1);
+        // In a comment folded: it opens. A file just read has not said its rows yet.
+        if let Some(target) = self.file_target
+            && let Some(first) = (self.file_view.as_ref())
+                .map(|view| self.file_rows(view, notes))
+                .and_then(|rows| match rows[row_of(&rows, target)?] {
+                    Row::Comments { first, .. } => Some(first),
+                    _ => None,
+                })
+        {
+            self.open_file_run(first);
+        }
         // A line the find holds is its current one (a line the repository's search opened, #206).
         if let Some(at) =
             (self.file_target).and_then(|n| self.file_matches.iter().position(|&m| m == n))
         {
             self.match_at = at;
         }
-        let Some(view) = self.file_view.as_mut() else {
+        if let Some(view) = self.file_view.as_mut() {
+            view.rendered = false;
+        }
+        let Some(view) = self.file_view.as_ref() else {
             return;
         };
-        view.rendered = false;
-        let rows = with_peek(rows(&view.lines, notes), peek);
+        let rows = self.file_rows(view, notes);
         let fresh = view.list.item_count() != rows.len();
         if fresh {
             view.list.reset(rows.len());
+            view.shown.replace(Rc::new(rows.clone()));
         }
         if let Some(ix) = rows
             .iter()
@@ -441,12 +578,13 @@ impl Review {
             return 1;
         };
         let top = view.list.logical_scroll_top().item_ix;
-        with_peek(rows(&view.lines, notes), self.peek.as_ref().map(|p| p.line))
+        self.file_rows(view, notes)
             .iter()
             .take(top + 1)
             .rev()
             .find_map(|row| match row {
                 Row::Line(n) => Some(*n as u32 + 1),
+                Row::Comments { first, .. } => Some(*first as u32 + 1),
                 _ => None,
             })
             .unwrap_or(1)
@@ -772,10 +910,7 @@ impl Review {
         let digits = view.lines.len().max(1).to_string().len() as f32;
         // Room on its left for the + that writes a note (#104).
         let gutter = digits * size * 0.62 + 42.;
-        let rows = Rc::new(with_peek(
-            rows(&view.lines, notes),
-            self.peek.as_ref().map(|p| p.line),
-        ));
+        let rows = Rc::new(self.file_rows(view, notes));
         let peek = (self.peek.as_ref()).map(|p| Rc::new(crate::names::PeekLook::of(p, &view.path)));
         // The card 40 left of the name it is under (The Design's 113), never left of the code.
         let peek_left = (self.peek.as_ref()).map_or(gutter + 11., |p| {
@@ -797,7 +932,7 @@ impl Review {
             Some(line.bottom() + card - view.list.viewport_bounds().bottom())
         });
         let target = self.file_target;
-        *view.shown.borrow_mut() = rows.clone();
+        show(view, rows.clone());
         // The hit stepped to: its line, and which of the line's hits it is.
         let current = (self.file_matches.get(self.match_at).copied()).map(|line| {
             let first = (self.file_matches.iter()).position(|&m| m == line);
@@ -805,11 +940,6 @@ impl Review {
         });
         let terms = self.dterms.clone();
         let changed = view.changed.clone();
-        if view.list.item_count() != rows.len() {
-            let top = view.list.logical_scroll_top();
-            view.list.reset(rows.len());
-            view.list.scroll_to(top);
-        }
         if let Some(by) = reveal_by.filter(|by| *by > gpui::px(0.)) {
             let top = view.list.logical_scroll_top();
             view.list.scroll_to(gpui::ListOffset {
@@ -824,7 +954,11 @@ impl Review {
             SharedString::from(selects_as(&view.path)),
             view.plain.clone(),
         );
-        list(view.list.clone(), move |ix, _, cx| {
+        let (seams, marks) = (rows.clone(), this.clone());
+        let lines = view.text.clone();
+        // Where the code starts: past the numbers and the bar of what changed.
+        let code_at = gutter + 3. + 8.;
+        let draw = move |ix: usize, cx: &mut App| {
             let Some(&row_kind) = rows.get(ix) else {
                 return div().into_any_element();
             };
@@ -836,6 +970,14 @@ impl Review {
                     }
                     Row::Composer => {
                         return host.pin(artoo_core::rows::Row::Composer, true, gutter + 8., cx);
+                    }
+                    // The row after it draws its mark; the file's last thing, it keeps room for its own.
+                    Row::Comments { open, .. } => {
+                        return div()
+                            .when(ix + 1 == rows.len() && !open, |s| {
+                                s.h(px(crate::folds::TRAIL))
+                            })
+                            .into_any_element();
                     }
                     // The card floats over the lines below it, as a menu does (The Design's 113): its row takes no room.
                     Row::Peek => {
@@ -1074,6 +1216,64 @@ impl Review {
                         })),
                 )
                 .into_any_element()
+        };
+        list(view.list.clone(), move |ix, _, cx| {
+            let element = draw(ix, cx);
+            let Some(review) = marks.upgrade() else {
+                return element;
+            };
+            let review = review.read(cx);
+            // A line of a comment on its way, and the mark of the seam above it.
+            let run = seams[..=ix].iter().rev().find_map(|r| match r {
+                Row::Comments { first, len, open } => Some((*first, *len, *open)),
+                _ => None,
+            });
+            let element = match (seams[ix], run) {
+                (Row::Line(n), Some((first, len, _))) if n < first + len => {
+                    review.moving_line(first, element, row)
+                }
+                _ => element,
+            };
+            let trail =
+                ix + 1 == seams.len() && matches!(seams[ix], Row::Comments { open: false, .. });
+            let seam = if trail { Some(ix) } else { ix.checked_sub(1) };
+            let Some(Row::Comments { first, len, open }) = seam.map(|at| seams[at]) else {
+                return element;
+            };
+            let from = first as u32 + 1;
+            let mark = crate::folds::Mark {
+                run: artoo_core::rows::CommentRun {
+                    first: (false, from),
+                    old: None,
+                    new: Some((from, (first + len) as u32)),
+                    lines: len as u32,
+                    added: 0,
+                    removed: 0,
+                },
+                open,
+                at: code_at,
+                right: false,
+                inset: 0.,
+                trail,
+            };
+            let (read, press) = (lines.clone(), marks.clone());
+            let mark = review.draw_mark(
+                mark,
+                move |_| {
+                    let run = read[first..first + len].iter();
+                    run.map(|(l, _)| (artoo_core::git::LineKind::Context, l.to_string()))
+                        .collect()
+                },
+                move |cx| {
+                    (press.update(cx, |rv, cx| rv.toggle_file_run(first, cx))).ok();
+                },
+            );
+            div()
+                .relative()
+                .w_full()
+                .child(element)
+                .child(mark)
+                .into_any_element()
         })
         .flex_1()
         .py(px(6.))
@@ -1254,7 +1454,12 @@ mod tests {
     fn viewing(lines: &[&str]) -> Review {
         let mut rv = Review::new(artoo_core::storage::Settings::default());
         let lines: Vec<String> = lines.iter().map(|l| (*l).to_owned()).collect();
-        let text: Vec<_> = lines.iter().map(|l| widen(l, &[], 4)).collect();
+        let spans = highlight::highlight("a.rs", &lines.join("\n"));
+        let text: Vec<_> = (lines.iter().enumerate())
+            .map(|(n, l)| widen(l, spans.get(n).map_or(&[][..], Vec::as_slice), 4))
+            .collect();
+        let comments =
+            artoo_core::rows::comment_lines(text.iter().map(|(l, spans)| (l.as_ref(), &spans[..])));
         rv.file_view = Some(FileView {
             path: "a.rs".to_owned(),
             at: "working tree".to_owned(),
@@ -1264,6 +1469,7 @@ mod tests {
             text: Rc::new(text),
             list: ListState::new(0, ListAlignment::Top, px(400.)),
             changed: Default::default(),
+            comments,
             shown: Default::default(),
             scopes: Default::default(),
             rendered: true,
@@ -1366,6 +1572,7 @@ mod tests {
                     Row::Note(id) => format!("note {id}"),
                     Row::Composer => "composer".to_owned(),
                     Row::Peek => "peek".to_owned(),
+                    Row::Comments { first, len, open } => format!("seam {first} {len} {open}"),
                 })
                 .collect()
         };
@@ -1380,6 +1587,47 @@ mod tests {
                 "line 0", "note 3", "line 1", "peek", "note 7", "composer", "line 2"
             ]
         );
+    }
+
+    #[test]
+    fn a_files_comments_fold_and_the_line_gone_to_opens_its_own() {
+        let mut rv = viewing(&[
+            "/// Adds one.",
+            "/// Never more.",
+            "fn one() {}",
+            "// Kept for the test.",
+            "fn two() {} // twice",
+        ]);
+        rv.options.fold_comments = true;
+        let none = FileNotes::default();
+        let seam = |first, len, open| Row::Comments { first, len, open };
+        let rows =
+            |rv: &Review, notes: &FileNotes| rv.file_rows(rv.file_view.as_ref().unwrap(), notes);
+        let folded = [
+            seam(0, 2, false),
+            Row::Line(2),
+            seam(3, 1, false),
+            Row::Line(4),
+        ];
+        assert_eq!(rows(&rv, &none), folded);
+        // One with a note on it stays, without a seam.
+        let notes = FileNotes {
+            notes: vec![(7, 4, "// Kept for the test.".to_owned())],
+            compose: None,
+        };
+        assert_eq!(
+            rows(&rv, &notes)[2..],
+            [Row::Line(3), Row::Note(7), Row::Line(4)]
+        );
+        // The outline, a link or `Line` goes to a line in one: it opens.
+        rv.reveal_file_line(2, &none);
+        assert_eq!(
+            rows(&rv, &none)[..4],
+            [seam(0, 2, true), Row::Line(0), Row::Line(1), Row::Line(2)]
+        );
+        // So does the find's next hit.
+        rv.set_find("kept".to_owned());
+        assert_eq!(rows(&rv, &none)[4..6], [seam(3, 1, true), Row::Line(3)]);
     }
 
     #[test]

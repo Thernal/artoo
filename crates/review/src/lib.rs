@@ -15,6 +15,7 @@ mod diff_view;
 mod file_view;
 mod find;
 mod find_files;
+mod folds;
 mod goline;
 mod handle;
 mod image_view;
@@ -34,6 +35,7 @@ mod select;
 mod stack;
 mod text_scope;
 mod toolbar;
+mod tour;
 mod zen;
 
 use artoo_shell_api::{Frame, Parts};
@@ -46,6 +48,7 @@ pub fn install(cx: &mut App) {
     artoo_review_api::viewers::add(cx, md_page::viewer());
     artoo_review_api::viewers::add(cx, image_view::viewer());
     artoo_review_api::decorations::add(cx, owners::decorator());
+    tour::install(cx);
     artoo_shell_api::add_parts(cx, parts);
 }
 
@@ -66,7 +69,11 @@ fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts {
     services.set(file_view::file_view(&review));
     services.set(handle::handle(&review));
     services.set(item::view(review.clone(), &frame, cx));
+    let tour = tour::made(review.clone(), frame.clone(), cx);
     Parts {
+        overlay: Some(tour.overlay),
+        actions: vec![tour.action],
+        snapshots: vec![tour.snapshot],
         tool: Some(find_files::tool(review.clone(), frame.clone(), cx)),
         searches: vec![text_scope::scope(review.clone(), frame.clone())],
         inputs: vec![

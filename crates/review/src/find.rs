@@ -209,6 +209,8 @@ impl Review {
                 | Row::Request(_)
                 | Row::Draft(_)
                 | Row::Composer
+                // An open comment's seam: its lines follow.
+                | Row::Comments { open: true, .. }
                 | Row::Decoration(_) => {
                     continue;
                 }
@@ -369,10 +371,15 @@ impl Review {
         if self.file_lines_shown() {
             return None;
         }
-        self.stack.as_ref()?;
+        if self.stack.is_none() {
+            self.open_found(cx);
+            return None;
+        }
         self.build_stack(cx);
         let at = self.first_stack_match()?;
-        self.stack_match(at)
+        let found = self.stack_match(at);
+        self.open_found(cx);
+        found
     }
 
     /// The match after (or before) the current one: in the open file it comes into view; in the one scroll, it

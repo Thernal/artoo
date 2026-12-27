@@ -35,6 +35,7 @@ pub mod theme;
 pub mod thread;
 pub mod toast;
 pub mod tokens;
+pub mod tour;
 pub mod words;
 
 use artoo_core::{highlight, platform, storage, textedit, themes};

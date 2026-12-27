@@ -61,6 +61,9 @@ pub enum Row {
     Composer,
     /// Row `0` a decorator put under the line above (the review's `decorations`), drawn by the tab.
     Decoration(u64),
+    /// The seam over a run of comment lines, while comments fold: `open`, its lines follow; else they are not among the
+    /// rows. It takes no height: the row after it draws its mark.
+    Comments { run: CommentRun, open: bool },
     /// One line of a unified diff; its text is from the old side when `old`.
     Unified {
         cell: Cell,
@@ -68,6 +71,26 @@ pub enum Row {
         old_line: Option<u32>,
         new_line: Option<u32>,
     },
+}
+
+/// Comment lines one after another with no code between them, on either side of a diff.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CommentRun {
+    /// Its first line, (on the old side, the line): what tells it from the file's others.
+    pub first: (bool, u32),
+    /// Its first and last line on each side it is on.
+    pub old: Option<(u32, u32)>,
+    pub new: Option<(u32, u32)>,
+    /// How many lines it is, and how many of them are new and removed.
+    pub lines: u32,
+    pub added: u32,
+    pub removed: u32,
+}
+
+impl CommentRun {
+    pub fn holds(&self, (old, line): (bool, u32)) -> bool {
+        (if old { self.old } else { self.new }).is_some_and(|(a, b)| (a..=b).contains(&line))
+    }
 }
 
 /// The line a row shows, the new side's first: (line, on the old side).
@@ -81,13 +104,14 @@ pub fn line_of(row: &Row) -> Option<(u32, bool)> {
         Row::Unified {
             old_line: Some(o), ..
         } => Some((*o, true)),
+        Row::Comments { run, open: false } => Some((run.first.1, run.first.0)),
         _ => None,
     }
 }
 
-/// The row of `rows` that shows `line` on its side.
+/// The row of `rows` that shows `line` on its side, or the seam of the folded comment it is in.
 pub fn row_with(rows: &[Row], (line, old): (u32, bool)) -> Option<usize> {
-    rows.iter().position(|r| match r {
+    let shown = rows.iter().position(|r| match r {
         Row::Split { left, right } => (if old { left } else { right })
             .as_ref()
             .is_some_and(|c| c.line == line),
@@ -95,7 +119,225 @@ pub fn row_with(rows: &[Row], (line, old): (u32, bool)) -> Option<usize> {
             old_line, new_line, ..
         } => (if old { *old_line } else { *new_line }) == Some(line),
         _ => false,
+    });
+    shown.or_else(|| {
+        (rows.iter())
+            .position(|r| matches!(r, Row::Comments { run, open: false } if run.holds((old, line))))
     })
+}
+
+/// The cells of a row of lines, each with whether it is on the old side.
+fn cells(row: &Row) -> [Option<(bool, Cell)>; 2] {
+    match *row {
+        Row::Split { left, right } => [left.map(|c| (true, c)), right.map(|c| (false, c))],
+        Row::Unified { cell, old, .. } => [Some((old, cell)), None],
+        _ => [None, None],
+    }
+}
+
+/// Whether a row's lines, on whatever side it has some, are comment alone.
+pub fn comment_row(data: &FileData, row: &Row) -> bool {
+    let cells = cells(row);
+    cells.iter().any(Option::is_some)
+        && (cells.iter().flatten()).all(|(old, c)| data.side(*old).is_comment(c.line))
+}
+
+/// The lines of `run` as a unified diff has them, each with what became of it.
+pub fn run_lines<'a>(data: &'a FileData, run: &CommentRun) -> Vec<(LineKind, &'a str)> {
+    let mut out = Vec::new();
+    for segment in &data.segments {
+        match segment {
+            Segment::Same { new, len, .. } => {
+                if let Some((a, b)) = run.new {
+                    let lines = a.max(*new)..(b + 1).min(new + len);
+                    out.extend(lines.map(|l| (LineKind::Context, data.new.line(l).0)));
+                }
+            }
+            Segment::Change(pairs) => {
+                let of = |old: bool, cell: &Option<Cell>| {
+                    cell.filter(|c| run.holds((old, c.line)))
+                        .map(|c| (c.kind, data.side(old).line(c.line).0))
+                };
+                // The same line on both sides (its spaces alone changed) is said once.
+                let gone = |(left, right): &(Option<Cell>, Option<Cell>)| {
+                    of(true, left).filter(|(kind, _)| *kind != LineKind::Context || right.is_none())
+                };
+                out.extend(pairs.iter().filter_map(gone));
+                out.extend(pairs.iter().filter_map(|(_, right)| of(false, right)));
+            }
+        }
+    }
+    out
+}
+
+/// Side by side, a changed comment with code beside it takes a row of its own, over it, so it can fold; the code it
+/// leaves is set beside the code that follows on the other side.
+fn apart(data: &FileData, rows: Vec<Row>) -> Vec<Row> {
+    let alone = |row: &Row| match *row {
+        Row::Split {
+            left: Some(l),
+            right: Some(r),
+        } if l.changed() || r.changed() => {
+            match (data.old.is_comment(l.line), data.new.is_comment(r.line)) {
+                (true, false) => Some((Some(l), None, None, Some(r))),
+                (false, true) => Some((None, Some(r), Some(l), None)),
+                _ => None,
+            }
+        }
+        _ => None,
+    };
+    if !rows.iter().any(|r| alone(r).is_some()) {
+        return rows;
+    }
+    // The code a comment left, each side's, with the code alone in its row right after it.
+    let (mut lefts, mut rights) = (Vec::new(), Vec::new());
+    let mut out = Vec::with_capacity(rows.len());
+    let settle = |out: &mut Vec<Row>, lefts: &mut Vec<Cell>, rights: &mut Vec<Cell>| {
+        out.extend((0..lefts.len().max(rights.len())).map(|i| Row::Split {
+            left: lefts.get(i).copied(),
+            right: rights.get(i).copied(),
+        }));
+        lefts.clear();
+        rights.clear();
+    };
+    for row in rows {
+        if let Some((l, r, left, right)) = alone(&row) {
+            settle(&mut out, &mut lefts, &mut rights);
+            out.push(Row::Split { left: l, right: r });
+            lefts.extend(left);
+            rights.extend(right);
+            continue;
+        }
+        match row {
+            Row::Split { left, right }
+                if !(lefts.is_empty() && rights.is_empty())
+                    && left.is_some() != right.is_some()
+                    && !comment_row(data, &row) =>
+            {
+                lefts.extend(left);
+                rights.extend(right);
+            }
+            row => {
+                settle(&mut out, &mut lefts, &mut rights);
+                out.push(row);
+            }
+        }
+    }
+    settle(&mut out, &mut lefts, &mut rights);
+    out
+}
+
+/// `rows` with each run of comment lines under a seam of its own: its lines after it where `open` says so (by the
+/// run's first line), else gone. A run with a line in `held` (something is pinned on it) stays as it is.
+pub fn fold_comments(
+    data: &FileData,
+    rows: Vec<Row>,
+    held: &[(bool, u32)],
+    open: impl Fn((bool, u32)) -> bool,
+) -> Vec<Row> {
+    let rows = apart(data, rows);
+    let mut out = Vec::with_capacity(rows.len());
+    let mut at = 0;
+    while at < rows.len() {
+        if !comment_row(data, &rows[at]) {
+            out.push(rows[at]);
+            at += 1;
+            continue;
+        }
+        let len = rows[at..]
+            .iter()
+            .take_while(|r| comment_row(data, r))
+            .count();
+        let lines = &rows[at..at + len];
+        at += len;
+        let mut run = CommentRun {
+            first: (false, 0),
+            old: None,
+            new: None,
+            lines: 0,
+            added: 0,
+            removed: 0,
+        };
+        let on = |side: &mut Option<(u32, u32)>, line: u32| {
+            *side = Some(side.map_or((line, line), |(a, _)| (a, line)));
+        };
+        for (ix, row) in lines.iter().enumerate() {
+            if let Row::Unified {
+                old_line, new_line, ..
+            } = row
+            {
+                (old_line.iter()).for_each(|l| on(&mut run.old, *l));
+                (new_line.iter()).for_each(|l| on(&mut run.new, *l));
+            }
+            let mut changed = 0;
+            for (old, cell) in cells(row).into_iter().flatten() {
+                if matches!(row, Row::Split { .. }) {
+                    on(if old { &mut run.old } else { &mut run.new }, cell.line);
+                }
+                if ix == 0 {
+                    // The new side's where it has one, as `line_of` reads a row.
+                    run.first = (old, cell.line);
+                }
+                match cell.kind {
+                    LineKind::Added => run.added += 1,
+                    LineKind::Removed => run.removed += 1,
+                    LineKind::Context => continue,
+                }
+                changed += 1;
+            }
+            run.lines += changed.max(1);
+        }
+        if held.iter().any(|line| run.holds(*line)) {
+            out.extend(lines);
+            continue;
+        }
+        let open = open(run.first);
+        out.push(Row::Comments { run, open });
+        if open {
+            out.extend(lines);
+        }
+    }
+    out
+}
+
+/// Which lines of a text are comment alone, by how they were highlighted, so it holds for every language read: a line
+/// that begins and ends in a comment, and every line of a block comment, its empty ones and a tag's colour in it too.
+pub fn comment_lines<'a>(lines: impl Iterator<Item = (&'a str, &'a [Span])>) -> Vec<bool> {
+    const BLOCKS: [(&str, &str); 2] = [("/*", "*/"), ("<!--", "-->")];
+    let is = |s: &Span| {
+        s.color == highlight::palette::COMMENT
+            || s.color == highlight::role::BASE + highlight::role::COMMENT as u32
+    };
+    // What closes the block comment the line above left open.
+    let mut block: Option<&str> = None;
+    lines
+        .map(|(text, spans)| {
+            if let Some(close) = block {
+                let Some(at) = text.find(close) else {
+                    return true;
+                };
+                block = None;
+                return text[at + close.len()..].trim().is_empty();
+            }
+            let said = text.trim();
+            if said.is_empty() {
+                return false;
+            }
+            let from = text.len() - text.trim_start().len();
+            let last = from + said.len() - 1;
+            let within = |at: usize| spans.iter().any(|s| is(s) && s.range.contains(&at));
+            if !within(from) {
+                return false;
+            }
+            for (open, close) in BLOCKS {
+                if said.starts_with(open) && !said[open.len()..].contains(close) {
+                    block = Some(close);
+                    return true;
+                }
+            }
+            within(last)
+        })
+        .collect()
 }
 
 /// A row another feature puts under a line of a file's diff (a discussion, a note, the composer): side `old`,
@@ -140,6 +382,8 @@ pub struct Side {
     lines: Vec<Range<usize>>,
     spans: Vec<Vec<Span>>,
     marks: HashMap<u32, Vec<Range<usize>>>,
+    /// Which of its lines are comment alone.
+    comments: Vec<bool>,
 }
 
 impl Side {
@@ -153,12 +397,23 @@ impl Side {
             start += piece.len();
         }
         let spans = highlight::highlight(path, &text);
+        let comments = comment_lines(lines.iter().enumerate().map(|(ix, r)| {
+            let spans = spans.get(ix).map(Vec::as_slice).unwrap_or_default();
+            (&text[r.clone()], spans)
+        }));
         Self {
             text,
             lines,
             spans,
             marks: HashMap::new(),
+            comments,
         }
+    }
+
+    /// Whether a 1-based line is comment alone.
+    pub fn is_comment(&self, line: u32) -> bool {
+        let ix = line.saturating_sub(1) as usize;
+        self.comments.get(ix).copied().unwrap_or_default()
     }
 
     pub fn count(&self) -> u32 {
@@ -701,11 +956,14 @@ pub fn is_change(row: &Row) -> bool {
             left.is_some_and(Cell::changed) || right.is_some_and(Cell::changed)
         }
         Row::Unified { cell, .. } => cell.changed(),
+        // Folded, it stands for its lines.
+        Row::Comments { run, open } => !open && run.added + run.removed > 0,
         _ => false,
     }
 }
 
-/// The rows whose text contains any of `words` (case-insensitive), for stepping through matches.
+/// The rows whose text contains any of `words` (case-insensitive), for stepping through matches. A folded comment is
+/// there once for each of its lines that is one, so the count is the same folded or not.
 pub fn matching_rows(data: &FileData, rows: &[Row], terms: &crate::search::Terms) -> Vec<usize> {
     if terms.is_empty() {
         return Vec::new();
@@ -713,19 +971,22 @@ pub fn matching_rows(data: &FileData, rows: &[Row], terms: &crate::search::Terms
     let hit = |old: bool, cell: Option<Cell>| {
         cell.is_some_and(|cell| terms.hits(data.side(old).line(cell.line).0))
     };
-    rows.iter()
-        .enumerate()
-        .filter(|(_, row)| match **row {
-            Row::Gap { .. }
-            | Row::Thread(_)
-            | Row::Request(_)
-            | Row::Draft(_)
-            | Row::Composer
-            | Row::Decoration(_) => false,
-            Row::Split { left, right } => hit(true, left) || hit(false, right),
-            Row::Unified { cell, old, .. } => hit(old, Some(cell)),
-        })
-        .map(|(ix, _)| ix)
+    let hits = |row: &Row| match *row {
+        Row::Gap { .. }
+        | Row::Thread(_)
+        | Row::Request(_)
+        | Row::Draft(_)
+        | Row::Composer
+        | Row::Comments { open: true, .. }
+        | Row::Decoration(_) => 0,
+        Row::Comments { run, .. } => (run_lines(data, &run).iter())
+            .filter(|(_, line)| terms.hits(line))
+            .count(),
+        Row::Split { left, right } => usize::from(hit(true, left) || hit(false, right)),
+        Row::Unified { cell, old, .. } => usize::from(hit(old, Some(cell))),
+    };
+    (rows.iter().enumerate())
+        .flat_map(|(ix, row)| std::iter::repeat_n(ix, hits(row)))
         .collect()
 }
 
@@ -1166,6 +1427,168 @@ mod tests {
             ]
         );
         assert_eq!(pinned(rows.clone(), &[]), rows);
+    }
+
+    /// A file whose first comment was rewritten and that got another, with one left alone and one after code.
+    fn commented() -> FileData {
+        let old = "// An amount in cents.\n// Always the shop's.\nclass Money {\n    /** Kept.\n\n     * @see Tax\n     */\n    val a = 1 // why\n}\n";
+        let new = "// An amount in its unit.\nclass Money {\n    /** Kept.\n\n     * @see Tax\n     */\n    val a = 1 // why\n    // New.\n}\n";
+        let lines = [
+            line(LineKind::Removed, Some(1), None),
+            line(LineKind::Removed, Some(2), None),
+            line(LineKind::Added, None, Some(1)),
+            line(LineKind::Context, Some(3), Some(2)),
+            line(LineKind::Context, Some(4), Some(3)),
+            line(LineKind::Context, Some(5), Some(4)),
+            line(LineKind::Context, Some(6), Some(5)),
+            line(LineKind::Context, Some(7), Some(6)),
+            line(LineKind::Context, Some(8), Some(7)),
+            line(LineKind::Added, None, Some(8)),
+            line(LineKind::Context, Some(9), Some(9)),
+        ];
+        FileData::build(
+            &FileDiff {
+                old_path: Some("Money.kt".into()),
+                new_path: Some("Money.kt".into()),
+                old_text: Some(Arc::from(old)),
+                new_text: Some(Arc::from(new)),
+                hunks: vec![Hunk {
+                    lines: lines.to_vec(),
+                }],
+                ..file()
+            },
+            DiffMode::Lines,
+        )
+    }
+
+    fn seams(rows: &[Row]) -> Vec<(u32, u32, u32, bool)> {
+        (rows.iter())
+            .filter_map(|r| match r {
+                Row::Comments { run, open } => Some((run.lines, run.added, run.removed, *open)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn comments_fold_on_every_side_and_a_comment_after_code_stays() {
+        let data = commented();
+        for unified in [true, false] {
+            let options = ViewOptions {
+                unified,
+                ..Default::default()
+            };
+            let all = layout(&data, &options, &HashSet::new());
+            let rows = fold_comments(&data, all.clone(), &[], |_| false);
+            // Rewritten: its three lines one fold; the block with its empty line and its tag; the new one.
+            assert_eq!(
+                seams(&rows),
+                [(3, 1, 2, false), (4, 0, 0, false), (1, 1, 0, false)]
+            );
+            // What is left is code: the class, the value with its comment, the brace.
+            assert_eq!(rows.len(), 3 + 3);
+            // A line in a fold is where its seam is.
+            assert_eq!(row_with(&rows, (5, false)), Some(2));
+            // Folded, a changed comment is still a change to step to.
+            assert!(is_change(&rows[0]) && !is_change(&rows[2]));
+            // Opened, its lines follow its seam and nothing else moved.
+            let first = match rows[2] {
+                Row::Comments { run, .. } => run.first,
+                _ => unreachable!(),
+            };
+            let opened = fold_comments(&data, all, &[], |f| f == first);
+            assert_eq!(opened.len(), rows.len() + 4);
+            assert_eq!(opened[..2], rows[..2]);
+        }
+    }
+
+    #[test]
+    fn a_comment_beside_code_folds_and_the_code_meets_the_other_sides() {
+        let text = |t: &str| Some(Arc::from(t));
+        let lines = [
+            line(LineKind::Removed, Some(1), None),
+            line(LineKind::Removed, Some(2), None),
+            line(LineKind::Added, None, Some(1)),
+            line(LineKind::Context, Some(3), Some(2)),
+            line(LineKind::Removed, Some(4), None),
+            line(LineKind::Added, None, Some(3)),
+            line(LineKind::Added, None, Some(4)),
+            line(LineKind::Added, None, Some(5)),
+        ];
+        let data = FileData::build(
+            &FileDiff {
+                old_path: Some("a.kt".into()),
+                new_path: Some("a.kt".into()),
+                old_text: text("// Gone.\nval a = 1\nval b = 2\nval c = 3\n"),
+                new_text: text("val a = 10\nval b = 2\n// Come.\nval c = 30\nval d = 4\n"),
+                hunks: vec![Hunk {
+                    lines: lines.to_vec(),
+                }],
+                ..file()
+            },
+            DiffMode::Lines,
+        );
+        let all = layout(&data, &ViewOptions::default(), &HashSet::new());
+        let rows = fold_comments(&data, all, &[], |_| false);
+        assert_eq!(seams(&rows), [(1, 0, 1, false), (1, 1, 0, false)]);
+        let sides: Vec<_> = (rows.iter())
+            .filter_map(|r| match r {
+                Row::Split { left, right } => Some((left.map(|c| c.line), right.map(|c| c.line))),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            sides,
+            [
+                (Some(2), Some(1)),
+                (Some(3), Some(2)),
+                (Some(4), Some(4)),
+                (None, Some(5))
+            ]
+        );
+    }
+
+    #[test]
+    fn a_comment_with_something_said_on_it_stays_open() {
+        let data = commented();
+        let all = layout(&data, &ViewOptions::default(), &HashSet::new());
+        let rows = fold_comments(&data, all, &[(false, 5)], |_| false);
+        assert_eq!(seams(&rows), [(3, 1, 2, false), (1, 1, 0, false)]);
+        assert!(
+            row_with(&rows, (5, false)).is_some_and(|at| line_of(&rows[at]) == Some((5, false)))
+        );
+    }
+
+    #[test]
+    fn a_find_counts_a_folded_comment_that_has_it() {
+        let data = commented();
+        let all = layout(&data, &ViewOptions::default(), &HashSet::new());
+        let rows = fold_comments(&data, all, &[], |_| false);
+        let terms = crate::search::Terms::find("tax", false, false, false).unwrap();
+        assert_eq!(matching_rows(&data, &rows, &terms), [2]);
+        // Once for each line that has it, as when they show.
+        let terms = crate::search::Terms::find("an amount", false, false, false).unwrap();
+        assert_eq!(matching_rows(&data, &rows, &terms), [0, 0]);
+    }
+
+    #[test]
+    fn a_folded_comment_is_read_as_a_unified_diff_has_it() {
+        let data = commented();
+        let all = layout(&data, &ViewOptions::default(), &HashSet::new());
+        let runs: Vec<_> = (fold_comments(&data, all, &[], |_| false).iter())
+            .filter_map(|r| match r {
+                Row::Comments { run, .. } => Some(run_lines(&data, run)),
+                _ => None,
+            })
+            .collect();
+        let kinds = |at: usize| runs[at].iter().map(|(k, _)| *k).collect::<Vec<_>>();
+        assert_eq!(
+            kinds(0),
+            [LineKind::Removed, LineKind::Removed, LineKind::Added]
+        );
+        assert_eq!(runs[0][2].1, "// An amount in its unit.");
+        assert_eq!(kinds(1), [LineKind::Context; 4]);
+        assert_eq!(runs[2], [(LineKind::Added, "    // New.")]);
     }
 }
 

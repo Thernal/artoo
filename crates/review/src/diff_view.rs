@@ -47,6 +47,8 @@ pub struct RowStyle<'a> {
     pub last: bool,
     /// What is said on this line is open under it: its mark shows under the pointer alone.
     pub open: bool,
+    /// Nothing of the file follows it.
+    pub end: bool,
 }
 
 /// The card's corner inside its frame.
@@ -159,6 +161,10 @@ pub fn row(
         Row::Thread(_) | Row::Request(_) | Row::Draft(_) | Row::Composer | Row::Decoration(_) => {
             div().into_any_element()
         }
+        // No height: the row after it draws its mark (`folds`); a file's last thing, it keeps room for its own.
+        Row::Comments { open, .. } => div()
+            .when(style.end && !open, |s| s.h(px(crate::folds::TRAIL)))
+            .into_any_element(),
         Row::Unified {
             cell,
             old,

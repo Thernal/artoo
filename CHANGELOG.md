@@ -35,6 +35,11 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **A note for your agent goes at once**: Send is the button, to the chat its pill names (⌘↵); Add to drafts is the icon beside
   it (⇧⌘↵), on a line, a paragraph or a discussion.
 - **A new comment on a line is as wide as those beside it**, with no picture of you next to it.
+- **Comments fold out of the code's way.** ⌥C, or Comments in View: each run of comment lines becomes a small number beside
+  the line numbers, green or red when the change wrote or removed it. Rest on it to read them, click it to open them there,
+  click again to fold. In every diff, one column or side by side, and in Code; a comment under discussion stays open, one
+  beside code on its line too. The first time, a short tour shows it as you press the keys; ⌘K has it as Try folding the
+  comments.
 - **Mermaid diagrams are drawn** wherever Artoo shows Markdown, in the theme's colours: a click opens one over the window, to
   zoom and copy as an image. A commit that changes one shows it before and now, what is new in green. One that cannot be
   drawn stays code, with the line at fault and why.

@@ -86,6 +86,7 @@ impl Review {
             Row::Split { right: Some(c), .. } => Some((false, c.line)),
             Row::Split { left: Some(c), .. } => Some((true, c.line)),
             Row::Unified { cell, old, .. } => Some((old, cell.line)),
+            Row::Comments { run, .. } => Some(run.first),
             _ => None,
         }
     }
@@ -115,7 +116,7 @@ impl Review {
         line.is_some_and(|l| (first..=last).contains(&l))
     }
 
-    /// The row of the folded run of unchanged lines that holds `line`.
+    /// The row of the folded run of unchanged lines, or of the folded comment, that holds `line`.
     pub fn gap_of(&self, line: u32, old: bool) -> Option<usize> {
         let data = self.data.as_ref()?;
         self.rows.iter().position(|r| match r {
@@ -124,6 +125,7 @@ impl Review {
                 Some(artoo_core::rows::Segment::Same { old: o, new: n, len })
                     if (if old { *o } else { *n }) <= line && line < (if old { *o } else { *n }) + len
             ),
+            Row::Comments { run, open: false } => run.holds((old, line)),
             _ => false,
         })
     }

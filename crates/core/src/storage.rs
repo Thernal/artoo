@@ -632,6 +632,8 @@ pub struct ViewOptions {
     pub one_file: bool,
     /// With every file in one scroll, a file marked reviewed folds to its header.
     pub fold_reviewed: bool,
+    /// Runs of comment lines fold to a mark each, in every diff and in Code.
+    pub fold_comments: bool,
 }
 
 impl ViewOptions {
@@ -657,6 +659,7 @@ impl ViewOptions {
                 "list_files" => options.list_files = value,
                 "one_file" => options.one_file = value,
                 "fold_reviewed" => options.fold_reviewed = value,
+                "fold_comments" => options.fold_comments = value,
                 _ => {}
             }
         }
@@ -672,7 +675,8 @@ impl std::fmt::Display for ViewOptions {
         writeln!(f, "ignore_whitespace={}", self.ignore_whitespace)?;
         writeln!(f, "list_files={}", self.list_files)?;
         writeln!(f, "one_file={}", self.one_file)?;
-        writeln!(f, "fold_reviewed={}", self.fold_reviewed)
+        writeln!(f, "fold_reviewed={}", self.fold_reviewed)?;
+        writeln!(f, "fold_comments={}", self.fold_comments)
     }
 }
 

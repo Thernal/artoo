@@ -845,6 +845,7 @@ impl Review {
             &stack.blocks[b].expanded,
             &shown,
         );
+        let rows = self.fold_rows(stack.blocks[b].file, &data, rows, &shown);
         let rows = self.with_pins_in(path, &data, rows, false, pins);
         let notes = self.line_notes_in(path, Some(&data), pins);
         if let Some(block) = self.stack.as_mut().map(|s| &mut s.blocks[b]) {

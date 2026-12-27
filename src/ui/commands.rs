@@ -795,6 +795,14 @@ pub(super) fn own() -> Vec<Action> {
             .menu(Bar::View, "Hide Whitespace Changes")
             .at(3, 2)
             .checked(|cx| front(cx).ignore_whitespace),
+        Action::new("review.comments", FoldComments)
+            .heading(Heading::View)
+            .words("Fold comments, or show them")
+            .order(at(41))
+            .key("alt-c", NOT_TYPING)
+            .menu(Bar::View, "Fold Comments")
+            .at(3, 4)
+            .checked(|cx| front(cx).fold_comments),
         Action::new("review.one-file", ToggleOneFile)
             .heading(Heading::View)
             .words("All files in one scroll, or one file at a time")
