@@ -92,6 +92,25 @@ impl Folds {
     }
 }
 
+/// The seam's line: a dashed border is drawn half as thick as it is asked for.
+fn dashes() -> impl IntoElement {
+    let ink = theme::float_ring();
+    canvas(
+        |_, _, _| {},
+        move |b, _, window, _| {
+            let (dash, step) = (px(2.5), px(4.5));
+            let mut x = b.left();
+            while x < b.right() {
+                let wide = dash.min(b.right() - x);
+                let at = Bounds::new(gpui::point(x, b.top()), gpui::size(wide, b.size.height));
+                window.paint_quad(gpui::fill(at, ink));
+                x += step;
+            }
+        },
+    )
+    .size_full()
+}
+
 /// A mark as it is drawn over the row after its seam.
 pub struct Mark {
     pub run: CommentRun,
@@ -340,7 +359,8 @@ impl Review {
         // Side by side it stands on the side that has the text, the old one first.
         let right = !options.unified && run.old.is_none();
         let at = match options.unified {
-            true => style.chrome(true),
+            // On the numbers' edge: the sign's column is 2 wider than the mark's reach.
+            true => style.chrome(true) - 2.,
             false if right => style.gutter + annot,
             false => style.gutter,
         };
@@ -376,24 +396,35 @@ impl Review {
         let all = moving.filter(|m| m.what == What::All);
         let changed = run.added + run.removed > 0;
         let whole = |n: u32| n == run.lines;
+        let round = px(tokens::RADIUS_XS);
         let half = |on: bool, hue: theme::T| {
             div()
                 .flex_1()
                 .h_full()
                 .when(on, |s| s.bg(theme::tint(hue, 38)))
         };
+        // To the mark's own round corners, under its ring.
         let ground = changed.then(|| {
             let ground = div().absolute().inset_0().flex();
             if whole(run.added) {
-                ground.child(half(true, theme::T::Success))
+                ground.child(half(true, theme::T::Success).rounded(round))
             } else if whole(run.removed) {
-                ground.child(half(true, theme::T::Danger))
+                ground.child(half(true, theme::T::Danger).rounded(round))
             } else {
                 ground
-                    .child(half(run.removed > 0, theme::T::Danger))
-                    .child(half(run.added > 0, theme::T::Success))
+                    .child(half(run.removed > 0, theme::T::Danger).rounded_l(round))
+                    .child(half(run.added > 0, theme::T::Success).rounded_r(round))
             }
         });
+        let ring = div()
+            .absolute()
+            .inset_0()
+            .rounded(round)
+            .border_1()
+            .border_color(theme::float_ring())
+            .group_hover("comment-fold", |s| {
+                s.border_color(theme::tint(theme::T::Accent, 75))
+            });
         let count = motion::toward(
             div().child(run.lines.to_string()),
             "count",
@@ -448,24 +479,19 @@ impl Review {
             .relative()
             .h(px(MARK))
             .min_w(px(18.))
-            .px(px(3.))
+            .px(px(4.))
             .flex()
             .items_center()
             .justify_center()
-            .overflow_hidden()
-            .rounded(px(tokens::RADIUS_XS))
-            .border_1()
-            .border_color(theme::float_ring())
+            .rounded(round)
             .bg(theme::floating())
             .font_family(theme::ui_font())
             .text_size(px(tokens::FONT_SIZE_CAPTION))
-            .line_height(px(MARK - 2.))
+            .line_height(px(MARK))
             .text_color(ink)
-            .group_hover("comment-fold", |s| {
-                s.border_color(theme::tint(theme::T::Accent, 75))
-                    .text_color(theme::text())
-            })
+            .group_hover("comment-fold", |s| s.text_color(theme::text()))
             .children(ground)
+            .child(ring)
             .child(count)
             .child(chevron)
             .child(seen);
@@ -500,9 +526,7 @@ impl Review {
                 .right_0()
                 .top(px(-1.))
                 .h(px(1.))
-                .border_t_1()
-                .border_dashed()
-                .border_color(theme::float_ring()),
+                .child(dashes()),
             "seam",
             !open,
             false,

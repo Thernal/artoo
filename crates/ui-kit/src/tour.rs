@@ -118,6 +118,17 @@ pub fn view(
     });
     let last = step_at + 1 == step.of;
     let measured = drawn.0.clone();
+    // Beside the keys, once they were pressed.
+    let tick = step.done.then(|| {
+        motion::appear(
+            icons::icon("check")
+                .size(px(16.))
+                .text_color(theme::success_text()),
+            ("tour-done", step_at),
+            motion::FAST,
+            |el, v| el.opacity(v),
+        )
+    });
     let words = div()
         .flex()
         .flex_col()
@@ -139,32 +150,21 @@ pub fn view(
         .children((!step.keys.is_empty()).then(|| {
             div()
                 .mt(px(12.))
-                .mb(px(2.))
                 .flex()
                 .items_center()
                 .gap(px(8.))
                 .children(step.keys.iter().map(|(key, down)| cap(key, *down)))
+                .children(tick)
         }));
     let foot = div()
         .mt(px(14.))
-        .min_h(px(Size::Row.height()))
         .flex()
         .items_center()
         .gap(px(8.))
         .child(dots(step_at, step.of))
-        .children(step.done.then(|| {
-            motion::appear(
-                icons::icon("check")
-                    .size(px(16.))
-                    .text_color(theme::success_text()),
-                ("tour-done", step_at),
-                motion::FAST,
-                |el, v| el.opacity(v),
-            )
-        }))
         .child(div().flex_1())
         .children((!last).then(|| {
-            components::button("tour-skip", Kind::Outlined, Size::Row)
+            components::button("tour-skip", Kind::Outlined, Size::Bar)
                 .child("Skip")
                 .on_click(move |_, window, cx| skip(window, cx))
         }));
@@ -275,7 +275,7 @@ fn lit(el: gpui::Div, b: Bounds<Pixels>) -> gpui::Div {
                         ring
                     };
                     window.paint_quad(ring(5., 3.5, theme::tint(theme::T::Accent, 24)));
-                    window.paint_quad(ring(1.5, 1.5, theme::accent()));
+                    window.paint_quad(ring(1.5, 1.5, theme::accent_mark()));
                 },
             )
             .absolute()
@@ -337,7 +337,7 @@ fn dots(at: usize, of: usize) -> impl IntoElement {
                 motion::BASE,
                 move |el, v| {
                     el.w(px(motion::mix(6., 16., v))).bg(if i == at {
-                        theme::accent()
+                        theme::accent_mark()
                     } else {
                         theme::overlay(15)
                     })
@@ -349,15 +349,16 @@ fn dots(at: usize, of: usize) -> impl IntoElement {
 /// A key as large as a hand's: it goes down with the finger on it.
 fn cap(key: &'static str, down: bool) -> impl IntoElement {
     let side = if down {
-        theme::accent()
+        theme::accent_mark()
     } else {
         theme::float_ring()
     };
-    div().h(px(43.)).when(down, |s| s.pt(px(3.))).child(
+    // Its edge below takes no room, as a shadow takes none.
+    div().h(px(40.)).when(down, |s| s.pt(px(3.))).child(
         div()
             .h(px(40.))
             .min_w(px(40.))
-            .px(px(10.))
+            .px(px(8.))
             .flex()
             .items_center()
             .justify_center()
