@@ -38,6 +38,9 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **Mermaid diagrams are drawn** wherever Artoo shows Markdown, in the theme's colours: a click opens one over the window, to
   zoom and copy as an image. A commit that changes one shows it before and now, what is new in green. One that cannot be
   drawn stays code, with the line at fault and why.
+- **Pictures in a table stay in their cells.** Screenshots a description lays side by side in an HTML table are drawn where
+  they stand, as are lists and paragraphs there, and a picture is as wide as its writer has it (`{width=500}`, `50%`),
+  never wider than its place. A picture drawn beside words has no link to itself among them any more.
 - **An outdated comment is answered and resolved like any other**: Reply stands on it, on its line or, with the line gone,
   in the Discussions window, and once resolved it moves from Outdated to Resolved.
 - **Reply and resolve does both**: the reply first, then the resolve, never two at once. A change GitLab does not let you make

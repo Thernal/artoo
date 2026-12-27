@@ -70,6 +70,54 @@ pub struct Span {
     pub style: Style,
     /// Where a link goes.
     pub link: Option<String>,
+    /// How large its writer has an image (`{width=500}`, `<img width="50%">`).
+    pub size: Option<ImageSize>,
+}
+
+/// The size an image is written with: either side may be left to its shape.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ImageSize {
+    pub width: Option<Extent>,
+    pub height: Option<Extent>,
+}
+
+/// A side of an image, as written: `500`, `500px` or `50%`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Extent {
+    Px(f32),
+    /// A share of the room it stands in, 0 to 1.
+    Share(f32),
+}
+
+impl Extent {
+    fn read(text: &str) -> Option<Self> {
+        let text = text.trim().trim_matches(['"', '\'']);
+        let number = |t: &str| {
+            t.trim()
+                .parse::<f32>()
+                .ok()
+                .filter(|n| n.is_finite() && *n > 0.)
+        };
+        match text.strip_suffix('%') {
+            Some(share) => number(share).map(|n| Self::Share((n / 100.).min(1.))),
+            None => number(text.strip_suffix("px").unwrap_or(text)).map(Self::Px),
+        }
+    }
+}
+
+impl ImageSize {
+    /// The size among some attributes; None when neither side is given.
+    fn read<'a>(attrs: impl Iterator<Item = (&'a str, &'a str)>) -> Option<Self> {
+        let mut size = Self::default();
+        for (name, value) in attrs {
+            match name {
+                "width" => size.width = Extent::read(value),
+                "height" => size.height = Extent::read(value),
+                _ => {}
+            }
+        }
+        (size != Self::default()).then_some(size)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -101,7 +149,138 @@ impl Inline {
                 range: start..end,
                 style,
                 link: link.cloned(),
+                size: None,
             }),
+        }
+    }
+
+    /// `range` of `from` put at the end, its styles and marks with it.
+    pub(crate) fn append(&mut self, from: &Inline, range: Range<usize>) {
+        let at = self.text.len();
+        self.text.push_str(&from.text[range.clone()]);
+        let moved = |r: &Range<usize>| {
+            let (start, end) = (r.start.max(range.start), r.end.min(range.end));
+            (start < end).then(|| start - range.start + at..end - range.start + at)
+        };
+        self.spans.extend(from.spans.iter().filter_map(|s| {
+            Some(Span {
+                range: moved(&s.range)?,
+                ..s.clone()
+            })
+        }));
+        self.marks
+            .extend((from.marks.iter()).filter_map(|(r, m)| Some((moved(r)?, *m))));
+    }
+
+    /// `other` on a line of its own under what is here; nothing for white space alone.
+    fn line(&mut self, other: &Inline) {
+        let text = &other.text;
+        if text.trim().is_empty() {
+            return;
+        }
+        self.text.truncate(self.text.trim_end().len());
+        if !self.text.is_empty() {
+            self.text.push('\n');
+        }
+        let from = text.len() - text.trim_start().len();
+        self.append(other, from..text.trim_end().len());
+    }
+
+    /// Its words, the images left out: where they are drawn beside them.
+    pub fn without_images(&self) -> Inline {
+        let mut out = Inline::default();
+        let mut from = 0;
+        let ends = (self.spans.iter().filter(|s| s.style.image))
+            .map(|s| s.range.clone())
+            .chain(std::iter::once(self.text.len()..self.text.len()));
+        for image in ends {
+            let piece = &self.text[from..image.start.max(from)];
+            let lead = match out.text.is_empty() || out.text.ends_with(char::is_whitespace) {
+                true => piece.len() - piece.trim_start().len(),
+                false => 0,
+            };
+            out.append(self, from + lead..from + piece.len());
+            from = image.end.max(from);
+        }
+        out
+    }
+
+    /// A block's words as lines under what is here: a table's cell holds text alone, and what HTML lets stand in one
+    /// (a paragraph, a list, code) stays in it.
+    fn lines_of(&mut self, block: &Block) {
+        let bold = |i: &Inline| {
+            let mut out = i.clone();
+            let mut at = 0;
+            let mut gaps = Vec::new();
+            for s in &mut out.spans {
+                gaps.push(at..s.range.start);
+                at = at.max(s.range.end);
+                s.style.bold = true;
+            }
+            gaps.push(at..out.text.len());
+            let gaps = gaps.into_iter().filter(|r| r.start < r.end);
+            out.spans.extend(gaps.map(|range| Span {
+                range,
+                style: Style {
+                    bold: true,
+                    ..Style::default()
+                },
+                link: None,
+                size: None,
+            }));
+            out.spans.sort_by_key(|s| s.range.start);
+            out
+        };
+        match block {
+            Block::Paragraph(i) => self.line(i),
+            Block::Heading(_, i) => self.line(&bold(i)),
+            Block::Code { text, .. } => {
+                let mut code = Inline::default();
+                let style = Style {
+                    code: true,
+                    ..Style::default()
+                };
+                code.push(text, style, None);
+                self.line(&code);
+            }
+            Block::Quote(blocks) | Block::Centered(blocks) => {
+                blocks.iter().for_each(|b| self.lines_of(b))
+            }
+            Block::Details { summary, body } => {
+                self.line(&bold(summary));
+                body.iter().for_each(|b| self.lines_of(b));
+            }
+            Block::List { start, items } => {
+                for (n, item) in items.iter().enumerate() {
+                    let marker = match (item.task, start) {
+                        (Some(true), _) => "☑ ".to_owned(),
+                        (Some(false), _) => "☐ ".to_owned(),
+                        (None, Some(first)) => format!("{}. ", first + n as u64),
+                        (None, None) => "• ".to_owned(),
+                    };
+                    let mut line = Inline {
+                        text: marker,
+                        ..Inline::default()
+                    };
+                    let mut words = Inline::default();
+                    item.blocks.iter().for_each(|b| words.lines_of(b));
+                    line.append(&words, 0..words.text.len());
+                    self.line(&line);
+                }
+            }
+            Block::Table { head, rows } => {
+                for row in std::iter::once(head).chain(rows) {
+                    let mut line = Inline::default();
+                    for cell in row {
+                        if !line.text.is_empty() {
+                            line.text.push_str(" · ");
+                        }
+                        line.append(cell, 0..cell.text.len());
+                    }
+                    self.line(&line);
+                }
+            }
+            Block::Rule => {}
         }
     }
 }
@@ -114,6 +293,8 @@ enum Frame {
         head: Vec<Inline>,
         rows: Vec<Vec<Inline>>,
         row: Vec<Inline>,
+        /// The cell being filled: what its blocks have put in it so far.
+        cell: Option<Inline>,
     },
     /// From HTML (#231).
     Centered(Vec<Block>),
@@ -140,8 +321,7 @@ struct Builder {
     skip: Option<String>,
     /// Open `<p>`, `<div>`, `<center>`…: name, and whether it opened a `Centered` frame.
     boxes: Vec<(String, bool)>,
-    /// A table cell or a `<summary>` is being filled: no block breaks inside.
-    cell: bool,
+    /// A `<summary>` is being filled: no block breaks inside.
     summary: bool,
     /// Styles and links opened by HTML tags; a paragraph's end drops what was left open.
     hbold: u32,
@@ -176,6 +356,10 @@ impl Builder {
             Some(Frame::Centered(blocks)) | Some(Frame::Details { blocks, .. }) => {
                 blocks.push(block)
             }
+            // Markdown a blank line opens between an HTML table's tags is its cell's.
+            Some(Frame::Table {
+                cell: Some(cell), ..
+            }) => cell.lines_of(&block),
             _ => self.root.push(block),
         }
     }
@@ -203,11 +387,13 @@ impl Builder {
 
     fn start(&mut self, tag: Tag<'_>) {
         match tag {
-            Tag::Paragraph => self.inline = Some(Inline::default()),
-            Tag::TableCell => {
-                self.cell = true;
+            Tag::Paragraph => {
+                if self.in_cell() {
+                    self.close_loose();
+                }
                 self.inline = Some(Inline::default())
             }
+            Tag::TableCell => self.start_cell(),
             Tag::Heading { level, .. } => {
                 self.close_loose();
                 self.heading = Some(level as u8);
@@ -261,6 +447,7 @@ impl Builder {
                     head: Vec::new(),
                     rows: Vec::new(),
                     row: Vec::new(),
+                    cell: None,
                 },
                 false,
             ),
@@ -333,12 +520,8 @@ impl Builder {
                 }
             }
             TagEnd::TableCell => {
-                self.cell = false;
                 self.drop_html_styles();
-                let cell = self.inline.take().unwrap_or_default();
-                if let Some(Frame::Table { row, .. }) = self.frames.last_mut() {
-                    row.push(cell);
-                }
+                self.end_cell();
             }
             TagEnd::TableHead => {
                 if let Some(Frame::Table { head, row, .. }) = self.frames.last_mut() {
@@ -410,7 +593,7 @@ impl Builder {
     /// A break between blocks. Where only a line of text fits (a cell, a heading, a summary) it is
     /// a space.
     fn brk(&mut self) {
-        if self.cell || self.summary || self.heading.is_some() {
+        if self.in_cell() || self.summary || self.heading.is_some() {
             if self.inline.as_ref().is_some_and(|i| !i.text.ends_with(' ')) {
                 self.text(" ", false);
             }
@@ -434,7 +617,6 @@ impl Builder {
             self.pre_block(text);
         }
         self.close_loose();
-        self.cell = false;
         self.summary = false;
         while !self.frames.is_empty() {
             self.finish_top();
@@ -496,19 +678,36 @@ impl Builder {
         }
     }
 
+    /// Is a table's cell being filled? No block breaks inside.
+    fn in_cell(&self) -> bool {
+        (self.frames.iter()).any(|f| matches!(f, Frame::Table { cell: Some(_), .. }))
+    }
+
+    fn start_cell(&mut self) {
+        if let Some(Frame::Table { cell, .. }) = self.frames.last_mut() {
+            *cell = Some(Inline::default());
+        }
+        self.inline = Some(Inline::default());
+    }
+
     fn end_cell(&mut self) {
-        if self.cell && matches!(self.frames.last(), Some(Frame::Table { .. })) {
-            self.cell = false;
-            let cell = self.inline.take().unwrap_or_default();
-            if let Some(Frame::Table { row, .. }) = self.frames.last_mut() {
-                row.push(cell);
+        if let Some(Frame::Table { cell, row, .. }) = self.frames.last_mut()
+            && let Some(mut done) = cell.take()
+        {
+            let last = self.inline.take().unwrap_or_default();
+            match done.text.is_empty() {
+                true => done = last,
+                false => done.line(&last),
             }
+            row.push(done);
         }
     }
 
     /// A row of an HTML table: the first is the head.
     fn end_row(&mut self) {
-        if let Some(Frame::Table { head, rows, row }) = self.frames.last_mut()
+        if let Some(Frame::Table {
+            head, rows, row, ..
+        }) = self.frames.last_mut()
             && !row.is_empty()
         {
             let done = std::mem::take(row);
@@ -590,7 +789,7 @@ impl Builder {
             }
             "hr" => {
                 self.brk();
-                if !self.cell && !self.summary && self.heading.is_none() {
+                if !self.in_cell() && !self.summary && self.heading.is_none() {
                     self.block(Block::Rule);
                 }
             }
@@ -609,12 +808,14 @@ impl Builder {
                 self.image += 1;
                 self.text("🖼 ", false);
                 self.text(Tok::attr(attrs, "alt").unwrap_or_default(), false);
+                let attrs = attrs.iter().map(|(n, v)| (n.as_str(), v.as_str()));
+                self.size_image(ImageSize::read(attrs));
                 self.image -= 1;
                 self.hlinks.pop();
             }
             "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
                 self.brk();
-                if !self.cell && !self.summary && self.heading.is_none() {
+                if !self.in_cell() && !self.summary && self.heading.is_none() {
                     self.heading = Some(name.as_bytes()[1] - b'0');
                     self.inline = Some(Inline::default());
                 }
@@ -623,7 +824,7 @@ impl Builder {
             | "aside" | "nav" | "figure" | "figcaption" | "address" | "dl" | "dt" | "dd" => {
                 self.brk();
                 let framed = (name == "center" || centered(attrs))
-                    && !self.cell
+                    && !self.in_cell()
                     && !self.summary
                     && self.heading.is_none();
                 if framed {
@@ -633,13 +834,13 @@ impl Builder {
             }
             "blockquote" => {
                 self.brk();
-                if !self.cell && !self.summary && self.heading.is_none() {
+                if !self.in_cell() && !self.summary && self.heading.is_none() {
                     self.push(Frame::Quote(Vec::new()), true);
                 }
             }
             "ul" | "ol" => {
                 self.brk();
-                if !self.cell && !self.summary && self.heading.is_none() {
+                if !self.in_cell() && !self.summary && self.heading.is_none() {
                     let start = (name == "ol")
                         .then(|| Tok::attr(attrs, "start").and_then(|s| s.trim().parse().ok()))
                         .map(|s: Option<u64>| s.unwrap_or(1));
@@ -648,7 +849,7 @@ impl Builder {
             }
             "li" => {
                 self.brk();
-                if self.cell || self.summary || self.heading.is_some() {
+                if self.in_cell() || self.summary || self.heading.is_some() {
                     return;
                 }
                 if self.top_is_html() && matches!(self.frames.last(), Some(Frame::Item(_))) {
@@ -661,11 +862,12 @@ impl Builder {
             }
             "table" => {
                 self.brk();
-                if !self.cell && !self.summary && self.heading.is_none() {
+                if !self.in_cell() && !self.summary && self.heading.is_none() {
                     let table = Frame::Table {
                         head: Vec::new(),
                         rows: Vec::new(),
                         row: Vec::new(),
+                        cell: None,
                     };
                     self.push(table, true);
                 }
@@ -677,15 +879,14 @@ impl Builder {
             "td" | "th" => {
                 self.end_cell();
                 if matches!(self.frames.last(), Some(Frame::Table { .. })) && self.top_is_html() {
-                    self.cell = true;
-                    self.inline = Some(Inline::default());
+                    self.start_cell();
                 } else {
                     self.brk();
                 }
             }
             "details" => {
                 self.brk();
-                if !self.cell && !self.summary && self.heading.is_none() {
+                if !self.in_cell() && !self.summary && self.heading.is_none() {
                     self.push(
                         Frame::Details {
                             summary: None,
@@ -709,7 +910,7 @@ impl Builder {
             }
             "pre" => {
                 self.brk();
-                if !self.cell && !self.summary && self.heading.is_none() {
+                if !self.in_cell() && !self.summary && self.heading.is_none() {
                     self.pre = Some(String::new());
                 }
             }
@@ -777,13 +978,11 @@ const OPTIONS: Options = Options::ENABLE_TABLES
     .union(Options::ENABLE_TASKLISTS)
     .union(Options::ENABLE_GFM);
 
-/// What is left of `text`, right after an image, past the attributes the hosts let it have — `{width=597 height=600}`,
-/// `{.wide #shot}` —; `text` whole when it starts with none.
-fn past_attributes(text: &str) -> &str {
-    let Some((inner, rest)) = text.strip_prefix('{').and_then(|t| t.split_once('}')) else {
-        return text;
-    };
-    let mut parts = inner.trim_start_matches(':').split_whitespace().peekable();
+/// The attributes the hosts let an image have, right after it — `{width=597 height=600}`, `{.wide #shot}` —: the size
+/// among them and what follows them; None when `text` starts with none.
+fn attributes(text: &str) -> Option<(Option<ImageSize>, &str)> {
+    let (inner, rest) = text.strip_prefix('{')?.split_once('}')?;
+    let inner = inner.trim_start_matches(':');
     let one = |part: &str| match part.split_once('=') {
         Some((name, value)) => {
             !value.is_empty()
@@ -792,22 +991,34 @@ fn past_attributes(text: &str) -> &str {
         }
         None => part.len() > 1 && part.starts_with(['.', '#']),
     };
-    match parts.peek().is_some() && parts.all(one) {
-        true => rest,
-        false => text,
+    if inner.trim().is_empty() || !inner.split_whitespace().all(one) {
+        return None;
     }
+    let size = ImageSize::read(inner.split_whitespace().filter_map(|p| p.split_once('=')));
+    Some((size, rest))
 }
 
 impl Builder {
+    /// `size` for the image just read.
+    fn size_image(&mut self, size: Option<ImageSize>) {
+        let last = self.inline.as_mut().and_then(|i| i.spans.last_mut());
+        if let Some(image) = last.filter(|s| s.style.image) {
+            image.size = size;
+        }
+    }
+
     fn event(&mut self, event: Event<'_>) {
         // The image may stand in a link, whose end keeps it the last thing read.
         let after = std::mem::take(&mut self.after_image);
         self.after_image = matches!(event, Event::End(TagEnd::Image))
             || after && matches!(event, Event::End(TagEnd::Link));
         let event = match event {
-            Event::Text(t) if after && self.code.is_none() => match past_attributes(&t) {
-                rest if rest.len() == t.len() => Event::Text(t),
-                rest => Event::Text(rest.to_owned().into()),
+            Event::Text(t) if after && self.code.is_none() => match attributes(&t) {
+                None => Event::Text(t),
+                Some((size, rest)) => {
+                    self.size_image(size);
+                    Event::Text(rest.to_owned().into())
+                }
             },
             event => event,
         };
@@ -1452,6 +1663,90 @@ mod tests {
         // Words in braces stay, and attributes away from an image are words.
         assert_eq!(words("![Shot](a.png){see below}"), "🖼 Shot{see below}");
         assert_eq!(words("size {width=597}"), "size {width=597}");
+    }
+
+    #[test]
+    fn an_image_keeps_the_size_it_is_written_with() {
+        let size = |src: &str| para(&parse(src)).spans[0].size;
+        let of = |width, height| Some(ImageSize { width, height });
+        use Extent::*;
+        assert_eq!(
+            size("![Shot](a.png){width=500 height=428}"),
+            of(Some(Px(500.)), Some(Px(428.)))
+        );
+        assert_eq!(
+            size("![Shot](a.png){width=50%}"),
+            of(Some(Share(0.5)), None)
+        );
+        assert_eq!(size("![Shot](a.png){.wide}"), None);
+        assert_eq!(size("![Shot](a.png)"), None);
+        assert_eq!(
+            size("<img src=\"a.png\" alt=\"Shot\" width=\"200px\">"),
+            of(Some(Px(200.)), None)
+        );
+        // Each its own, one after the other; nothing that is no size.
+        let two = parse("![A](a.png){width=10} ![B](b.png){width=auto height=20}");
+        let spans = &para(&two).spans;
+        assert_eq!(spans[0].size, of(Some(Px(10.)), None));
+        assert_eq!(spans[1].size, of(None, Some(Px(20.))));
+    }
+
+    #[test]
+    fn words_without_their_images() {
+        let words = |src: &str| para(&parse(src)).without_images();
+        assert_eq!(words("![A](a.png)").text, "");
+        assert_eq!(words("before ![A](a.png) after").text, "before after");
+        let w = words("![A](a.png) then **bold**");
+        assert_eq!(w.text, "then bold");
+        assert_eq!(w.spans.len(), 1);
+        assert_eq!(&w.text[w.spans[0].range.clone()], "bold");
+    }
+
+    #[test]
+    fn markdown_in_an_html_tables_cell_stays_in_it() {
+        let src = "<table>\n<tr>\n<th>Light</th>\n<th>Dark</th>\n</tr>\n<tr>\n<td>\n\n![l](/uploads/l.png){width=500 height=428}\n</td>\n<td>\n\n![d](/uploads/d.png){width=500 height=428}\n</td>\n</tr>\n</table>\n\nAfter";
+        let b = parse(src);
+        assert_eq!(b.len(), 2, "{b:?}");
+        let Block::Table { head, rows } = &b[0] else {
+            panic!("{b:?}")
+        };
+        assert_eq!(head.len(), 2);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].len(), 2);
+        for (cell, link) in rows[0].iter().zip(["/uploads/l.png", "/uploads/d.png"]) {
+            assert_eq!(cell.spans.len(), 1);
+            assert_eq!(cell.spans[0].link.as_deref(), Some(link));
+            assert_eq!(cell.spans[0].size.unwrap().width, Some(Extent::Px(500.)));
+        }
+        let lines = parse_lines(src);
+        assert_eq!(lines[0].1.0, 1);
+        assert_eq!(lines.len(), 2);
+    }
+
+    #[test]
+    fn blocks_in_an_html_tables_cell_are_its_lines() {
+        let cell = |inside: &str| {
+            let b = parse(&format!(
+                "<table>\n<tr><td>{inside}</td><td>next</td></tr>\n</table>\n"
+            ));
+            let Block::Table { head, .. } = &b[0] else {
+                panic!("{b:?}")
+            };
+            assert_eq!(b.len(), 1, "{b:?}");
+            assert_eq!(head.last().unwrap().text, "next");
+            assert_eq!(head.len(), 2);
+            head[0].text.clone()
+        };
+        assert_eq!(cell("\n\nOne\n\nTwo\n\n"), "One\nTwo");
+        assert_eq!(cell("Before\n\nOne\n\n"), "Before\nOne");
+        assert_eq!(cell("\n\n- a\n- b\n\n"), "• a\n• b");
+        assert_eq!(cell("\n\n- [x] a\n- [ ] b\n\n"), "☑ a\n☐ b");
+        assert_eq!(cell("\n\n```\nlet x;\n```\n\n"), "let x;");
+        assert_eq!(cell("\n\n### Why\n\nBecause\n\n"), "Why\nBecause");
+        assert_eq!(
+            cell("\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n"),
+            "a · b\n1 · 2"
+        );
     }
 
     #[test]

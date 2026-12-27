@@ -5,7 +5,7 @@
 //! changed too, all its words marked. The rendered page draws the rows: Unified the new version
 //! with the changes in it, Split the two side by side.
 
-use crate::markdown::{self, Block, Inline, Item, Mark, Span};
+use crate::markdown::{self, Block, Inline, Item, Mark};
 use crate::worddiff::{self, Piece};
 use std::ops::Range;
 
@@ -338,7 +338,7 @@ fn mark_inline(old: &Inline, new: &Inline) -> (Inline, Inline, Inline) {
         let mut m = o.clone();
         let at = m.text.len() + 1;
         m.text.push(' ');
-        append(&mut m, new, 0..new.text.len());
+        m.append(new, 0..new.text.len());
         m.marks
             .extend(n.marks.iter().map(|(r, k)| (r.start + at..r.end + at, *k)));
         return (o, n, m);
@@ -346,14 +346,14 @@ fn mark_inline(old: &Inline, new: &Inline) -> (Inline, Inline, Inline) {
     let (mut o, mut n, mut m) = (old.clone(), new.clone(), Inline::default());
     for piece in pieces {
         match piece {
-            Piece::Same(_, r) => append(&mut m, new, r),
+            Piece::Same(_, r) => m.append(new, r),
             Piece::Change(a, b) => {
                 let gone = trimmed(&old.text, a.clone());
                 let came = trimmed(&new.text, b.clone());
                 if let Some(t) = &gone {
                     o.marks.push((t.clone(), Mark::Removed));
                     let at = m.text.len() - a.start;
-                    append(&mut m, old, a.clone());
+                    m.append(old, a.clone());
                     m.marks.push((t.start + at..t.end + at, Mark::Removed));
                 }
                 if let Some(t) = &came {
@@ -366,10 +366,10 @@ fn mark_inline(old: &Inline, new: &Inline) -> (Inline, Inline, Inline) {
                         m.text.push(' ');
                     }
                     let at = m.text.len() - b.start;
-                    append(&mut m, new, b.clone());
+                    m.append(new, b.clone());
                     m.marks.push((t.start + at..t.end + at, Mark::Added));
                 } else if gone.is_none() {
-                    append(&mut m, new, b);
+                    m.append(new, b);
                 }
             }
         }
@@ -559,21 +559,6 @@ fn trimmed(text: &str, range: Range<usize>) -> Option<Range<usize>> {
     let lead = piece.len() - piece.trim_start().len();
     let trail = piece.len() - piece.trim_end().len();
     (lead < piece.len()).then(|| range.start + lead..range.end - trail)
-}
-
-/// `range` of `from` put at the end of `to`, its styles with it.
-fn append(to: &mut Inline, from: &Inline, range: Range<usize>) {
-    let at = to.text.len();
-    to.text.push_str(&from.text[range.clone()]);
-    for s in &from.spans {
-        let (start, end) = (s.range.start.max(range.start), s.range.end.min(range.end));
-        if start < end {
-            to.spans.push(Span {
-                range: start - range.start + at..end - range.start + at,
-                ..s.clone()
-            });
-        }
-    }
 }
 
 #[cfg(test)]

@@ -7,7 +7,7 @@ use crate::hover::Hover;
 use crate::pictures::{Picture, Pictures};
 use crate::{icons, px, theme};
 use artoo_core::highlight;
-use artoo_core::markdown::{self, Block, Helper, Inline, Mark};
+use artoo_core::markdown::{self, Block, Extent, Helper, ImageSize, Inline, Mark};
 use gpui::{
     AnyElement, App, Div, ElementId, FontStyle, FontWeight, HighlightStyle, InteractiveText,
     MouseButton, SharedString, StrikethroughStyle, StyledText, TextLayout, div, prelude::*,
@@ -557,45 +557,37 @@ fn blocks_of(blocks: &[Block], ctx: &mut Ctx) -> Div {
         .children(blocks.iter().map(|b| block(b, ctx)))
 }
 
-/// A paragraph with images: the images drawn, at most a column wide — alone, or under the
-/// paragraph's words when it has some. In a comment, once every image of it has come in from the
+/// A paragraph or a table's cell with images: the images drawn, at most as wide as the room — alone, or under the
+/// words when it has some. In a comment, once every image of it has come in from the
 /// web (`crate::pictures`); until then its links, as written.
 fn pictures(i: &Inline, ctx: &mut Ctx) -> Option<AnyElement> {
-    let images: Vec<(String, String)> = i
+    let images: Vec<Written> = i
         .spans
         .iter()
         .filter(|s| s.style.image)
-        .map(|s| {
-            (
-                s.link.clone().unwrap_or_default(),
-                i.text[s.range.clone()].trim().to_owned(),
-            )
+        .map(|s| Written {
+            src: s.link.clone().unwrap_or_default(),
+            alt: i.text[s.range.clone()].trim().to_owned(),
+            size: s.size,
         })
         .collect();
     if images.is_empty()
         || ctx.doc.is_none()
             && images
                 .iter()
-                .any(|(src, _)| web_picture(src, ctx).is_none())
+                .any(|image| web_picture(&image.src, ctx).is_none())
     {
         return None;
     }
-    let covered = |at: usize| {
-        i.spans
-            .iter()
-            .any(|s| s.style.image && s.range.contains(&at))
-    };
-    let words = i
-        .text
-        .char_indices()
-        .any(|(at, c)| !c.is_whitespace() && !covered(at));
+    // Drawn, an image needs no link to it among the words.
+    let words = i.without_images();
     let row = picture_row(&images, ctx)?;
-    Some(if words {
+    Some(if !words.text.trim().is_empty() {
         div()
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(inline(i, ctx))
+            .child(inline(&words, ctx))
             .child(row)
             .into_any_element()
     } else {
@@ -613,11 +605,42 @@ fn web_picture(src: &str, ctx: &Ctx) -> Option<Picture> {
     }
 }
 
-/// Images by (src, alt): a document's from its pictures, else from the web once they are in (a
-/// click opens the address); one not in is named.
-fn picture_row(images: &[(String, String)], ctx: &mut Ctx) -> Option<AnyElement> {
-    let mut row = div().flex().flex_wrap().gap(px(8.));
-    for (src, alt) in images {
+/// An image as its document writes it.
+struct Written {
+    src: String,
+    alt: String,
+    size: Option<ImageSize>,
+}
+
+/// The width an image is drawn at, and its shape (width over height): as written, else its own within 560 × 320. The
+/// room it stands in narrows it further, its shape kept.
+fn drawn_size(own: Option<(u32, u32)>, written: Option<ImageSize>) -> (gpui::DefiniteLength, f32) {
+    let own = own.map(|(w, h)| (w.max(1) as f32, h.max(1) as f32));
+    let ImageSize { width, height } = written.unwrap_or_default();
+    let shape = match (own, width, height) {
+        (Some((w, h)), ..) => w / h,
+        (None, Some(Extent::Px(w)), Some(Extent::Px(h))) => w / h,
+        _ => 480. / 270.,
+    };
+    let width = match (width, height) {
+        (Some(Extent::Px(w)), _) => px(w).into(),
+        (Some(Extent::Share(share)), _) => gpui::relative(share),
+        (None, Some(Extent::Px(h))) => px(h * shape).into(),
+        _ => px(own.map_or(480., |(w, h)| w * (560. / w).min(320. / h).min(1.))).into(),
+    };
+    (width, shape)
+}
+
+/// A document's images from its pictures, else from the web once they are in (a click opens the address); one not in
+/// is named.
+fn picture_row(images: &[Written], ctx: &mut Ctx) -> Option<AnyElement> {
+    let mut row = div().w_full().flex().flex_wrap().gap(px(8.));
+    for Written {
+        src,
+        alt,
+        size: written,
+    } in images
+    {
         let kept = ctx.doc.as_ref().and_then(|p| p.get(src).cloned());
         let web = kept.is_none().then(|| web_picture(src, ctx)).flatten();
         let Some((image, size)) = kept.or_else(|| web.clone()) else {
@@ -635,14 +658,11 @@ fn picture_row(images: &[(String, String)], ctx: &mut Ctx) -> Option<AnyElement>
             );
             continue;
         };
-        let (w, h) = size.map_or((480., 270.), |(w, h)| {
-            let (w, h) = (w.max(1) as f32, h.max(1) as f32);
-            let k = (560. / w).min(320. / h).min(1.);
-            (w * k, h * k)
-        });
-        let picture = gpui::img(image).w(px(w)).h(px(h)).rounded(px(4.));
+        let (width, shape) = drawn_size(size, *written);
+        let boxed = div().flex_none().w(width).max_w_full().aspect_ratio(shape);
+        let picture = gpui::img(image).size_full().rounded(px(4.));
         if web.is_none() {
-            row = row.child(picture);
+            row = row.child(boxed.child(picture));
             continue;
         }
         ctx.next += 1;
@@ -651,7 +671,7 @@ fn picture_row(images: &[(String, String)], ctx: &mut Ctx) -> Option<AnyElement>
         let marked = (ctx.sel.as_ref()).is_some_and(|s| s.shown.as_deref() == Some(src.as_str()));
         let written = src.clone();
         row = row.child(
-            div()
+            boxed
                 .id(ElementId::NamedInteger(ctx.key.clone(), ctx.next as u64))
                 .relative()
                 .cursor_pointer()
@@ -771,7 +791,7 @@ fn block(block: &Block, ctx: &mut Ctx) -> AnyElement {
                             .py(px(2.))
                             .border_r_1()
                             .border_color(theme::island_border())
-                            .child(inline(c, ctx))
+                            .child(pictures(c, ctx).unwrap_or_else(|| inline(c, ctx)))
                     }))
             };
             let header = row(head, true, ctx);
@@ -1284,6 +1304,7 @@ fn shorn(i: &Inline, bare: Vec<(Range<usize>, String)>) -> Inline {
         range: moved(r.start)..moved(r.end),
         style: Default::default(),
         link: Some(url.clone()),
+        size: None,
     }));
     spans.sort_by_key(|s| s.range.start);
     Inline {
@@ -2077,6 +2098,34 @@ mod tests {
     }
 
     #[test]
+    fn an_image_is_drawn_as_large_as_it_is_written() {
+        let of = |width, height| Some(ImageSize { width, height });
+        use Extent::*;
+        // Its own size, within 560 × 320.
+        assert_eq!(drawn_size(Some((200, 100)), None), (px(200.).into(), 2.));
+        assert_eq!(drawn_size(Some((1120, 560)), None), (px(560.).into(), 2.));
+        assert_eq!(drawn_size(Some((640, 640)), None), (px(320.).into(), 1.));
+        // As written, in its own shape.
+        assert_eq!(
+            drawn_size(Some((1000, 500)), of(Some(Px(700.)), Some(Px(100.)))),
+            (px(700.).into(), 2.)
+        );
+        assert_eq!(
+            drawn_size(Some((1000, 500)), of(Some(Share(0.5)), None)),
+            (gpui::relative(0.5), 2.)
+        );
+        assert_eq!(
+            drawn_size(Some((1000, 500)), of(None, Some(Px(100.)))),
+            (px(200.).into(), 2.)
+        );
+        // A shape its file does not say is the writer's.
+        assert_eq!(
+            drawn_size(None, of(Some(Px(300.)), Some(Px(100.)))),
+            (px(300.).into(), 3.)
+        );
+    }
+
+    #[test]
     fn a_bare_address_is_written_without_its_scheme() {
         let text = "at https://x.io/a and http://y.io, **b**";
         let i = Inline {
@@ -2085,6 +2134,7 @@ mod tests {
                 range: 35..40,
                 style: Default::default(),
                 link: None,
+                size: None,
             }],
             marks: Vec::new(),
         };
