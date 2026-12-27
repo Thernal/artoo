@@ -12,6 +12,7 @@ use gpui::{
 };
 use std::cell::Cell;
 use std::rc::Rc;
+use std::time::Instant;
 
 /// The card's width, and how far it stands from the place and from the window's edges.
 const WIDTH: f32 = 304.;
@@ -57,17 +58,84 @@ pub struct Step {
     pub text: Option<SharedString>,
     /// Its keys, each with whether it is down.
     pub keys: Vec<(&'static str, bool)>,
-    /// The place, in the window; the step before's, which the light comes from.
+    /// The place, in the window. Another than before, the light and the card go there from where they are.
     pub place: Bounds<Pixels>,
-    pub from: Option<Bounds<Pixels>>,
     pub side: Side,
     /// It was done: a tick, until the next step.
     pub done: bool,
 }
 
-/// What a tour keeps between its frames: how tall its card was drawn.
+/// What a tour keeps between its frames: how tall its card was drawn, and its motion. It is the tour's and no
+/// element's, so it goes on where it was when another tab draws it (⌃ + scroll goes from project to project).
 #[derive(Clone, Default)]
-pub struct Drawn(Rc<Cell<f32>>);
+pub struct Drawn(Rc<Kept>);
+
+#[derive(Default)]
+struct Kept {
+    height: Cell<f32>,
+    light: Cell<Option<Glide>>,
+    card: Cell<Option<Glide>>,
+    came: Cell<Option<Instant>>,
+    left: Cell<Option<Instant>>,
+    /// The step on the card, since when, and since when it is done.
+    step: Cell<Option<(usize, Instant)>>,
+    done: Cell<Option<Instant>>,
+}
+
+/// A box on its way to another since `at`.
+#[derive(Clone, Copy)]
+struct Glide {
+    from: Bounds<Pixels>,
+    to: Bounds<Pixels>,
+    at: Instant,
+    opening: bool,
+}
+
+impl Glide {
+    fn now(&self) -> Bounds<Pixels> {
+        between(
+            self.from,
+            self.to,
+            motion::way(self.at, motion::BASE, self.opening),
+        )
+    }
+
+    /// `kept` sent `to` a box, from where it is — the first time from `first`; where it is now.
+    fn toward(
+        kept: &Cell<Option<Glide>>,
+        first: Bounds<Pixels>,
+        to: Bounds<Pixels>,
+        opening: bool,
+    ) -> Glide {
+        let glide = match kept.get() {
+            Some(g) if near(g.to, to) => return g,
+            was => Glide {
+                from: was.map_or(first, |g| g.now()),
+                to,
+                at: Instant::now(),
+                opening,
+            },
+        };
+        kept.set(Some(glide));
+        glide
+    }
+}
+
+/// The same box, but for less than a pixel's half.
+fn near(a: Bounds<Pixels>, b: Bounds<Pixels>) -> bool {
+    let by = |a: Pixels, b: Pixels| f32::from(a - b).abs() < 0.5;
+    by(a.left(), b.left())
+        && by(a.top(), b.top())
+        && by(a.size.width, b.size.width)
+        && by(a.size.height, b.size.height)
+}
+
+/// Since when `kept` is so; now, when it was not.
+fn since(kept: &Cell<Option<Instant>>) -> Instant {
+    let at = kept.get().unwrap_or_else(Instant::now);
+    kept.set(Some(at));
+    at
+}
 
 /// The step over the window; `leaving` it goes: the light grows back to the window as the card fades. `skip` ends it.
 pub fn view(
@@ -77,82 +145,108 @@ pub fn view(
     skip: impl Fn(&mut Window, &mut App) + 'static,
     window: &Window,
 ) -> AnyElement {
+    let kept = drawn.0.clone();
     let all = window.viewport_size();
     let (wide, tall) = (f32::from(all.width), f32::from(all.height));
     let whole = Bounds::new(
         point(gpui::px(-20.), gpui::px(-20.)),
         size(gpui::px(wide + 40.), gpui::px(tall + 40.)),
     );
-    let from = step.from.unwrap_or(whole);
     let place = step.place;
-    let (step_at, first) = (step.at, step.from.is_none());
-    let light = motion::toward(
-        div().absolute(),
-        ("tour-light", step_at),
+    let step_at = step.at;
+    let came = since(&kept.came);
+    let on_card = match kept.step.get() {
+        Some((at, since)) if at == step_at => since,
+        _ => {
+            let now = Instant::now();
+            kept.step.set(Some((step_at, now)));
+            kept.done.set(None);
+            now
+        }
+    };
+    let light = Glide::toward(
+        &kept.light,
+        whole,
+        if leaving { whole } else { place },
         !leaving,
-        true,
-        motion::BASE,
-        move |el, v| {
-            let b = between(if leaving { whole } else { from }, place, v);
-            lit(el, b)
-        },
     );
-    // Where the card is for a place, by its height as last drawn.
-    let height = match drawn.0.get() {
+    // Where the card is for its place, by its height as last drawn.
+    let height = match kept.height.get() {
         h if h > 0. => h,
         _ => 132.,
     };
     let card_w = f32::from(px(WIDTH));
     let side = step.side;
-    let spot = move |b: Bounds<Pixels>, side: Side| {
-        let (x, y) = (f32::from(b.left()), f32::from(b.top()));
-        let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
-        let (left, top, over) = match side {
-            Side::In => (x + w - card_w - 20., y + h - height - 20., false),
-            Side::Beside => {
-                let over = y + h + APART + height > tall - EDGE;
-                let top = if over {
-                    y - height - APART
-                } else {
-                    y + h + APART
-                };
-                (x + w / 2. - card_w / 2., top, over)
-            }
-        };
-        let left = left.min(wide - card_w - EDGE).max(EDGE);
-        let top = top.min(tall - height - EDGE).max(EDGE);
-        (left, top, over)
-    };
-    let (left, top, over) = spot(place, side);
-    // Two steps in the same large place: the card only says the next thing.
-    let came = step.from.map(|b| {
-        spot(
-            b,
-            if side == Side::In {
-                Side::Beside
+    let (x, y) = (f32::from(place.left()), f32::from(place.top()));
+    let (w, h) = (f32::from(place.size.width), f32::from(place.size.height));
+    let (left, top, over) = match side {
+        Side::In => (x + w - card_w - 20., y + h - height - 20., false),
+        Side::Beside => {
+            let over = y + h + APART + height > tall - EDGE;
+            let top = if over {
+                y - height - APART
             } else {
-                Side::In
-            },
+                y + h + APART
+            };
+            (x + w / 2. - card_w / 2., top, over)
+        }
+    };
+    let left = left.min(wide - card_w - EDGE).max(EDGE);
+    let top = top.min(tall - height - EDGE).max(EDGE);
+    let spot = |left: f32, top: f32| {
+        Bounds::new(
+            point(gpui::px(left), gpui::px(top)),
+            size(gpui::px(0.), gpui::px(0.)),
         )
-    });
+    };
+    let card = Glide::toward(&kept.card, spot(left, top + 8.), spot(left, top), true);
+    let card_at = card.now().origin;
     let arrow = (side == Side::Beside).then(|| {
-        let at = (f32::from(place.center().x) - left).clamp(18., card_w - 18.);
-        arrow(at, over)
-    });
-    let last = step_at + 1 == step.of;
-    let measured = drawn.0.clone();
-    // Beside the keys, once they were pressed.
-    let tick = step.done.then(|| {
-        motion::appear(
-            icons::icon("check")
-                .size(px(16.))
-                .text_color(theme::success_text()),
-            ("tour-done", step_at),
-            motion::FAST,
-            |el, v| el.opacity(v),
+        let at = f32::from(light.now().center().x - card_at.x);
+        arrow(
+            if leaving {
+                f32::from(place.center().x) - left
+            } else {
+                at
+            }
+            .clamp(18., card_w - 18.),
+            over,
         )
+    });
+    let ticked = step.done.then(|| since(&kept.done));
+    if !step.done {
+        kept.done.set(None);
+    }
+    let gone = leaving.then(|| since(&kept.left));
+    let opacity = match gone {
+        Some(at) => 1. - motion::way(at, motion::FAST, false),
+        None => motion::way(came, motion::BASE, true),
+    };
+    if [
+        Some(light.at),
+        Some(card.at),
+        Some(came),
+        Some(on_card),
+        ticked,
+        gone,
+    ]
+    .into_iter()
+    .flatten()
+    .any(motion::under_way)
+    {
+        window.request_animation_frame();
+    }
+    let last = step_at + 1 == step.of;
+    let measured = kept.clone();
+    // Beside the keys, once they were pressed.
+    let tick = ticked.map(|at| {
+        icons::icon("check")
+            .size(px(16.))
+            .text_color(theme::success_text())
+            .opacity(motion::way(at, motion::FAST, true))
     });
     let words = div()
+        .opacity(motion::way(on_card, motion::FAST, true))
         .flex()
         .flex_col()
         .child(
@@ -203,6 +297,9 @@ pub fn view(
         );
     let card = div()
         .absolute()
+        .left(card_at.x)
+        .top(card_at.y)
+        .opacity(opacity)
         .w(px(WIDTH))
         .px(px(16.))
         .pt(px(14.))
@@ -216,18 +313,13 @@ pub fn view(
         .text_color(theme::muted())
         .occlude()
         .children(arrow)
-        .child(motion::appear(
-            words,
-            ("tour-words", step_at),
-            motion::FAST,
-            |el, v| el.opacity(v),
-        ))
+        .child(words)
         .child(foot)
         .child(
             canvas(
                 move |b, window, _| {
                     let h = f32::from(b.size.height) + 2.;
-                    if (measured.replace(h) - h).abs() > 0.5 {
+                    if (measured.height.replace(h) - h).abs() > 0.5 {
                         window.refresh();
                     }
                 },
@@ -236,30 +328,11 @@ pub fn view(
             .absolute()
             .size_full(),
         );
-    let card = motion::toward(
-        card,
-        ("tour-card", step_at),
-        !leaving,
-        true,
-        if leaving { motion::FAST } else { motion::BASE },
-        move |el, v| {
-            if leaving {
-                return el.left(gpui::px(left)).top(gpui::px(top)).opacity(v);
-            }
-            let (x, y) = match came {
-                Some((x, y, _)) => (x, y),
-                None => (left, top + 8.),
-            };
-            el.left(gpui::px(motion::mix(x, left, v)))
-                .top(gpui::px(motion::mix(y, top, v)))
-                .when(first, |el| el.opacity(v))
-        },
-    );
     div()
         .absolute()
         .inset_0()
         .overflow_hidden()
-        .child(light)
+        .child(lit(div().absolute(), light.now()))
         .child(card)
         .into_any_element()
 }
@@ -415,4 +488,33 @@ fn cap(key: &'static str, down: bool) -> impl IntoElement {
             .text_color(theme::text())
             .child(key),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(x: f32, y: f32, w: f32, h: f32) -> Bounds<Pixels> {
+        Bounds::new(
+            point(gpui::px(x), gpui::px(y)),
+            size(gpui::px(w), gpui::px(h)),
+        )
+    }
+
+    #[test]
+    fn the_light_goes_on_from_where_it_is_and_only_when_its_place_moved() {
+        let kept = Cell::new(None);
+        let (whole, head) = (at(0., 0., 1000., 800.), at(8., 50., 220., 32.));
+        let first = Glide::toward(&kept, whole, head, true);
+        assert!(near(first.from, whole) && near(first.to, head));
+        // The same place, as another project's tab draws it: no new motion.
+        let again = Glide::toward(&kept, whole, at(8.2, 50., 220., 32.), true);
+        assert_eq!(again.at, first.at);
+        // The list opened round it: from here, not from the window's edges.
+        let since = Instant::now() - std::time::Duration::from_secs(2);
+        kept.set(Some(Glide { at: since, ..first }));
+        let list = at(4., 24., 228., 86.);
+        let next = Glide::toward(&kept, whole, list, true);
+        assert!(near(next.from, head) && near(next.to, list));
+    }
 }

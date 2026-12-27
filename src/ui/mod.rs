@@ -447,6 +447,8 @@ fn click_at(
         (at, gpui::Modifiers::command())
     } else if let Some(at) = at.strip_prefix("shift:") {
         (at, gpui::Modifiers::shift())
+    } else if let Some(at) = at.strip_prefix("ctrl:") {
+        (at, gpui::Modifiers::control())
     } else {
         (at, gpui::Modifiers::default())
     };
@@ -564,38 +566,66 @@ async fn snapshot_drag(window: gpui::AnyWindowHandle, step: &str, cx: &mut gpui:
 }
 
 /// A snapshot turns the wheel over a point, `scroll:700,500>600`: the page under it 600 points down (a negative number
-/// up), for what sits below the fold — a page that keys do not scroll.
+/// up), for what sits below the fold — a page that keys do not scroll. `scroll:ctrl:90,66>40*6` turns it six times at
+/// once with ⌃ down, as a hand does over the project's name.
 #[cfg(feature = "snapshot")]
 async fn snapshot_scroll(window: gpui::AnyWindowHandle, step: &str, cx: &mut gpui::AsyncApp) {
     let Some((at, by)) = step.split_once('>') else {
         return;
     };
-    let (Some((position, ..)), Ok(by)) = (click_at(at), by.trim().parse::<f32>()) else {
+    let (by, times) = by.split_once('*').unwrap_or((by, "1"));
+    let (Some((position, _, modifiers)), Ok(by), Ok(times)) = (
+        click_at(at),
+        by.trim().parse::<f32>(),
+        times.trim().parse::<usize>(),
+    ) else {
         return;
     };
-    let events = [
-        gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent {
-            position,
-            pressed_button: None,
-            modifiers: Default::default(),
-        }),
-        gpui::PlatformInput::ScrollWheel(gpui::ScrollWheelEvent {
-            position,
-            delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(-by))),
-            modifiers: Default::default(),
-            touch_phase: gpui::TouchPhase::Moved,
-        }),
-    ];
+    let turn = gpui::PlatformInput::ScrollWheel(gpui::ScrollWheelEvent {
+        position,
+        delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(-by))),
+        modifiers,
+        touch_phase: gpui::TouchPhase::Moved,
+    });
+    let mut events = vec![gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent {
+        position,
+        pressed_button: None,
+        modifiers,
+    })];
+    events.extend(std::iter::repeat_n(turn, times));
     let executor = cx.background_executor().clone();
+    let apart = if times > 1 { 30 } else { 100 };
     for event in events {
         cx.update_window(window, |_, window, cx| {
             window.dispatch_event(event, cx);
             window.draw(cx).clear(cx);
         })
         .ok();
-        executor.timer(std::time::Duration::from_millis(100)).await;
+        executor
+            .timer(std::time::Duration::from_millis(apart))
+            .await;
     }
-    executor.timer(std::time::Duration::from_millis(500)).await;
+    if times == 1 {
+        executor.timer(std::time::Duration::from_millis(500)).await;
+    }
+}
+
+/// A snapshot holds ⌃ (`held:ctrl`) or lets it go (`held:`), as the hand does: what a held key shows, and hides.
+#[cfg(feature = "snapshot")]
+fn snapshot_held(window: gpui::AnyWindowHandle, held: &str, cx: &mut gpui::AsyncApp) {
+    let modifiers = match held.trim() {
+        "ctrl" => gpui::Modifiers::control(),
+        _ => gpui::Modifiers::default(),
+    };
+    let event = gpui::PlatformInput::ModifiersChanged(gpui::ModifiersChangedEvent {
+        modifiers,
+        capslock: Default::default(),
+    });
+    cx.update_window(window, |_, window, cx| {
+        window.dispatch_event(event, cx);
+        window.draw(cx).clear(cx);
+    })
+    .ok();
 }
 
 /// A snapshot's keystrokes, `right right cmd-t`, each drawn after it; `wait` waits a second.
@@ -1607,6 +1637,8 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                     snapshot_drag(window.into(), drag, cx).await;
                 } else if let Some(scroll) = step.strip_prefix("scroll:") {
                     snapshot_scroll(window.into(), scroll, cx).await;
+                } else if let Some(held) = step.strip_prefix("held:") {
+                    snapshot_held(window.into(), held, cx);
                 } else if click_at(step.strip_prefix("double:").unwrap_or(step)).is_some() {
                     snapshot_click(window.into(), step, cx).await;
                 } else {

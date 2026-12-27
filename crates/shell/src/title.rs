@@ -30,11 +30,15 @@ thread_local! {
     static OVER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Where the project is drawn: its menu drops from under it.
     static AT: std::cell::Cell<Option<Bounds<Pixels>>> = const { std::cell::Cell::new(None) };
+    /// Where its neighbours' list is drawn, while ⌃ is held.
+    static NEAR: std::cell::Cell<Option<Bounds<Pixels>>> = const { std::cell::Cell::new(None) };
 }
 
-/// The head's row, as last drawn.
+/// The head's row as last drawn, the room round it that The Design's tour lights with it (6); its neighbours' list,
+/// while that is up.
 pub(crate) fn head_bounds() -> Option<Bounds<Pixels>> {
-    AT.with(std::cell::Cell::get)
+    NEAR.get()
+        .or_else(|| AT.get().map(|row| row.dilate(gpui::px(6.))))
 }
 
 /// Where the head's menus open: under its row's edge, at its left.
@@ -45,7 +49,7 @@ pub(crate) fn head_menu_at() -> Option<gpui::Point<gpui::Pixels>> {
 
 /// The project: its mark, its name and ▾ (Design round 66). A click lists the window's projects under it (B2),
 /// ⌘-clicked the folders it lives in (round 67, D2), its right click is the rail's menu; ⌃ + scroll over it steps
-/// from project to project, and while ⌃ is held its neighbours show as whole rows below it, with the way said (B1).
+/// from project to project, and while ⌃ is held its neighbours show as whole rows round it (B1).
 #[allow(clippy::too_many_arguments)]
 fn project_row(
     repo: String,
@@ -85,6 +89,9 @@ fn project_row(
         .then_some(at)
         .flatten()
         .map(|at| neighbours(&projects, at));
+    if near.is_none() {
+        NEAR.set(None);
+    }
     // Folded, its name goes and its mark stays where it is: ⌘B moves nothing in the head (the owner, 2026-12-22).
     let name = (!folded || moving).then(|| {
         motion::toward(
@@ -221,10 +228,10 @@ fn step(at: usize, d: isize, n: usize) -> Option<usize> {
 }
 
 /// ⌃ held over the project (Design round 66 B1): the one before it, itself and the one after as whole rows — mark,
-/// name, the way ⌃ + scroll goes to it — under the title bar, and the way said beside them.
+/// name, the way ⌃ + scroll goes to it — under the title bar. Nothing is said beside them: the tour teaches it (the
+/// owner, 2026-12-27).
 fn neighbours(projects: &[TabInfo], at: usize) -> impl IntoElement + use<> {
-    // The Design's: the head's own row stays where it is, lit, its neighbours 26 above and below it in one card; the
-    // tip beside the head.
+    // The Design's: the head's own row stays where it is, lit, its neighbours 26 above and below it in one card.
     const ROW: f32 = 26.;
     const HEAD: f32 = 30.;
     let n = projects.len();
@@ -252,6 +259,11 @@ fn neighbours(projects: &[TabInfo], at: usize) -> impl IntoElement + use<> {
         .border_color(theme::island_border())
         .bg(theme::floating())
         .shadow_lg()
+        .child(
+            canvas(|bounds, _, _| NEAR.set(Some(bounds)), |_, _, _, _| {})
+                .absolute()
+                .inset_0(),
+        )
         .children(rows.into_iter().map(|(ix, way)| {
             let p = &projects[ix];
             div()
@@ -281,35 +293,7 @@ fn neighbours(projects: &[TabInfo], at: usize) -> impl IntoElement + use<> {
                         .then(|| icons::icon(way).size(px(12.)).text_color(theme::faint())),
                 )
         }));
-    // A tooltip's box, the kit's (Design round 67, 85), beside the head.
-    let said = div()
-        .absolute()
-        .left(px(221.))
-        .top_0()
-        .h(px(HEAD))
-        .flex()
-        .items_center()
-        .child(
-            artoo_ui_kit::components::tooltip_box()
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .text_color(theme::secondary())
-                .font_weight(FontWeight::NORMAL)
-                .whitespace_nowrap()
-                .child(keys::cap_one("⌃"))
-                .child("+ scroll to switch"),
-        );
-    deferred(
-        div()
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .child(panel)
-            .child(said),
-    )
-    .with_priority(2)
+    deferred(div().absolute().top_0().left_0().size_full().child(panel)).with_priority(2)
 }
 
 /// The window's header (Design round 66, A1): the menu's fold and the project, where you are — the page's path, starting

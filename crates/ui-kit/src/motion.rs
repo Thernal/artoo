@@ -60,7 +60,9 @@ pub fn refresh(cx: &mut App) {
     let snapshot = cfg!(feature = "snapshot")
         && std::env::var_os("ARTOO_SNAPSHOT").is_some()
         && std::env::var_os("ARTOO_SNAPSHOT_MOTION").is_none();
-    cx.set_reduce_motion(!ON.load(Relaxed) || snapshot || crate::platform::reduce_motion());
+    let still = !ON.load(Relaxed) || snapshot || crate::platform::reduce_motion();
+    STILL.store(still, Relaxed);
+    cx.set_reduce_motion(still);
 }
 
 /// The share of its way a snapshot holds every motion at (`ARTOO_SNAPSHOT_MOTION_AT`, 0…1): the snapshot build's
@@ -78,6 +80,9 @@ pub fn held() -> Option<f32> {
     #[cfg(not(feature = "snapshot"))]
     None
 }
+
+/// Motion is reduced (`refresh`): what `way` draws is at its end.
+static STILL: AtomicBool = AtomicBool::new(false);
 
 /// When `hold` was called.
 static HOLD: OnceLock<Instant> = OnceLock::new();
@@ -167,6 +172,41 @@ pub fn spring(duration: Duration, opening: bool) -> SpringConfig {
         (false, true) => SPRING_FADE_IN,
         (false, false) => SPRING_FADE_OUT,
     })
+}
+
+/// Where what began at `at` is on its way now, 0…1, on `duration`'s spring `opening` or shutting: for what keeps its
+/// own motion, not an element's — drawn first in one tab, then in another (a tour while the project changes). It asks
+/// for no frame: `under_way` says whether one is needed.
+pub fn way(at: Instant, duration: Duration, opening: bool) -> f32 {
+    if let Some(share) = held() {
+        return if on_its_way(at) { share } else { 1. };
+    }
+    if STILL.load(Relaxed) {
+        return 1.;
+    }
+    let spring = match (duration >= BASE, opening) {
+        (true, true) => crate::tokens::SPRING_OPEN,
+        (true, false) => crate::tokens::SPRING_SHUT,
+        (false, true) => crate::tokens::SPRING_FADE_IN,
+        (false, false) => crate::tokens::SPRING_FADE_OUT,
+    };
+    settle(sprung(spring, at.elapsed().as_secs_f32()))
+}
+
+/// Whether what began at `at` still moves by the clock: its next frame is to be drawn.
+pub fn under_way(at: Instant) -> bool {
+    held().is_none() && !STILL.load(Relaxed) && on_its_way(at)
+}
+
+/// The spring of (stiffness, damping ratio), mass 1, let go at 0 toward 1, after `t` seconds.
+fn sprung((stiffness, ratio): (f32, f32), t: f32) -> f32 {
+    let w = stiffness.sqrt();
+    let fall = (-ratio * w * t).exp();
+    if ratio >= 1. {
+        return 1. - (1. + w * t) * fall;
+    }
+    let turn = w * (1. - ratio * ratio).sqrt();
+    1. - fall * ((turn * t).cos() + ratio * w / turn * (turn * t).sin())
 }
 
 /// `element` on its way to on (1) or off (0); `draw` gets where it is, 0…1. Drawn the first time
@@ -629,6 +669,16 @@ pub fn swap(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_spring_by_the_clock_starts_at_rest_and_arrives_in_its_time() {
+        use crate::tokens::{SPRING_FADE_IN, SPRING_FADE_OUT, SPRING_OPEN, SPRING_SHUT};
+        let end = (BASE + Duration::from_millis(80)).as_secs_f32();
+        for spring in [SPRING_OPEN, SPRING_SHUT, SPRING_FADE_IN, SPRING_FADE_OUT] {
+            assert!(settle(sprung(spring, 0.)) == 0.);
+            assert!(settle(sprung(spring, end)) > 0.99, "{spring:?}");
+        }
+    }
 
     #[test]
     fn the_curve_starts_slow_ends_settled_and_leads_the_clock() {

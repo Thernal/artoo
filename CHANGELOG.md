@@ -43,6 +43,7 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **Short tours show what is easy to miss**, each done by you with the real keys: every key on screen (⌥ twice), a review
   file by file (N, V), a comment to your agent, and changing project (⌃ and scroll over its name). At most one a day comes by
   itself, each only once; Esc leaves it, and ⌘K has them under Try.
+- **⌃ over the project's name shows only the projects round it.** The hint beside them is gone: the tour teaches it.
 - **Changes open one file at a time.** V marks it viewed and brings the next; View still has all files in one scroll.
 - **Every comment has its place.** Your pending reply to a discussion, a comment on a whole file, and one whose line moved or
   is gone show in the diff and on the Overview, in Since you viewed and in a comparison with the newest version too, and in

@@ -210,6 +210,7 @@ impl Tour {
         self.fold(false, cx);
         (self.step, self.done, self.leaving) = (0, false, false);
         (self.from, self.place) = (None, None);
+        self.drawn = Default::default();
         (self.pressed, self.tries) = (false, 0);
         self.next = None;
         self.open.set(true);
@@ -355,7 +356,6 @@ impl Render for Tour {
             text,
             keys,
             place,
-            from: self.from,
             side,
             done: self.done,
         };

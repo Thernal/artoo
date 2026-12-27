@@ -17,6 +17,8 @@ use std::time::{Duration, Instant};
 const DONE: Duration = Duration::from_millis(1100);
 /// How often it looks at what came of the keys.
 const LOOK: Duration = Duration::from_millis(80);
+/// ⌃ + scroll rests on a project this long before it is where the person went, not one passed on the way.
+const REST: Duration = Duration::from_millis(250);
 /// Its place is on screen this long before it comes on its own.
 const SETTLE: Duration = Duration::from_millis(900);
 /// The day Artoo was first opened (`storage::PANEL`), in days.
@@ -165,6 +167,8 @@ struct Running {
     leaving: Option<Instant>,
     /// The project it began in: And back ends in it.
     home: Option<u64>,
+    /// The project on screen, and since when: scrolled on, the tour waits.
+    on: (Option<u64>, Instant),
     was: Was,
     from: Option<Bounds<Pixels>>,
     place: Option<Bounds<Pixels>>,
@@ -334,6 +338,7 @@ impl Workspace {
             done: None,
             leaving: None,
             home: self.project_on(),
+            on: (self.project_on(), Instant::now()),
             was: self.tour_was(cx),
             from: None,
             place: None,
@@ -389,7 +394,7 @@ impl Workspace {
             // It only says something: Done ends it.
             (Kind::Agent, _) => false,
             (Kind::Projects, 0) => self.project_on() != r.was.project,
-            (Kind::Projects, _) => self.project_on() == r.home,
+            (Kind::Projects, _) => r.on.0 == r.home && r.on.1.elapsed() >= REST,
         }
     }
 
@@ -404,6 +409,9 @@ impl Workspace {
 
     /// Looks at what came of the keys, and goes on.
     fn tour_look(&self, r: &mut Running, window: &Window, cx: &App) {
+        if r.on.0 != self.project_on() {
+            r.on = (self.project_on(), Instant::now());
+        }
         let place = self.tour_place(r, window, cx);
         if place.is_some() && (r.done.is_none() || r.kind == Kind::Projects) {
             r.place = place;
@@ -419,10 +427,12 @@ impl Workspace {
             }
             return;
         };
-        if at.elapsed() < DONE {
+        if at.elapsed() < DONE || r.kind == Kind::Projects && r.on.1.elapsed() < DONE {
             return;
         }
-        if r.step + 1 == r.kind.steps() {
+        // Scrolled past every project and home again: there and back, both steps.
+        let home = r.kind == Kind::Projects && r.on.0 == r.home;
+        if r.step + 1 == r.kind.steps() || home {
             r.leaving = Some(Instant::now());
             return;
         }
@@ -468,7 +478,6 @@ impl Workspace {
                     .map(|(key, hold)| (key, down(hold)))
                     .collect(),
                 place,
-                from: r.from,
                 side: says.side,
                 done: r.done.is_some(),
             };

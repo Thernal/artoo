@@ -39,7 +39,8 @@ pub fn head_menu_at() -> Option<gpui::Point<gpui::Pixels>> {
     title::head_menu_at()
 }
 
-/// The project's head as last drawn: what the tour of changing projects lights.
+/// The project's head as last drawn, or its neighbours' list while ⌃ is held: what the tour of changing projects
+/// lights.
 pub fn head_bounds() -> Option<gpui::Bounds<gpui::Pixels>> {
     title::head_bounds()
 }
