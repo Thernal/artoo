@@ -9,6 +9,9 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **Signing in is one button.** Artoo offers the easiest way this computer has, with whose account it is; when it does not
   work it says why and offers the next. Every other way is under Other ways, a token you paste connects by itself, and the
   welcome and Settings → Accounts have the same.
+- **A token that ended says so where you meet it.** Settings → Accounts marks the account Token expired and opens its ways to
+  sign in, Make a token among them; the lists and pages that cannot be read for it have Sign in, not Try again. Every
+  field a token is pasted in has a link to where one is made.
 - **A plugin's row says what it needs.** One button a row: Update, Install of the plugin it lacks, Enable
   or Disable; why it is not running stands under its name. Its page lists its dependencies and what needs it, each a click
   away, and Disable asks first when another plugin would stop with it.
@@ -43,6 +46,7 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **Short tours show what is easy to miss**, each done by you with the real keys: every key on screen (⌥ twice), a review
   file by file (N, V), a comment to your agent, and changing project (⌃ and scroll over its name). At most one a day comes by
   itself, each only once; Esc leaves it, and ⌘K has them under Try.
+- **⌥ tapped twice shows every key**, as it says; it did nothing before.
 - **⌃ over the project's name shows only the projects round it.** The hint beside them is gone: the tour teaches it.
 - **Changes open one file at a time.** V marks it viewed and brings the next; View still has all files in one scroll.
 - **Every comment has its place.** Your pending reply to a discussion, a comment on a whole file, and one whose line moved or

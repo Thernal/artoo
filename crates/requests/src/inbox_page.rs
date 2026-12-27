@@ -155,7 +155,18 @@ impl InboxPage {
         let alone = if waiting && rows.is_empty() && (notices.reading() || failed.is_none()) {
             Some(div().flex_1().into_any_element())
         } else if let Some(why) = failed.as_ref().filter(|_| rows.is_empty()) {
-            Some(inbox_view::failed(why, &on))
+            let acts = services.get::<crate::requests::Acts>();
+            Some(
+                match acts.filter(|_| requests.refused || crate::reach::is_refused(why)) {
+                    Some(acts) => island()
+                        .flex_1()
+                        .child(crate::reach::signed_out("the Inbox", move |cx| {
+                            acts(artoo_requests_api::Act::RenewToken, cx)
+                        }))
+                        .into_any_element(),
+                    None => inbox_view::failed(why, &on),
+                },
+            )
         } else if rows.is_empty() && notices.leaving(Instant::now()).is_empty() {
             let others = !notices.list.is_empty() || !answers.is_empty() || !parts.is_empty();
             let source = (view.filter.source)

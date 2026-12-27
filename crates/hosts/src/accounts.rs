@@ -147,6 +147,43 @@ fn typed_host(text: &str) -> Option<WebRemote> {
     })
 }
 
+/// An account whose token the host no longer takes.
+const EXPIRED: &str = "Token expired";
+
+/// Whether an error of the host's is its refusal of the token, not of being reached.
+fn is_refused(why: &str) -> bool {
+    why.contains("refused the token")
+}
+
+/// Where a token for `web`'s host is made, its name and scopes filled in: a link beside the field it is pasted in.
+fn token_page_link(web: &WebRemote) -> gpui::Stateful<gpui::Div> {
+    let host = crate::hosts::of(web);
+    let page = host.token_page();
+    div()
+        .id("account-token-page")
+        .min_w_0()
+        .flex()
+        .items_center()
+        .gap(px(5.))
+        .text_size(px(tokens::FONT_SIZE_SMALL))
+        .text_color(theme::link())
+        .cursor_pointer()
+        .child(
+            hover::cut(
+                "account-token-host",
+                format!("Make a token on {}", host.host()),
+            )
+            .min_w_0(),
+        )
+        .child(
+            icons::icon("external")
+                .flex_none()
+                .size(px(12.))
+                .text_color(theme::link()),
+        )
+        .on_click(move |_: &ClickEvent, _, cx| cx.open_url(&page))
+}
+
 /// A tab's Settings → Accounts.
 pub(crate) struct Accounts {
     frame: Rc<dyn Frame>,
@@ -161,6 +198,8 @@ pub(crate) struct Accounts {
     /// The hosts whose token has been looked at, and who each said it is.
     looked: HashSet<String>,
     users: HashMap<String, String>,
+    /// The hosts that refused the token in use: it ended, or was revoked.
+    refused: HashSet<String>,
     /// The field's form, while one is open.
     typing: Option<Typing>,
     /// The account whose Remove… asks first.
@@ -186,6 +225,7 @@ impl Accounts {
             loaded: false,
             looked: HashSet::new(),
             users: HashMap::new(),
+            refused: HashSet::new(),
             typing: None,
             removing: None,
             removed: None,
@@ -300,12 +340,21 @@ impl Accounts {
                     }
                     let host = crate::hosts::of(&web);
                     host.token()?;
-                    host.me().ok()
+                    Some(host.me().map_err(|why| is_refused(&format!("{why:#}"))))
                 })
                 .await;
             this.update(cx, |this, cx| {
-                if let Some(who) = who {
-                    this.users.insert(key.clone(), who);
+                match who {
+                    Some(Ok(who)) => {
+                        this.refused.remove(&key);
+                        this.users.insert(key.clone(), who);
+                    }
+                    Some(Err(true)) => this.now_refused(&key, cx),
+                    // Not reached: what was known of it stands.
+                    Some(Err(false)) => {}
+                    None => {
+                        this.refused.remove(&key);
+                    }
                 }
                 this.looked.insert(key);
                 cx.notify();
@@ -313,6 +362,17 @@ impl Accounts {
             .ok();
         })
         .detach();
+    }
+
+    /// The host of `key` refused its token: the row says so, and the open project's own opens on the ways to another.
+    fn now_refused(&mut self, key: &str, cx: &mut Context<Self>) {
+        self.users.remove(key);
+        let new = self.refused.insert(key.to_owned());
+        let own =
+            (self.here.as_ref()).is_some_and(|(_, web)| crate::hosts::of(web).api_host() == key);
+        if new && own && self.open.is_none() && self.typing.is_none() {
+            self.toggle(key, cx);
+        }
     }
 
     /// Opens the row of `key` — the only one open — or closes it.
@@ -334,6 +394,7 @@ impl Accounts {
         }
         if open && let Some(row) = self.rows.iter().find(|r| r.key == key).cloned() {
             let panel = self.panel_of(key, cx);
+            let refused = self.refused.contains(key);
             let here = Here {
                 root: Some(row.root),
                 web: Some(row.web),
@@ -341,6 +402,7 @@ impl Accounts {
             };
             panel.update(cx, |p, cx| {
                 p.reopen();
+                p.set_refused(refused);
                 p.at(here, cx);
                 p.look_for_token(cx);
             });
@@ -359,6 +421,7 @@ impl Accounts {
         cx.observe(&panel, move |this, panel, cx| {
             // Whose the token is, as a way just connected says.
             if let Some(who) = panel.read(cx).who() {
+                this.refused.remove(&of);
                 this.users.insert(of.clone(), who.to_owned());
             }
             this.frame.redraw(cx);
@@ -385,7 +448,9 @@ impl Accounts {
             web: Some(row.web.clone()),
             typing: here.typing,
         };
+        let refused = self.refused.contains(&row.key);
         panel.update(cx, |p, cx| {
+            p.set_refused(refused);
             p.done = done;
             p.at(here, cx);
             p.render_ways_settings(cx)
@@ -649,6 +714,7 @@ impl Accounts {
                                 set_added(&all);
                             }
                             a.users.insert(key.clone(), format!("@{user}"));
+                            a.refused.remove(&key);
                             a.signed_out.remove(&key);
                         }
                         a.typing = None;
@@ -681,6 +747,12 @@ impl Accounts {
                 .gap(px(6.))
                 .child(artoo_shell_api::input_box(el, INPUT, &self.frame))
                 .children(t.said.clone().map(components::mistake))
+                .children(match &t.form {
+                    Form::Token(web) | Form::Own(web) => {
+                        Some(div().flex().child(token_page_link(web)))
+                    }
+                    Form::Account => None,
+                })
                 .into_any_element(),
         )
     }
@@ -822,7 +894,8 @@ impl Accounts {
             .flatten();
         let here = current.is_some_and(|p| row.projects.iter().any(|n| n == p));
         let all = row.projects.join(", ");
-        let none = !disabled && source.is_none() && self.looked.contains(&row.key);
+        let refused = !disabled && source.is_some() && self.refused.contains(&row.key);
+        let none = refused || !disabled && source.is_none() && self.looked.contains(&row.key);
         let signed_out = self.signed_out.get(&row.key).cloned();
         let (key, menu_key, count) = (row.key.clone(), row.key.clone(), row.projects.len());
         let typing_here = self.typing.as_ref().is_some_and(
@@ -865,8 +938,11 @@ impl Accounts {
                                 .size(px(12.))
                                 .text_color(theme::warning()),
                         )
-                        .child(NO_TOKEN),
-                    "Merge requests stay hidden until a token is in use".to_owned(),
+                        .child(if refused { EXPIRED } else { NO_TOKEN }),
+                    match refused {
+                        true => format!("{} refused it: it ended, or was revoked", host.host()),
+                        false => "Merge requests stay hidden until a token is in use".to_owned(),
+                    },
                 )
                 .into_any_element(),
             )
@@ -1189,10 +1265,7 @@ impl Accounts {
         let said = |host: bool| t.said.clone().filter(|_| t.at_host == host);
         let host = self.field_box(true, "gitlab.example.com", false, cx)?;
         let token = self.field_box(false, "Paste a token", true, cx)?;
-        let page = typed_host(&t.host).map(|web| {
-            let host = crate::hosts::of(&web);
-            (host.host(), host.token_page())
-        });
+        let page = typed_host(&t.host).map(|web| token_page_link(&web));
         let form = div()
             .id("account-form")
             .px(px(16.))
@@ -1216,27 +1289,7 @@ impl Accounts {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .children(page.map(|(host, page)| {
-                        div()
-                            .id("account-token-page")
-                            .min_w_0()
-                            .flex()
-                            .items_center()
-                            .gap(px(5.))
-                            .text_color(theme::link())
-                            .cursor_pointer()
-                            .child(
-                                hover::cut("account-token-host", format!("Make a token on {host}"))
-                                    .min_w_0(),
-                            )
-                            .child(
-                                icons::icon("external")
-                                    .flex_none()
-                                    .size(px(12.))
-                                    .text_color(theme::link()),
-                            )
-                            .on_click(move |_: &ClickEvent, _, cx| cx.open_url(&page))
-                    }))
+                    .children(page)
                     .child(div().flex_1())
                     .child(
                         button("account-cancel", components::Kind::Outlined, "Cancel").on_click(

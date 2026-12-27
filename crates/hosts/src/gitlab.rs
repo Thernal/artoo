@@ -120,7 +120,11 @@ pub fn host(remote: &WebRemote) -> String {
 
 /// The name the token belongs to: proof that the host, the token and the network work.
 pub fn me(remote: &WebRemote) -> Result<String> {
-    if fixture().is_some() {
+    if let Some(dir) = fixture() {
+        // `refused.txt`: a host that no longer takes the token.
+        if dir.join("refused.txt").exists() {
+            bail!(REFUSED);
+        }
         return Ok("Fixture".to_owned());
     }
     let user = call(remote, "/user", "GET", &[])?;

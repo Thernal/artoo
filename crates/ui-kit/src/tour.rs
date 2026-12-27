@@ -137,7 +137,7 @@ fn since(kept: &Cell<Option<Instant>>) -> Instant {
     at
 }
 
-/// The step over the window; `leaving` it goes: the light grows back to the window as the card fades. `skip` ends it.
+/// The step over the window; `leaving` it goes: the light grows back to the window, fading, as the card fades. `skip` ends it.
 pub fn view(
     step: Step,
     drawn: &Drawn,
@@ -222,6 +222,8 @@ pub fn view(
         Some(at) => 1. - motion::way(at, motion::FAST, false),
         None => motion::way(came, motion::BASE, true),
     };
+    // The light goes out on its way to the window's edges, not only past them.
+    let shown = gone.map_or(1., |at| 1. - motion::way(at, motion::BASE, false));
     if [
         Some(light.at),
         Some(card.at),
@@ -332,7 +334,7 @@ pub fn view(
         .absolute()
         .inset_0()
         .overflow_hidden()
-        .child(lit(div().absolute(), light.now()))
+        .child(lit(div().absolute().opacity(shown), light.now()))
         .child(card)
         .into_any_element()
 }

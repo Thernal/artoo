@@ -44,6 +44,8 @@ pub(crate) struct Panel {
     keyboard: bool,
     /// Drawn last in Settings: ↵ there presses no way of the panel's.
     in_settings: bool,
+    /// The host refused the token in use (it ended, or was revoked): the ways are offered as if there were none.
+    refused: bool,
     /// Its host is not the tab's repository's (`crate::lift`: github.com, wherever the tab is).
     apart: bool,
     /// Drawn in a dialog over the page: its own ground, no box in the box, and the keyboard its already.
@@ -1159,7 +1161,9 @@ impl Panel {
     /// use first, ticked. `all`, or only what is in use, else the way suggested.
     fn list(&self, remote: &WebRemote, all: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (rows, not) = self.ways()?;
-        let source = self.host.as_ref().and_then(|h| h.token_source());
+        let source = (self.host.as_ref())
+            .and_then(|h| h.token_source())
+            .filter(|(_, from)| !self.refused || from.ends_with("variable"));
         let used = |way: &Way| self.in_settings && self.in_use(way);
         let suggested = self.suggested();
         let fixed = (source.as_ref()).is_some_and(|(_, from)| from.ends_with("variable"));
@@ -1461,7 +1465,8 @@ impl Panel {
     /// What is in use for the host, when it is none of the ways listed: its name and what it is.
     fn own_in_use(&self, rows: &[Row]) -> Option<(String, String)> {
         let web_host = self.host.clone()?;
-        let (_, from) = web_host.token_source()?;
+        let (_, from) = (web_host.token_source())
+            .filter(|(_, from)| !self.refused || from.ends_with("variable"))?;
         let listed = rows
             .iter()
             .any(|r| matches!(r, Row::Way(w) if self.in_use(w)));
@@ -1488,6 +1493,9 @@ impl Panel {
 
     /// Whether `way` is the one the host's token comes from now.
     fn in_use(&self, way: &Way) -> bool {
+        if self.refused {
+            return false;
+        }
         let Some(web_host) = self.host.clone() else {
             return false;
         };
@@ -1720,6 +1728,7 @@ impl Panel {
             typing: false,
             keyboard: false,
             in_settings: false,
+            refused: false,
             apart: false,
             over: false,
             check: None,
@@ -1775,6 +1784,11 @@ impl Panel {
     }
 
     /// A row opened again starts clean: nothing picked, pasted or said.
+    /// Whether the host refused the token in use, as its row in Settings knows it.
+    pub(crate) fn set_refused(&mut self, refused: bool) {
+        self.refused = refused;
+    }
+
     pub(crate) fn reopen(&mut self) {
         self.connecting.pick = None;
         self.connecting.pick_scope = None;

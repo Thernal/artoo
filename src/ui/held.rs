@@ -20,6 +20,15 @@ pub(super) struct Taps {
     tapped: Option<Instant>,
 }
 
+/// GPUI tells a modifier pressed and let go alone as a keystroke of its own (`alt`), before the change of modifiers
+/// itself: a tap, not a key that ends one.
+pub(super) fn is_modifier(key: &gpui::Keystroke) -> bool {
+    matches!(
+        key.key.as_str(),
+        "shift" | "control" | "alt" | "platform" | "function"
+    )
+}
+
 impl Workspace {
     /// The modifiers changed: ⌃ alone over the project's mark, ⌘ over a link or a name, and ⌥ tapped twice showing or
     /// hiding the keys of what is on screen (#193).
@@ -65,5 +74,22 @@ impl Workspace {
         if artoo_ui_kit::keys::set_held(None) {
             window.refresh();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_modifier;
+
+    #[test]
+    fn a_modifier_let_go_alone_ends_no_tap_and_a_key_does() {
+        let key = |key: &str| gpui::Keystroke {
+            key: key.to_owned(),
+            ..Default::default()
+        };
+        // As GPUI names ⌥ pressed and let go with no key between.
+        assert!(is_modifier(&key("alt")));
+        assert!(!is_modifier(&key("a")));
+        assert!(!is_modifier(&key("escape")));
     }
 }

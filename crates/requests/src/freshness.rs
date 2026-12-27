@@ -189,10 +189,10 @@ pub(crate) fn unselected() -> AnyElement {
 /// The list pane when nothing is kept and the read failed.
 pub(crate) fn failed(rq: &Requests, acts: &Acts) -> Div {
     let acts = acts.clone();
-    let why = match rq.refused {
-        true => "Token expired",
-        false => rq.error.as_deref().unwrap_or_default(),
-    };
+    if rq.refused {
+        return crate::reach::signed_out("the merge requests", move |cx| acts(Act::RenewToken, cx));
+    }
+    let why = rq.error.as_deref().unwrap_or_default();
     crate::reach::not_read("the merge requests", why, move |cx| acts(Act::Relist, cx))
 }
 
@@ -452,6 +452,15 @@ impl Requests {
                 self.error =
                     Some("Can't reach gitlab.payments.example — is the VPN on?".to_owned());
                 if state == "failed" {
+                    self.list.clear();
+                    self.listed_at = None;
+                }
+            }
+            // The token ended: over what was kept, or with nothing to show.
+            "expired" | "signed-out" => {
+                self.error = Some("GitLab refused the token".to_owned());
+                self.refused = true;
+                if state == "signed-out" {
                     self.list.clear();
                     self.listed_at = None;
                 }

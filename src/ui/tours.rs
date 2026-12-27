@@ -17,8 +17,6 @@ use std::time::{Duration, Instant};
 const DONE: Duration = Duration::from_millis(1100);
 /// How often it looks at what came of the keys.
 const LOOK: Duration = Duration::from_millis(80);
-/// ⌃ + scroll rests on a project this long before it is where the person went, not one passed on the way.
-const REST: Duration = Duration::from_millis(250);
 /// Its place is on screen this long before it comes on its own.
 const SETTLE: Duration = Duration::from_millis(900);
 /// The day Artoo was first opened (`storage::PANEL`), in days.
@@ -58,8 +56,8 @@ impl Kind {
 
     fn steps(self) -> usize {
         match self {
-            Kind::Keys => 1,
-            Kind::Review | Kind::Projects => 2,
+            Kind::Keys | Kind::Projects => 1,
+            Kind::Review => 2,
             Kind::Agent => 4,
         }
     }
@@ -113,15 +111,9 @@ impl Kind {
                 Vec::new(),
                 tour::Side::Beside,
             ),
-            (Kind::Projects, 0) => (
+            (Kind::Projects, _) => (
                 "Change project",
                 Some("With the pointer on its name."),
-                vec![(ctrl, Hold::Control), ("scroll", Hold::None)],
-                tour::Side::Beside,
-            ),
-            (Kind::Projects, _) => (
-                "And back",
-                Some("Each opens where you left it."),
                 vec![(ctrl, Hold::Control), ("scroll", Hold::None)],
                 tour::Side::Beside,
             ),
@@ -165,8 +157,6 @@ struct Running {
     step: usize,
     done: Option<Instant>,
     leaving: Option<Instant>,
-    /// The project it began in: And back ends in it.
-    home: Option<u64>,
     /// The project on screen, and since when: scrolled on, the tour waits.
     on: (Option<u64>, Instant),
     was: Was,
@@ -337,7 +327,6 @@ impl Workspace {
             step: step.min(kind.steps() - 1),
             done: None,
             leaving: None,
-            home: self.project_on(),
             on: (self.project_on(), Instant::now()),
             was: self.tour_was(cx),
             from: None,
@@ -393,8 +382,7 @@ impl Workspace {
             (Kind::Agent, 2) => compose.is_none() && self.comments(cx).len() > r.was.notes,
             // It only says something: Done ends it.
             (Kind::Agent, _) => false,
-            (Kind::Projects, 0) => self.project_on() != r.was.project,
-            (Kind::Projects, _) => r.on.0 == r.home && r.on.1.elapsed() >= REST,
+            (Kind::Projects, _) => self.project_on() != r.was.project,
         }
     }
 
@@ -430,9 +418,7 @@ impl Workspace {
         if at.elapsed() < DONE || r.kind == Kind::Projects && r.on.1.elapsed() < DONE {
             return;
         }
-        // Scrolled past every project and home again: there and back, both steps.
-        let home = r.kind == Kind::Projects && r.on.0 == r.home;
-        if r.step + 1 == r.kind.steps() || home {
+        if r.step + 1 == r.kind.steps() {
             r.leaving = Some(Instant::now());
             return;
         }
@@ -456,7 +442,7 @@ impl Workspace {
         let here = window.window_handle().window_id();
         let mut r = RUNNING.with_borrow_mut(|r| r.take_if(|r| r.window == here))?;
         match r.leaving {
-            Some(at) if at.elapsed() >= motion::BASE => return None,
+            Some(at) if motion::gone(at) => return None,
             Some(_) => {}
             None => self.tour_look(&mut r, window, cx),
         }

@@ -4,7 +4,7 @@
 //! (`artoo_branches_api::Branches::commits_page`). Skeleton rows until the request is the one loaded.
 
 use crate::page::{Facts, OverviewLook};
-use crate::requests::Requests;
+use crate::requests::{Act, Acts, Requests};
 use artoo_branches_api::Branches;
 use artoo_hosts_api::Mr;
 use artoo_review_api::Review;
@@ -115,9 +115,13 @@ impl Tabs {
                 }
             })
         };
+        let acts = (self.frame.upgrade()).and_then(|frame| frame.services().get::<Acts>());
         island()
             .flex_1()
-            .child(crate::reach::not_read(&name, &why, retry))
+            .child(match acts.filter(|_| crate::reach::is_refused(&why)) {
+                Some(acts) => crate::reach::signed_out(&name, move |cx| acts(Act::RenewToken, cx)),
+                None => crate::reach::not_read(&name, &why, retry),
+            })
             .into_any_element()
     }
 

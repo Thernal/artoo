@@ -610,11 +610,13 @@ async fn snapshot_scroll(window: gpui::AnyWindowHandle, step: &str, cx: &mut gpu
     }
 }
 
-/// A snapshot holds ⌃ (`held:ctrl`) or lets it go (`held:`), as the hand does: what a held key shows, and hides.
+/// A snapshot holds ⌃ or ⌥ (`held:ctrl`, `held:alt`) or lets it go (`held:`), as the hand does: what a held key shows
+/// and hides, and what two taps do.
 #[cfg(feature = "snapshot")]
 fn snapshot_held(window: gpui::AnyWindowHandle, held: &str, cx: &mut gpui::AsyncApp) {
     let modifiers = match held.trim() {
         "ctrl" => gpui::Modifiers::control(),
+        "alt" => gpui::Modifiers::alt(),
         _ => gpui::Modifiers::default(),
     };
     let event = gpui::PlatformInput::ModifiersChanged(gpui::ModifiersChangedEvent {
@@ -2431,7 +2433,9 @@ impl Workspace {
         cx.intercept_keystrokes(move |event, window, cx| {
             let press = tab
                 .update(cx, |this, cx| {
-                    this.key_ends_taps(window);
+                    if !held::is_modifier(&event.keystroke) {
+                        this.key_ends_taps(window);
+                    }
                     this.whole_key(&event.keystroke, cx);
                     this.settings_key(&event.keystroke, window, cx)
                 })

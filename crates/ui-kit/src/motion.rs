@@ -198,6 +198,11 @@ pub fn under_way(at: Instant) -> bool {
     held().is_none() && !STILL.load(Relaxed) && on_its_way(at)
 }
 
+/// Whether what began to leave at `at` is gone: drawn no more. Held on its way in a snapshot, it stays there.
+pub fn gone(at: Instant) -> bool {
+    !on_its_way(at)
+}
+
 /// The spring of (stiffness, damping ratio), mass 1, let go at 0 toward 1, after `t` seconds.
 fn sprung((stiffness, ratio): (f32, f32), t: f32) -> f32 {
     let w = stiffness.sqrt();

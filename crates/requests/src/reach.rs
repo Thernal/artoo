@@ -142,14 +142,33 @@ pub(crate) fn piece(requests: Entity<Requests>, frame: Rc<dyn Frame>) -> Piece {
 
 /// Nothing kept and the read failed: `Can't read <what>`, why, and Try again, in the middle of where it would be.
 pub(crate) fn not_read(what: &str, error: &str, retry: impl Fn(&mut App) + 'static) -> Div {
+    cannot_read(what, error, "Try again", retry)
+}
+
+/// Whether an error is the host's refusal of the token.
+pub(crate) fn is_refused(why: &str) -> bool {
+    why.contains("refused the token")
+}
+
+/// The same where the host refused the token: reading again would be refused again, so it is another sign-in.
+pub(crate) fn signed_out(what: &str, sign_in: impl Fn(&mut App) + 'static) -> Div {
+    cannot_read(what, "Token expired", "Sign in", sign_in)
+}
+
+fn cannot_read(
+    what: &str,
+    error: &str,
+    word: &'static str,
+    act: impl Fn(&mut App) + 'static,
+) -> Div {
     empty_state(
         "cloud-off",
         format!("Can't read {what}"),
         why(error),
         Some(
-            outline_button("Try again")
+            outline_button(word)
                 .id("read-again")
-                .on_click(move |_: &ClickEvent, _, cx| retry(cx))
+                .on_click(move |_: &ClickEvent, _, cx| act(cx))
                 .into_any_element(),
         ),
     )
