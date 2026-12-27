@@ -4,6 +4,7 @@
 
 use super::*;
 use artoo_shell_api::frame;
+use tours::Kind;
 use typing::Input;
 
 impl Workspace {
@@ -354,6 +355,16 @@ impl Render for Workspace {
             .flatten();
         self.take_error(cx);
         self.poll_parts(cx);
+        let shot = self.shot_tour;
+        // One that goes on by the keys begins once its place is there.
+        if let Some((kind, step, still)) =
+            shot.filter(|&(k, _, still)| still || self.tour_fits(k, cx))
+        {
+            self.shot_tour = None;
+            self.start_tour(kind, step, still, window, cx);
+        } else if self.typing(cx).is_none() {
+            self.tour_may_come(window, cx);
+        }
         // Settings closed (esc, Done, a place): what a part's rows began ends (a theme edited: its preview).
         if !self.settings_open {
             self.settings_closed(cx);
@@ -866,6 +877,20 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::toggle_comments))
             .on_action(cx.listener(Self::toggle_whitespace))
             .on_action(cx.listener(Self::toggle_one_file))
+            .on_action(
+                cx.listener(|this, _: &TryKeys, window, cx| this.try_tour(Kind::Keys, window, cx)),
+            )
+            .on_action(cx.listener(|this, _: &TryReview, window, cx| {
+                this.try_tour(Kind::Review, window, cx)
+            }))
+            .on_action(
+                cx.listener(|this, _: &TryAgent, window, cx| {
+                    this.try_tour(Kind::Agent, window, cx)
+                }),
+            )
+            .on_action(cx.listener(|this, _: &TryProjects, window, cx| {
+                this.try_tour(Kind::Projects, window, cx)
+            }))
             .on_action(cx.listener(Self::toggle_expand_all_action))
             .on_action(cx.listener(Self::toggle_rich_comments_action))
             .on_action(cx.listener(|this, _: &LeaveRequest, _, cx| this.leave_request(cx)))
@@ -990,6 +1015,7 @@ impl Render for Workspace {
             .children(self.render_label_card(cx))
             .children(self.render_push_over(cx))
             .children(self.overlay_view())
+            .children(self.tour_layer(window, cx))
             .children(self.render_merge_card(cx))
             .children(self.render_shortcuts(cx))
             .children(self.render_palette(cx))

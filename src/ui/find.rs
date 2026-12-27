@@ -45,6 +45,7 @@ impl Workspace {
 
     /// F7 / ⇧F7: the next (or previous) change in the open file.
     pub(super) fn step_change(&mut self, forward: bool, cx: &mut Context<Self>) {
+        super::tours::did(super::tours::Did::Change);
         // A document read as a page: its changed blocks (#11).
         if self.step_page(forward, cx) {
             return;
@@ -97,7 +98,9 @@ impl Workspace {
         // Esc closes the innermost thing — a card, menu or popover, the find bar, a filter, the
         // tool window with the keyboard — then goes one page up (#71).
         if key.key == "escape" {
-            if self.dismiss_toast(cx) {
+            if super::tours::leave() {
+                cx.notify();
+            } else if self.dismiss_toast(cx) {
                 // The toast on top goes first, then what was open (round 40).
             } else if self.rv().done_open(cx) {
                 self.rv().close_done(cx);

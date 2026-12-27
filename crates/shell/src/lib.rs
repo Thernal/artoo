@@ -39,6 +39,11 @@ pub fn head_menu_at() -> Option<gpui::Point<gpui::Pixels>> {
     title::head_menu_at()
 }
 
+/// The project's head as last drawn: what the tour of changing projects lights.
+pub fn head_bounds() -> Option<gpui::Bounds<gpui::Pixels>> {
+    title::head_bounds()
+}
+
 /// The frame's renderers, for every window (the kits' wiring: `LocalX provides XImpl`), and the editors Artoo
 /// ships, which Open in opens files in.
 pub fn install(cx: &mut gpui::App) {

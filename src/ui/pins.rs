@@ -131,14 +131,14 @@ impl Workspace {
                 .map(|r| r.threads_in(path, cx))
                 .unwrap_or_default()
         } else {
-            self.since_thread_in(path, cx)
+            self.since_threads_in(path, cx)
         };
         let drafts = if showing {
             self.requests_api()
                 .map(|r| r.drafts_in(path, cx))
                 .unwrap_or_default()
         } else {
-            Vec::new()
+            self.since_drafts_in(path, cx)
         };
         let reply_of = |ix: usize| self.requests_api().and_then(|r| r.draft_thread(ix, cx));
         let mut fixed = Vec::new();
@@ -194,18 +194,16 @@ impl Workspace {
             .into_iter()
             .map(|line| (false, line, NoteTone::Bookmark))
             .collect();
-        if showing {
-            marks.extend(
-                theirs
-                    .iter()
-                    .map(|&(_, old, line)| (old, line, NoteTone::Request)),
-            );
-            marks.extend(
-                drafts
-                    .iter()
-                    .map(|&(_, old, line)| (old, line, NoteTone::Draft)),
-            );
-        }
+        marks.extend(
+            theirs
+                .iter()
+                .map(|&(_, old, line)| (old, line, NoteTone::Request)),
+        );
+        marks.extend(
+            drafts
+                .iter()
+                .map(|&(_, old, line)| (old, line, NoteTone::Draft)),
+        );
         // What the decorators put on it: rows under its lines after the tab's own, marks in their colours.
         if let Some(file) = file {
             let mut decorated = self.decorated.borrow_mut();

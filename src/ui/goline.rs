@@ -172,8 +172,11 @@ impl Workspace {
             if self.rv().take_jump_whole(cx) {
                 self.reveal_function(line, old, cx);
             }
-            if let Some(at) = self.rv().row_of_line(line, old, cx) {
-                let under = self.rv().rows(cx)[at + 1..]
+            // What has no line of its own stands over the file's first.
+            let at = self.rv().row_of_line(line, old, cx);
+            let from = at.map_or(0, |at| at + 1);
+            {
+                let under = self.rv().rows(cx)[from..]
                     .iter()
                     .take_while(|r| {
                         matches!(
@@ -182,7 +185,7 @@ impl Workspace {
                         )
                     })
                     .count();
-                self.rv().reveal_rows(at..at + 1 + under, cx);
+                self.rv().reveal_rows(at.unwrap_or(0)..from + under, cx);
                 cx.notify();
             }
         }

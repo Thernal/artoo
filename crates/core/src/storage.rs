@@ -614,7 +614,7 @@ impl std::fmt::Display for Settings {
 }
 
 /// How a diff is shown.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ViewOptions {
     /// One column with removals above additions, instead of side by side.
     pub unified: bool,
@@ -628,12 +628,29 @@ pub struct ViewOptions {
     pub ignore_whitespace: bool,
     /// Changed files as a flat list instead of a folder tree.
     pub list_files: bool,
-    /// One file at a time instead of every file of the diff in one scroll.
+    /// One file at a time instead of every file of the diff in one scroll. So from the start (the owner, 2026-12-27);
+    /// kept as `file_by_file`, so what an older version wrote as `one_file` without being asked does not count.
     pub one_file: bool,
     /// With every file in one scroll, a file marked reviewed folds to its header.
     pub fold_reviewed: bool,
     /// Runs of comment lines fold to a mark each, in every diff and in Code.
     pub fold_comments: bool,
+}
+
+impl Default for ViewOptions {
+    fn default() -> Self {
+        Self {
+            unified: false,
+            mode: DiffMode::default(),
+            wrap: false,
+            full_context: false,
+            ignore_whitespace: false,
+            list_files: false,
+            one_file: true,
+            fold_reviewed: false,
+            fold_comments: false,
+        }
+    }
 }
 
 impl ViewOptions {
@@ -657,7 +674,7 @@ impl ViewOptions {
                 "full_context" => options.full_context = value,
                 "ignore_whitespace" => options.ignore_whitespace = value,
                 "list_files" => options.list_files = value,
-                "one_file" => options.one_file = value,
+                "file_by_file" => options.one_file = value,
                 "fold_reviewed" => options.fold_reviewed = value,
                 "fold_comments" => options.fold_comments = value,
                 _ => {}
@@ -674,7 +691,7 @@ impl std::fmt::Display for ViewOptions {
         writeln!(f, "full_context={}", self.full_context)?;
         writeln!(f, "ignore_whitespace={}", self.ignore_whitespace)?;
         writeln!(f, "list_files={}", self.list_files)?;
-        writeln!(f, "one_file={}", self.one_file)?;
+        writeln!(f, "file_by_file={}", self.one_file)?;
         writeln!(f, "fold_reviewed={}", self.fold_reviewed)?;
         writeln!(f, "fold_comments={}", self.fold_comments)
     }

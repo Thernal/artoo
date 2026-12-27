@@ -285,11 +285,7 @@ impl Requests {
             let h = self.histories.get(&t.id)?;
             return h.line_now.map(|n| (false, n));
         }
-        match (t.new_line, t.old_line) {
-            (Some(n), _) => Some((false, n)),
-            (None, Some(o)) => Some((true, o)),
-            _ => None,
-        }
+        Some(line_or_top(t.new_line, t.old_line))
     }
 
     /// The discussion pending comment `d` replies to, when it is one of the request's.
@@ -298,23 +294,36 @@ impl Requests {
         self.threads.iter().position(|t| t.id == id)
     }
 
-    /// Where pending comment `d` is: its own place, or for a reply its discussion's (#166) —
-    /// (path, new line, old line); the path alone for a file's, nothing for the request's.
+    /// Your pending replies to discussion `t`.
+    pub fn pending_in<'a>(&'a self, t: &'a Thread) -> impl Iterator<Item = &'a Draft> {
+        (self.drafts.iter()).filter(|d| d.reply_to.as_deref() == Some(t.id.as_str()))
+    }
+
+    /// Where pending comment `d` is drawn in the diff: (path, old side, line), its own place, or for a reply its
+    /// discussion's now (#166). Line 0, over the file's first, for a whole file's and where the line is gone.
+    fn draft_spot(&self, d: &Draft) -> Option<(String, bool, u32)> {
+        let (path, (old, line)) = match self.draft_thread(d).map(|ix| &self.threads[ix]) {
+            Some(t) => (&t.path, self.thread_line_now(t).unwrap_or((false, 0))),
+            None => (&d.path, line_or_top(d.new_line, d.old_line)),
+        };
+        Some((path.clone()?, old, line))
+    }
+
+    /// Where pending comment `d` is: (path, new line, old line); the path alone for a file's or one whose line is
+    /// gone, nothing for the request's.
     pub fn draft_place(&self, d: &Draft) -> Option<(String, Option<u32>, Option<u32>)> {
-        match self.draft_thread(d).map(|ix| &self.threads[ix]) {
-            Some(t) => Some((t.path.clone()?, t.new_line, t.old_line)),
-            None => Some((d.path.clone()?, d.new_line, d.old_line)),
-        }
+        let (path, old, line) = self.draft_spot(d)?;
+        let line = Some(line).filter(|n| *n > 0);
+        Some((path, line.filter(|_| !old), line.filter(|_| old)))
     }
 
     /// Where pending comment `d` is, said in a list: `file.rs:12`, or why it has no line.
     pub fn draft_where(&self, d: &Draft) -> (String, Option<(String, u32)>, bool) {
-        let place = self.draft_place(d);
-        let target = place
-            .as_ref()
-            .and_then(|(p, new, old)| Some((p.clone(), new.or(*old)?)));
-        let old = place.as_ref().is_some_and(|(_, new, _)| new.is_none());
+        let spot = self.draft_spot(d);
+        let old = spot.as_ref().is_some_and(|(_, old, _)| *old);
+        let target = spot.map(|(path, _, line)| (path, line));
         let said = match &target {
+            Some((p, 0)) => p.rsplit('/').next().unwrap_or(p).to_owned(),
             Some((p, n)) => format!("{}:{n}", p.rsplit('/').next().unwrap_or(p)),
             // A reply whose discussion is not among the request's: not General, it was in one.
             None if d.reply_to.is_some() && self.draft_thread(d).is_none() => {
@@ -331,21 +340,8 @@ impl Requests {
             .iter()
             .enumerate()
             .filter_map(|(ix, d)| {
-                // A reply is drawn under its discussion, wherever that is now (#166).
-                if let Some(t) = self.draft_thread(d).map(|t| &self.threads[t]) {
-                    let (old, line) = self
-                        .thread_line_now(t)
-                        .filter(|_| t.path.as_deref() == Some(path))?;
-                    return Some((ix, old, line));
-                }
-                if d.path.as_deref() != Some(path) {
-                    return None;
-                }
-                match (d.new_line, d.old_line) {
-                    (Some(n), _) => Some((ix, false, n)),
-                    (None, Some(o)) => Some((ix, true, o)),
-                    _ => None,
-                }
+                let (of, old, line) = self.draft_spot(d)?;
+                (of == path).then_some((ix, old, line))
             })
             .collect()
     }
@@ -363,6 +359,15 @@ impl Requests {
     /// Whether the token's user approved the current request already.
     pub fn approved_already(&self) -> bool {
         self.approvals.as_ref().is_some_and(|a| a.mine)
+    }
+}
+
+/// (old side, line) of what stands at `new` or `old`; line 0 for a whole file's.
+fn line_or_top(new: Option<u32>, old: Option<u32>) -> (bool, u32) {
+    match (new, old) {
+        (Some(n), _) => (false, n),
+        (None, Some(o)) => (true, o),
+        (None, None) => (false, 0),
     }
 }
 

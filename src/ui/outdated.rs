@@ -92,6 +92,51 @@ impl Workspace {
             .unwrap_or_default()
     }
 
+    /// The comparison on screen is of the open request's versions and ends at its latest: its newer side is the
+    /// request's own, so what was said there stands on the same lines.
+    fn ends_at_latest(&self, cx: &App) -> bool {
+        let on_page = matches!(
+            self.shown_page(),
+            Some(super::nav::Page::RequestVersions(iid, ..)) if self.current_request(cx) == Some(iid)
+        );
+        let Selection::Versions { to, .. } = self.selection(cx) else {
+            return false;
+        };
+        let latest = self.branches().and_then(|b| b.latest_version(cx));
+        on_page
+            && latest.is_some_and(|l| {
+                self.version_at(to, cx)
+                    .is_some_and(|v| v.number == l.number)
+            })
+    }
+
+    /// The discussions on file `path` of a comparison: the one it was opened for, and those on its newer side's lines
+    /// (artoo-reports #7).
+    pub(super) fn since_threads_in(&self, path: &str, cx: &App) -> Vec<(usize, bool, u32)> {
+        let mut found = self.since_thread_in(path, cx);
+        if self.ends_at_latest(cx)
+            && let Some(requests) = self.requests_api()
+        {
+            let theirs = newer_side(requests.threads_in(path, cx));
+            found.extend(
+                theirs
+                    .filter(|(ix, ..)| found.iter().all(|(i, ..)| i != ix))
+                    .collect::<Vec<_>>(),
+            );
+        }
+        found
+    }
+
+    /// Your pending comments on the same.
+    pub(super) fn since_drafts_in(&self, path: &str, cx: &App) -> Vec<(usize, bool, u32)> {
+        if !self.ends_at_latest(cx) {
+            return Vec::new();
+        }
+        self.requests_api()
+            .map(|r| newer_side(r.drafts_in(path, cx)).collect())
+            .unwrap_or_default()
+    }
+
     /// The stepper's comparison left: all the request's changes again.
     pub(super) fn leave_since(&mut self, cx: &mut Context<Self>) {
         if let Some(iid) = self.requests_api().and_then(|r| r.leave_since(cx)) {
@@ -150,4 +195,9 @@ impl Workspace {
             self.compare_since(ix, cx);
         }
     }
+}
+
+/// Those of `at` on a line of the newer side: the older side of a comparison is another version, not the base.
+fn newer_side(at: Vec<(usize, bool, u32)>) -> impl Iterator<Item = (usize, bool, u32)> {
+    at.into_iter().filter(|&(_, old, line)| !old && line > 0)
 }

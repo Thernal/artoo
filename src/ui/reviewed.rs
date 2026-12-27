@@ -167,6 +167,7 @@ impl Workspace {
         if self.rv().review_scope(cx).is_none() || !self.diff_on_screen(cx) {
             return;
         }
+        super::tours::did(super::tours::Did::Viewed);
         // With files picked, all of them.
         let picked = self.take_file_picks(cx);
         if picked.is_empty() {

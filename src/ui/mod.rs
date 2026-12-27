@@ -88,6 +88,7 @@ mod system_notes;
 mod tabs;
 mod toast;
 mod tools;
+mod tours;
 mod typing;
 mod undo_request;
 mod waiting;
@@ -177,6 +178,11 @@ actions!(
         FoldComments,
         ToggleWhitespace,
         ToggleOneFile,
+        /// ⌘K: a tour done by the person (`tours`).
+        TryKeys,
+        TryReview,
+        TryAgent,
+        TryProjects,
         ToggleExpandAll,
         ToggleRichComments,
         ToggleRendered,
@@ -1162,6 +1168,23 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                         "comments-folded" => Opt::Comments,
                         "whitespace" => Opt::Whitespace,
                         "one-file" => Opt::OneFile,
+                        // A tour at one of its steps: `tour:review:2`.
+                        other if other.starts_with("tour:") => {
+                            let mut of = other["tour:".len()..].split(':');
+                            let kind = match of.next() {
+                                Some("review") => tours::Kind::Review,
+                                Some("agent") => tours::Kind::Agent,
+                                Some("projects") => tours::Kind::Projects,
+                                _ => tours::Kind::Keys,
+                            };
+                            // `tour:review:live` goes on by the keys, as a person's.
+                            let at = of.next().unwrap_or("1");
+                            let still = at != "live";
+                            let step = at.parse::<usize>().unwrap_or(1).max(1) - 1;
+                            this.shot_tour = Some((kind, step, still));
+                            cx.notify();
+                            continue;
+                        }
                         // A view a feature's part opens (`artoo_shell_api::Parts::snapshots`).
                         other => {
                             this.open_part_snapshot(other, cx);
@@ -1866,6 +1889,8 @@ pub struct Workspace {
     thread_at: Option<usize>,
     /// ⌥ tapped twice shows the keys of what is on screen (#193): where its taps stand.
     taps: held::Taps,
+    /// The tour a snapshot asked for, begun at the next frame: its window is known there.
+    shot_tour: Option<(tours::Kind, usize, bool)>,
     /// A notification opened on a comment: once its line's history is in, an outdated one opens
     /// on the diff since it (request, note).
     since_on_open: Option<(u64, u64)>,
@@ -2120,6 +2145,7 @@ impl Workspace {
             toggled_agent: HashSet::new(),
             thread_at: None,
             taps: Default::default(),
+            shot_tour: None,
             since_on_open: None,
             since_keep: None,
             still_wanted: None,

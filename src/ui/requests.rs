@@ -956,10 +956,10 @@ impl Workspace {
         };
         let ix = order[next].2;
         self.draft_at = Some(ix);
-        let d = &self.request_drafts(cx)[ix];
-        if let Some(path) = d.path.clone() {
-            let (line, old) = (d.new_line.or(d.old_line).unwrap_or(1), d.new_line.is_none());
-            self.jump_to_line(&path, line, old, cx);
+        // Where it is drawn: a reply under its discussion.
+        let place = self.requests_api().and_then(|r| r.draft_place(ix, cx));
+        if let Some((path, new, old)) = place {
+            self.jump_to_line(&path, new.or(old).unwrap_or(0), old.is_some(), cx);
         }
         cx.notify();
     }
@@ -981,7 +981,7 @@ impl Workspace {
             .filter_map(|ix| {
                 let (path, new, old) = self.requests_api()?.draft_place(ix, cx)?;
                 let file = diff.files.iter().position(|f| f.path() == path)?;
-                Some((file, new.or(old)?, ix))
+                Some((file, new.or(old).unwrap_or(0), ix))
             })
             .collect();
         order.sort_unstable();

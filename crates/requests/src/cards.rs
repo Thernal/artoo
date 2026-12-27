@@ -258,6 +258,8 @@ struct Card {
     /// The notes between the two with their ids, behind a band that says how many until `whole`.
     between: Vec<(u64, Said)>,
     whole: bool,
+    /// Your replies to it that wait for the review, after its last note.
+    replies: Vec<Said>,
     place: Place,
     pending: bool,
     waits: bool,
@@ -344,7 +346,10 @@ impl Requests {
                     }),
                     since: self.line_since(t),
                 },
-                pending: (self.drafts.iter()).any(|d| d.reply_to.as_deref() == Some(t.id.as_str())),
+                pending: self.pending_in(t).next().is_some(),
+                replies: (self.pending_in(t))
+                    .map(|d| ("You".to_owned(), true, None, d.body.clone()))
+                    .collect(),
                 waits: self.thread_waits(&t.id).is_some()
                     || t.notes.iter().any(|n| self.note_time(n.id, n.created).1),
                 folded: self.page.folded.contains(&t.id),
@@ -385,6 +390,7 @@ impl Requests {
                 ids: [None, None],
                 between: Vec::new(),
                 whole: false,
+                replies: Vec::new(),
                 place: Place {
                     file: self.draft_place(d).map(|(p, new, old)| {
                         let name = p.rsplit('/').next().unwrap_or(&p).to_owned();
@@ -533,6 +539,7 @@ impl Requests {
             ids,
             between,
             whole,
+            replies: yours,
             place,
             pending,
             waits,
@@ -556,7 +563,7 @@ impl Requests {
             draw: &draw,
             heights: &self.page.folding.heights,
         };
-        let count = between.len() + usize::from(last.is_some());
+        let count = between.len() + usize::from(last.is_some()) + yours.len();
         // A click on the head folds the card or unfolds it, its chevron saying so.
         let fold = {
             let (acts, key) = (acts.clone(), key.clone());
@@ -702,6 +709,10 @@ impl Requests {
             if let Some(last) = &last {
                 let over = if between.is_empty() { NEXT } else { EDGE };
                 rest = rest.child(menu_on(note(1, last, (over, EDGE)), ids[1]));
+            }
+            for (at, said) in yours.iter().enumerate() {
+                let n = 2 + between.len() + at;
+                rest = rest.child(note(n, said, (NEXT, EDGE)));
             }
             // As a general discussion is in the Discussions window (the owner, 2026-12-03): your face, a quiet Reply…
             // line, which becomes the words being written (#255), and Resolve beside it (Design round 86). Whether it

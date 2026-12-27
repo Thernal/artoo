@@ -175,7 +175,13 @@ impl Tour {
             // Asked inside the tab's own frame.
             let this = cx.entity().downgrade();
             return cx.defer(move |cx| {
-                this.update(cx, |t, cx| t.start(cx)).ok();
+                this.update(cx, |t, cx| {
+                    if tour::may_come() {
+                        tour::came();
+                        t.start(cx);
+                    }
+                })
+                .ok();
             });
         }
         if self.waits.is_some() {

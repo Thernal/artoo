@@ -980,7 +980,8 @@ impl Workspace {
         let act = self.compose_acts(this.clone());
         let input = self.new_comment_box(compose, on, act, cx);
         let boxed = typing::input_box_of(input, Input::Compose, this);
-        Some(compose.with_lines(boxed))
+        let boxed = compose.with_lines(boxed);
+        Some(boxed.relative().child(super::tours::box_here()))
     }
 
     /// `compose` as a new comment is drawn, its presses answered by `on` and `act`.

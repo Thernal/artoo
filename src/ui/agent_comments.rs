@@ -529,7 +529,10 @@ impl Workspace {
             })
             .children((at == Shown::Inbox).then(|| self.place_band(c, this.clone())))
             .children(head.map(|head| div().px(px(14.)).child(head)))
-            .children(folded.rest(&key, rest));
+            .children(folded.rest(&key, rest))
+            .when(at == Shown::Diff && super::tours::sent(id), |d| {
+                d.relative().child(super::tours::box_here())
+            });
         div()
             .w_full()
             .pl(px(indent))

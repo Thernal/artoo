@@ -177,8 +177,16 @@ impl Workspace {
                 .enumerate()
                 .find(|(_, t)| t.notes.iter().any(|n| n.id == *id))
                 .and_then(|(ix, t)| {
-                    let line = t.new_line.or(t.old_line)?;
-                    Some((ix, t.path.clone()?, line, t.new_line.is_none()))
+                    // Where it is drawn now; the whole file's over its first line.
+                    let path = t.path.clone()?;
+                    let now = (self.requests_api())
+                        .and_then(|r| r.threads_in(&path, cx).into_iter().find(|(i, ..)| *i == ix));
+                    let (_, old, line) = now.unwrap_or((
+                        ix,
+                        t.new_line.is_none() && t.old_line.is_some(),
+                        t.new_line.or(t.old_line).unwrap_or(0),
+                    ));
+                    Some((ix, path, line, old))
                 })
                 .map(|(ix, path, line, old)| (Some(ix), None, path, line, old)),
             Spot::Drafts(ids) => self
@@ -188,7 +196,8 @@ impl Workspace {
                 .find(|&ix| ids.contains(&self.request_drafts(cx)[ix].id))
                 .and_then(|ix| {
                     let (path, new, old) = self.requests_api()?.draft_place(ix, cx)?;
-                    Some((None, Some(ix), path, new.or(old)?, new.is_none()))
+                    let line = new.or(old).unwrap_or(0);
+                    Some((None, Some(ix), path, line, old.is_some()))
                 }),
             Spot::Line(l) => self.shown_diff(cx).as_ref().and_then(|d| {
                 let file = d

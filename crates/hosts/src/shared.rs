@@ -14,38 +14,55 @@ const TTL: Duration = Duration::from_secs(3);
 
 type Slot = Arc<Mutex<Option<(Instant, Value)>>>;
 
-static SLOTS: Mutex<Option<HashMap<String, Slot>>> = Mutex::new(None);
+/// The answers by their keys.
+struct Shared(Mutex<Option<HashMap<String, Slot>>>);
 
-fn slot(key: &str) -> Slot {
-    let mut guard = SLOTS.lock().unwrap_or_else(|e| e.into_inner());
-    guard
-        .get_or_insert_with(HashMap::new)
-        .entry(key.to_owned())
-        .or_default()
-        .clone()
+static SHARED: Shared = Shared::new();
+
+impl Shared {
+    const fn new() -> Self {
+        Self(Mutex::new(None))
+    }
+
+    fn slot(&self, key: &str) -> Slot {
+        let mut guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        guard
+            .get_or_insert_with(HashMap::new)
+            .entry(key.to_owned())
+            .or_default()
+            .clone()
+    }
+
+    fn of(&self, key: &str, read: impl FnOnce() -> Result<Value>) -> Result<Value> {
+        let slot = self.slot(key);
+        let mut held = slot.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((at, value)) = held.as_ref()
+            && at.elapsed() < TTL
+        {
+            return Ok(value.clone());
+        }
+        let value = read()?;
+        *held = Some((Instant::now(), value.clone()));
+        Ok(value)
+    }
+
+    fn forget(&self) {
+        let mut guard = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(map) = guard.as_mut() {
+            map.clear();
+        }
+    }
 }
 
 /// The answer under `key` while it is under 3 seconds old, else what `read` brings. A second caller of the same key
 /// waits for the first one's read instead of making its own.
 pub fn of(key: &str, read: impl FnOnce() -> Result<Value>) -> Result<Value> {
-    let slot = slot(key);
-    let mut held = slot.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((at, value)) = held.as_ref()
-        && at.elapsed() < TTL
-    {
-        return Ok(value.clone());
-    }
-    let value = read()?;
-    *held = Some((Instant::now(), value.clone()));
-    Ok(value)
+    SHARED.of(key, read)
 }
 
 /// Drops every answer: something was written, so what was read may no longer hold.
 pub fn forget() {
-    let mut guard = SLOTS.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(map) = guard.as_mut() {
-        map.clear();
-    }
+    SHARED.forget();
 }
 
 #[cfg(test)]
@@ -53,13 +70,10 @@ mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    /// `forget` empties the one shared store, so the tests that use it take turns.
-    static TURN: Mutex<()> = Mutex::new(());
-
     #[test]
     fn readers_asking_together_make_one_read_and_a_write_drops_it() {
-        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
-        forget();
+        // Its own: a write in another test drops what the one every reader shares holds.
+        let shared = Shared::new();
         let asked = AtomicUsize::new(0);
         let read = || {
             asked.fetch_add(1, Ordering::SeqCst);
@@ -67,20 +81,27 @@ mod tests {
         };
         std::thread::scope(|s| {
             for _ in 0..4 {
-                s.spawn(|| of("shared.test/a", read).unwrap());
+                s.spawn(|| shared.of("shared.test/a", read).unwrap());
             }
         });
         assert_eq!(asked.load(Ordering::SeqCst), 1);
-        forget();
-        of("shared.test/a", read).unwrap();
+        shared.forget();
+        shared.of("shared.test/a", read).unwrap();
         assert_eq!(asked.load(Ordering::SeqCst), 2);
     }
 
     #[test]
     fn a_failed_read_is_not_kept() {
-        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
-        forget();
-        assert!(of("shared.test/b", || Err(anyhow::anyhow!("down"))).is_err());
-        assert_eq!(of("shared.test/b", || Ok(Value::from(2))).unwrap(), 2);
+        // Its own: a write in another test drops what the one every reader shares holds.
+        let shared = Shared::new();
+        assert!(
+            shared
+                .of("shared.test/b", || Err(anyhow::anyhow!("down")))
+                .is_err()
+        );
+        assert_eq!(
+            shared.of("shared.test/b", || Ok(Value::from(2))).unwrap(),
+            2
+        );
     }
 }

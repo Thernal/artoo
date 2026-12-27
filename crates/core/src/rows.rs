@@ -350,29 +350,39 @@ pub struct Pin {
 }
 
 /// `rows` with each pin under the row showing its line, in the order of `pins`; a row with both sides gets the old
-/// side's first.
+/// side's first. A comment no row has a line for (the whole file's, at line 0; one whose line is gone) comes over the
+/// file's first row: none is left out (artoo-reports #7).
 pub fn pinned(rows: Vec<Row>, pins: &[Pin]) -> Vec<Row> {
     if pins.is_empty() {
         return rows;
     }
     let mut out = Vec::with_capacity(rows.len() + pins.len());
+    let mut placed = vec![false; pins.len()];
     for row in rows {
         out.push(row);
         let cells = match row {
             Row::Split { left, right } => {
                 [left.map(|c| (true, c.line)), right.map(|c| (false, c.line))]
             }
-            Row::Unified { cell, old, .. } => [Some((old, cell.line)), None],
+            // An unchanged line is on both sides.
+            Row::Unified {
+                old_line, new_line, ..
+            } => [old_line.map(|n| (true, n)), new_line.map(|n| (false, n))],
             _ => continue,
         };
         for (old, line) in cells.into_iter().flatten() {
-            out.extend(
-                pins.iter()
-                    .filter(|p| p.old == old && p.line == line)
-                    .map(|p| p.row),
-            );
+            for (pin, placed) in pins.iter().zip(&mut placed) {
+                if pin.old == old && pin.line == line {
+                    out.push(pin.row);
+                    *placed = true;
+                }
+            }
         }
     }
+    let nowhere = (pins.iter().zip(&placed))
+        .filter(|(p, placed)| !**placed && matches!(p.row, Row::Request(_) | Row::Draft(_)))
+        .map(|(p, _)| p.row);
+    out.splice(0..0, nowhere.collect::<Vec<_>>());
     out
 }
 
@@ -1413,10 +1423,13 @@ mod tests {
             pin(true, 4, Row::Request(0)),
             pin(false, 4, Row::Composer),
             pin(true, 9, Row::Draft(3)),
+            pin(true, 9, Row::Thread(4)),
         ];
         assert_eq!(
             pinned(rows.clone(), &pins),
             vec![
+                // Its line is gone: over the file, never left out.
+                Row::Draft(3),
                 rows[0],
                 Row::Request(0),
                 Row::Thread(1),
@@ -1427,6 +1440,17 @@ mod tests {
             ]
         );
         assert_eq!(pinned(rows.clone(), &[]), rows);
+        // In one column an unchanged line takes what is said on either side of it.
+        let same = vec![same_row(7, 9, true)];
+        let pins = [
+            pin(true, 7, Row::Request(0)),
+            pin(false, 9, Row::Draft(1)),
+            pin(false, 0, Row::Request(2)),
+        ];
+        assert_eq!(
+            pinned(same.clone(), &pins),
+            vec![Row::Request(2), same[0], Row::Request(0), Row::Draft(1)]
+        );
     }
 
     /// A file whose first comment was rewritten and that got another, with one left alone and one after code.

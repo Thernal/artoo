@@ -811,6 +811,22 @@ pub(super) fn own() -> Vec<Action> {
             .menu(Bar::View, "One File at a Time")
             .at(3, 3)
             .checked(|cx| front(cx).one_file),
+        Action::new("shell.tour-keys", TryKeys)
+            .words("Try seeing every key")
+            .order(at(44))
+            .icon("keyboard"),
+        Action::new("shell.tour-review", TryReview)
+            .words("Try reviewing file by file")
+            .order(at(44))
+            .icon("eye"),
+        Action::new("shell.tour-agent", TryAgent)
+            .words("Try writing to your agent")
+            .order(at(44))
+            .icon("message"),
+        Action::new("shell.tour-projects", TryProjects)
+            .words("Try changing project")
+            .order(at(44))
+            .icon("folder"),
         Action::new("review.expand-all", ToggleExpandAll)
             .heading(Heading::View)
             .words("Expand all files, or collapse them all")

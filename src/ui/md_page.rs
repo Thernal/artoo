@@ -219,13 +219,19 @@ impl Workspace {
         let section = self.diff_section(cx);
         // The request's discussions first, then the comments for the agent, each on the line it is on now.
         let mut notes: Vec<(bool, u32, AnyElement)> = Vec::new();
-        if self.showing_request(cx) {
+        if self.showing_request(cx)
+            && let Some(requests) = self.requests_api()
+        {
+            let threads = requests.threads_in(path, cx);
             notes.extend(
-                self.requests_api()
-                    .map(|r| r.threads_in(path, cx))
-                    .unwrap_or_default()
-                    .into_iter()
+                (threads.into_iter())
                     .map(|(t, o, n)| (o, n, self.render_request_thread(t, 0., this.clone(), cx))),
+            );
+            // The pending ones after them, a reply's under its discussion.
+            let drafts = requests.drafts_in(path, cx);
+            notes.extend(
+                (drafts.into_iter())
+                    .map(|(d, o, n)| (o, n, self.render_draft(d, 0., this.clone(), cx))),
             );
         }
         let lines = |old: bool| -> Vec<&str> {
@@ -251,7 +257,12 @@ impl Workspace {
             }
         }
         for (old, line, note) in notes {
-            let Some((first, _)) = span(old, line) else {
+            // One between two blocks goes with the block over it, one over the page with its first.
+            let near = || {
+                let over = (1..line).rev().find_map(|n| span(old, n));
+                over.or_else(|| (line + 1..line + 200).find_map(|n| span(old, n)))
+            };
+            let Some((first, _)) = span(old, line).or_else(near) else {
                 continue;
             };
             drawn.insert((old, line));

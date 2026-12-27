@@ -40,6 +40,14 @@ for someone using the app, not for someone reading the code; the commits follow 
   click again to fold. In every diff, one column or side by side, and in Code; a comment under discussion stays open, one
   beside code on its line too. The first time, a short tour shows it as you press the keys; ⌘K has it as Try folding the
   comments.
+- **Short tours show what is easy to miss**, each done by you with the real keys: every key on screen (⌥ twice), a review
+  file by file (N, V), a comment to your agent, and changing project (⌃ and scroll over its name). At most one a day comes by
+  itself, each only once; Esc leaves it, and ⌘K has them under Try.
+- **Changes open one file at a time.** V marks it viewed and brings the next; View still has all files in one scroll.
+- **Every comment has its place.** Your pending reply to a discussion, a comment on a whole file, and one whose line moved or
+  is gone show in the diff and on the Overview, in Since you viewed and in a comparison with the newest version too, and in
+  rendered Markdown.
+- **The + and − of a diff in one column are green and red.**
 - **Mermaid diagrams are drawn** wherever Artoo shows Markdown, in the theme's colours: a click opens one over the window, to
   zoom and copy as an image. A commit that changes one shows it before and now, what is new in green. One that cannot be
   drawn stays code, with the line at fault and why.

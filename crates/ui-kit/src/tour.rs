@@ -5,6 +5,7 @@
 
 use crate::components::{self, Kind, Size};
 use crate::{icons, motion, px, theme, tokens};
+use artoo_core::storage;
 use gpui::{
     AnyElement, App, Bounds, Hsla, IntoElement, Pixels, Rgba, SharedString, Window, canvas, div,
     point, prelude::*, size,
@@ -16,6 +17,28 @@ use std::rc::Rc;
 const WIDTH: f32 = 304.;
 const APART: f32 = 14.;
 const EDGE: f32 = 12.;
+
+/// When the last tour came on its own (`storage::PANEL`), and how long the next one waits after it.
+const CAME: &str = "tour-came";
+const APART_FOR: i64 = 20 * 3600;
+
+fn now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
+}
+
+/// Whether a tour may come on its own now: one a day at most, whichever feature's it is.
+pub fn may_come() -> bool {
+    let came = storage::value(storage::PANEL, CAME, storage::PANEL);
+    came.and_then(|at| at.parse::<i64>().ok())
+        .is_none_or(|at| now() - at >= APART_FOR)
+}
+
+/// One came on its own now.
+pub fn came() {
+    storage::set_value(storage::PANEL, CAME, &now().to_string());
+}
 
 /// Where a step's card stands.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -163,11 +186,21 @@ pub fn view(
         .gap(px(8.))
         .child(dots(step_at, step.of))
         .child(div().flex_1())
-        .children((!last).then(|| {
-            components::button("tour-skip", Kind::Outlined, Size::Bar)
-                .child("Skip")
-                .on_click(move |_, window, cx| skip(window, cx))
-        }));
+        .children(
+            match (last, step.keys.is_empty()) {
+                (false, _) => Some(("Skip", Kind::Outlined)),
+                // Its only step: it can be let go too.
+                _ if step.of == 1 => Some(("Skip", Kind::Outlined)),
+                // The last one only says something: nothing done would end it.
+                (true, true) => Some(("Done", Kind::Primary)),
+                (true, false) => None,
+            }
+            .map(|(word, kind)| {
+                components::button("tour-skip", kind, Size::Bar)
+                    .child(word)
+                    .on_click(move |_, window, cx| skip(window, cx))
+            }),
+        );
     let card = div()
         .absolute()
         .w(px(WIDTH))

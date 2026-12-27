@@ -32,6 +32,11 @@ thread_local! {
     static AT: std::cell::Cell<Option<Bounds<Pixels>>> = const { std::cell::Cell::new(None) };
 }
 
+/// The head's row, as last drawn.
+pub(crate) fn head_bounds() -> Option<Bounds<Pixels>> {
+    AT.with(std::cell::Cell::get)
+}
+
 /// Where the head's menus open: under its row's edge, at its left.
 pub(crate) fn head_menu_at() -> Option<gpui::Point<gpui::Pixels>> {
     AT.with(std::cell::Cell::get)

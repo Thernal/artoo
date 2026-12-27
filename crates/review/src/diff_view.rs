@@ -173,10 +173,11 @@ pub fn row(
         } => {
             let (line_bg, gutter_bg) = tints(cell.kind);
             let picked = picked_whole(&style, old, cell.line);
-            let sign = match cell.kind {
-                LineKind::Added => "+",
-                LineKind::Removed => "−",
-                LineKind::Context => "",
+            // In the change's own colour, as The Design's.
+            let (sign, tone) = match cell.kind {
+                LineKind::Added => ("+", theme::success_text()),
+                LineKind::Removed => ("−", theme::danger_text()),
+                LineKind::Context => ("", theme::faint()),
             };
             div()
                 .w_full()
@@ -207,7 +208,7 @@ pub fn row(
                     div()
                         .w(px(SIGN_WIDTH))
                         .flex_none()
-                        .text_color(theme::faint())
+                        .text_color(tone)
                         .child(sign),
                 )
                 .child(code(data.side(old), cell, old, style, events))
