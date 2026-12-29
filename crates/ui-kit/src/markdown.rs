@@ -426,6 +426,11 @@ struct Ctx<'a> {
 /// A block of text that can be selected: numbered, its selection painted under it, the mouse
 /// turned into presses. Without a `Selecting`, the text alone.
 fn text_block(text_el: AnyElement, layout: TextLayout, text: &str, ctx: &mut Ctx) -> AnyElement {
+    let text_el = div()
+        .relative()
+        .child(text_el)
+        .child(crate::long::lines_of(layout.clone()))
+        .into_any_element();
     let Some(sel) = ctx.sel.clone() else {
         return div().child(text_el).into_any_element();
     };

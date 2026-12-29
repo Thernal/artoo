@@ -719,7 +719,8 @@ impl Workspace {
                 };
                 Some(artoo_agents_api::view::record(form, answered, cx))
             });
-            let words = match editing {
+            // Under its line a card folds: there its words are whole.
+            let words = match editing || at == Shown::Diff {
                 true => words,
                 false => {
                     let root =

@@ -662,6 +662,9 @@ fn sections(
     );
     // Whether titles and heads have their room: in a peek they keep the folded menu's, a title in its rule's.
     let roomy = !folded && !peek;
+    // That room moves only with ⌘B: a peek's rows, drawn anew as it opens, stand where the glyphs stood from its first
+    // frame (the owner, 2026-12-29: they came from the open menu's room and jumped).
+    let turning = moving && !peek;
     // A section's title: its words fade as the menu folds, a rule in their place folded (The Design's rail).
     let section =
         |id: &'static str,
@@ -745,7 +748,7 @@ fn sections(
             title,
             (id, 3usize),
             roomy,
-            moving,
+            turning,
             motion::BASE,
             move |title, v| {
                 title
@@ -759,7 +762,7 @@ fn sections(
             part,
             (id, 4usize),
             roomy,
-            moving,
+            turning,
             motion::BASE,
             |part, v| part.mt(px(motion::mix(0., 12., v))),
         )
@@ -859,7 +862,7 @@ fn sections(
             head,
             (id.clone(), 42usize),
             roomy,
-            moving,
+            turning,
             motion::BASE,
             // Its words show once their room is nearly there, not cut in half by it.
             |head, v| {

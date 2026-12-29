@@ -899,6 +899,9 @@ impl Render for Workspace {
             .on_action(
                 cx.listener(|this, _: &TryNext, window, cx| this.try_tour(Kind::Next, window, cx)),
             )
+            .on_action(cx.listener(|this, _: &TrySearch, window, cx| {
+                this.try_tour(Kind::Search, window, cx)
+            }))
             .on_action(
                 cx.listener(|this, _: &TryPaste, window, cx| {
                     this.try_tour(Kind::Paste, window, cx)
@@ -1033,10 +1036,11 @@ impl Render for Workspace {
             .children(self.render_label_card(cx))
             .children(self.render_push_over(cx))
             .children(self.overlay_view())
-            .children(self.tour_layer(window, cx))
             .children(self.render_merge_card(cx))
             .children(self.render_shortcuts(cx))
             .children(self.render_palette(cx))
+            // Over ⌘K too: one of the tours is of it.
+            .children(self.tour_layer(window, cx))
             // Set up, a dialog over Welcome or the page (Design round 73 B3).
             .children(self.setup_open(cx).then(|| self.render_setup(cx)))
     }

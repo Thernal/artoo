@@ -16,6 +16,7 @@ mod file_view;
 mod find;
 mod find_files;
 mod folds;
+mod glide;
 mod goline;
 mod handle;
 mod image_view;

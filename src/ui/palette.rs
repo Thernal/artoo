@@ -65,6 +65,11 @@ impl Workspace {
         self.search_window().is_some_and(|w| w.is_open(cx))
     }
 
+    /// The tab ⌘K is on, while it is open.
+    pub(super) fn palette_tab(&self, cx: &App) -> Option<&'static str> {
+        self.search_window()?.tab(cx)
+    }
+
     pub(super) fn palette_key(
         &mut self,
         event: &KeyDownEvent,

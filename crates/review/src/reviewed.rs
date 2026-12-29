@@ -5,7 +5,7 @@ use crate::diff::Header;
 use crate::review::Review;
 use artoo_core::git::FileDiff;
 use artoo_core::storage;
-use artoo_review_api::{Host, Seen};
+use artoo_review_api::{Host, ReviewOf, Seen};
 use gpui::App;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -288,6 +288,38 @@ impl Store {
         if changed {
             cap(&mut self.heads, 500, &key, |&order| order);
             self.save_heads();
+        }
+    }
+
+    /// The scopes of `root` that keep the marks of `of`: a request's own, a branch's against each base it was read
+    /// against.
+    fn scopes_of(&self, root: &str, of: &ReviewOf) -> Vec<String> {
+        let ours = |scope: &str| {
+            let Some(key) = scope.strip_prefix(root).and_then(|s| s.strip_prefix('|')) else {
+                return false;
+            };
+            match of {
+                ReviewOf::Request(iid) => key == format!("mr:{iid}"),
+                ReviewOf::Branch(names) => (key.strip_prefix("name:"))
+                    .and_then(|key| key.split_once("..."))
+                    .is_some_and(|(_, head)| names.iter().any(|name| name == head)),
+            }
+        };
+        self.marks.keys().filter(|s| ours(s)).cloned().collect()
+    }
+
+    /// Every mark of `of` goes, here and where the same change was read (`unread_elsewhere`), and how far its `head`
+    /// got.
+    pub fn forget(&mut self, root: &str, of: &ReviewOf, head: Option<git2::Oid>) {
+        for scope in self.scopes_of(root, of) {
+            for (path, mark) in self.marks.remove(&scope).unwrap_or_default() {
+                self.unread_elsewhere(root, &path, mark.fp, &scope);
+            }
+        }
+        self.save();
+        if let Some(head) = head {
+            self.set_head(root, head, false);
+            self.set_progress(root, head, 0, 0, Vec::new());
         }
     }
 
@@ -1095,6 +1127,43 @@ impl Review {
         }
     }
 
+    pub fn any_viewed(&self, of: &ReviewOf, head: Option<git2::Oid>) -> bool {
+        let Some(root) = self.root.as_ref().map(|r| r.display().to_string()) else {
+            return false;
+        };
+        let store = self.reviewed.borrow();
+        !store.scopes_of(&root, of).is_empty()
+            || head.is_some_and(|h| {
+                store.head_done(&root, h) || store.head_progress(&root, h).is_some()
+            })
+    }
+
+    /// Every file of `of` no longer viewed: of the diff open too, when it is that one's.
+    pub fn unview(&mut self, of: &ReviewOf, head: Option<git2::Oid>) {
+        let Some(root) = self.root.as_ref().map(|r| r.display().to_string()) else {
+            return;
+        };
+        let open = match (self.diff.as_ref().map(|d| &d.header), of) {
+            (Some(Header::Compare { request, .. }), ReviewOf::Request(iid)) => {
+                *request == Some(*iid)
+            }
+            (
+                Some(Header::Compare {
+                    request: None,
+                    head,
+                    ..
+                }),
+                ReviewOf::Branch(names),
+            ) => names.contains(&head.0),
+            _ => false,
+        };
+        if open {
+            let all: Vec<usize> = (0..self.fps.len()).collect();
+            self.set_reviewed_many(&all, false);
+        }
+        self.reviewed.borrow_mut().forget(&root, of, head);
+    }
+
     /// Marks file `ix` read (`done`) or unmarks it; false when the diff keeps no marks.
     pub fn set_reviewed(&mut self, ix: usize, done: bool) -> bool {
         let (Some(scope), Some(fp)) = (self.review_scope.clone(), self.fps.get(ix).copied()) else {
@@ -1668,5 +1737,32 @@ mod tests {
         let store = Store::parse("nonsense\nscope\tpath\tzz\nscope\tp\t1f\n");
         assert_eq!(store.get("scope", "p"), Some(0x1f));
         assert_eq!(store.get("scope", "path"), None);
+    }
+
+    #[test]
+    fn unviewing_a_request_or_a_branch_takes_every_mark_of_it_and_no_other() {
+        let mut store = Store::default();
+        let head = git2::Oid::from_bytes(&[7; 20]).unwrap();
+        store.set("/r|mr:4", "a.rs", 1, Some(head));
+        store.set("/r|mr:41", "b.rs", 2, None);
+        store.set("/r|name:main...feature", "c.rs", 3, None);
+        store.set("/r|name:dev...feature", "c.rs", 3, None);
+        store.set("/r|name:main...feature-2", "d.rs", 4, None);
+        store.set("/other|mr:4", "a.rs", 1, None);
+        store.set("/r|commit:abc", "a.rs", 1, None);
+        store.set_head("/r", head, true);
+
+        store.forget("/r", &ReviewOf::Request(4), Some(head));
+        assert_eq!(store.get("/r|mr:4", "a.rs"), None);
+        assert!(!store.head_done("/r", head));
+        // Read in its commit too, it would have stayed viewed by that.
+        assert_eq!(store.get("/r|commit:abc", "a.rs"), None);
+        assert_eq!(store.get("/r|mr:41", "b.rs"), Some(2));
+        assert_eq!(store.get("/other|mr:4", "a.rs"), Some(1));
+
+        store.forget("/r", &ReviewOf::Branch(vec!["feature".into()]), None);
+        assert_eq!(store.get("/r|name:main...feature", "c.rs"), None);
+        assert_eq!(store.get("/r|name:dev...feature", "c.rs"), None);
+        assert_eq!(store.get("/r|name:main...feature-2", "d.rs"), Some(4));
     }
 }

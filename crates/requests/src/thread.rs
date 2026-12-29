@@ -201,20 +201,15 @@ pub fn render_thread(
                         div()
                             .child(match edit_box {
                                 Some(edit_box) => edit_box,
-                                None => artoo_ui_kit::long::long(
-                                    format!("note-{note_id}"),
+                                None => markdown::body_suggesting(
                                     &note.body,
-                                    markdown::body_suggesting(
-                                        &note.body,
-                                        look.rich,
-                                        format!("md-note-{ix}-{n}"),
-                                        look.link_base,
-                                        Some(look.selecting.clone()),
-                                        &replaced,
-                                        Some(&foot),
-                                        cx,
-                                    )
-                                    .into_any_element(),
+                                    look.rich,
+                                    format!("md-note-{ix}-{n}"),
+                                    look.link_base,
+                                    Some(look.selecting.clone()),
+                                    &replaced,
+                                    Some(&foot),
+                                    cx,
                                 )
                                 .into_any_element(),
                             })

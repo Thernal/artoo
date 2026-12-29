@@ -776,7 +776,11 @@ impl Builder {
         let empty = self.inline.as_ref().is_none_or(|i| i.text.is_empty());
         let out = if empty { out.trim_start() } else { &out };
         if !out.is_empty() {
-            self.text(out, false);
+            // `<td>:warning:</td>` too, as a bot's table writes it; code keeps it as written.
+            match self.hcode > 0 {
+                true => self.text(out, false),
+                false => self.text(&crate::emoji::shortcodes(out), false),
+            }
         }
     }
 
@@ -1771,6 +1775,10 @@ mod tests {
         assert_eq!(
             plain("ship :white_check_mark: `:tada:`\n\n```\n:rocket:\n```"),
             "ship ✅ :tada: :rocket:"
+        );
+        assert_eq!(
+            plain("<table><tr><td>:warning:</td><td><code>:tada:</code></td></tr></table>"),
+            "⚠️ :tada:"
         );
     }
 

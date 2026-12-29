@@ -985,6 +985,18 @@ impl Workspace {
         })
     }
 
+    /// Mark as unviewed in the page's `⋯`, a request's or a branch's.
+    fn unview_row(&self, page: &Page, cx: &mut Context<Self>) -> Option<MenuItem> {
+        let (tab, of) = (cx.weak_entity(), page.clone());
+        self.any_viewed(page, cx).then(|| {
+            MenuItem::new(
+                super::share::UNVIEW,
+                on_tab(&tab, move |this, cx| this.unview(&of, cx)),
+            )
+            .icon("eye")
+        })
+    }
+
     fn more_of(&self, page: Option<&Page>, cx: &mut Context<Self>) -> Vec<MenuItem> {
         let iid = match page {
             Some(Page::Request(iid)) => iid,
@@ -1008,6 +1020,9 @@ impl Workspace {
             Some(Page::Folder(path)) => return self.code_more(path),
             Some(Page::BranchCommit(_, commit) | Page::RequestCommit(_, commit)) => {
                 return self.commit_more(*commit, cx);
+            }
+            Some(page @ Page::Branch(_)) => {
+                return self.unview_row(page, cx).into_iter().collect();
             }
             _ => return Vec::new(),
         };
@@ -1046,6 +1061,7 @@ impl Workspace {
             )
             .key("⌥⇧⌘C"),
         );
+        rows.extend(self.unview_row(&Page::Request(*iid), cx));
         // What the bar holds, for each of the request's states (Design round 67, D1, D3).
         rows.push(MenuItem::new(
             "Customize bar…",

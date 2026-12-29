@@ -9,8 +9,8 @@ use artoo_shell_api::{Frame, Overlay, Parts, Snap, Toast};
 use artoo_ui_kit::hover::Hover;
 use artoo_ui_kit::{format, hover, icons, px, theme, ui_zoom};
 use gpui::{
-    App, AppContext, ClickEvent, Context, Entity, FontWeight, IntoElement, KeyDownEvent,
-    MouseButton, Render, Rgba, SharedString, Window, div, img, prelude::*,
+    App, AppContext, Bounds, ClickEvent, Context, Entity, FontWeight, IntoElement, KeyDownEvent,
+    MouseButton, Pixels, Point, Render, Rgba, SharedString, Window, div, img, point, prelude::*,
 };
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
@@ -44,6 +44,9 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, mermaid: Arc<Mermaid>, cx: &mut App) -
         mermaid: mermaid.clone(),
         whole: None,
         zoom: 1.,
+        pan: Default::default(),
+        room: Default::default(),
+        drag: None,
         scroll: Default::default(),
     });
     frame
@@ -123,11 +126,30 @@ pub(crate) struct State {
     pub mermaid: Arc<Mermaid>,
     /// The image pinched larger, times its fitted size; 1 as it fits.
     zoom: f32,
-    /// Where what is larger than the window is scrolled to.
+    /// How far what is shown is from the middle of its room: two fingers or a drag move it either way (the owner,
+    /// 2026-12-29), as far as its edges.
+    pan: Point<Pixels>,
+    /// The room it is in, as last drawn.
+    room: Rc<Cell<Bounds<Pixels>>>,
+    /// The button held on it or beside it.
+    drag: Option<Drag>,
+    /// Where a diagram's source is scrolled to.
     pub scroll: gpui::ScrollHandle,
     /// A diagram open in place of the images.
     pub whole: Option<Whole>,
 }
+
+/// The button held: where it went down, how far what is shown was then, and whether it has moved it.
+struct Drag {
+    from: Point<Pixels>,
+    pan: Point<Pixels>,
+    moved: bool,
+    /// It went down beside the picture: let go in place, it closes the viewer.
+    beside: bool,
+}
+
+/// A press that goes no further than this is a click.
+const STILL: f32 = 3.;
 
 impl State {
     fn show(&mut self, images: Vec<Image>, at: usize, cx: &mut Context<Self>) {
@@ -159,6 +181,8 @@ impl State {
 
     fn fit(&mut self) {
         self.zoom = 1.;
+        self.drag = None;
+        self.middle();
         self.scroll.set_offset(Default::default());
     }
 
@@ -175,13 +199,141 @@ impl State {
         cx.notify();
     }
 
-    /// What is shown grows `k` times: scrolled so that what is at `at` stays under it.
-    pub fn keep_place(&self, k: f32, at: Option<gpui::Point<gpui::Pixels>>) {
-        let room = self.scroll.bounds();
-        let at = at.unwrap_or(room.center()) - room.origin;
-        let was = self.scroll.offset();
-        self.scroll
-            .set_offset(gpui::point(kept(at.x, was.x, k), kept(at.y, was.y, k)));
+    /// What is shown back in the middle of its room.
+    pub fn middle(&mut self) {
+        self.pan = Default::default();
+    }
+
+    /// What is shown grows `k` times: moved so that what is at `at` stays under it.
+    pub fn keep_place(&mut self, k: f32, at: Option<Point<Pixels>>) {
+        let middle = self.room.get().center();
+        let at = at.unwrap_or(middle) - middle;
+        self.pan = point(kept(at.x, self.pan.x, k), kept(at.y, self.pan.y, k));
+    }
+
+    fn press(&mut self, at: Point<Pixels>, beside: bool) {
+        self.drag = Some(Drag {
+            from: at,
+            pan: self.pan,
+            moved: false,
+            beside,
+        });
+    }
+
+    fn dragged(&mut self, e: &gpui::MouseMoveEvent, cx: &mut Context<Self>) {
+        // Let go outside the window.
+        if e.pressed_button != Some(MouseButton::Left) {
+            self.drag = None;
+            return;
+        }
+        let Some(drag) = &mut self.drag else { return };
+        let by = e.position - drag.from;
+        drag.moved |= by.x.abs() > gpui::px(STILL) || by.y.abs() > gpui::px(STILL);
+        if drag.moved {
+            self.pan = drag.pan + by;
+            cx.notify();
+        }
+    }
+
+    fn let_go(&mut self, cx: &mut Context<Self>) {
+        match self.drag.take() {
+            Some(drag) if drag.beside && !drag.moved => self.hide(cx),
+            _ => cx.notify(),
+        }
+    }
+
+    /// `picture`, `size` large, where it was moved to in its room, `foot` of the room's end kept clear while it fits.
+    pub fn movable(
+        &mut self,
+        picture: gpui::AnyElement,
+        size: gpui::Size<Pixels>,
+        foot: f32,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let (room, foot) = (self.room.get().size, px(foot));
+        self.pan = point(
+            within(self.pan.x, size.width + px(2. * PAD), room.width),
+            within(self.pan.y, size.height + px(PAD) + foot, room.height),
+        );
+        let held = self.drag.as_ref().is_some_and(|d| d.moved);
+        let moves =
+            size.width + px(2. * PAD) > room.width || size.height + px(PAD) + foot > room.height;
+        div()
+            .id("viewer-picture")
+            .absolute()
+            .left((room.width - size.width) / 2. + self.pan.x)
+            .top((room.height + px(PAD) - foot - size.height) / 2. + self.pan.y)
+            .when(moves && !held, |s| s.cursor_grab())
+            .when(held, |s| s.cursor_grabbing())
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|s, e: &gpui::MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    s.press(e.position, false);
+                }),
+            )
+            .child(picture)
+            .into_any_element()
+    }
+
+    /// The viewer over the window, `head` over the room `shown` is in: nothing under it is scrolled or pressed; two
+    /// fingers and a drag move what is shown, a press beside it closes.
+    pub fn over_all(
+        &self,
+        id: &'static str,
+        head: impl IntoElement,
+        shown: Vec<gpui::AnyElement>,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let (room, seen) = (self.room.clone(), cx.entity().downgrade());
+        div()
+            .id(id)
+            .absolute()
+            .size_full()
+            .occlude()
+            .flex()
+            .flex_col()
+            .bg(scrim())
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|s, e: &gpui::MouseDownEvent, _, _| s.press(e.position, true)),
+            )
+            .on_mouse_move(cx.listener(|s, e, _, cx| {
+                if s.drag.is_some() {
+                    s.dragged(e, cx)
+                }
+            }))
+            .on_mouse_up(MouseButton::Left, cx.listener(|s, _, _, cx| s.let_go(cx)))
+            .on_scroll_wheel(cx.listener(|s, e: &gpui::ScrollWheelEvent, _, cx| {
+                cx.stop_propagation();
+                s.pan += e.delta.pixel_delta(px(20.));
+                cx.notify();
+            }))
+            .capture_pinch(cx.listener(|s, e, _, cx| s.pinched(e, cx)))
+            .child(head)
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_hidden()
+                    .child(
+                        gpui::canvas(
+                            move |bounds, _, cx| {
+                                if room.replace(bounds) != bounds {
+                                    // Where things are in it is known from the next frame on.
+                                    cx.defer(move |cx| {
+                                        seen.update(cx, |_, cx| cx.notify()).ok();
+                                    });
+                                }
+                            },
+                            |_, _, _, _| {},
+                        )
+                        .absolute()
+                        .size_full(),
+                    )
+                    .children(shown),
+            )
     }
 
     /// Two fingers on the trackpad: the image or the diagram larger or smaller, round the pointer (the owner,
@@ -264,9 +416,16 @@ impl State {
     }
 }
 
-/// The scroll offset (0 or less) after what is shown grew `k` times, `at` in the room staying on what it is on.
-fn kept(at: gpui::Pixels, was: gpui::Pixels, k: f32) -> gpui::Pixels {
-    (at - (at - was) * k).min(gpui::px(0.))
+/// How far from the middle what is shown is after it grew `k` times, `at` (from the middle too) staying on what it is
+/// on.
+fn kept(at: Pixels, was: Pixels, k: f32) -> Pixels {
+    at - (at - was) * k
+}
+
+/// `pan` as far as the edges of what takes `size` of `room`; what fits stays in the middle.
+fn within(pan: Pixels, size: Pixels, room: Pixels) -> Pixels {
+    let most = ((size - room) / 2.).max(gpui::px(0.));
+    pan.clamp(-most, most)
 }
 
 /// `at` moved one step in `n` images, round past the ends.
@@ -387,16 +546,8 @@ pub(crate) fn head_button(
     components::button_with(id, Kind::Outlined, Size::Bar, icon, &label).tip(tip)
 }
 
-/// A round step button beside the image; none while the page has one image.
-fn step_button(
-    id: &'static str,
-    forward: bool,
-    shown: bool,
-    cx: &mut Context<State>,
-) -> gpui::AnyElement {
-    if !shown {
-        return div().w(px(STEP)).flex_none().into_any_element();
-    }
+/// A round step button beside the image.
+fn step_button(id: &'static str, forward: bool, cx: &mut Context<State>) -> gpui::AnyElement {
     div()
         .id(id)
         .occlude()
@@ -508,17 +659,13 @@ impl Render for State {
                 .on_click(cx.listener(|s, _: &ClickEvent, _, cx| s.hide(cx))),
             );
 
-        let picture: gpui::AnyElement = match shown {
+        let (picture, (w, h)) = match shown {
             Some((picture, size)) => {
                 // A size its header does not say (an SVG draws at any): a box of a page's picture.
                 let natural = size.map_or((640., 480.), |(w, h)| (w as f32, h as f32));
                 let (w, h) = fitted(natural, room);
                 let (w, h) = (w * self.zoom, h * self.zoom);
-                div()
-                    .id("image-viewer-picture")
-                    // Scrolled over it too, once larger than the window.
-                    .block_mouse_except_scroll()
-                    .flex_none()
+                let picture = div()
                     .child(
                         img(picture)
                             .w(px(w))
@@ -526,63 +673,43 @@ impl Render for State {
                             .object_fit(gpui::ObjectFit::Contain)
                             .rounded(px(4.)),
                     )
-                    .into_any_element()
+                    .into_any_element();
+                (picture, (w, h))
             }
-            None => div()
-                .id("image-viewer-picture")
-                .occlude()
-                .flex_none()
-                .w(px(480.))
-                .h(px(270.))
+            None => {
+                let waits = div()
+                    .w(px(480.))
+                    .h(px(270.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(4.))
+                    .border_1()
+                    .border_color(theme::island_border())
+                    .text_size(px(13.))
+                    .text_color(theme::muted())
+                    .child(SharedString::from("Loading…"))
+                    .into_any_element();
+                (waits, (480., 270.))
+            }
+        };
+        let picture = self.movable(picture, gpui::size(px(w), px(h)), PAD, cx);
+        // Beside a picture that fits; larger, it has the window alone, ← → still step.
+        let steps = (!large && n > 1).then(|| {
+            div()
+                .absolute()
+                .size_full()
+                .px(px(PAD))
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(4.))
-                .border_1()
-                .border_color(theme::island_border())
-                .text_size(px(13.))
-                .text_color(theme::muted())
-                .child(SharedString::from("Loading…"))
-                .into_any_element(),
-        };
-
-        div()
-            .id("image-viewer")
-            .absolute()
-            .size_full()
-            .flex()
-            .flex_col()
-            .bg(scrim())
-            .on_mouse_down(MouseButton::Left, cx.listener(|s, _, _, cx| s.hide(cx)))
-            .capture_pinch(cx.listener(|s, e, _, cx| s.pinched(e, cx)))
-            .child(head)
-            .child(
-                div()
-                    .id("image-viewer-room")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_scroll()
-                    .track_scroll(&self.scroll)
-                    .child(
-                        div()
-                            .min_w_full()
-                            .min_h_full()
-                            .w(gpui::Length::Auto)
-                            .p(px(PAD))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .gap(px(PAD))
-                            // Pinched larger, it has the window alone; ← → still step.
-                            .when(!large, |s| {
-                                s.child(step_button("image-viewer-back", false, n > 1, cx))
-                            })
-                            .child(picture)
-                            .when(!large, |s| {
-                                s.child(step_button("image-viewer-next", true, n > 1, cx))
-                            }),
-                    ),
-            )
+                .gap(px(w + 2. * PAD))
+                .child(step_button("image-viewer-back", false, cx))
+                .child(step_button("image-viewer-next", true, cx))
+                .into_any_element()
+        });
+        let shown = std::iter::once(picture).chain(steps).collect();
+        self.over_all("image-viewer", head, shown, cx)
             .into_any_element()
     }
 }
@@ -651,11 +778,18 @@ mod tests {
     #[test]
     fn what_is_under_the_fingers_stays_under_them() {
         let p = |v| gpui::px(v);
-        // 100 in, scrolled by 50: on 150 of it; twice as large that is 300, so it is scrolled by 200.
+        // 100 off the middle, moved by -50: on 150 of it; twice as large that is 300, so it is moved by -200.
         assert_eq!(kept(p(100.), p(-50.), 2.), p(-200.));
         assert_eq!(kept(p(100.), p(-200.), 0.5), p(-50.));
-        // Never scrolled past its start.
-        assert_eq!(kept(p(100.), p(0.), 0.5), p(0.));
+    }
+
+    #[test]
+    fn a_picture_moves_to_its_edges_and_one_that_fits_stays_in_the_middle() {
+        let p = |v| gpui::px(v);
+        assert_eq!(within(p(900.), p(1500.), p(1000.)), p(250.));
+        assert_eq!(within(p(-900.), p(1500.), p(1000.)), p(-250.));
+        assert_eq!(within(p(-100.), p(1500.), p(1000.)), p(-100.));
+        assert_eq!(within(p(40.), p(800.), p(1000.)), p(0.));
     }
 
     #[test]

@@ -10,11 +10,15 @@ use super::nav::Page;
 use artoo_branches_api::{BranchCommitRoute, BranchRoute};
 use artoo_core::route::{Place, Route};
 use artoo_requests_api::RequestRoute;
+use artoo_review_api::ReviewOf;
 use artoo_shell_api::Link;
 use gpui::{App, Context, Pixels, Point};
 
 /// No GitLab or GitHub remote: nothing here has a link.
 const NO_HOST: &str = "No GitLab or GitHub remote: nothing here has a link";
+
+/// A request's or a branch's files, all of them, no longer viewed.
+pub(super) const UNVIEW: &str = "Mark as unviewed";
 
 /// Link `link` copied, its toast saying what it is.
 pub(super) fn copied(link: Link) -> Act {
@@ -78,8 +82,48 @@ impl Workspace {
     /// A request's right click, wherever its row is: its link's menu.
     pub(super) fn request_context(&mut self, iid: u64, at: Point<Pixels>, cx: &mut Context<Self>) {
         if let Some(url) = self.request_url(iid, cx) {
-            self.link_menu(&url, at, cx);
+            let own = self.unview_entry(&Page::Request(iid), cx);
+            self.link_menu_and(&url, own.into_iter().collect(), at, cx);
         }
+    }
+
+    /// A request's or a branch's marks as the review keeps them, and the commit it ends at; None for another page.
+    fn review_of(&self, page: &Page, cx: &App) -> Option<(ReviewOf, Option<git2::Oid>)> {
+        match page {
+            Page::Request(iid) => {
+                let head = self.find_request(*iid, cx).map(|m| m.head);
+                let head = head.and_then(|h| git2::Oid::from_str(&h).ok());
+                Some((ReviewOf::Request(*iid), head))
+            }
+            Page::Branch(refname) => {
+                let list = self.branches()?.list(cx);
+                let branch = list.iter().find(|b| b.refname == *refname)?;
+                let names = vec![branch.name.clone(), branch.refname.clone()];
+                Some((ReviewOf::Branch(names), Some(branch.tip)))
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether any file of the request or branch `page` is viewed.
+    pub(super) fn any_viewed(&self, page: &Page, cx: &App) -> bool {
+        (self.review_of(page, cx)).is_some_and(|(of, head)| self.rv().any_viewed(&of, head, cx))
+    }
+
+    /// Every file of the request or branch `page` no longer viewed.
+    pub(super) fn unview(&mut self, page: &Page, cx: &mut Context<Self>) {
+        if let Some((of, head)) = self.review_of(page, cx) {
+            self.rv().unview(&of, head, cx);
+            cx.notify();
+        }
+    }
+
+    /// Mark as unviewed in the menu of a request or a branch, while a file of it is viewed (the owner, 2026-12-29).
+    pub(super) fn unview_entry(&self, page: &Page, cx: &App) -> Option<Entry> {
+        let of = page.clone();
+        self.any_viewed(page, cx).then(|| {
+            Entry::new(UNVIEW, Act::new(move |this, _, cx| this.unview(&of, cx))).icon("eye")
+        })
     }
 
     /// Request `iid`'s page on the host: the one the host gave, else made from the remote.
@@ -115,6 +159,8 @@ impl Workspace {
             self.move_to_entry(super::groups::Unit::Page(item.clone())),
         ]];
         groups.extend(self.item_links(item, cx));
+        let unview = Page::from_route(item).and_then(|page| self.unview_entry(&page, cx));
+        groups.extend(unview.map(|entry| vec![entry]));
         groups.push(self.close_entries(item));
         self.open_menu(at, groups, cx);
     }

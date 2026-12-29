@@ -84,6 +84,8 @@ pub(crate) struct NoteDraw<'a> {
     pub room: (f32, f32),
     /// The card's first note, which folds to a line of it.
     pub folded: Option<Folded<'a>>,
+    /// In a panel at the right, where it does not fold: long, it shows three lines and `Show more`.
+    pub panel: bool,
     /// The ⋯ at its line's end.
     pub more: Option<AnyElement>,
     /// Where its links start from.
@@ -97,13 +99,11 @@ pub(crate) fn note_row(n: NoteDraw, cx: &App) -> Div {
     let key = gpui::SharedString::from(n.key);
     let part = |part: &'static str| gpui::ElementId::from((key.clone().into(), part));
     let full = || {
-        div()
-            .child(long(
-                key.to_string(),
-                body,
-                markdown::body(body, true, key.clone(), n.base, None, cx).into_any_element(),
-            ))
-            .into_any_element()
+        let words = markdown::body(body, true, key.clone(), n.base, None, cx).into_any_element();
+        match n.panel {
+            true => long(key.to_string(), body, words).into_any_element(),
+            false => words,
+        }
     };
     let said = match n.folded {
         Some(folded) => {
@@ -596,6 +596,7 @@ impl Requests {
                 author: author.as_deref() == Some(said.0.as_str()),
                 room,
                 folded: (n == 0).then_some(folded),
+                panel: false,
                 more: if n == 0 { more.take() } else { None },
                 base,
             };

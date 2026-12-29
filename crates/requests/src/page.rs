@@ -222,8 +222,6 @@ impl Requests {
                 .on_click(move |_: &ClickEvent, _, cx| show(Act::EditDescription, cx))
             }));
         let main = div()
-            .flex_1()
-            .min_w_0()
             .px(px(40.))
             .pt(px(28.))
             .pb(px(28.))
@@ -247,16 +245,52 @@ impl Requests {
             .min_w_0()
             .child(
                 div()
-                    .id("overview")
                     .relative()
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.page.scroll)
-                    .when(moving, |s| s.child(frames()))
+                    .flex()
                     .child(widths.measure("overview"))
-                    .child(div().flex().min_h_full().child(main).children(side)),
+                    .child(
+                        div()
+                            .id("overview")
+                            .relative()
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_y_scroll()
+                            .track_scroll(&self.page.scroll)
+                            .when(moving, |s| s.child(frames()))
+                            .child(main),
+                    )
+                    .children(side.map(|side| self.side_column(side))),
             )
+            .into_any_element()
+    }
+
+    /// The facts beside the page stay while it scrolls; longer than the window they scroll by themselves (the owner,
+    /// 2026-12-29). Where they all show, the wheel over them scrolls the page.
+    fn side_column(&self, side: AnyElement) -> AnyElement {
+        let (page, own) = (self.page.scroll.clone(), self.page.side_scroll.clone());
+        div()
+            .id("overview-side")
+            .flex_none()
+            .h_full()
+            .overflow_y_scroll()
+            .track_scroll(&self.page.side_scroll)
+            .on_scroll_wheel(move |e: &gpui::ScrollWheelEvent, window, _| {
+                if own.max_offset().y > gpui::px(0.) {
+                    return;
+                }
+                let by = e.delta.pixel_delta(window.line_height()).y;
+                let at = page.offset();
+                let y = (at.y + by).clamp(-page.max_offset().y, gpui::px(0.));
+                if y != at.y {
+                    page.set_offset(gpui::point(at.x, y));
+                    window.refresh();
+                }
+            })
+            .border_l_1()
+            .border_color(theme::island_border())
+            .child(side)
             .into_any_element()
     }
 
@@ -650,8 +684,6 @@ impl Requests {
             true => div()
                 .w(px(300.))
                 .flex_none()
-                .border_l_1()
-                .border_color(theme::island_border())
                 .px(px(16.))
                 .py(px(4.))
                 .flex()

@@ -308,7 +308,7 @@ impl Review {
 
     /// The open file's next (or previous) change comes into view; false when it has none, or none past the one it
     /// is at: the tab goes on to the next file then (#191).
-    pub fn step_change(&mut self, forward: bool) -> bool {
+    pub fn step_change(&mut self, forward: bool, cx: &mut Context<Self>) -> bool {
         let n = self.changes.len();
         let at = match (self.change_at, forward) {
             (None, true) => Some(0),
@@ -320,7 +320,10 @@ impl Review {
             return false;
         };
         self.change_at = Some(at);
-        self.scroll_to_row(self.changes[at]);
+        self.open_active();
+        // A few lines under the top, as `scroll_to_row` has it.
+        let row = (self.changes[at] + self.list_base()).saturating_sub(3);
+        self.glide(crate::glide::Goal::Row(row), cx);
         true
     }
 

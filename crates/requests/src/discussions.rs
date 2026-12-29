@@ -1190,6 +1190,7 @@ impl Requests {
                 author: author == Some(n.author.as_str()),
                 room,
                 folded: None,
+                panel: true,
                 more,
                 base: look.base.as_deref(),
             };

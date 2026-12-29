@@ -186,6 +186,7 @@ actions!(
         TryProjects,
         TryNext,
         TryPaste,
+        TrySearch,
         ToggleExpandAll,
         ToggleRichComments,
         ToggleRendered,
@@ -1212,6 +1213,7 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                                 Some("projects") => tours::Kind::Projects,
                                 Some("next") => tours::Kind::Next,
                                 Some("paste") => tours::Kind::Paste,
+                                Some("search") => tours::Kind::Search,
                                 _ => tours::Kind::Keys,
                             };
                             // `tour:review:live` goes on by the keys, as a person's.
@@ -3359,6 +3361,8 @@ impl Workspace {
                 .key("⇧⌘M"),
             ]);
         }
+        let page = nav::Page::Branch(branch.refname.clone());
+        groups.extend(self.unview_entry(&page, cx).map(|entry| vec![entry]));
         if let (Some(web), Some(link)) = (&self.web, link) {
             groups.push(vec![Entry::new(
                 format!("Open in {} ↗", web.name()),

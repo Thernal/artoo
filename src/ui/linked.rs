@@ -103,10 +103,22 @@ impl Workspace {
         at: Point<Pixels>,
         cx: &mut Context<Self>,
     ) -> bool {
+        self.link_menu_and(address, Vec::new(), at, cx)
+    }
+
+    /// `link_menu` with rows of its own after the link's.
+    pub(super) fn link_menu_and(
+        &mut self,
+        address: &str,
+        own: Vec<Entry>,
+        at: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let Some(linked) = self.linked(address, cx) else {
             return false;
         };
-        let groups = self.link_groups(&linked, cx);
+        let mut groups = self.link_groups(&linked, cx);
+        groups.extend((!own.is_empty()).then_some(own));
         self.open_wide(at, groups, 210., cx);
         // The menu's keys act on this link while it is open.
         self.menu_link = Some((linked.address, at));

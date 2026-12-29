@@ -55,8 +55,14 @@ impl Workspace {
         }
         // Past the file's last change, the next file's first (#191).
         let file = self.diff_file(cx);
+        let list = self.diff_list(cx);
+        let (from, rows) = (list.logical_scroll_top(), list.item_count());
         self.step_file(forward, cx);
         if self.diff_file(cx) != file {
+            // In the one scroll it goes on from where it was; a file opened over it moved its rows, so not then.
+            if self.rv().stacked(cx) && (forward || list.item_count() == rows) {
+                list.scroll_to(from);
+            }
             self.rv().step_change(forward, cx);
             cx.notify();
         }

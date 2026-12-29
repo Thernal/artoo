@@ -2,15 +2,15 @@
 //! its source a press away, copied as an image; − + and Fit at the foot, drawn anew at each size so it stays sharp.
 
 use crate::diagrams::{Mermaid, Sheet};
-use crate::viewer::{HEAD, PAD, State, head_button, scrim};
+use crate::viewer::{HEAD, PAD, State, head_button};
 use artoo_shell_api::Toast;
 use artoo_ui_kit::components::{Kind, Size, button, icon_button};
 use artoo_ui_kit::diagrams::Ask;
 use artoo_ui_kit::hover::Hover;
 use artoo_ui_kit::{hover, icons, px, theme, ui_zoom};
 use gpui::{
-    AnyElement, ClickEvent, Context, FontWeight, MouseButton, RenderImage, SharedString, Window,
-    div, img, prelude::*,
+    AnyElement, ClickEvent, Context, FontWeight, RenderImage, SharedString, Window, div, img,
+    prelude::*,
 };
 use std::sync::Arc;
 
@@ -92,6 +92,7 @@ impl State {
     fn turn_source(&mut self, cx: &mut Context<Self>) {
         if let Some(whole) = &mut self.whole {
             whole.source = !whole.source;
+            self.middle();
             cx.notify();
         }
     }
@@ -100,7 +101,9 @@ impl State {
     pub fn resize(&mut self, more: bool, cx: &mut Context<Self>) {
         if let Some(whole) = &mut self.whole {
             let now = whole.drawn.as_ref().map_or(100, |(at, _)| *at);
-            whole.size = Some(step(now, more));
+            let next = step(now, more);
+            whole.size = Some(next);
+            self.keep_place(next as f32 / now as f32, None);
             cx.notify();
         }
     }
@@ -131,6 +134,7 @@ impl State {
     pub fn fit_diagram(&mut self, cx: &mut Context<Self>) {
         if let Some(whole) = &mut self.whole {
             whole.size = None;
+            self.middle();
             cx.notify();
         }
     }
@@ -239,6 +243,7 @@ impl State {
                 .id("diagram-text")
                 .occlude()
                 .max_w_full()
+                .flex_none()
                 .p(px(16.))
                 .rounded(px(8.))
                 .border_1()
@@ -252,13 +257,13 @@ impl State {
                 .into_any_element(),
             Some(((w, h), (at, image))) => {
                 let k = at as f32 / 100.;
-                div()
-                    .id("diagram-picture")
-                    // Scrolled over it too, once larger than the window.
-                    .block_mouse_except_scroll()
-                    .flex_none()
-                    .child(img(image).w(px(w * k)).h(px(h * k)))
-                    .into_any_element()
+                let (w, h) = (px(w * k), px(h * k));
+                self.movable(
+                    img(image).w(w).h(h).into_any_element(),
+                    gpui::size(w, h),
+                    FOOT,
+                    cx,
+                )
             }
             None => div()
                 .text_size(px(13.))
@@ -321,41 +326,30 @@ impl State {
                         ),
                 )
         });
-        Some(
-            div()
-                .id("diagram-whole")
-                .absolute()
+        // Its source scrolls in the room; the picture moves in it.
+        let body = match source || percent.is_none() {
+            false => body,
+            true => div()
+                .id("diagram-room")
                 .size_full()
-                .flex()
-                .flex_col()
-                .bg(scrim())
-                .on_mouse_down(MouseButton::Left, cx.listener(|s, _, _, cx| s.hide(cx)))
-                .capture_pinch(cx.listener(|s, e, _, cx| s.pinched(e, cx)))
-                .child(head)
+                .overflow_y_scroll()
+                .track_scroll(&self.scroll)
                 .child(
                     div()
-                        .id("diagram-room")
-                        .flex_1()
-                        .min_h_0()
-                        .overflow_scroll()
-                        .track_scroll(&self.scroll)
-                        .child(
-                            // As large as the diagram, and never less than the room: small, it is in the middle;
-                            // large, scrolled from its corner.
-                            div()
-                                .min_w_full()
-                                .min_h_full()
-                                .w(gpui::Length::Auto)
-                                .pt(px(PAD))
-                                .px(px(PAD))
-                                .pb(px(FOOT))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .child(body),
-                        ),
+                        .min_h_full()
+                        .p(px(PAD))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(body),
                 )
-                .children(sizes)
+                .into_any_element(),
+        };
+        let shown = std::iter::once(body)
+            .chain(sizes.map(IntoElement::into_any_element))
+            .collect();
+        Some(
+            self.over_all("diagram-whole", head, shown, cx)
                 .into_any_element(),
         )
     }

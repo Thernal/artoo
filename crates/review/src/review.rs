@@ -194,6 +194,8 @@ pub struct Review {
     /// Comments folded, and which of them are open.
     pub folds: crate::folds::Folds,
     pub diff_list: ListState,
+    /// N on its way to a change (`glide`).
+    pub(crate) glide: Option<crate::glide::Glide>,
     /// Horizontal scroll of the diff, in pixels.
     pub offset: f32,
     /// Width of the diff body at the last paint.
@@ -317,6 +319,7 @@ impl Review {
             expanded: HashSet::new(),
             folds: Default::default(),
             diff_list: ListState::new(0, ListAlignment::Top, px(400.)),
+            glide: None,
             stack: None,
             offset: 0.,
             body_width: Rc::new(Shared::new(0.)),

@@ -46,6 +46,8 @@ pub struct PageFresh {
     pub(crate) folding: Folding,
     /// Where the page is scrolled to, kept with it.
     pub(crate) scroll: ScrollHandle,
+    /// Where its facts, in a column of their own beside it, are.
+    pub(crate) side_scroll: ScrollHandle,
     pub(crate) anchor: Rc<RefCell<Anchor>>,
     /// The slot's fade, the hairline's clock and the first read's skeleton.
     pub(crate) fresh: Freshness,

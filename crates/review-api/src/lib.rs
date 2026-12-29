@@ -78,6 +78,13 @@ pub enum Source {
     },
 }
 
+/// Whose marks: a merge request's, or a branch's by the names it goes by.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ReviewOf {
+    Request(u64),
+    Branch(Vec<String>),
+}
+
 /// The diff a page shows through the tab's review (`Rc<dyn Review>` in the tab's services): what it reads, let go,
 /// what is shown of it.
 pub trait Review {
@@ -136,6 +143,12 @@ pub trait Review {
 
     /// How far your review of merge request `iid` got, against its head now (`head`).
     fn request_seen(&self, iid: u64, head: Option<Oid>, cx: &App) -> Seen;
+
+    /// Whether any file of `of` is marked viewed, or its `head` read whole.
+    fn any_viewed(&self, of: &ReviewOf, head: Option<Oid>, cx: &App) -> bool;
+
+    /// Every file of `of` no longer viewed, open or not (the owner, 2026-12-29).
+    fn unview(&self, of: &ReviewOf, head: Option<Oid>, cx: &mut App);
 
     /// A number that moves whenever a mark or a head read whole is kept: what was read of requests is read
     /// again only then (#251).

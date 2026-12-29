@@ -36,6 +36,8 @@ pub(super) enum Kind {
     Next,
     /// ⌘V with a screenshot copied: the first comment begun while one is (the owner, 2026-12-29).
     Paste,
+    /// ⌘K, then ⇥ through what it found (the owner, 2026-12-29): from the second day on.
+    Search,
 }
 
 /// What a person did that nothing on screen would tell of.
@@ -47,7 +49,13 @@ pub(super) enum Did {
 
 impl Kind {
     /// Those that come by themselves where their place is; the others are asked for as it happens (`tour_due`).
-    const ALL: [Kind; 4] = [Kind::Projects, Kind::Review, Kind::Agent, Kind::Keys];
+    const ALL: [Kind; 5] = [
+        Kind::Projects,
+        Kind::Review,
+        Kind::Agent,
+        Kind::Keys,
+        Kind::Search,
+    ];
 
     /// What keeps that it was shown.
     fn seen_key(self) -> &'static str {
@@ -58,13 +66,14 @@ impl Kind {
             Kind::Projects => "projects-tour",
             Kind::Next => "next-tour",
             Kind::Paste => "paste-tour",
+            Kind::Search => "search-tour",
         }
     }
 
     fn steps(self) -> usize {
         match self {
             Kind::Keys | Kind::Projects | Kind::Next | Kind::Paste => 1,
-            Kind::Review => 2,
+            Kind::Review | Kind::Search => 2,
             Kind::Agent => 4,
         }
     }
@@ -126,8 +135,20 @@ impl Kind {
             ),
             (Kind::Next, _) => (
                 "On to the next request",
-                Some("Every file here is viewed. It opens the next one waiting for you."),
+                Some("The next one waiting for you opens."),
                 vec![(alt, Hold::Alt), ("\u{2193}", Hold::None)],
+                tour::Side::In,
+            ),
+            (Kind::Search, 0) => (
+                "Find anything",
+                Some("Files, commits, requests, and every command."),
+                vec![(cmd, Hold::Secondary), ("K", Hold::None)],
+                tour::Side::In,
+            ),
+            (Kind::Search, _) => (
+                "Move through its tabs",
+                Some("With something typed, it goes to the next one that found it."),
+                vec![("Tab", Hold::None)],
                 tour::Side::In,
             ),
             (Kind::Paste, _) => (
@@ -169,6 +190,8 @@ struct Was {
     request: Option<u64>,
     attached: usize,
     notes: usize,
+    /// The tab ⌘K was on.
+    tab: Option<&'static str>,
     did: Option<Did>,
 }
 
@@ -273,11 +296,13 @@ impl Workspace {
         let files = || self.shown_diff(cx).as_ref().map_or(0, |d| d.files.len());
         let on_diff = || self.diff_on_screen(cx) && self.compose.is_none();
         match kind {
-            Kind::Keys => true,
+            Kind::Keys | Kind::Search => true,
             Kind::Review => on_diff() && self.showing_request(cx) && files() > 1,
             Kind::Agent => on_diff() && files() > 0 && self.agent_works_here(cx),
             Kind::Projects => self.tabs.borrow().len() > 1 && shell_head().is_some(),
-            Kind::Next => on_diff() && self.showing_request(cx) && self.next_request(cx).is_some(),
+            // ⌥↓ works on any page: asked for from ⌘K, it needs only a request to go to (the owner, 2026-12-29: it
+            // said to open a request's Changes with them open, as no other one waited).
+            Kind::Next => self.compose.is_none() && self.next_request(cx).is_some(),
             Kind::Paste => self.compose.is_some() && self.compose_takes_files(),
         }
     }
@@ -297,8 +322,11 @@ impl Workspace {
         {
             return;
         }
-        let kind = (Kind::ALL.into_iter())
-            .find(|&k| self.tour_fits(k, cx) && !seen(k) && (k != Kind::Keys || second_day()));
+        let kind = (Kind::ALL.into_iter()).find(|&k| {
+            self.tour_fits(k, cx)
+                && !seen(k)
+                && (!matches!(k, Kind::Keys | Kind::Search) || second_day())
+        });
         let Some(kind) = kind.filter(|_| tour::may_come()) else {
             return WAITS.set(None);
         };
@@ -393,11 +421,12 @@ impl Workspace {
             return self.start_tour(kind, 0, false, window, cx);
         }
         let why = match kind {
-            Kind::Keys => return,
+            Kind::Keys | Kind::Search => return,
             Kind::Review => "Open a merge request's Changes with more than one file first",
             Kind::Agent => "Open a diff in a project an agent works in first",
             Kind::Projects => "Open a second project first",
-            Kind::Next => "Open a merge request's Changes first, with another one to review",
+            Kind::Next if self.compose.is_some() => "Finish the comment you are writing first",
+            Kind::Next => "No other merge request in the list waits for you now",
             Kind::Paste => "Start a comment first",
         };
         self.toast_info(why.into(), cx);
@@ -446,21 +475,21 @@ impl Workspace {
             request: self.current_request(cx),
             attached: self.attached(),
             notes: self.comments(cx).len(),
+            tab: self.palette_tab(cx),
             did: None,
         }
     }
 
     /// Where the step's place is now.
     fn tour_place(&self, r: &Running, window: &Window, cx: &App) -> Option<Bounds<Pixels>> {
+        let whole = || Bounds::new(point(gpui::px(0.), gpui::px(0.)), window.viewport_size());
         match (r.kind, r.step) {
-            (Kind::Keys, _) => Some(Bounds::new(
-                point(gpui::px(0.), gpui::px(0.)),
-                window.viewport_size(),
-            )),
+            (Kind::Keys | Kind::Search, _) => Some(whole()),
             (Kind::Projects, _) => shell_head(),
             (Kind::Agent, 1..) if BOX.get().is_some() => BOX.get().map(|b| b.dilate(gpui::px(6.))),
             (Kind::Paste, _) => BOX.get().map(|b| b.dilate(gpui::px(6.))),
             (Kind::Agent, 1 | 2) => None,
+            (Kind::Next, _) if !self.diff_on_screen(cx) => Some(whole()),
             _ => Some(self.diff_list(cx).viewport_bounds()),
         }
     }
@@ -482,6 +511,11 @@ impl Workspace {
             (Kind::Projects, _) => self.project_on() != r.was.project,
             (Kind::Next, _) => self.current_request(cx) != r.was.request,
             (Kind::Paste, _) => self.attached() > r.was.attached,
+            (Kind::Search, 0) => self.palette_open(cx),
+            (Kind::Search, _) => {
+                let tab = self.palette_tab(cx);
+                tab.is_some() && tab != r.was.tab
+            }
         }
     }
 
@@ -489,7 +523,8 @@ impl Workspace {
     fn tour_lost(&self, r: &Running, cx: &App) -> bool {
         match (r.kind, r.step) {
             (Kind::Agent, 1 | 2) | (Kind::Paste, _) => self.compose.is_none(),
-            (Kind::Next, _) => !self.showing_request(cx),
+            (Kind::Next, _) => self.next_request(cx).is_none(),
+            (Kind::Search, 1) => !self.palette_open(cx),
             (Kind::Agent | Kind::Review, _) => !self.diff_on_screen(cx),
             _ => false,
         }

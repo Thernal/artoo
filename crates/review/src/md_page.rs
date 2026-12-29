@@ -364,9 +364,9 @@ impl Review {
 
     /// n / p on a page viewed alone: the next (or previous) changed block, from the last one gone to, else from
     /// the top of the view. None when no page takes the keys, else whether it went.
-    pub fn step_page(&mut self, forward: bool) -> Option<bool> {
+    pub fn step_page(&mut self, forward: bool, cx: &mut Context<Self>) -> Option<bool> {
         if self.stack.is_some() {
-            return self.step_card_page(forward);
+            return self.step_card_page(forward, cx);
         }
         if !self.page_alone() {
             return None;
@@ -390,13 +390,22 @@ impl Review {
             return Some(false);
         };
         self.page.at = Some(to);
-        self.page.scroll.scroll_to_top_of_item(to);
+        let scroll = &self.page.scroll;
+        match scroll.bounds_for_item(to) {
+            // Laid out: it glides there, no further than the page's end.
+            Some(block) => {
+                let y = scroll.offset().y - (block.top() - scroll.bounds().top());
+                let y = y.clamp(-scroll.max_offset().y, px(0.));
+                self.glide(crate::glide::Goal::Page(y), cx);
+            }
+            None => scroll.scroll_to_top_of_item(to),
+        }
         Some(true)
     }
 
     /// n / p on the active file's page among every file: its next (or previous) changed block comes up under its
     /// header. None past the last, so the next file takes the keys.
-    fn step_card_page(&mut self, forward: bool) -> Option<bool> {
+    fn step_card_page(&mut self, forward: bool, cx: &mut Context<Self>) -> Option<bool> {
         /// The stuck header with a little room under it.
         const UNDER: f32 = 45.;
         let file = self.diff.as_ref()?.files.get(self.file)?;
@@ -422,7 +431,7 @@ impl Review {
         }
         .copied()?;
         self.page.at = Some(to);
-        self.diff_list.scroll_by(by);
+        self.glide(crate::glide::Goal::By(by), cx);
         Some(true)
     }
 

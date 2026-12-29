@@ -533,6 +533,7 @@ impl Review {
                     || self.diff.as_ref().is_some_and(|d| d.files.len() > 3),
                 |s| s.child(self.filter_field(look.filtering, cx)),
             )
+            .children(self.total())
             .child(if count == 0 {
                 div()
                     .when(!at_foot, |s| s.flex_1())
@@ -588,6 +589,28 @@ impl Review {
             })
             .children(foot)
             .into_any_element()
+    }
+
+    /// The whole diff's files and lines over the list (the owner, 2026-12-29: how much there is in all).
+    fn total(&self) -> Option<gpui::Div> {
+        let files = &self.diff.as_ref().filter(|d| !d.files.is_empty())?.files;
+        let (added, removed) =
+            (files.iter()).fold((0, 0), |(a, r), f| (a + f.added, r + f.removed));
+        Some(
+            div()
+                .flex_none()
+                .h(px(24.))
+                .mb(px(2.))
+                .pl(px(18.))
+                .pr(px(16.))
+                .flex()
+                .items_center()
+                .justify_between()
+                .text_size(px(12.))
+                .text_color(theme::muted())
+                .child(artoo_ui_kit::format::plural(files.len(), "file"))
+                .child(line_counts(added, removed)),
+        )
     }
 
     fn render_file_item(
@@ -710,14 +733,9 @@ impl Review {
                         // A row's ink, as The Design's `.crow`.
                         .text_color(theme::body())
                         .children(mark)
-                        // Open is how a folder stands; only a folded one says so.
-                        .children(collapsed.then(|| {
-                            icons::icon("chevron-right")
-                                .size(px(16.))
-                                .text_color(theme::muted())
-                        }))
+                        // Its own icon says how it stands, no chevron (the owner, 2026-12-29).
                         .child(
-                            icons::icon("folder")
+                            icons::icon(if *collapsed { "folder" } else { "folder-open" })
                                 .flex_none()
                                 .size(px(16.))
                                 .text_color(theme::body()),

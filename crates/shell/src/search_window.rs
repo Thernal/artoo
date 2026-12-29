@@ -37,6 +37,14 @@ enum Scope {
 }
 
 impl Scope {
+    fn id(self) -> &'static str {
+        match self {
+            Scope::All => search::ALL,
+            Scope::Actions => search::ACTIONS,
+            Scope::Offered(id) => id,
+        }
+    }
+
     /// An own tab's place among the tabs, the offered ones between them by theirs (`Search::order`).
     fn order(self) -> u16 {
         match self {
@@ -88,6 +96,15 @@ fn commands(cx: &App) -> Vec<Command> {
             act: a.act.boxed_clone(),
         })
         .collect()
+}
+
+/// The tab ⇥ goes to from tab `at` of `n`, or ⇧⇥ (`back`), going round: with something typed, one that found nothing
+/// is passed (the owner, 2026-12-29); a click still opens it.
+fn next_tab(at: usize, n: usize, counts: Option<&[usize]>, back: bool) -> usize {
+    (1..n)
+        .map(|step| (if back { at + n - step } else { at + step }) % n)
+        .find(|&to| counts.is_none_or(|c| c.get(to).is_none_or(|&found| found > 0)))
+        .unwrap_or(at)
 }
 
 #[derive(Clone)]
@@ -255,6 +272,13 @@ impl SearchWindow for Handle {
 
     fn step(&self, down: bool, cx: &mut App) {
         self.0.update(cx, |m, cx| m.step(down, cx));
+    }
+
+    fn tab(&self, cx: &App) -> Option<&'static str> {
+        match self.0.read(cx).open.as_ref()?.kind {
+            Kind::Search(scope) => Some(scope.id()),
+            Kind::List(_) => None,
+        }
     }
 
     fn selected(&self, cx: &App) -> Option<String> {
@@ -511,7 +535,7 @@ impl Machine {
         Some((items, counts))
     }
 
-    /// The next tab (or the one before), the text kept.
+    /// The next tab with something found (or the one before), the text kept.
     fn step_scope(&mut self, back: bool, cx: &mut Context<Self>) {
         let Some(Kind::Search(scope)) = self.open.as_ref().map(|p| p.kind) else {
             return;
@@ -521,8 +545,11 @@ impl Machine {
             return;
         };
         let at = scopes.iter().position(|s| *s == scope).unwrap_or(0);
-        let n = scopes.len();
-        p.kind = Kind::Search(scopes[if back { (at + n - 1) % n } else { (at + 1) % n }]);
+        let to = next_tab(at, scopes.len(), p.counts.as_deref(), back);
+        if to == at {
+            return;
+        }
+        p.kind = Kind::Search(scopes[to]);
         p.from = None;
         p.at = 0;
         self.refresh(cx);
@@ -968,14 +995,28 @@ impl PaletteHost for Glue {
         self.0
             .update(cx, |m, cx| {
                 if let Some(scope) = m.scopes().get(ix).copied() {
-                    let id = match scope {
-                        Scope::All => search::ALL,
-                        Scope::Actions => search::ACTIONS,
-                        Scope::Offered(id) => id,
-                    };
-                    m.search(id, cx);
+                    m.search(scope.id(), cx);
                 }
             })
             .ok();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tab_passes_what_found_nothing_and_goes_round() {
+        let found = [7, 0, 5, 0, 2];
+        assert_eq!(next_tab(0, 5, Some(&found), false), 2);
+        assert_eq!(next_tab(2, 5, Some(&found), false), 4);
+        assert_eq!(next_tab(4, 5, Some(&found), false), 0);
+        assert_eq!(next_tab(0, 5, Some(&found), true), 4);
+        // From an empty one a click opened, on to the next that found something.
+        assert_eq!(next_tab(1, 5, Some(&found), false), 2);
+        // Nothing typed: each in turn. Nothing found anywhere: it stays.
+        assert_eq!(next_tab(0, 5, None, false), 1);
+        assert_eq!(next_tab(3, 5, Some(&[0; 5]), false), 3);
     }
 }

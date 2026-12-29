@@ -827,6 +827,10 @@ pub(super) fn own() -> Vec<Action> {
             .words("Try changing project")
             .order(at(44))
             .icon("folder"),
+        Action::new("shell.tour-search", TrySearch)
+            .words("Try finding anything")
+            .order(at(44))
+            .icon("search"),
         Action::new("shell.tour-next", TryNext)
             .words("Try going to the next request")
             .order(at(44))

@@ -39,6 +39,8 @@ pub trait SearchWindow {
     fn key(&self, event: &KeyDownEvent, window: &mut Window, cx: &mut App);
     /// ↑ ↓: the selection to the find before or after.
     fn step(&self, down: bool, cx: &mut App);
+    /// The tab it is on, by its id; None while it is closed or shows a list alone.
+    fn tab(&self, cx: &App) -> Option<&'static str>;
     /// The text selected in its field, for Copy.
     fn selected(&self, cx: &App) -> Option<String>;
     /// What the tab draws over itself while it is open.

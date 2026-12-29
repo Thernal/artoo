@@ -11,12 +11,22 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **E goes through the whole Inbox.** After the last of GitLab's rows the selection goes on to the agents' by itself.
 - **Esc closes an edit begun by a stray click.** With nothing changed the editor goes; a description you did change is kept
   for when you edit it again.
-- **Pinch to zoom a picture or a Mermaid diagram** opened over the window, round the pointer; + − and 0 on a picture too,
-  and two fingers move what is larger than the window.
-- **The folded menu opens in place.** Under the pointer its rows no longer move up or down: titles take the lines' room.
+- **Pinch to zoom a picture or a Mermaid diagram** opened over the window, round the pointer; + − and 0 on a picture too.
+  Larger than the window, two fingers or a drag move it any way, and the page behind stays where it is.
+- **The folded menu opens in place.** Under the pointer its rows no longer move up or down, not on its way open either:
+  titles take the lines' room.
 - **A review done says so in a notification**, not in a card of buttons over the diff: comments not sent yet keep Submit
   review on it. The first time, ⌥↓ is shown there instead.
-- **Two new tours:** ⌥↓ to the next request, and ⌘V for a screenshot in a comment, as you begin one with an image copied.
+- **Three new tours:** ⌥↓ to the next request, ⌘V for a screenshot in a comment, as you begin one with an image copied, and
+  ⌘K with ⇥ through its tabs.
+- **⇥ in ⌘K goes to the next tab that found something.** One with nothing is passed; a click still opens it.
+- **N and P scroll to the change**, they do not jump there.
+- **A merge request's reviewers, pipeline and labels stay in view** while its page scrolls; longer than the window, they
+  scroll by themselves.
+- **Mark as unviewed** in a merge request's and a branch's menu takes back every file of it you viewed.
+- **Changes says how much there is in all**: the files, the lines added and removed. A folder's own icon says whether it is
+  open.
+- `:warning:` and its like in the tables and other HTML of a comment show as emoji.
 - The line of the back and forward gesture fades towards its ends.
 - **An agent can do in Artoo what you can, when you ask it to:** move comments to another agent's chat, resolve, archive or
   delete them, mark files viewed, reply in or resolve a discussion of the request on screen, and go through the Inbox.
@@ -31,8 +41,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   the Inbox; in the Inbox the file's name does too.
 - **A right click anywhere on a page opens its ⋯ menu** where nothing under the pointer has a menu of its own.
 - **A comment in the code folds from where it is.** Shown by a click or by the key, each has its chevron beside it.
-- **Long comments show three lines and Show more.** Six lines or fewer are always whole, and a folded discussion's line ends
-  in an ellipsis where there is more.
+- **Long comments show three lines and Show more in the panels at the right**, an agent's messages too. In the diff and on a
+  page a comment is whole, and a folded discussion's line ends in an ellipsis where there is more.
 - **C writes where the pointer is.** On a line of a diff the comment opens there at once; elsewhere it asks for the line as
   before.
 - **⇥ in an agent's comment writes to everyone** on the same line of the merge request, and back, what was typed kept.

@@ -84,12 +84,21 @@ formed from the app; when the owner asks for a change the design does not draw, 
   A partly staged file's two changes keep two marks (`Review::mark_key`: the staged one under its row's key).
   A review done — its last file marked — is a notification, never a card of buttons over the diff (the owner,
   2026-12-29; `Workspace::say_done` in `src/ui/tours.rs`): comments not sent keep Submit review on it, and the first
-  time the tour of ⌥↓ (`Kind::Next`) comes instead. `Kind::Paste` shows ⌘V as a comment begins with an image copied.
+  time the tour of ⌥↓ (`Kind::Next`) comes instead. `Kind::Paste` shows ⌘V as a comment begins with an image copied,
+  `Kind::Search` ⌘K and ⇥. Mark as unviewed in a request's or a branch's menu is `Review::unview`: its marks go under every
+  scope that keeps them, open or not (the owner, 2026-12-29).
   A request that arrives with files already read records its head (`Review::record_read`: no notice), and ⌥↓
   (`Requests::next_request`) passes a head reviewed whole unless a reply waits on you. The list groups a request read whole at its head (every
   file marked on All) under Reviewed, nothing new while no reply waits on you, and one read at an earlier head as
   reviewed — Updated since your review when it is your turn (`Requests::reviews`, read again by `sync_reviews`, the
   tab's each frame, only when the marks' generation or the open list's heads moved, #251).
+- **Moving and reading, as the owner asked on 2026-12-29.** N and P glide (`crates/review/src/glide.rs`: a list knows only
+  the heights of rows it has drawn, so each frame goes a share of what is left; a hand on the wheel stops it). `Show
+  more` (`artoo_ui_kit::long`) is for the panels at the right alone, whose comments do not fold, and cuts under a whole
+  line (`long::lines_of`). A page's facts beside it have a scroll of their own (`side_column` in
+  `crates/requests/src/page.rs`). The viewer moves its picture itself (`State::pan`, `over_all`): both ways, by two
+  fingers or a drag, nothing under it scrolled. What moves with ⌘B alone in the menu is `turning`, never `moving`: a
+  peek's rows are drawn anew and would come from the open menu's room.
 - **An element id in a list is a thing's own key** (`changes_view::dir_row_id`), never a number made of its length or
   depth: two rows with one id share a press, and a click on one is taken for nothing.
 - **A hover style never changes the layout** (`hidden`/`flex`, a size): paint reads the pointer live, prepaint a hover

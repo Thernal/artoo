@@ -230,6 +230,22 @@ impl artoo_review_api::Review for Handle {
             })
     }
 
+    fn any_viewed(
+        &self,
+        of: &artoo_review_api::ReviewOf,
+        head: Option<git2::Oid>,
+        cx: &App,
+    ) -> bool {
+        self.read(cx, |rv, _| rv.any_viewed(of, head))
+    }
+
+    fn unview(&self, of: &artoo_review_api::ReviewOf, head: Option<git2::Oid>, cx: &mut App) {
+        self.with(cx, |rv, cx| {
+            rv.unview(of, head);
+            cx.notify();
+        })
+    }
+
     fn marks_generation(&self, cx: &App) -> u64 {
         self.read(cx, |rv, _| rv.reviewed.borrow().generation)
     }
@@ -576,7 +592,7 @@ impl artoo_review_api::Review for Handle {
     }
 
     fn step_change(&self, forward: bool, cx: &mut App) -> bool {
-        self.with(cx, |rv, _| rv.step_change(forward))
+        self.with(cx, |rv, cx| rv.step_change(forward, cx))
     }
 
     fn goline_open(&self, cx: &App) -> bool {
@@ -854,7 +870,7 @@ impl artoo_review_api::Review for Handle {
     }
 
     fn step_page(&self, forward: bool, cx: &mut App) -> Option<bool> {
-        self.with(cx, |rv, _| rv.step_page(forward))
+        self.with(cx, |rv, cx| rv.step_page(forward, cx))
     }
 
     fn scroll_page(&self, down: bool, cx: &mut App) -> bool {
