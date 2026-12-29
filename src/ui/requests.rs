@@ -1011,7 +1011,42 @@ impl Workspace {
             Act::new(move |this, _, cx| this.discard_draft(id, cx)),
         )
         .danger();
-        self.open_menu(at, vec![vec![send], vec![delete]], cx);
+        let place = (self.request_drafts(cx).iter().position(|d| d.id == id))
+            .and_then(|ix| self.requests_api()?.draft_place(ix, cx));
+        let old = place.as_ref().is_some_and(|(_, new, _)| new.is_none());
+        let place = place.and_then(|(path, new, old)| Some((path, new.or(old)?)));
+        let place = self.place_entries(place, old);
+        self.open_menu(at, vec![place, vec![send], vec![delete]], cx);
+    }
+
+    /// From a comment to what it is on (the owner, 2026-12-29): `place`'s line in the diff, on its removed side
+    /// (`old`) or not, and the file itself in Code.
+    fn place_entries(&self, place: Option<(String, u32)>, old: bool) -> Vec<super::menu::Entry> {
+        use super::menu::{Act, Entry};
+        let Some((path, line)) = place else {
+            return Vec::new();
+        };
+        let glyph = |name| Lead::Icon(name, theme::muted());
+        let name = path.rsplit('/').next().unwrap_or(&path).to_owned();
+        let file = path.clone();
+        let mut out = vec![
+            Entry::new(
+                format!("Open {name}:{line} in the diff"),
+                Act::new(move |this, _, cx| this.jump_to_line(&path, line, old, cx)),
+            )
+            .lead(glyph("code")),
+        ];
+        // A line removed is in no file to read.
+        if !old {
+            out.push(
+                Entry::new(
+                    "Open the file in Code",
+                    Act::new(move |this, _, cx| this.open_cited(file.clone(), line, cx)),
+                )
+                .lead(glyph("file")),
+            );
+        }
+        out
     }
 
     /// A note's right click, in the diff or the Discussions window: Reply and Quote reply; its link and words copied,
@@ -1087,6 +1122,8 @@ impl Workspace {
                 Entry::new(format!("Open in {host}"), Act::open_url(link)).lead(glyph("external")),
             );
         }
+        let place = (t.path.clone()).zip(t.new_line.or(t.old_line));
+        let place = self.place_entries(place, t.new_line.is_none());
         let mut change = Vec::new();
         if can_act && own {
             change.push(
@@ -1121,7 +1158,7 @@ impl Workspace {
                 .danger(),
             );
         }
-        let groups = [talk, copy, change]
+        let groups = [talk, place, copy, change]
             .into_iter()
             .filter(|g| !g.is_empty())
             .collect();

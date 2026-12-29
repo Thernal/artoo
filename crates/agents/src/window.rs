@@ -19,6 +19,7 @@ use artoo_ui_kit::discussion::{self, Kind as Button};
 use artoo_ui_kit::format::{self, plural};
 use artoo_ui_kit::hover::{self, CutInTip, Hover};
 use artoo_ui_kit::input::{self, Area};
+use artoo_ui_kit::menu::OwnMenu;
 use artoo_ui_kit::{ROW_RADIUS, icons, px, theme};
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, FontWeight, KeyDownEvent, MouseButton, Render,
@@ -1293,16 +1294,35 @@ impl AgentsWindow {
                     .ok();
                 }
             });
-        let (session, agent) = (s.chat.session.clone(), s.chat.agent.clone());
-        let (host, frame) = (self.host(), self.frame.clone());
+        let menu = self.chat_menu(s, this.clone());
         let more = artoo_ui_kit::components::icon_button(
             "agents-chat-more",
             "ellipsis",
             artoo_ui_kit::components::Size::Row,
         )
         .tip("More: Rename, Archive, Delete…")
-        .on_click(move |e: &ClickEvent, _, cx| {
-            let at = e.position();
+        .on_click(move |e: &ClickEvent, _, cx| menu(e.position(), cx));
+        div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .child(pick)
+            .child(div().flex_1())
+            .child(more)
+            .into_any_element()
+    }
+
+    /// The chat's menu, its `⋯`'s and a right click's on it.
+    fn chat_menu(
+        &self,
+        s: &Session,
+        this: gpui::WeakEntity<Self>,
+    ) -> impl Fn(gpui::Point<gpui::Pixels>, &mut App) + use<> {
+        let (session, agent) = (s.chat.session.clone(), s.chat.agent.clone());
+        let (host, frame) = (self.host(), self.frame.clone());
+        move |at, cx| {
             let w = this.clone();
             let (rename, archive, delete) = (session.clone(), session.clone(), session.clone());
             let (agent, host, frame) = (agent.clone(), host.clone(), frame.clone());
@@ -1341,17 +1361,7 @@ impl AgentsWindow {
                 ],
                 cx,
             );
-        });
-        div()
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .items_center()
-            .gap(px(4.))
-            .child(pick)
-            .child(div().flex_1())
-            .child(more)
-            .into_any_element()
+        }
     }
 
     /// A session: its head, then its discussions (`threads`) — what needs you first —, and while there are drafts the
@@ -1478,11 +1488,13 @@ impl AgentsWindow {
                     all,
                 ))
         });
+        let menu = self.chat_menu(s, cx.entity().downgrade());
         div()
             .flex_1()
             .min_h_0()
             .flex()
             .flex_col()
+            .own_menu(move |at, _, cx| menu(at, cx))
             .child(body)
             .children(foot)
             .into_any_element()

@@ -569,6 +569,21 @@ fn scope_key(root: &str, header: &Header) -> Option<String> {
     Some(format!("{root}|{key}"))
 }
 
+/// Beside a file's box: an agent answered on it since it was viewed.
+pub fn answered_chip() -> gpui::Div {
+    use artoo_ui_kit::{icons, px, theme};
+    use gpui::{ParentElement, Styled, div};
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(px(4.))
+        .text_size(px(12.))
+        .text_color(theme::agent())
+        .child(icons::icon("bot").size(px(13.)).text_color(theme::agent()))
+        .child("Answered")
+}
+
 /// A card's `☐ Viewed` (a branch's, #209) or `☐ Reviewed` box, `ticked` or not; `cap` shows its key, `V`.
 pub fn viewed_box(
     id: impl Into<gpui::ElementId>,
@@ -622,6 +637,14 @@ impl Review {
         let key = self.mark_key(ix)?;
         let same =
             |was: u64| self.fps.get(ix) == Some(&was) || self.legacy_fps.get(ix) == Some(&was);
+        // An agent wrote on it after it was marked. A mark kept with no time says nothing of it.
+        let answered = (self.diff.as_ref())
+            .and_then(|d| self.answered.get(d.files.get(ix)?.path()))
+            .zip(self.marked_when(ix))
+            .is_some_and(|(said, (marked, _))| marked > 0 && *said > marked);
+        if answered {
+            return Some(State::Answered);
+        }
         Some(match self.reviewed.borrow().get(scope, &key) {
             Some(was) if same(was) => State::Done,
             // Read in another reading of the same change (#182).
@@ -1164,8 +1187,14 @@ impl Review {
     /// generated file folded opens too, as its "Show it anyway" (#144, #167).
     pub fn next_unreviewed(&mut self) -> Option<usize> {
         let order = self.file_order_all();
+        // One an agent answered on first: what you asked about is ready.
         let ix = next_open(&order, self.file, |ix| {
-            self.review_state(ix) == Some(State::Done)
+            self.review_state(ix) != Some(State::Answered)
+        })
+        .or_else(|| {
+            next_open(&order, self.file, |ix| {
+                self.review_state(ix) == Some(State::Done)
+            })
         })?;
         self.open_folders_of(ix);
         if let Some(path) = self
@@ -1287,6 +1316,24 @@ mod tests {
         assert!(rv.set_reviewed(0, false));
         assert_eq!(rv.review_state(0), Some(State::Open));
         assert_eq!(rv.review_state(1), Some(State::Done));
+    }
+
+    #[test]
+    fn a_viewed_file_an_agent_answered_on_is_the_next_to_look_at() {
+        let files = ["a.rs", "b.rs", "c.rs"].map(|p| changed(p, &["fn a() {}"], 1, "1", "2"));
+        let mut rv = reviewing("/answered", request(7, 2), files.to_vec(), None);
+        assert!(rv.set_reviewed(0, true));
+        assert!(rv.set_reviewed(2, true));
+        let now = rv.marked_when(2).unwrap().0;
+        // Said before it was viewed: known already. On one never viewed: open as it was.
+        rv.answered = [("a.rs", now - 5), ("b.rs", now + 5), ("c.rs", now + 5)]
+            .map(|(p, at)| (p.to_owned(), at))
+            .into();
+        assert_eq!(rv.review_state(0), Some(State::Done));
+        assert_eq!(rv.review_state(1), Some(State::Open));
+        assert_eq!(rv.review_state(2), Some(State::Answered));
+        // Before the open one between them.
+        assert_eq!(rv.next_unreviewed(), Some(2));
     }
 
     #[test]

@@ -428,6 +428,7 @@ impl Review {
                 .child(match state {
                     State::Done => "✓ Viewed".to_owned(),
                     State::Stale => self.stale_chip(ix, host, cx),
+                    State::Answered => "Answered".to_owned(),
                     State::Open => "Mark viewed".to_owned(),
                 })
                 .child(keys::caps(

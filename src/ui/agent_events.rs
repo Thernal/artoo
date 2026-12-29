@@ -296,6 +296,10 @@ impl Workspace {
             let comments = super::plural(count, "comment");
             self.call_reviewer(item, format!("{agent} left {comments} on it"));
         }
+        // On the changes before you: the comments came in there, no toast.
+        if self.is_shown_route(&page.route(), cx) {
+            return cx.notify();
+        }
         let act = ShowComments {
             page,
             unstaged,
@@ -560,6 +564,11 @@ impl Workspace {
         if !self.is_shown(&item) {
             self.agent_calls.insert(item, what);
         }
+    }
+
+    /// Whether page `route` is the diff on screen, the app in front.
+    fn is_shown_route(&self, route: &Route, cx: &App) -> bool {
+        cx.active_window().is_some() && self.diff_on_screen(cx) && self.nav_page() == Some(route)
     }
 
     /// The branch a drafted request is for: here, else as origin has it.

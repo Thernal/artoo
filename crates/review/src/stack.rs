@@ -353,6 +353,9 @@ impl Review {
                             .items_center()
                             .gap_2()
                             .children(chip)
+                            .children(
+                                (state == State::Answered).then(crate::reviewed::answered_chip),
+                            )
                             .child(
                                 crate::reviewed::viewed_box(
                                     id("file-header-mark"),

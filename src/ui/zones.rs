@@ -255,7 +255,12 @@ impl Workspace {
             }
             return true;
         }
-        if self.zone == Zone::Files && self.diff_data(cx).is_some() {
+        // In the diff too, with no text of it selected: the files first, ⌘A again its text (the owner, 2026-12-29).
+        let in_diff = self.zone == Zone::Diff
+            && self.files_zone(cx)
+            && self.rv().file_picks(cx).is_empty()
+            && !self.rv().sel(cx).is_some_and(|s| !s.is_empty());
+        if (self.zone == Zone::Files || in_diff) && self.shown_diff(cx).is_some() {
             self.files_pick_all(cx);
             return true;
         }

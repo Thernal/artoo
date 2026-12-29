@@ -11,6 +11,7 @@ use crate::notices::{Notice, Notices};
 use crate::requests::Requests;
 use artoo_agents_api::tab::Agents;
 use artoo_shell_api::{Frame, Pages, Screen};
+use artoo_ui_kit::menu::OwnMenu;
 use artoo_ui_kit::room::Heights;
 use artoo_ui_kit::room::Widths;
 use artoo_ui_kit::{island, motion, px, theme};
@@ -576,10 +577,16 @@ impl InboxPage {
             // the list, kept for every list page (the developer, 2026-10-23); a double click sets it back.
             .children(handle)
             .children((!narrow).then(|| {
+                let own = on.clone();
                 island()
                     .relative()
                     .flex_1()
                     .min_w_0()
+                    // The menu of what is open; `More`'s place is a button's, 18 over where its menu hangs.
+                    .own_menu(move |at, _, cx| {
+                        let at = gpui::point(at.x, at.y - px(18.));
+                        own(artoo_requests_api::InboxEvent::More(at), cx)
+                    })
                     .child(self.widths.measure("inbox-pane"))
                     .children(head)
                     .child(

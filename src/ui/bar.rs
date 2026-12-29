@@ -94,6 +94,7 @@ impl Workspace {
             tab: cx.weak_entity(),
             space,
             links,
+            more: self.page_more.clone(),
         });
         // Pin to every project, or Unpin, in ⋯ (Design round 49).
         // Not while a request is written: there is no page to pin yet, and Design's bar has no ⋯ there.
@@ -1161,6 +1162,8 @@ struct BarGlue {
     space: Space,
     /// Where each crumb goes.
     links: Vec<Option<Route>>,
+    /// What the page's `⋯` holds (`Workspace::page_more`).
+    more: super::PageMore,
 }
 
 impl BarGlue {
@@ -1202,6 +1205,10 @@ impl bar::BarHost for BarGlue {
                 .update(cx, |this, cx| this.request_context(iid, at, cx))
                 .ok();
         }
+    }
+
+    fn holds(&self, groups: &[Vec<MenuItem>]) {
+        self.more.replace(groups.to_vec());
     }
 
     fn menu(&self, at: Point<Pixels>, groups: Vec<Vec<MenuItem>>, _: &mut Window, cx: &mut App) {

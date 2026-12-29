@@ -331,11 +331,13 @@ fn page_bar(bar: PageBar, host: Rc<dyn BarHost>) -> AnyElement {
     }
     items.sort_by_key(|(at, _)| *at);
     let items: Vec<_> = items.into_iter().map(|(_, item)| item).collect();
-    let more_button = (!items.is_empty() || bar.more_shown).then(|| {
-        let groups: Vec<_> = [items, bar.more]
-            .into_iter()
-            .filter(|g| !g.is_empty())
-            .collect();
+    let shows_more = !items.is_empty() || bar.more_shown;
+    let groups: Vec<_> = [items, bar.more]
+        .into_iter()
+        .filter(|g| !g.is_empty())
+        .collect();
+    more.holds(&groups);
+    let more_button = shows_more.then(|| {
         // Where it stands, so its menu hangs under it, its right edge on the button's (The Design's 199).
         let placed: Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>> = Rc::default();
         let place = placed.clone();

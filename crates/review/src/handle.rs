@@ -691,6 +691,19 @@ impl artoo_review_api::Review for Handle {
         self.read(cx, |rv, _| rv.file_order())
     }
 
+    fn file_order_all(&self, cx: &App) -> Vec<usize> {
+        self.read(cx, |rv, _| rv.file_order_all())
+    }
+
+    fn set_answered(&self, answered: std::collections::HashMap<String, i64>, cx: &mut App) {
+        if self.read(cx, |rv, _| rv.answered != answered) {
+            self.with(cx, |rv, cx| {
+                rv.answered = answered;
+                cx.notify();
+            })
+        }
+    }
+
     fn file_picks(&self, cx: &App) -> artoo_ui_kit::picks::Picks<usize> {
         self.read(cx, |rv, _| rv.file_picks.clone())
     }

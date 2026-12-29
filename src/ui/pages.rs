@@ -5,6 +5,7 @@
 
 use super::Workspace;
 use artoo_shell_api::Slot;
+use artoo_ui_kit::menu::OwnMenu;
 use artoo_ui_kit::{island_frame, island_ring, pane_rule};
 use gpui::{AnyElement, Context, div, prelude::*};
 
@@ -89,12 +90,20 @@ impl Workspace {
         } else {
             (bar, menus)
         };
+        let (more, tab) = (self.page_more.clone(), self.frame.clone());
         island_frame()
             .border_0()
             .relative()
             .flex_1()
             .min_w_0()
             .min_h_0()
+            // Where nothing has a menu of its own, the page's.
+            .own_menu(move |at, _, cx| {
+                let groups = more.borrow().clone();
+                if !groups.is_empty() {
+                    tab.menu(at, groups, cx);
+                }
+            })
             // Where the panel begins: the path in the window's header starts over it.
             .child({
                 let left = self.page_left.clone();

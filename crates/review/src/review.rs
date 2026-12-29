@@ -60,6 +60,8 @@ pub struct Review {
     /// Blame for a long hover on a line number (D19), and the tip shown.
     pub blames: crate::annotate::Blames,
     pub blame_tip: Option<crate::annotate::BlameTip>,
+    /// When an agent last wrote on each file, by its path.
+    pub answered: std::collections::HashMap<String, i64>,
     /// The line under the pointer as the diff was last drawn: its file, its side (old), its number.
     pub under: Rc<std::cell::Cell<Option<(usize, bool, u32)>>>,
     /// A file the diff does not change, shown in its place (D18), and its read.
@@ -250,6 +252,7 @@ impl Review {
             annot_task: None,
             blames: Default::default(),
             blame_tip: None,
+            answered: Default::default(),
             under: Rc::default(),
             file_view: None,
             file_reading: None,

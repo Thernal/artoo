@@ -18,6 +18,7 @@ use artoo_ui_kit::controls::{empty_state, outline_button, primary_button};
 use artoo_ui_kit::format::{self, plural};
 use artoo_ui_kit::hover::{self, Hover, RowTip};
 use artoo_ui_kit::marked::{self, Marked};
+use artoo_ui_kit::menu::OwnMenu;
 use artoo_ui_kit::room::Widths;
 use artoo_ui_kit::{ISLAND_RADIUS, discussion, icons, motion, px, theme, words};
 use gpui::{AnyElement, ClickEvent, Context, Div, FontWeight, SharedString, Task, div, prelude::*};
@@ -1825,7 +1826,8 @@ fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
         primary_button("request-open", "Open", "\u{21b5}")
             .on_click(move |_: &ClickEvent, _, cx| acts(Act::OpenRequest { iid, note: None }, cx))
     };
-    div()
+    let own = acts.clone();
+    let shown = div()
         .flex()
         .flex_col()
         .gap(px(14.))
@@ -1869,7 +1871,11 @@ fn preview(m: &Mr, rq: &Requests, look: &ListLook, acts: &Acts) -> AnyElement {
                 .border_t_1()
                 .border_color(theme::island_border())
                 .children(facts_rows)
-        }))
+        }));
+    div()
+        .min_h_full()
+        .own_menu(move |at, _, cx| own(Act::RequestContext { iid, at }, cx))
+        .child(shown)
         .into_any_element()
 }
 

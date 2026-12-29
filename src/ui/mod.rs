@@ -1757,6 +1757,9 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
     .detach();
 }
 
+/// What a page's `⋯` holds.
+type PageMore = Rc<std::cell::RefCell<Vec<Vec<artoo_shell_api::MenuItem>>>>;
+
 pub struct Workspace {
     focus: FocusHandle,
     layout: Layout,
@@ -1861,6 +1864,8 @@ pub struct Workspace {
     /// The note under the pointer on an agent's card: the surface, its comment, which of its notes.
     hover_agent: Option<(agent_comments::Shown, u64, usize)>,
     /// Where the reply on an agent's card, or an edit of it, is written: the comment's card may be on two at once.
+    /// What the page's `⋯` holds, as its bar was last drawn: a right click on the page opens it too.
+    page_more: PageMore,
     answer_in: agent_comments::Shown,
     /// The agent's comment whose reply ⇥ made a comment for everyone, and the line it is on (path, old, line).
     switched_from: Option<(u64, (String, bool, u32))>,
@@ -2144,6 +2149,7 @@ impl Workspace {
             inbox: false,
             hover_note: None,
             hover_agent: None,
+            page_more: PageMore::default(),
             answer_in: Default::default(),
             switched_from: None,
             comment_wanted: None,
@@ -4139,6 +4145,10 @@ impl artoo_review_api::Host for TabHost {
                     let done =
                         this.rv().review_state(ix, cx) == Some(artoo_review_api::ReviewState::Done);
                     this.set_reviewed(ix, !done, cx);
+                }
+                ChangesEvent::ToggleFolder(folder) => {
+                    let ixs = this.rv().files_under(&folder, cx);
+                    this.toggle_viewed(&ixs, cx);
                 }
                 ChangesEvent::FolderMenu { folder, at } => this.folder_context(folder, at, cx),
                 ChangesEvent::Still(path) => this.show_still(path, cx),

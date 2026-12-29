@@ -151,6 +151,30 @@ impl Workspace {
                 .lead(glyph("circle-slash")),
             );
         }
+        // Where it was written, and its file.
+        let mut open = vec![
+            Entry::new(
+                "Open where it was written",
+                Act::new(move |this, _, cx| {
+                    this.inbox = false;
+                    this.go_to_comment(id, cx)
+                }),
+            )
+            .lead(glyph("code")),
+        ];
+        if !c.old && c.on.is_none() && !c.path.is_empty() && !c.is_folder() {
+            let (path, line) = (c.path.clone(), c.line);
+            open.push(
+                Entry::new(
+                    "Open the file in Code",
+                    Act::new(move |this, _, cx| {
+                        this.inbox = false;
+                        this.open_cited(path.clone(), line, cx)
+                    }),
+                )
+                .lead(glyph("file")),
+            );
+        }
         let archived = c.archived;
         if c.state != crate::comment::State::Draft {
             put.push(
@@ -179,7 +203,7 @@ impl Workspace {
             )
             .danger(),
         );
-        let groups = [first, copy, put]
+        let groups = [first, open, copy, put]
             .into_iter()
             .filter(|g| !g.is_empty())
             .collect();
@@ -247,6 +271,16 @@ impl Workspace {
             )
             .lead(glyph("message")),
         ];
+        let open = vec![
+            Entry::new(
+                "Open in the merge request",
+                Act::new(move |this, _, cx| {
+                    this.inbox = false;
+                    this.open_notice(ix, cx)
+                }),
+            )
+            .lead(glyph("code")),
+        ];
         let mut copy = Vec::new();
         if let Some(link) = &link {
             copy.push(
@@ -266,7 +300,7 @@ impl Workspace {
                 Entry::new(format!("Open in {host}"), Act::open_url(link)).lead(glyph("external")),
             );
         }
-        self.open_menu(at, vec![reply, copy], cx);
+        self.open_menu(at, vec![reply, open, copy], cx);
     }
 
     /// Row `key` (a notice's, an answer's) not read again; the next row selected, as a mail app does, so looking at
@@ -886,9 +920,15 @@ impl Workspace {
                     self.inbox_note_menu(ix, note, at, cx);
                 }
             }
-            InboxEvent::More(at) => {
+            InboxEvent::More(at) => match self.inbox_current(cx) {
+                Some(InboxRow::Notice(ix)) => self.notice_menu(ix, at, cx),
+                Some(InboxRow::Agent(id)) => self.agent_comment_menu(id, at, true, cx),
+                _ => {}
+            },
+            InboxEvent::OpenPlace => {
                 if let Some(InboxRow::Notice(ix)) = self.inbox_current(cx) {
-                    self.notice_menu(ix, at, cx);
+                    self.inbox = false;
+                    self.open_notice(ix, cx);
                 }
             }
         }

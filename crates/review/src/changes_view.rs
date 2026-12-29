@@ -690,7 +690,8 @@ impl Review {
                 collapsed,
             } => {
                 let (target, host) = (path.clone(), host.clone());
-                // Its files viewed or not, in its menu: no box on a folder (The Design's `.dirrow`).
+                // Its files viewed or not, in its menu and by its box (the owner, 2026-12-29).
+                let mark = self.folder_box(path, &host);
                 let menu = (self.review_scope.is_some() && !self.staging())
                     .then(|| (folder_of(path).to_owned(), host.clone()));
                 div()
@@ -708,6 +709,7 @@ impl Review {
                         .pl(px(TREE_IN + *depth as f32 * TREE_STEP))
                         // A row's ink, as The Design's `.crow`.
                         .text_color(theme::body())
+                        .children(mark)
                         // Open is how a folder stands; only a folded one says so.
                         .children(collapsed.then(|| {
                             icons::icon("chevron-right")
@@ -974,12 +976,15 @@ impl Review {
                 .unwrap_or_default();
             format!("{version} {}", format::ago(time))
         });
+        if state == State::Answered {
+            return "The agent answered here since you viewed it  V".into();
+        }
         if self.viewing() {
             return match (state, at) {
                 (State::Open, _) => "Viewed  V".into(),
                 (State::Done, Some(at)) => format!("Viewed{at} — click to untick  ⇧V"),
                 (State::Done, None) => "Viewed — click to untick  ⇧V".into(),
-                (State::Stale, _) => "Changed since you ticked it  V".into(),
+                (State::Stale | State::Answered, _) => "Changed since you ticked it  V".into(),
             };
         }
         match (state, at) {
@@ -987,7 +992,7 @@ impl Review {
             (State::Done, Some(at)) => format!("Viewed{at} — click to unmark  ⇧V"),
             (State::Done, None) => "Viewed — click to unmark  ⇧V".into(),
             (State::Stale, Some(at)) => format!("Changed since you viewed it{at}  V"),
-            (State::Stale, None) => "Changed since you marked it  V".into(),
+            (State::Stale | State::Answered, _) => "Changed since you marked it  V".into(),
         }
     }
 
@@ -998,6 +1003,63 @@ impl Review {
             true => self.stage_box(ix, host),
             false => (self.review_box(ix, host, cx)).map(IntoElement::into_any_element),
         }
+    }
+
+    /// A folder's box: ticked when every file under it is, a line in it when some are; staging in the working tree.
+    fn folder_box(&self, path: &str, host: &Rc<dyn Host>) -> Option<AnyElement> {
+        let folder = folder_of(path).to_owned();
+        let files = self.files_under(&folder);
+        let staging = self.staging();
+        if files.is_empty() || !staging && self.review_scope.is_none() {
+            return None;
+        }
+        let ticked = |ix: &&usize| match staging {
+            true => self.staged(**ix),
+            false => self.review_state(**ix) == Some(State::Done),
+        };
+        let done = files.iter().filter(ticked).count();
+        let all = done == files.len();
+        let said = match (staging, all) {
+            (true, true) => "Unstage the folder",
+            (true, false) => "Stage the folder",
+            (false, true) => "Viewed \u{2014} click to untick the folder",
+            (false, false) => "Mark the folder viewed",
+        };
+        let paths: Vec<String> = (self.diff.iter())
+            .flat_map(|d| files.iter().filter_map(|&ix| d.files.get(ix)))
+            .map(|f| f.path().to_owned())
+            .collect();
+        let host = host.clone();
+        Some(
+            div()
+                .id(gpui::ElementId::Name(format!("dir-box-{path}").into()))
+                .flex_none()
+                .size(px(16.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .child(match done > 0 && !all {
+                    true => artoo_ui_kit::components::checkbox(false)
+                        .child(div().w(px(8.)).h(px(2.)).rounded_full().bg(theme::accent())),
+                    false => artoo_ui_kit::components::checkbox(all),
+                })
+                .tooltip_show_delay(LONG)
+                .tooltip(move |_, cx| cx.new(|_| TipOwned(said.into())).into())
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(move |_: &ClickEvent, _, cx| {
+                    cx.stop_propagation();
+                    let event = match staging {
+                        true => ChangesEvent::Stage {
+                            paths: paths.clone(),
+                            on: !all,
+                        },
+                        false => ChangesEvent::ToggleFolder(folder.clone()),
+                    };
+                    host.changes(event, cx)
+                })
+                .into_any_element(),
+        )
     }
 
     fn review_box(
@@ -1017,6 +1079,7 @@ impl Review {
             // Viewed: unticked, `↻` beside its name (#209).
             State::Stale if viewing => (empty, None, ""),
             State::Stale => (theme::warning(), None, "↻"),
+            State::Answered => (theme::agent(), None, "↻"),
         };
         let host = host.clone();
         Some(
@@ -1035,6 +1098,8 @@ impl Review {
                 .font_weight(FontWeight::BOLD)
                 .text_color(if state == State::Done {
                     theme::on_accent()
+                } else if state == State::Answered {
+                    theme::agent()
                 } else {
                     theme::warning()
                 })

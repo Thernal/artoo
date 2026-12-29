@@ -65,6 +65,44 @@ pub struct Value {
     pub tone: Option<Rgba>,
 }
 
+thread_local! {
+    /// How many menus were opened, and how many had been as the mouse was last pressed.
+    static OPENED: std::cell::Cell<(u64, u64)> = const { std::cell::Cell::new((0, 0)) };
+}
+
+/// The mouse is pressed, before anything hears it: a window's root says so.
+pub fn pressed() {
+    OPENED.with(|o| o.set((o.get().0, o.get().0)));
+}
+
+fn opened() {
+    OPENED.with(|o| o.set((o.get().0 + 1, o.get().1)));
+}
+
+/// A right click anywhere on it that nothing in it answered with a menu opens its own, the one its `⋯` opens (the
+/// owner, 2026-12-29).
+pub trait OwnMenu: gpui::InteractiveElement + Sized {
+    fn own_menu(self, show: impl Fn(Point<Pixels>, &mut Window, &mut App) + 'static) -> Self {
+        let show = std::rc::Rc::new(show);
+        self.on_mouse_down(
+            MouseButton::Right,
+            move |e: &gpui::MouseDownEvent, window, cx| {
+                let (at, show) = (e.position, show.clone());
+                // After the menus asked by what is in it, which open once their tab is read.
+                window.defer(cx, move |window, cx| {
+                    let (now, then) = OPENED.with(std::cell::Cell::get);
+                    if now == then {
+                        show(at, window, cx);
+                        opened();
+                    }
+                });
+            },
+        )
+    }
+}
+
+impl<E: gpui::InteractiveElement> OwnMenu for E {}
+
 /// What an entry wears before its label (#200, the `To:` list).
 #[derive(Clone)]
 pub enum Lead {
@@ -455,6 +493,7 @@ impl<A: Clone + 'static> Menu<A> {
             .map(|(t, g)| (t.map(SharedString::from), g))
             .unzip();
         if !groups.is_empty() {
+            opened();
             self.open = Some(Panel {
                 at,
                 groups,

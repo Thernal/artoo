@@ -49,7 +49,7 @@ impl Review {
     }
 
     /// File `ix` is in the Staged group.
-    fn staged(&self, ix: usize) -> bool {
+    pub(crate) fn staged(&self, ix: usize) -> bool {
         let unstaged = self.diff.as_ref().and_then(|d| d.tags.unstaged);
         Group::of(unstaged, ix) == Some(Group::Staged)
     }

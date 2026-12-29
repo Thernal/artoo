@@ -375,6 +375,7 @@ impl Render for Workspace {
         let code_file = self.nav.space == super::spaces::CODE
             && matches!(self.shown_page(), Some(super::nav::Page::File(_)));
         self.rv().set_code_shown(code_file, cx);
+        self.sync_answered(cx);
         // The requests read whole since, grouped under Reviewed (#251).
         if let Some(requests) = self.requests_api() {
             requests.sync_reviews(cx);
@@ -383,6 +384,7 @@ impl Render for Workspace {
         let host = self.host();
         // The two headers (Design round 66, A1): where you are goes to the window's, the page keeps its tabs and
         // actions; Settings' path is Settings and its section (A4).
+        self.page_more.borrow_mut().clear();
         let (path, page_bar) = match self.root {
             _ if self.settings_open => (Some(self.settings_path(cx)), None),
             // A foot's page from the welcome: its bar as the tab's.
@@ -862,6 +864,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::copy_link_action))
             .on_action(cx.listener(Self::open_toast_action))
             .on_action(cx.listener(Self::undo_toast_action))
+            .capture_any_mouse_down(|_, _, _| artoo_ui_kit::menu::pressed())
             .on_modifiers_changed(cx.listener(Self::modifiers_changed))
             .on_action(cx.listener(Self::pin_tab_action))
             .on_action(cx.listener(Self::palette_up))

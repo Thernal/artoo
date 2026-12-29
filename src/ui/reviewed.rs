@@ -54,10 +54,41 @@ impl Workspace {
     /// ⌥⇧V and the buttons: every file the list shows marked, or (when all are) unmarked.
     pub(super) fn toggle_all_reviewed(&mut self, cx: &mut Context<Self>) {
         let shown = self.rv().file_order(cx);
-        let done = shown
-            .iter()
-            .all(|&ix| self.rv().review_state(ix, cx) == Some(State::Done));
-        self.set_reviewed_many(&shown, !done, cx);
+        self.toggle_viewed(&shown, cx);
+    }
+
+    /// Files `ixs` marked, or (when all are) unmarked.
+    pub(super) fn toggle_viewed(&mut self, ixs: &[usize], cx: &mut Context<Self>) {
+        let done = (ixs.iter()).all(|&ix| self.rv().review_state(ix, cx) == Some(State::Done));
+        self.set_reviewed_many(ixs, !done, cx);
+    }
+
+    /// When an agent last wrote on each file of the diff on screen, told to the review: one you viewed before that is
+    /// to be looked at again (the owner, 2026-12-29).
+    pub(super) fn sync_answered(&mut self, cx: &mut Context<Self>) {
+        let mut said = std::collections::HashMap::<String, i64>::new();
+        if self.rv().review_scope(cx).is_some() {
+            let here = self.diff_section(cx);
+            for c in self.comments(cx) {
+                let settled = c.archived || c.state == crate::comment::State::Resolved;
+                let Some(at) = c.replies.last().map(|r| r.at) else {
+                    continue;
+                };
+                if !settled && !c.path.is_empty() && c.drawn_in(&here) {
+                    let last = said.entry(c.path.clone()).or_default();
+                    *last = at.max(*last);
+                }
+            }
+        }
+        self.rv().set_answered(said, cx);
+    }
+
+    /// Whether comment `c` is before the reviewer: on a file of the diff on screen, the app in front.
+    pub(super) fn is_before_you(&self, c: &crate::comment::Comment, cx: &App) -> bool {
+        cx.active_window().is_some()
+            && self.diff_on_screen(cx)
+            && c.drawn_in(&self.diff_section(cx))
+            && (self.shown_diff(cx)).is_some_and(|d| d.files.iter().any(|f| f.path() == c.path))
     }
 
     /// Whether the diff loaded is on screen (#252): a request's or a branch's Changes, a commit's Changes, a page
@@ -116,7 +147,7 @@ impl Workspace {
 
     /// ⌘A in Changes: every file it lists picked.
     pub(super) fn files_pick_all(&mut self, cx: &mut Context<Self>) {
-        let order = self.rv().file_order(cx);
+        let order = self.rv().file_order_all(cx);
         let mut picks = self.rv().file_picks(cx);
         picks.all(&order);
         self.rv().set_file_picks(picks, cx);
@@ -150,11 +181,7 @@ impl Workspace {
         }
         let picked = self.take_file_picks(cx);
         if !picked.is_empty() {
-            let all =
-                (picked.iter()).all(|&ix| self.rv().review_state(ix, cx) == Some(State::Done));
-            for ix in picked {
-                self.set_reviewed(ix, !all, cx);
-            }
+            self.toggle_viewed(&picked, cx);
             return cx.notify();
         }
         let ix = self.diff_file(cx);
@@ -173,8 +200,10 @@ impl Workspace {
         if picked.is_empty() {
             self.set_reviewed(self.diff_file(cx), true, cx);
         }
-        for ix in picked {
-            self.set_reviewed(ix, true, cx);
+        if !picked.is_empty() {
+            // Several at once stay where they are; all viewed already, they are not any more.
+            self.toggle_viewed(&picked, cx);
+            return cx.notify();
         }
         self.next_unreviewed(cx);
     }

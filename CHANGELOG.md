@@ -11,6 +11,15 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **E goes through the whole Inbox.** After the last of GitLab's rows the selection goes on to the agents' by itself.
 - **Esc closes an edit begun by a stray click.** With nothing changed the editor goes; a description you did change is kept
   for when you edit it again.
+- **A folder has its Viewed box.** One click marks or unmarks every file under it, a line in the box says some are; in the
+  working tree it stages them.
+- **⌘A picks every file of Changes**, from the diff too when no text is selected, and V marks them all or, when all are
+  viewed, none; ⌘A again selects the text.
+- **A file an agent answered on asks to be looked at again.** Its box turns to the agent's colour, V goes there first, and
+  no notification comes while that file's changes are on screen.
+- **From a comment to its code.** Its menu opens the line in the diff or the file in Code, in merge requests, branches and
+  the Inbox; in the Inbox the file's name does too.
+- **A right click anywhere on a page opens its ⋯ menu** where nothing under the pointer has a menu of its own.
 - **A comment in the code folds from where it is.** Shown by a click or by the key, each has its chevron beside it.
 - **Long comments show three lines and Show more.** Six lines or fewer are always whole, and a folded discussion's line ends
   in an ellipsis where there is more.

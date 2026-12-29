@@ -138,6 +138,8 @@ pub trait BarHost {
     fn up_to(&self, n: usize, window: &mut Window, cx: &mut App);
     /// Crumb `n`'s right click, at `at`: a request's menu; any other crumb has none.
     fn crumb_menu(&self, n: usize, at: Point<Pixels>, window: &mut Window, cx: &mut App);
+    /// What `⋯` holds as the bar is drawn, for a right click on the page itself.
+    fn holds(&self, _groups: &[Vec<MenuItem>]) {}
     /// `⋯` clicked: what folded into it, then `more`, a rule between, at `at`.
     fn menu(
         &self,

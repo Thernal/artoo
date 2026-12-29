@@ -460,6 +460,10 @@ pub trait Review {
     fn file_order(&self, cx: &App) -> Vec<usize>;
     /// The files picked in Changes with shift, ⌘ or ⌘A (`artoo_ui_kit::picks`): lit, v and ⇧V mark them all; none
     /// while one file is only open. A new diff lets them go.
+    /// Every file the filter leaves, those in folded folders too, in the tree's order.
+    fn file_order_all(&self, cx: &App) -> Vec<usize>;
+    /// When an agent last wrote on each file here, by its path: one marked before is `ReviewState::Answered`.
+    fn set_answered(&self, answered: std::collections::HashMap<String, i64>, cx: &mut App);
     fn file_picks(&self, cx: &App) -> artoo_ui_kit::picks::Picks<usize>;
     fn set_file_picks(&self, picks: artoo_ui_kit::picks::Picks<usize>, cx: &mut App);
 
@@ -765,6 +769,8 @@ pub enum FileEvent {
 pub enum ChangesEvent {
     /// File `ix`'s box: marked reviewed, or unmarked when it is.
     ToggleReviewed(usize),
+    /// Folder `0`'s box: every file under it viewed, or none when all are.
+    ToggleFolder(String),
     /// A right click on folder `folder` at `at`: its files viewed, or no longer.
     FolderMenu {
         folder: String,
@@ -992,6 +998,8 @@ pub enum ReviewState {
     Done,
     /// Marked, but the file is not what it was when it was marked.
     Stale,
+    /// Marked, and an agent wrote on it since: to be looked at again (the owner, 2026-12-29).
+    Answered,
 }
 
 /// Whose comment sits on a line.

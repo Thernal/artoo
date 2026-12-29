@@ -250,6 +250,8 @@ pub enum InboxEvent {
     Snooze(gpui::Point<gpui::Pixels>),
     /// The ⋯ in the pane's head, at `0`: the row selected's menu (Design's "More: Unsubscribe, Mark unread").
     More(gpui::Point<gpui::Pixels>),
+    /// The file's name over a notice's discussion clicked: its line in the request's diff.
+    OpenPlace,
     /// Note `note` of the notice selected's discussion right-clicked: its menu (Reply, its link and words copied, it
     /// on the host).
     NoteMenu {

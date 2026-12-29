@@ -216,6 +216,10 @@ impl Workspace {
             if !addressed && c.replies.len() <= replies {
                 continue;
             }
+            // Its file turns to look at again before you: nothing more to say (the owner, 2026-12-29).
+            if self.is_before_you(c, cx) {
+                continue;
+            }
             let session = c.sent.as_ref().map_or("", |s| s.session.as_str());
             let agent = self
                 .agents

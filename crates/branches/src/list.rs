@@ -9,6 +9,7 @@ use artoo_ui_kit::controls::{danger_button, outline_button, primary_button, prog
 use artoo_ui_kit::format::{self, plural};
 use artoo_ui_kit::hover::{self, CutInTip, Hover, RowTip};
 use artoo_ui_kit::marked::{self, Marked};
+use artoo_ui_kit::menu::OwnMenu;
 use artoo_ui_kit::room::Room;
 use artoo_ui_kit::{components, discussion, icons, motion, px, theme, tokens, words};
 use gpui::{
@@ -370,7 +371,18 @@ pub fn preview(h: &History, look: &ListLook, acts: &Acts) -> AnyElement {
             tree_preview(h, look.changes, look.editor, acts).into_any_element()
         }
         Some(BranchRow::Branch(ix)) => {
-            branch_preview(h, ix, (look.beside)(ix).request, look.naming.as_ref(), acts)
+            let own = acts.clone();
+            div()
+                .min_h_full()
+                .own_menu(move |at, _, cx| own(Act::BranchMenu { ix, at }, cx))
+                .child(branch_preview(
+                    h,
+                    ix,
+                    (look.beside)(ix).request,
+                    look.naming.as_ref(),
+                    acts,
+                ))
+                .into_any_element()
         }
         Some(BranchRow::Draft(ix)) => draft_preview(h, ix, acts),
         None => div().into_any_element(),

@@ -1433,7 +1433,7 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
         mut writing,
         heights,
     } = look;
-    let what = what_happened(n, thread);
+    let what = what_happened(n, thread, on);
     let code = thread.and_then(|t| {
         let path = t.path.clone()?;
         let line = t.new_line.or(t.old_line)?;
@@ -1674,7 +1674,13 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
                                     None => name,
                                 },
                             ))
-                            .tip(path.clone())
+                            .cursor_pointer()
+                            .hover(|s| s.text_color(theme::text()))
+                            .tip(format!("{path} \u{b7} open it in the diff"))
+                            .on_click({
+                                let on = on.clone();
+                                move |_: &ClickEvent, _, cx| on(InboxEvent::OpenPlace, cx)
+                            })
                     });
                 // The reply on the card's last line, Resolve at its end (Design round 73 A2), which grows into the composer
                 // as in every discussion's card.
@@ -1876,7 +1882,8 @@ pub fn notice_head(n: &Notice, ix: usize, tight: bool, on: &OnInbox) -> AnyEleme
 
 /// What happened, in one line: who, what they did and where, and when — `Juniper Hale mentioned you in a discussion
 /// on LoginViewModel.kt:12 · 3h`.
-fn what_happened(n: &Notice, thread: Option<&Thread>) -> Div {
+fn what_happened(n: &Notice, thread: Option<&Thread>, on: &OnInbox) -> Div {
+    let on = on.clone();
     let place = thread.and_then(|t| {
         let path = t.path.clone()?;
         let line = t.new_line.or(t.old_line)?;
@@ -1893,7 +1900,10 @@ fn what_happened(n: &Notice, thread: Option<&Thread>) -> Div {
                 .text_color(theme::body())
                 .child(icons::file_icon(&path, 13.))
                 .child(format!("{name}:{line}"))
-                .tip(format!("{path}:{line}")),
+                .cursor_pointer()
+                .hover(|s| s.text_color(theme::text()))
+                .tip(format!("{path}:{line} \u{b7} open it in the diff"))
+                .on_click(move |_: &ClickEvent, _, cx| on(InboxEvent::OpenPlace, cx)),
         )
     });
     let named = !n.who.trim().is_empty()
