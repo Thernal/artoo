@@ -290,7 +290,16 @@ impl Workspace {
         }
     }
 
-    fn inbox_select(&mut self, row: InboxRow, cx: &mut Context<Self>) {
+    /// Row `row` is about to go: the selection on to the one below it, or above it when it is the last.
+    fn inbox_leave(&mut self, row: InboxRow, cx: &mut Context<Self>) {
+        let rows = self.inbox_rows(cx);
+        let next = row_beside(&rows, row);
+        if let Some(next) = next {
+            self.inbox_select(next, cx);
+        }
+    }
+
+    pub(super) fn inbox_select(&mut self, row: InboxRow, cx: &mut Context<Self>) {
         if Some(row) != self.inbox_current(cx) {
             self.drop_inbox_reply();
         }
@@ -325,7 +334,7 @@ impl Workspace {
     /// plugin lists it again and the Inbox's Done does, Undo in the toast (#263); done at its source too where its part
     /// says how. Another project's (All projects) is done in its own tab, and said here.
     fn done_part(&mut self, id: u64, cx: &mut Context<Self>) {
-        self.inbox_step(true, cx);
+        self.inbox_leave(InboxRow::Part(id), cx);
         if self.inbox_part(id, cx).is_none()
             && let Some((tab, key)) = self.elsewhere_row(id, cx)
         {
@@ -353,7 +362,7 @@ impl Workspace {
     /// comment archived — off the Inbox, its line and the Agents window; a "done" resolved first —, kept under the
     /// Inbox's Done, Undo in the toast. Its agent's next answer lists it again.
     fn done_agent_row(&mut self, id: u64, cx: &mut Context<Self>) {
-        self.inbox_step(true, cx);
+        self.inbox_leave(InboxRow::Agent(id), cx);
         let done = self.agent_done(id, cx);
         self.toast_done(done, cx);
     }
@@ -1029,6 +1038,15 @@ impl artoo_requests_api::InboxHost for InboxHost {
     }
 }
 
+/// The row the selection goes to as `row` leaves `rows`: the one below it, whatever its kind; the last one's, the one
+/// above.
+pub(super) fn row_beside(rows: &[InboxRow], row: InboxRow) -> Option<InboxRow> {
+    let at = rows.iter().position(|r| *r == row)?;
+    (rows.get(at + 1))
+        .or_else(|| rows.get(at.checked_sub(1)?))
+        .copied()
+}
+
 /// A time ahead, for a row that says when something comes back (Snooze, Design round 73 B1): `Today 15:04`,
 /// `Tomorrow 09:00`, the weekday within a week (`Mon 09:00`), then `Nov 28 09:00`.
 fn ahead(time: i64) -> String {
@@ -1054,6 +1072,18 @@ fn ahead_at(now: i64, time: i64) -> String {
 mod ahead_tests {
     use super::ahead_at;
     use artoo_ui_kit::format::local_offset;
+
+    #[test]
+    fn done_goes_on_from_the_last_notice_to_an_agents_answer() {
+        use super::InboxRow::{Agent, Notice, Part};
+        let rows = [Notice(1), Notice(0), Agent(7), Part(3)];
+        assert_eq!(super::row_beside(&rows, Notice(1)), Some(Notice(0)));
+        assert_eq!(super::row_beside(&rows, Notice(0)), Some(Agent(7)));
+        assert_eq!(super::row_beside(&rows, Agent(7)), Some(Part(3)));
+        assert_eq!(super::row_beside(&rows, Part(3)), Some(Agent(7)));
+        assert_eq!(super::row_beside(&rows[..1], Notice(1)), None);
+        assert_eq!(super::row_beside(&rows, Agent(8)), None);
+    }
 
     #[test]
     fn a_time_ahead_says_today_tomorrow_the_weekday_then_the_date() {

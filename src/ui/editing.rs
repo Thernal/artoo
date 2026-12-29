@@ -28,6 +28,13 @@ impl Workspace {
         now.can.then_some((iid, now))
     }
 
+    /// The description of request `iid` as its host has it, when it is the one open.
+    pub(super) fn description_now(&self, iid: u64, cx: &App) -> Option<String> {
+        self.editable(cx)
+            .filter(|(open, _)| *open == iid)
+            .map(|(_, now)| now.description)
+    }
+
     /// The host as a button names it.
     fn host_name(&self) -> &'static str {
         match self.on_github() {

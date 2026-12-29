@@ -1010,7 +1010,12 @@ impl Render for Workspace {
                     .flatten(),
             )
             .children(self.render_whole(cx))
-            .children(self.rv().render_blame_tip(cx))
+            .children(
+                // Never over another page: a line gone from under the pointer says no hover's end.
+                self.diff_on_screen(cx)
+                    .then(|| self.rv().render_blame_tip(cx))
+                    .flatten(),
+            )
             .children(self.render_open_ask(cx))
             .children(self.render_label_card(cx))
             .children(self.render_push_over(cx))

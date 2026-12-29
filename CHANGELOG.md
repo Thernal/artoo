@@ -6,6 +6,13 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **⌥↓ goes on, never back.** It passes a merge request you have read whole and opened since its last reply, and one merged
+  or closed while the list still shows it.
+- **E goes through the whole Inbox.** After the last of GitLab's rows the selection goes on to the agents' by itself.
+- **Esc closes an edit begun by a stray click.** With nothing changed the editor goes; a description you did change is kept
+  for when you edit it again.
+- A merged request's branch gone from the remote is no longer said as an error, and the tip over a line number no longer
+  stays behind after its line has gone.
 - **Signing in is one button.** Artoo offers the easiest way this computer has, with whose account it is; when it does not
   work it says why and offers the next. Every other way is under Other ways, a token you paste connects by itself, and the
   welcome and Settings → Accounts have the same.

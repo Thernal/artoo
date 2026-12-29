@@ -257,12 +257,16 @@ impl Requests {
     }
 
     pub fn find(&self, iid: u64) -> Option<&Mr> {
+        self.known().find(|m| m.iid == iid)
+    }
+
+    /// Every request read here, the open ones first.
+    pub(crate) fn known(&self) -> impl Iterator<Item = &Mr> {
         self.list
             .iter()
             .chain(self.past.scopes.iter().flat_map(|p| &p.list))
             .chain(self.closed.scopes.iter().flat_map(|p| &p.list))
             .chain(&self.left)
-            .find(|m| m.iid == iid)
     }
 
     /// The discussions on lines of file `path`.
@@ -1841,6 +1845,10 @@ impl artoo_requests_api::Requests for Handle {
             .upgrade()
             .map(|r| r.read(cx).shown(filter))
             .unwrap_or_default()
+    }
+
+    fn comes_from(&self, name: &str, cx: &App) -> bool {
+        (self.0.upgrade()).is_some_and(|rq| rq.read(cx).known().any(|m| m.source == name))
     }
 
     fn next_request(&self, filter: &str, done: &dyn Fn(&Mr) -> bool, cx: &App) -> Option<Mr> {

@@ -521,6 +521,46 @@ impl Workspace {
         }
     }
 
+    /// What `change` edits says now, before the edit.
+    fn edited_text(&self, change: Change, cx: &App) -> Option<String> {
+        match change {
+            Change::Description(iid) => self.description_now(iid, cx),
+            Change::Agent(id) => {
+                (self.comments(cx).iter().find(|c| c.id == id)).map(|c| c.body.clone())
+            }
+            Change::AgentReply { id, ix } => (self.comments(cx).iter().find(|c| c.id == id))
+                .and_then(|c| c.yours.get(ix))
+                .map(|y| y.body.clone()),
+            Change::Draft(id) => {
+                (self.request_drafts(cx).iter().find(|d| d.id == id)).map(|d| d.body.clone())
+            }
+            Change::Note { thread, note } => (self.request_thread(thread, cx)?.notes.iter())
+                .find(|n| n.id == note)
+                .map(|n| n.body.clone()),
+        }
+    }
+
+    /// Esc in the composer with something written.
+    fn leave_edit(&mut self, cx: &mut Context<Self>) {
+        let Some(c) = self.compose.as_ref() else {
+            return;
+        };
+        let Target::Edit(change) = c.target else {
+            return self.leave_input(cx);
+        };
+        let text = c.edit.text().to_owned();
+        if self.saving_edit.is_none() && self.edited_text(change, cx).as_deref() == Some(&text) {
+            return self.cancel_comment(cx);
+        }
+        self.leave_input(cx);
+        if let Change::Description(iid) = change
+            && self.saving_edit.is_none()
+        {
+            self.cancel_comment(cx);
+            self.keep_description(iid, Some(text));
+        }
+    }
+
     pub(super) fn cancel_comment(&mut self, cx: &mut Context<Self>) {
         if let Some(gone) = self.compose.take() {
             // Cancelled, a description's edit is not kept.
@@ -707,7 +747,9 @@ impl Workspace {
             return;
         };
         match compose.edit_key(key, cx) {
-            Typed::Leave => return self.leave_input(cx),
+            // An edit with nothing changed — one begun by a stray click — goes; a description changed closes too, what
+            // was written kept for the next edit (the owner, 2026-12-29).
+            Typed::Leave => return self.leave_edit(cx),
             Typed::Cancel => return self.cancel_comment(cx),
             Typed::Ignored => return,
             Typed::Changed => {}

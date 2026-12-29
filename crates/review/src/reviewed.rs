@@ -1046,6 +1046,8 @@ impl Review {
         };
         self.crossed = self.crossings();
         self.done_card = false;
+        // Its line is not on screen any more.
+        self.blame_tip = None;
         self.record_read();
         // Another diff, another range on the toolbar's left: measured anew (#187).
         self.tools.left.set(0.);

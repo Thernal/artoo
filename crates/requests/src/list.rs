@@ -376,9 +376,36 @@ impl Requests {
         let at = shown.iter().position(|m| Some(m.iid) == self.current);
         let open: Vec<bool> = shown
             .iter()
-            .map(|m| to_review(&self.turn_group(m), self.turn_of(m).as_ref(), done(m)))
+            .map(|m| {
+                // Merged or closed since the list was read, as another list or its page says: never one.
+                m.state == MrState::Opened
+                    && !self.is_past(m.iid)
+                    && to_review(
+                        &self.turn_group(m),
+                        self.turn_of(m).as_ref(),
+                        done(m),
+                        self.opened_since(m),
+                    )
+            })
             .collect();
         next_to_review(&open, at).map(|ix| shown[ix].clone())
+    }
+
+    /// Whether request `iid` is known to be merged or closed while the open ones still show it: merged here, not in the
+    /// list read since that waits to be shown (`held`), or in a list of the past.
+    fn is_past(&self, iid: u64) -> bool {
+        self.merged_here.contains(&iid)
+            || (self.held.as_ref()).is_some_and(|h| !h.list.iter().any(|m| m.iid == iid))
+            || (self.past.scopes.iter())
+                .chain(&self.closed.scopes)
+                .flat_map(|p| &p.list)
+                .chain(&self.left)
+                .any(|m| m.iid == iid && m.state != MrState::Opened)
+    }
+
+    /// Whether request `m` was opened at its last update: what waits in it was seen.
+    fn opened_since(&self, m: &Mr) -> bool {
+        (self.rows.read.get(&m.iid)).is_some_and(|&at| at >= m.updated)
     }
 
     /// Request `m`'s group in the list, as `Display ▾` groups it.
@@ -1921,9 +1948,10 @@ fn merged_ago(m: &Mr) -> String {
 }
 
 /// Whether a request of `group`, whose turn is `turn`, is one to review next: not yours, not approved, and — every
-/// file of it `done` at its head — only while replies wait on you.
-fn to_review(group: &Group, turn: Option<&Turn>, done: bool) -> bool {
-    let replies = matches!(turn, Some(Turn::You { waiting }) if *waiting > 0);
+/// file of it `done` at its head — only while replies wait on you that you have not `opened` it since: one seen is not
+/// brought back at every step (the owner, 2026-12-29).
+fn to_review(group: &Group, turn: Option<&Turn>, done: bool, opened: bool) -> bool {
+    let replies = !opened && matches!(turn, Some(Turn::You { waiting }) if *waiting > 0);
     *group != Group::Yours && turn != Some(&Turn::Approved) && (!done || replies)
 }
 
@@ -2240,14 +2268,22 @@ mod tests {
     #[test]
     fn a_request_reviewed_whole_is_not_offered_again() {
         let you = |waiting| Turn::You { waiting };
-        assert!(to_review(&Group::You, Some(&you(0)), false));
-        assert!(to_review(&Group::Others, None, false));
+        assert!(to_review(&Group::You, Some(&you(0)), false, false));
+        assert!(to_review(&Group::Others, None, false, false));
         // Every file reviewed at its head: ⌥↓ passes it, unless a reply waits on you.
-        assert!(!to_review(&Group::You, Some(&you(0)), true));
-        assert!(!to_review(&Group::Others, None, true));
-        assert!(to_review(&Group::Updated, Some(&you(1)), true));
-        assert!(!to_review(&Group::Yours, Some(&you(1)), false));
-        assert!(!to_review(&Group::Reviewed, Some(&Turn::Approved), false));
+        assert!(!to_review(&Group::You, Some(&you(0)), true, false));
+        assert!(!to_review(&Group::Others, None, true, false));
+        assert!(to_review(&Group::Updated, Some(&you(1)), true, false));
+        assert!(!to_review(&Group::Yours, Some(&you(1)), false, false));
+        assert!(!to_review(
+            &Group::Reviewed,
+            Some(&Turn::Approved),
+            false,
+            false
+        ));
+        // A reply seen — the request opened since — does not bring it back either.
+        assert!(!to_review(&Group::Updated, Some(&you(1)), true, true));
+        assert!(to_review(&Group::You, Some(&you(0)), false, true));
     }
 
     #[test]

@@ -428,7 +428,7 @@ impl artoo_review_api::Review for Handle {
     }
 
     fn render_blame_tip(&self, cx: &App) -> Option<AnyElement> {
-        self.read(cx, |rv, _| rv.render_blame_tip())
+        self.read(cx, |rv, _| rv.render_blame_tip(self.0.clone()))
     }
 
     fn clear_find(&self, cx: &mut App) {

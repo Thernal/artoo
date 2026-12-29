@@ -4,7 +4,7 @@
 
 use super::Workspace;
 use crate::links::Target;
-use artoo_requests_api::News;
+use artoo_requests_api::{InboxRow, News};
 use gpui::Context;
 
 impl Workspace {
@@ -55,7 +55,23 @@ impl Workspace {
     /// `e`: done with notice `ix`, said with Undo; once its toast has gone, a to-do is marked done
     /// on the host, a comment counts as read from now on.
     pub(super) fn dismiss_notice(&mut self, ix: usize, cx: &mut Context<Self>) {
+        // The row below it in the list as shown, whatever its kind: E goes on from the notices to an agent's answers and
+        // the parts' rows by itself (the owner, 2026-12-29).
+        let row = InboxRow::Notice(ix);
+        let next = (self.inbox_current(cx) == Some(row))
+            .then(|| super::inbox::row_beside(&self.inbox_rows(cx), row))
+            .flatten()
+            .map(|next| match next {
+                // This one taken out, those after it in the notices' own list move up.
+                InboxRow::Notice(n) if n > ix => InboxRow::Notice(n - 1),
+                next => next,
+            });
         let done = (self.requests_api()).and_then(|requests| requests.dismiss_notice(ix, cx));
+        if done.is_some()
+            && let Some(next) = next
+        {
+            self.inbox_select(next, cx);
+        }
         self.toast_done(done, cx);
     }
 

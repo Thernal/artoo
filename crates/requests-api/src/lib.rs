@@ -1249,6 +1249,9 @@ pub trait Requests {
     /// The requests the scope and `filter` let through, in the order the list shows them; the next to review below
     /// the open one, passing those whose every file is reviewed at their head (`done`); the group of request `m`.
     fn shown(&self, filter: &str, cx: &App) -> Vec<Mr>;
+    /// Whether a request read here comes from branch `name`: open, merged, closed or just left the list. A branch gone
+    /// then went with its request, which says so itself.
+    fn comes_from(&self, name: &str, cx: &App) -> bool;
     fn next_request(&self, filter: &str, done: &dyn Fn(&Mr) -> bool, cx: &App) -> Option<Mr>;
     fn group_of(&self, m: &Mr, cx: &App) -> Group;
     /// The state the list shows (Open ▾); the scope (All · To review · Mine) set; how many of scope `scope` the

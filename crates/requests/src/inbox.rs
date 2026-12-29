@@ -474,7 +474,8 @@ impl InboxView {
                 Some(n) if n.listed(cx) => Some(InboxRow::Notice(notices.at)),
                 _ => (notices.list.iter().position(|n| n.listed(cx)))
                     .map(InboxRow::Notice)
-                    .or_else(|| parts.first().map(|r| InboxRow::Part(row_id(&r.key)))),
+                    // No notice left: whatever else is listed, an agent's answer or a part's row.
+                    .or_else(|| self.rows(notices, answers, parts, "", cx).first().copied()),
             },
         }
     }

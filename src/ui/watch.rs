@@ -172,10 +172,18 @@ impl Workspace {
                 self.set_status(Status::UpToDate, cx)
             }
             Reloaded::Gone { refname, fallback } => {
-                // The open branch is gone: fall back to the checked-out one, and say so.
-                self.error = Some(
-                    format!("{refname} no longer exists — showing the current branch.").into(),
-                );
+                // The open branch is gone: fall back to the checked-out one, and say so — not of a request's branch, gone
+                // as it was merged or closed: the request says that itself (the owner, 2026-12-29).
+                let name = (refname.strip_prefix("refs/remotes/"))
+                    .and_then(|r| r.split_once('/'))
+                    .map(|(_, name)| name)
+                    .or_else(|| refname.strip_prefix("refs/heads/"))
+                    .unwrap_or(&refname);
+                if !(self.requests_api()).is_some_and(|r| r.comes_from(name, cx)) {
+                    self.error = Some(
+                        format!("{refname} no longer exists — showing the current branch.").into(),
+                    );
+                }
                 self.clear_branch(cx);
                 if let Some(ix) = fallback {
                     self.select_branch(ix, None, cx);

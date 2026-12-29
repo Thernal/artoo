@@ -64,6 +64,13 @@ pub fn blame_text(lines: &[Option<BlameLine>], line: u32) -> SharedString {
     }
 }
 
+/// Whether the pointer at `now` is surely off the line number it came on at `at`: farther than a number is wide or a
+/// row high.
+fn off_number(at: gpui::Point<gpui::Pixels>, now: gpui::Point<gpui::Pixels>) -> bool {
+    let d = now - at;
+    d.x.abs() > gpui::px(64.) || d.y.abs() > gpui::px(28.)
+}
+
 impl Review {
     /// The annotation column of the open file read again: blame in the background (`annotation_job`,
     /// `annotated`), said when it came (`ReviewEvent::Changed`).
@@ -191,15 +198,57 @@ impl Review {
     }
 
     /// The tip of the line number the pointer rests on, under the pointer.
-    pub fn render_blame_tip(&self) -> Option<gpui::AnyElement> {
+    pub fn render_blame_tip(&self, this: WeakEntity<Review>) -> Option<gpui::AnyElement> {
         let tip = self.blame_tip.as_ref()?;
         let view = tip.view.clone()?;
+        let (key, at) = (tip.key, tip.at);
+        // A line scrolled, folded or drawn anew from under the pointer never says the hover ended, so the tip watches
+        // for it itself: it goes with the pointer off the number, a scroll, a press or a key.
+        let watch = gpui::canvas(
+            |_, _, _| (),
+            move |_, (), window, _| {
+                let gone = move |this: &WeakEntity<Review>, cx: &mut gpui::App| {
+                    this.update(cx, |rv, cx| {
+                        if rv.blame_tip.as_ref().is_some_and(|t| t.key == key) {
+                            rv.blame_tip = None;
+                            cx.emit(ReviewEvent::Changed);
+                        }
+                    })
+                    .ok();
+                };
+                let on = this.clone();
+                window.on_mouse_event(move |e: &gpui::MouseMoveEvent, phase, _, cx| {
+                    if phase == gpui::DispatchPhase::Capture && off_number(at, e.position) {
+                        gone(&on, cx);
+                    }
+                });
+                let on = this.clone();
+                window.on_mouse_event(move |_: &gpui::ScrollWheelEvent, phase, _, cx| {
+                    if phase == gpui::DispatchPhase::Capture {
+                        gone(&on, cx);
+                    }
+                });
+                let on = this.clone();
+                window.on_mouse_event(move |_: &gpui::MouseDownEvent, phase, _, cx| {
+                    if phase == gpui::DispatchPhase::Capture {
+                        gone(&on, cx);
+                    }
+                });
+                window.on_key_event(move |_: &gpui::KeyDownEvent, phase, _, cx| {
+                    if phase == gpui::DispatchPhase::Capture {
+                        gone(&this, cx);
+                    }
+                });
+            },
+        )
+        .absolute()
+        .size_0();
         Some(
             gpui::deferred(
                 gpui::anchored()
                     .position(tip.at + gpui::point(gpui::px(0.), gpui::px(10.)))
                     .snap_to_window_with_margin(gpui::px(8.))
-                    .child(view),
+                    .child(gpui::div().child(watch).child(view)),
             )
             .with_priority(2)
             .into_any_element(),
