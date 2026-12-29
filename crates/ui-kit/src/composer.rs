@@ -1135,7 +1135,11 @@ impl Compose {
                     .left(px(pad_x + 2.))
                     // Bounded on the right, so a long hint wraps rather than being cut (#129).
                     .right(px(pad_x))
-                    .text_color(theme::muted())
+                    // In a card (no edge of its own) it is the quiet Reply… line it opened from, unchanged.
+                    .text_color(match pad_x > 0. {
+                        true => theme::muted(),
+                        false => theme::faint(),
+                    })
                     .child(placeholder)
             }))
             .child(

@@ -536,7 +536,7 @@ impl Workspace {
         use artoo_requests_api::{OnThread, ThreadLook};
         // A reply begun on Overview is drawn there alone (#255).
         let replying = self.overview_reply != Some(ix)
-            && self.compose.as_ref().is_some_and(|c| {
+            && self.compose_shown().is_some_and(|c| {
                 matches!(
                     c.target,
                     super::composer::Target::Reply(i) | super::composer::Target::ThreadNote(i)
@@ -581,10 +581,7 @@ impl Workspace {
             link_base: self.link_base(),
             tight: self.tight(cx),
             editing,
-            replying: replying.then(|| {
-                self.reply_editor(this.clone(), cx)
-                    .map(IntoElement::into_any_element)
-            }),
+            replying: replying.then(|| self.reply_editor(this.clone(), cx)),
             composing: self.compose.is_some(),
             mine: self.my_note_in(ix, cx),
             hovered: self.hover_note,
@@ -1772,10 +1769,10 @@ impl artoo_requests_api::DiscussionsHost for DiscussionsHost {
         self.1.get()
     }
 
-    fn composer(&self, cx: &App) -> Option<(Option<usize>, gpui::AnyElement)> {
+    fn composer(&self, cx: &App) -> Option<(Option<usize>, artoo_ui_kit::thread::Writing)> {
         let tab = self.0.upgrade()?;
         let this = tab.read(cx);
-        let compose = this.compose.as_ref()?;
+        let compose = this.compose_shown()?;
         let which = match compose.target {
             // A general discussion's reply, and one's whose line is gone: no line in the diff holds it (#199).
             // The same as on Overview and in the diff, a note for your agent (⇥) too.
@@ -1783,13 +1780,19 @@ impl artoo_requests_api::DiscussionsHost for DiscussionsHost {
                 if !this.on_a_line(ix, cx) && this.overview_reply != Some(ix) =>
             {
                 let editor = this.reply_editor(self.0.clone(), cx)?;
-                return Some((Some(ix), editor.into_any_element()));
+                return Some((Some(ix), editor));
             }
-            super::composer::Target::InboxReply if !this.at_inbox() => None,
+            super::composer::Target::InboxReply if !this.at_inbox() && this.compose.is_some() => {
+                None
+            }
             _ => return None,
         };
         let boxed = this.compose_box(self.0.clone(), cx)?;
-        Some((which, boxed.into_any_element()))
+        let writing = artoo_ui_kit::thread::Writing {
+            editor: boxed.into_any_element(),
+            leaving: false,
+        };
+        Some((which, writing))
     }
 
     fn listing(&self, cx: &App) -> Listing {

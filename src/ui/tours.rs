@@ -89,73 +89,73 @@ impl Kind {
                 "See every key",
                 Some("Tap it twice."),
                 vec![(alt, Hold::Alt), (alt, Hold::Alt)],
-                tour::Side::In,
+                Side::In,
             ),
             (Kind::Review, 0) => (
                 "Go to the next change",
                 None,
                 vec![("N", Hold::None)],
-                tour::Side::In,
+                Side::In,
             ),
             (Kind::Review, _) => (
                 "Done with this file",
                 Some("It is marked viewed, and the next one opens."),
                 vec![("V", Hold::None)],
-                tour::Side::In,
+                Side::In,
             ),
             (Kind::Agent, 0) => (
                 "Comment on a line",
                 Some("The arrows move it, ⇧ takes several."),
                 vec![("C", Hold::None), (enter, Hold::None)],
-                tour::Side::In,
+                Side::In,
             ),
             (Kind::Agent, 1) => (
                 "Ask your agent instead",
                 Some("It switches who reads the comment."),
                 vec![("Tab", Hold::None)],
-                tour::Side::Beside,
+                Side::Beside,
             ),
             (Kind::Agent, 2) => (
                 "Say what to do, and send it",
                 None,
                 vec![(cmd, Hold::Secondary), (enter, Hold::None)],
-                tour::Side::Beside,
+                Side::Beside,
             ),
             (Kind::Agent, _) => (
                 "It answers under your line",
                 Some("And in the Inbox, when you are elsewhere."),
                 Vec::new(),
-                tour::Side::Beside,
+                Side::Beside,
             ),
             (Kind::Projects, _) => (
                 "Change project",
                 Some("With the pointer on its name."),
                 vec![(ctrl, Hold::Control), ("scroll", Hold::None)],
-                tour::Side::Beside,
+                Side::Beside,
             ),
             (Kind::Next, _) => (
                 "On to the next request",
                 Some("The next one waiting for you opens."),
                 vec![(alt, Hold::Alt), ("\u{2193}", Hold::None)],
-                tour::Side::In,
+                Side::In,
             ),
             (Kind::Search, 0) => (
                 "Find anything",
                 Some("Files, commits, requests, and every command."),
                 vec![(cmd, Hold::Secondary), ("K", Hold::None)],
-                tour::Side::In,
+                Side::Beside,
             ),
             (Kind::Search, _) => (
                 "Move through its tabs",
                 Some("With something typed, it goes to the next one that found it."),
                 vec![("Tab", Hold::None)],
-                tour::Side::In,
+                Side::In,
             ),
             (Kind::Paste, _) => (
                 "Paste your screenshot",
                 Some("The image you copied goes with the comment."),
                 vec![(cmd, Hold::Secondary), ("V", Hold::None)],
-                tour::Side::Beside,
+                Side::Beside,
             ),
         };
         Says {
@@ -171,7 +171,21 @@ struct Says {
     title: &'static str,
     text: Option<&'static str>,
     keys: Vec<(&'static str, Hold)>,
-    side: tour::Side,
+    side: Side,
+}
+
+/// Where a step's card stands: at what it lights, or at the foot of its place's room (`tour::Side`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Side {
+    Beside,
+    In,
+}
+
+/// What a step lights, None where it is about no one place, and the room its card stands in.
+#[derive(Clone, Copy)]
+struct Place {
+    lit: Option<Bounds<Pixels>>,
+    room: Bounds<Pixels>,
 }
 
 /// The modifier a key on the card is: it goes down with the hand's.
@@ -204,8 +218,8 @@ struct Running {
     /// The project on screen, and since when: scrolled on, the tour waits.
     on: (Option<u64>, Instant),
     was: Was,
-    from: Option<Bounds<Pixels>>,
-    place: Option<Bounds<Pixels>>,
+    from: Option<Place>,
+    place: Option<Place>,
     drawn: tour::Drawn,
     /// A snapshot's: it stays at its step.
     still: bool,
@@ -480,17 +494,32 @@ impl Workspace {
         }
     }
 
-    /// Where the step's place is now.
-    fn tour_place(&self, r: &Running, window: &Window, cx: &App) -> Option<Bounds<Pixels>> {
-        let whole = || Bounds::new(point(gpui::px(0.), gpui::px(0.)), window.viewport_size());
+    /// Where the step's place is now. A light is on what the step is about and never on an empty part of the window:
+    /// what is about no one place (every key, the next request) dims all of it (the owner, 2026-12-29).
+    fn tour_place(&self, r: &Running, window: &Window, cx: &App) -> Option<Place> {
+        let room = Bounds::new(point(gpui::px(0.), gpui::px(0.)), window.viewport_size());
+        let at = |b: Bounds<Pixels>, out: f32| Place {
+            lit: Some(b.dilate(gpui::px(out))),
+            room,
+        };
         match (r.kind, r.step) {
-            (Kind::Keys | Kind::Search, _) => Some(whole()),
-            (Kind::Projects, _) => shell_head(),
-            (Kind::Agent, 1..) if BOX.get().is_some() => BOX.get().map(|b| b.dilate(gpui::px(6.))),
-            (Kind::Paste, _) => BOX.get().map(|b| b.dilate(gpui::px(6.))),
+            (Kind::Keys | Kind::Next, _) => Some(Place { lit: None, room }),
+            (Kind::Search, 0) => Some(Place {
+                lit: artoo_shell::search_bounds().map(|b| b.dilate(gpui::px(4.))),
+                room,
+            }),
+            (Kind::Search, _) => artoo_shell::palette_bounds().map(|b| at(b, 0.)),
+            (Kind::Projects, _) => shell_head().map(|b| at(b, 0.)),
+            (Kind::Agent, 1..) if BOX.get().is_some() => BOX.get().map(|b| at(b, 6.)),
+            (Kind::Paste, _) => BOX.get().map(|b| at(b, 6.)),
             (Kind::Agent, 1 | 2) => None,
-            (Kind::Next, _) if !self.diff_on_screen(cx) => Some(whole()),
-            _ => Some(self.diff_list(cx).viewport_bounds()),
+            _ => {
+                let list = self.diff_list(cx);
+                Some(Place {
+                    lit: tour::rows_of(&list),
+                    room: list.viewport_bounds(),
+                })
+            }
         }
     }
 
@@ -598,8 +627,11 @@ impl Workspace {
                 keys: (says.keys.into_iter())
                     .map(|(key, hold)| (key, down(hold)))
                     .collect(),
-                place,
-                side: says.side,
+                place: place.lit,
+                side: match says.side {
+                    Side::Beside if place.lit.is_some() => tour::Side::Beside,
+                    _ => tour::Side::In(place.room),
+                },
                 done: r.done.is_some(),
             };
             let skip = |_: &mut Window, cx: &mut App| {

@@ -32,6 +32,20 @@ thread_local! {
     static AT: std::cell::Cell<Option<Bounds<Pixels>>> = const { std::cell::Cell::new(None) };
     /// Where its neighbours' list is drawn, while ⌃ is held.
     static NEAR: std::cell::Cell<Option<Bounds<Pixels>>> = const { std::cell::Cell::new(None) };
+    /// Where ⌘K's field, or its icon, is drawn.
+    static SEARCH: std::cell::Cell<Option<Bounds<Pixels>>> = const { std::cell::Cell::new(None) };
+}
+
+/// ⌘K's field in the title bar as last drawn, or its icon where the bar is narrow.
+pub(crate) fn search_bounds() -> Option<Bounds<Pixels>> {
+    SEARCH.get()
+}
+
+/// Laid over ⌘K's field: keeps where it is.
+fn search_here() -> impl IntoElement {
+    canvas(|b, _, _| SEARCH.set(Some(b)), |_, _, _, _| {})
+        .absolute()
+        .inset_0()
 }
 
 /// The head's row as last drawn, the room round it that The Design's tour lights with it (6); its neighbours' list,
@@ -368,6 +382,8 @@ fn title_bar(bar: TitleBar, host: Rc<dyn TitleHost>) -> impl IntoElement {
                     .children((bar.open && bar.compact).then(|| {
                         icon_button("title-search-icon", "search", "Search or run an action  ⌘K")
                             .flex_none()
+                            .relative()
+                            .child(search_here())
                             .on_click(move |_, window, cx| search.search(window, cx))
                     }))
                     .children((bar.open && !bar.compact).then(|| {
@@ -397,6 +413,7 @@ fn title_bar(bar: TitleBar, host: Rc<dyn TitleHost>) -> impl IntoElement {
                             )
                             .child(hover::cut("search-hint", "Search or run an action").flex_1())
                             .relative()
+                            .child(search_here())
                             .children(keys::field_cap("⌘K"))
                             .on_click(move |_, window, cx| host.search(window, cx))
                     })),

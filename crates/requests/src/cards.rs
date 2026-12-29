@@ -203,13 +203,12 @@ pub(crate) fn reply_line(
                 .min_w_0()
                 .h(px(28.))
                 // Where the field's own words stand, after its caret.
-                .pl(px(1.))
+                .pl(px(2.))
                 .flex()
                 .items_center()
                 .cursor_text()
                 .text_size(px(13.))
                 .text_color(theme::faint())
-                .hover(|s| s.text_color(theme::muted()))
                 .child("Reply\u{2026}")
                 .on_click(move |_: &ClickEvent, _, cx| {
                     cx.stop_propagation();
@@ -278,7 +277,7 @@ struct Card {
     resolvable: bool,
     resolved: bool,
     /// The reply being written to it, in the place of its Reply… line (#255).
-    writing: Option<AnyElement>,
+    writing: Option<artoo_ui_kit::thread::Writing>,
 }
 
 impl Requests {
@@ -291,7 +290,7 @@ impl Requests {
         show: Acts,
         here: bool,
         composer: Option<AnyElement>,
-        mut reply: Option<(usize, AnyElement)>,
+        mut reply: Option<(usize, artoo_ui_kit::thread::Writing)>,
         base: Option<&str>,
         cx: &App,
     ) -> AnyElement {
@@ -728,7 +727,7 @@ impl Requests {
                 let me = self.login.as_deref().unwrap_or("You");
                 let foot = ("overview-reply", id.1);
                 let resolve = move |cx: &mut App| resolve(Act::ToggleResolved(ix), cx);
-                if resolved && writing.is_none() {
+                if resolved && writing.as_ref().is_none_or(|w| w.leaving) {
                     return reopen_foot(foot, resolve).into_any_element();
                 }
                 let line = reply_line(

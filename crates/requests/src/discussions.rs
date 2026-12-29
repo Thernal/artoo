@@ -634,7 +634,7 @@ impl Render for DiscussionsView {
 pub struct Unfolded<'a> {
     pub folds: &'a Folds,
     pub on_fold: OnFold,
-    pub composer: Option<(Option<usize>, AnyElement)>,
+    pub composer: Option<(Option<usize>, artoo_ui_kit::thread::Writing)>,
 }
 
 /// The stripe's tip: `3 open · 2 pending`.
@@ -702,7 +702,7 @@ impl Requests {
         let (mut reply_box, mut comment_box) = (None, None);
         match composer {
             Some((Some(ix), element)) => reply_box = Some((ix, element)),
-            Some((None, element)) => comment_box = Some(element),
+            Some((None, writing)) => comment_box = Some(writing.editor),
             None => {}
         }
         // One level down: the discussion alone, its notes and its foot (Design round 88, A3, A6).
@@ -1163,7 +1163,7 @@ impl Requests {
         look: &Listing,
         folds: &Folds,
         on_fold: &OnFold,
-        replying: Option<AnyElement>,
+        replying: Option<artoo_ui_kit::thread::Writing>,
         acts: &Acts,
         cx: &App,
     ) -> Div {
@@ -1223,7 +1223,7 @@ impl Requests {
         let (reply, resolve) = (acts.clone(), acts.clone());
         let id = ("general-reply", ix);
         let resolve = move |cx: &mut App| resolve(Act::ToggleResolved(ix), cx);
-        let foot = if t.resolved && replying.is_none() {
+        let foot = if t.resolved && replying.as_ref().is_none_or(|w| w.leaving) {
             cards::reopen_foot(id, resolve)
         } else {
             let line = cards::reply_line(

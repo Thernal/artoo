@@ -21,6 +21,8 @@ pub(super) use artoo_ui_kit::composer::{
     Target, Typed, room_for,
 };
 use artoo_ui_kit::emoji_picker::PickerKey;
+use artoo_ui_kit::motion;
+use artoo_ui_kit::thread::Writing;
 use gpui::{App, Context, KeyDownEvent, WeakEntity, div, prelude::*};
 
 /// Whether what is written at `target` is a note the agent is sent, ⌘↵, or kept with the drafts, ⇧⌘↵.
@@ -217,13 +219,13 @@ impl Workspace {
 
     /// The folder a note for the agent is being written on (#97).
     pub(super) fn folder_compose(&self) -> Option<&str> {
-        let c = self.compose.as_ref().filter(|c| c.file.is_some())?;
+        let c = self.compose_shown().filter(|c| c.file.is_some())?;
         c.path.strip_suffix('/')
     }
 
     /// The composer written on Code's file: its path and line.
     pub(super) fn file_compose(&self) -> Option<(&str, u32)> {
-        let c = self.compose.as_ref().filter(|c| c.file.is_some())?;
+        let c = self.compose_shown().filter(|c| c.file.is_some())?;
         Some((&c.path, c.line))
     }
 
@@ -591,10 +593,40 @@ impl Workspace {
             if let Target::Edit(Change::Description(iid)) = gone.target {
                 self.keep_description(iid, None);
             }
+            // It closes the way it opened (the owner, 2026-12-29). An edit gives its place back to the words at once.
+            if !matches!(gone.target, Target::Edit(_)) && !motion::still() {
+                self.let_go(gone, cx);
+            }
             self.refresh_rows(cx);
             self.rv().remeasure_pages(cx);
             cx.notify();
         }
+    }
+
+    /// The composer on screen: the one written in, or the one just let go, on its way out.
+    pub(super) fn compose_shown(&self) -> Option<&Compose> {
+        (self.compose.as_ref()).or_else(|| self.compose_left.as_ref().map(|(c, _)| c))
+    }
+
+    fn let_go(&mut self, gone: Compose, cx: &mut Context<Self>) {
+        let at = std::time::Instant::now();
+        self.compose_left = Some((gone, at));
+        self.motion.mark("composer");
+        cx.spawn(async move |this, cx| {
+            while !motion::gone(at) {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(40))
+                    .await;
+            }
+            this.update(cx, |this, cx| {
+                if this.compose_left.take_if(|(_, of)| *of == at).is_some() {
+                    this.refresh_rows(cx);
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
     pub(super) fn add_comment(&mut self, cx: &mut Context<Self>) {
@@ -1030,15 +1062,15 @@ impl Workspace {
             .pt(px(10.))
             .pb(px(12.))
             .child(div().max_w(px(discussion::WIDE)).flex().child(boxed));
-        // It grows from under its line, just opened (`take_keyboard`'s mark).
-        self.folding("line-composer", "composer", true, field)
+        // It grows from under its line, just opened (`take_keyboard`'s mark), and closes there (`let_go`).
+        self.folding("line-composer", "composer", self.compose.is_some(), field)
             .unwrap_or_else(|| div().into_any_element())
     }
 
     /// The new comment's input: the one input component (variant D), who reads it in its `To:` chip over the text,
     /// its outline in their colour (#200).
     pub(super) fn compose_box(&self, this: WeakEntity<Self>, cx: &gpui::App) -> Option<gpui::Div> {
-        let compose = self.compose.as_ref()?;
+        let compose = self.compose_shown()?;
         let on = this.clone();
         let on: artoo_ui_kit::composer::OnFoot = std::rc::Rc::new(move |event, cx| {
             on.update(cx, |this, cx| this.foot_event(event, cx)).ok();
@@ -1205,8 +1237,12 @@ impl Workspace {
     }
 
     /// A reply: the discussion's own one-line field, grown inside its outline (variant D).
-    pub(super) fn reply_editor(&self, this: WeakEntity<Self>, cx: &gpui::App) -> Option<gpui::Div> {
-        let compose = self.compose.as_ref()?;
+    pub(super) fn reply_editor(&self, this: WeakEntity<Self>, cx: &gpui::App) -> Option<Writing> {
+        let writing = |editor: gpui::Div| Writing {
+            editor: editor.into_any_element(),
+            leaving: self.compose.is_none(),
+        };
+        let compose = self.compose_shown()?;
         let on = this.clone();
         let on: artoo_ui_kit::composer::OnFoot = std::rc::Rc::new(move |event, cx| {
             on.update(cx, |this, cx| this.foot_event(event, cx)).ok();
@@ -1289,7 +1325,7 @@ impl Workspace {
                 cx,
             );
             let input = compose.render_in_card(look, self.compose_acts(this.clone()), cx);
-            return Some(typing::input_box_of(input, Input::Compose, this));
+            return Some(writing(typing::input_box_of(input, Input::Compose, this)));
         }
         // In the Inbox too, and in a comment's card for the agent (no reader to choose there).
         if matches!(
@@ -1307,9 +1343,9 @@ impl Workspace {
                 cx,
             );
             let input = compose.render_in_card(look, self.compose_acts(this.clone()), cx);
-            return Some(typing::input_box_of(input, Input::Compose, this));
+            return Some(writing(typing::input_box_of(input, Input::Compose, this)));
         }
-        Some(self.open_input(
+        Some(writing(self.open_input(
             compose,
             compose.tone(),
             placeholder.into(),
@@ -1319,7 +1355,7 @@ impl Workspace {
             tail,
             this,
             cx,
-        ))
+        )))
     }
 
     /// The readers' pill's menu: everyone on the request or your agent's chat, the one that reads it ticked; for the

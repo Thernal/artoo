@@ -1976,6 +1976,8 @@ pub struct Workspace {
     watch: watch::Watch,
     /// The review comment being written, and the Review island.
     compose: Option<composer::Compose>,
+    /// The one just let go, drawn a moment longer as its place closes (`compose_shown`).
+    compose_left: Option<(composer::Compose, std::time::Instant)>,
     /// The chat it goes to, held while it is written (`aim`).
     compose_held: Option<aim::Held>,
     /// Who is reviewing (git's `user.name`): the composer's avatar.
@@ -2215,6 +2217,7 @@ impl Workspace {
             notices_allowed: None,
             watch: watch::Watch::default(),
             compose: None,
+            compose_left: None,
             compose_held: None,
             me: "You".to_owned(),
             jump: None,
@@ -4012,10 +4015,10 @@ impl artoo_review_api::Host for TabHost {
                 Some((_, under)) => (under.draw)(indent, cx),
                 None => div().into_any_element(),
             },
-            Row::Composer if workspace.compose.is_none() && active => {
+            Row::Composer if workspace.compose_shown().is_none() && active => {
                 workspace.render_goline_row(indent, this, cx)
             }
-            Row::Composer if workspace.compose.is_some() => {
+            Row::Composer if workspace.compose_shown().is_some() => {
                 workspace.render_composer(indent, this, cx)
             }
             _ => div().into_any_element(),

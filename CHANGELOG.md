@@ -20,6 +20,8 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **Three new tours:** ⌥↓ to the next request, ⌘V for a screenshot in a comment, as you begin one with an image copied, and
   ⌘K with ⇥ through its tabs.
 - **⇥ in ⌘K goes to the next tab that found something.** One with nothing is passed; a click still opens it.
+- **A tour lights only what its step is about.** Where that is no one place, the whole window is dimmed and nothing is lit.
+- **Reply… stays still as you click in and out of it**, and a comment you let go of closes the way it opened.
 - **N and P scroll to the change**, they do not jump there.
 - **A merge request's reviewers, pipeline and labels stay in view** while its page scrolls; longer than the window, they
   scroll by themselves.

@@ -45,6 +45,16 @@ pub fn head_bounds() -> Option<gpui::Bounds<gpui::Pixels>> {
     title::head_bounds()
 }
 
+/// ⌘K's field in the title bar as last drawn: what the tour of it lights first.
+pub fn search_bounds() -> Option<gpui::Bounds<gpui::Pixels>> {
+    title::search_bounds()
+}
+
+/// ⌘K's window as last drawn, while it is open: what the tour of it lights then.
+pub fn palette_bounds() -> Option<gpui::Bounds<gpui::Pixels>> {
+    palette::bounds()
+}
+
 /// The frame's renderers, for every window (the kits' wiring: `LocalX provides XImpl`), and the editors Artoo
 /// ships, which Open in opens files in.
 pub fn install(cx: &mut gpui::App) {

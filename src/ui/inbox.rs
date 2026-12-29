@@ -1047,16 +1047,21 @@ impl artoo_requests_api::InboxHost for InboxHost {
         ))
     }
 
-    fn writing(&self, cx: &App) -> Option<AnyElement> {
+    fn writing(&self, cx: &App) -> Option<artoo_ui_kit::thread::Writing> {
         let this = self.0.upgrade()?.read(cx);
-        this.compose
-            .as_ref()
-            .is_some_and(|c| c.target == Target::InboxReply)
-            .then(|| {
-                this.reply_editor(self.0.clone(), cx)
-                    .map(|e| e.max_w(px(720.)).into_any_element())
-                    .unwrap_or_else(|| div().into_any_element())
-            })
+        this.compose_shown()
+            .filter(|c| c.target == Target::InboxReply)?;
+        let editor = this.reply_editor(self.0.clone(), cx)?;
+        // Its column's width, as a row of its own.
+        Some(editor.map(|e| {
+            div()
+                .flex_1()
+                .min_w_0()
+                .max_w(px(720.))
+                .flex()
+                .child(e)
+                .into_any_element()
+        }))
     }
 
     fn selecting(&self, cx: &App) -> Option<Selecting> {

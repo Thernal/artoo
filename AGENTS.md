@@ -98,7 +98,11 @@ formed from the app; when the owner asks for a change the design does not draw, 
   line (`long::lines_of`). A page's facts beside it have a scroll of their own (`side_column` in
   `crates/requests/src/page.rs`). The viewer moves its picture itself (`State::pan`, `over_all`): both ways, by two
   fingers or a drag, nothing under it scrolled. What moves with ⌘B alone in the menu is `turning`, never `moving`: a
-  peek's rows are drawn anew and would come from the open menu's room.
+  peek's rows are drawn anew and would come from the open menu's room. A tour's light is on what its step is about,
+  never on an empty part of the window (`tour::rows_of`); a step about no one place has none (`Step::place`) and dims all
+  of it. A Reply… line and the reply it opens share their words, place and colour, so they never cross-fade
+  (`motion::grow`, not `swap`); a composer let go is drawn until its place has closed (`Workspace::compose_shown`,
+  `thread::Writing::leaving`).
 - **An element id in a list is a thing's own key** (`changes_view::dir_row_id`), never a number made of its length or
   depth: two rows with one id share a press, and a click on one is taken for nothing.
 - **A hover style never changes the layout** (`hidden`/`flex`, a size): paint reads the pointer live, prepaint a hover

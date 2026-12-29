@@ -133,31 +133,49 @@ pub fn fold_button(
         })
 }
 
+/// The reply in a discussion's foot: being written, or `leaving`, drawn a moment longer as the foot closes over it.
+pub struct Writing {
+    pub editor: AnyElement,
+    pub leaving: bool,
+}
+
+impl Writing {
+    /// It in `with`, still leaving if it was.
+    pub fn map(self, with: impl FnOnce(AnyElement) -> AnyElement) -> Self {
+        Self {
+            editor: with(self.editor),
+            ..self
+        }
+    }
+}
+
 /// A discussion's foot, on Overview, in the diff, in the Discussions window and the Inbox alike: your face, which stays
 /// where it is, and `line` (a quiet Reply…, Resolve beside it), which grows into the reply being written (`writing`)
-/// and back (the owner, 2026-12-24). The card is the only box.
+/// and back (the owner, 2026-12-24). The card is the only box. Its words stand where the reply's hint does, in its
+/// colour (`theme::faint`, 2 in): a click in or out moves and recolours nothing.
 pub fn reply_foot(
     heights: &crate::room::Heights,
     key: &str,
     me: &str,
     line: AnyElement,
-    writing: Option<AnyElement>,
+    writing: Option<Writing>,
 ) -> Div {
-    let on = writing.is_some();
-    let (now, was) = match writing {
-        Some(editor) => {
-            let editor = div()
-                .id("reply-open")
-                .flex()
-                .cursor_default()
-                .child(editor)
-                // A press in it is not the card's, which goes to its line.
-                .on_click(|_: &ClickEvent, _, cx| cx.stop_propagation());
-            (editor.into_any_element(), Some(line))
-        }
-        None => (line, None),
+    let on = writing.as_ref().is_some_and(|w| !w.leaving);
+    let editor = writing.map(|w| {
+        div()
+            .id("reply-open")
+            .flex()
+            .cursor_default()
+            .child(w.editor)
+            // A press in it is not the card's, which goes to its line.
+            .on_click(|_: &ClickEvent, _, cx| cx.stop_propagation())
+            .into_any_element()
+    });
+    let (now, was) = match on {
+        true => (editor.unwrap_or(line), None),
+        false => (line, editor),
     };
-    let swap = crate::motion::swap(heights, format!("reply-{key}"), on, now, was);
+    let foot = crate::motion::grow(heights, format!("reply-{key}"), on, now, was);
     div()
         .py(px(6.))
         .pl(px(14.))
@@ -169,7 +187,7 @@ pub fn reply_foot(
         .gap(px(10.))
         // In line with the first line of words.
         .child(div().pt(px(5.)).child(discussion::avatar(me, true, 18.)))
-        .child(div().flex_1().min_w_0().child(swap))
+        .child(div().flex_1().min_w_0().child(foot))
 }
 
 #[cfg(test)]

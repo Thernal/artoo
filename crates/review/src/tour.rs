@@ -240,7 +240,7 @@ impl Tour {
         let review = self.review.read(cx);
         let place = match self.step {
             1 => review.folds.seen().map(|b| b.dilate(gpui::px(6.))),
-            _ => Some(review.diff_list.viewport_bounds()),
+            _ => tour::rows_of(&review.diff_list),
         };
         let done = match self.step {
             0 => review.option(Opt::Comments),
@@ -339,15 +339,16 @@ impl Render for Tour {
         }
         let key = if platform::MAC { "⌥" } else { "Alt" };
         let keys = vec![(key, alt), ("C", self.pressed)];
+        let foot = tour::Side::In(self.review.read(cx).diff_list.viewport_bounds());
         let (title, text, keys, side) = match self.step {
-            0 => ("Fold the comments", None, keys, tour::Side::In),
+            0 => ("Fold the comments", None, keys, foot),
             1 => (
                 "Open one",
                 Some("Click its number. Click again to fold it.".into()),
                 Vec::new(),
                 tour::Side::Beside,
             ),
-            _ => ("Show them all again", None, keys, tour::Side::In),
+            _ => ("Show them all again", None, keys, foot),
         };
         let step = tour::Step {
             at: self.step,
@@ -355,7 +356,7 @@ impl Render for Tour {
             title: title.into(),
             text,
             keys,
-            place,
+            place: Some(place),
             side,
             done: self.done,
         };

@@ -84,6 +84,11 @@ pub fn held() -> Option<f32> {
 /// Motion is reduced (`refresh`): what `way` draws is at its end.
 static STILL: AtomicBool = AtomicBool::new(false);
 
+/// Nothing moves: what closes is gone at once.
+pub fn still() -> bool {
+    STILL.load(Relaxed) && held().is_none()
+}
+
 /// When `hold` was called.
 static HOLD: OnceLock<Instant> = OnceLock::new();
 
@@ -667,6 +672,56 @@ pub fn swap(
                         .opacity((1. - 2. * share).clamp(0., 1.))
                         .child(was)
                 }))
+        },
+    )
+}
+
+/// `swap` between two that share their first line, a discussion's Reply… and the reply written there: only the box
+/// moves, over `now` as it will stand. A cross-fade had both half gone midway, and the words blinked at every click in
+/// and out (the owner, 2026-12-29). `was`, the reply on its way out, stays under the line until the box has closed over
+/// it: its hint is the line's own words, so it fades in its second half alone.
+pub fn grow(
+    heights: &crate::room::Heights,
+    key: impl Into<String>,
+    on: bool,
+    now: impl IntoElement + 'static,
+    was: Option<AnyElement>,
+) -> AnyElement {
+    use gpui::{div, prelude::*};
+    let key: String = key.into();
+    let side = |on: bool| format!("{key}-{}", if on { "open" } else { "shut" });
+    let (from, to) = (heights.get(&side(!on)), heights.get(&side(on)));
+    let now = div()
+        .relative()
+        .flex_none()
+        .w_full()
+        .child(now)
+        .child(heights.measure(side(on)));
+    toward(
+        div().relative().w_full().flex().flex_col(),
+        gpui::SharedString::from(format!("grow-{key}")),
+        on,
+        false,
+        BASE,
+        move |el, v| {
+            let share = if on { v } else { 1. - v };
+            if share >= 0.999 || from <= 0. {
+                return el.child(now);
+            }
+            // Measured as drawn; one not measured yet starts at the height of what it follows.
+            let to = if to > 0. { to } else { from };
+            el.overflow_hidden()
+                .h(gpui::px(mix(from, to, share)))
+                .children(was.map(|was| {
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right_0()
+                        .opacity((2. - 2. * share).clamp(0., 1.))
+                        .child(was)
+                }))
+                .child(now)
         },
     )
 }

@@ -46,8 +46,24 @@ pub fn came() {
 pub enum Side {
     /// Under the place (over it, where there is no room), an arrow to it.
     Beside,
-    /// Inside a large place, at its foot on the right.
-    In,
+    /// At the foot of this room, on its right: over a large place, or where nothing is lit.
+    In(Bounds<Pixels>),
+}
+
+/// What a step about the rows of `list` lights: they as far as they go, not the empty room under them; None while it has
+/// none on screen (the owner, 2026-12-29: a light on nothing says nothing).
+pub fn rows_of(list: &gpui::ListState) -> Option<Bounds<Pixels>> {
+    let view = list.viewport_bounds();
+    let last = list.item_count().checked_sub(1)?;
+    let end = list.bounds_for_item(last).map(|b| b.bottom());
+    filled(view, end)
+}
+
+/// `view` down to `end`, where its last row is drawn that far up.
+fn filled(view: Bounds<Pixels>, end: Option<Pixels>) -> Option<Bounds<Pixels>> {
+    let bottom = end.map_or(view.bottom(), |end| end.min(view.bottom()));
+    let some = f32::from(bottom - view.top()) >= 1. && f32::from(view.size.width) >= 1.;
+    some.then(|| Bounds::from_corners(view.origin, point(view.right(), bottom)))
 }
 
 /// One step as it is drawn now.
@@ -58,8 +74,9 @@ pub struct Step {
     pub text: Option<SharedString>,
     /// Its keys, each with whether it is down.
     pub keys: Vec<(&'static str, bool)>,
-    /// The place, in the window. Another than before, the light and the card go there from where they are.
-    pub place: Bounds<Pixels>,
+    /// The place, in the window. Another than before, the light and the card go there from where they are. None: the
+    /// step is about no one place, and the whole window is dimmed.
+    pub place: Option<Bounds<Pixels>>,
     pub side: Side,
     /// It was done: a tick, until the next step.
     pub done: bool,
@@ -164,12 +181,18 @@ pub fn view(
             now
         }
     };
-    let light = Glide::toward(
-        &kept.light,
-        whole,
-        if leaving { whole } else { place },
-        !leaving,
-    );
+    let light = match place {
+        Some(place) => Some(Glide::toward(
+            &kept.light,
+            whole,
+            if leaving { whole } else { place },
+            !leaving,
+        )),
+        None => {
+            kept.light.set(None);
+            None
+        }
+    };
     // Where the card is for its place, by its height as last drawn.
     let height = match kept.height.get() {
         h if h > 0. => h,
@@ -177,10 +200,14 @@ pub fn view(
     };
     let card_w = f32::from(px(WIDTH));
     let side = step.side;
-    let (x, y) = (f32::from(place.left()), f32::from(place.top()));
-    let (w, h) = (f32::from(place.size.width), f32::from(place.size.height));
+    let by = match side {
+        Side::In(room) => room,
+        Side::Beside => place.unwrap_or(whole),
+    };
+    let (x, y) = (f32::from(by.left()), f32::from(by.top()));
+    let (w, h) = (f32::from(by.size.width), f32::from(by.size.height));
     let (left, top, over) = match side {
-        Side::In => (x + w - card_w - 20., y + h - height - 20., false),
+        Side::In(_) => (x + w - card_w - 20., y + h - height - 20., false),
         Side::Beside => {
             let over = y + h + APART + height > tall - EDGE;
             let top = if over {
@@ -201,11 +228,11 @@ pub fn view(
     };
     let card = Glide::toward(&kept.card, spot(left, top + 8.), spot(left, top), true);
     let card_at = card.now().origin;
-    let arrow = (side == Side::Beside).then(|| {
+    let arrow = light.filter(|_| side == Side::Beside).map(|light| {
         let at = f32::from(light.now().center().x - card_at.x);
         arrow(
             if leaving {
-                f32::from(place.center().x) - left
+                f32::from(by.center().x) - left
             } else {
                 at
             }
@@ -225,7 +252,7 @@ pub fn view(
     // The light goes out on its way to the window's edges, not only past them.
     let shown = gone.map_or(1., |at| 1. - motion::way(at, motion::BASE, false));
     if [
-        Some(light.at),
+        light.map(|l| l.at),
         Some(card.at),
         Some(came),
         Some(on_card),
@@ -334,7 +361,10 @@ pub fn view(
         .absolute()
         .inset_0()
         .overflow_hidden()
-        .child(lit(div().absolute().opacity(shown), light.now()))
+        .child(match light {
+            Some(light) => lit(div().absolute().opacity(shown), light.now()),
+            None => div().absolute().inset_0().bg(dim()).opacity(opacity),
+        })
         .child(card)
         .into_any_element()
 }
@@ -350,18 +380,21 @@ fn between(a: Bounds<Pixels>, b: Bounds<Pixels>, v: f32) -> Bounds<Pixels> {
     )
 }
 
+/// Lighter than under a dialog: the page is still what the step is about.
+fn dim() -> Rgba {
+    let dim = theme::scrim();
+    Rgba {
+        a: dim.a * 0.62,
+        ..dim
+    }
+}
+
 /// The dim around `b` with a ring at its edge. The dim is one frame's border, so its inner corners are round: wide
 /// enough to pass any window, and the frame's own corner is that much more than the place's.
 fn lit(el: gpui::Div, b: Bounds<Pixels>) -> gpui::Div {
     const PAST: f32 = 6000.;
     let round = tokens::RADIUS_MD;
-    let dim = theme::scrim();
-    // Lighter than under a dialog: the page is still what the step is about.
-    let dim: Hsla = Rgba {
-        a: dim.a * 0.62,
-        ..dim
-    }
-    .into();
+    let dim: Hsla = dim().into();
     el.left(b.left())
         .top(b.top())
         .w(b.size.width)
@@ -518,5 +551,24 @@ mod tests {
         let list = at(4., 24., 228., 86.);
         let next = Glide::toward(&kept, whole, list, true);
         assert!(near(next.from, head) && near(next.to, list));
+    }
+
+    #[test]
+    fn a_light_goes_as_far_as_the_rows_and_never_on_none() {
+        let view = at(100., 50., 600., 400.);
+        assert_eq!(filled(view, None), Some(view));
+        assert_eq!(filled(view, Some(gpui::px(900.))), Some(view));
+        let few = filled(view, Some(gpui::px(130.)));
+        assert_eq!(few, Some(at(100., 50., 600., 80.)));
+        assert_eq!(filled(view, Some(gpui::px(50.))), None);
+        assert_eq!(filled(at(0., 0., 0., 0.), None), None);
+        assert_eq!(
+            rows_of(&gpui::ListState::new(
+                0,
+                gpui::ListAlignment::Top,
+                gpui::px(0.)
+            )),
+            None
+        );
     }
 }

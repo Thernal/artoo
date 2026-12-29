@@ -378,7 +378,7 @@ pub fn render_thread(
                         .id(("thread-reply", ix))
                         .flex_1()
                         .h(px(28.))
-                        .pl(px(1.))
+                        .pl(px(2.))
                         .flex()
                         .items_center()
                         .text_color(theme::faint())

@@ -10,6 +10,7 @@ use artoo_ui_kit::complete::Choice;
 use artoo_ui_kit::discussion::Card;
 use artoo_ui_kit::markdown::Selecting;
 use artoo_ui_kit::motion::Marks;
+use artoo_ui_kit::thread::Writing;
 use gpui::{AnyElement, App, Div, KeyDownEvent, Pixels, Point, Stateful};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -275,7 +276,7 @@ pub trait InboxHost {
     fn answer_preview(&self, id: u64, tight: bool, cx: &App) -> Option<(AnyElement, AnyElement)>;
 
     /// The composer, while it writes a reply to the notice selected.
-    fn writing(&self, cx: &App) -> Option<AnyElement>;
+    fn writing(&self, cx: &App) -> Option<Writing>;
 
     /// Selecting in comments.
     fn selecting(&self, cx: &App) -> Option<Selecting>;
@@ -665,7 +666,7 @@ pub struct ThreadLook<'a> {
     /// The note being edited and its box, in its place.
     pub editing: Option<(u64, AnyElement)>,
     /// A reply being written to it: the box, where Reply… was.
-    pub replying: Option<Option<AnyElement>>,
+    pub replying: Option<Option<Writing>>,
     /// A comment is being written somewhere: no note is edited meanwhile.
     pub composing: bool,
     /// One's own last note in it: `e` edits it.
@@ -800,7 +801,7 @@ pub trait DiscussionsHost {
     fn listing(&self, cx: &App) -> Listing;
     /// The composer while it writes in the window — a reply to a general discussion, or a comment on the request —,
     /// and the discussion it answers (none: the request) (#199).
-    fn composer(&self, cx: &App) -> Option<(Option<usize>, gpui::AnyElement)>;
+    fn composer(&self, cx: &App) -> Option<(Option<usize>, Writing)>;
 }
 
 /// What the Discussions window is drawn with that the tab knows.
@@ -904,7 +905,7 @@ pub struct OverviewComposer {
     pub end: Option<AnyElement>,
     pub paragraph: Option<(u32, AnyElement)>,
     /// The reply being written to discussion `0` (by its place among the request's), under its card (#255).
-    pub reply: Option<(usize, AnyElement)>,
+    pub reply: Option<(usize, Writing)>,
 }
 
 /// What other features ask of a tab's merge requests, from its services (`Rc<dyn Requests>`).

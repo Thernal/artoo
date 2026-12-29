@@ -11,6 +11,16 @@ use artoo_ui_kit::{
 use gpui::{AnyElement, MouseButton, SharedString, anchored, deferred, div, point, prelude::*};
 use std::rc::Rc;
 
+thread_local! {
+    /// Where the window over the page is drawn.
+    static AT: std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>> = const { std::cell::Cell::new(None) };
+}
+
+/// The window over the page as last drawn.
+pub(crate) fn bounds() -> Option<gpui::Bounds<gpui::Pixels>> {
+    AT.get()
+}
+
 /// The renderer, installed by `install`.
 pub(crate) struct Renderer;
 
@@ -374,6 +384,12 @@ fn palette(view: PaletteView, host: Rc<dyn PaletteHost>) -> AnyElement {
                 .bg(theme::floating())
                 .shadow_lg()
                 .overflow_hidden()
+                .relative()
+                .child(
+                    gpui::canvas(|b, _, _| AT.set(Some(b)), |_, _, _, _| {})
+                        .absolute()
+                        .inset_0(),
+                )
                 .children(view.title.map(island_label))
                 // The field on top, as Design's ⌘K (round 91, D1), its scope tabs under it (the owner, 2026-12-13).
                 .child(

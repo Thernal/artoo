@@ -122,8 +122,7 @@ impl Workspace {
             .collect();
         // A note written on Code's file is drawn there, not in a diff (#75).
         let compose = self
-            .compose
-            .as_ref()
+            .compose_shown()
             .filter(|c| c.path == path && c.file.is_none());
         let showing = self.showing_request(cx);
         let theirs = if showing {

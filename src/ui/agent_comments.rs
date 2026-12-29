@@ -906,7 +906,7 @@ impl Workspace {
         use artoo_ui_kit::components::{Kind, Size, button_with};
         let id = c.id;
         let unsent = c.unsent();
-        let target = (self.compose.as_ref())
+        let target = (self.compose_shown())
             .filter(|_| self.answer_in == at)
             .map(|c| c.target);
         if unsent && target == Some(Target::Edit(Change::Agent(id))) {
@@ -914,8 +914,7 @@ impl Workspace {
         }
         let writing = matches!(target, Some(Target::Answer(i) | Target::AnswerValue(i)) if i == id)
             .then(|| self.reply_editor(this.clone(), cx))
-            .flatten()
-            .map(|editor| editor.into_any_element());
+            .flatten();
         let (reply, end) = (this.clone(), this);
         // An open form sends itself.
         let asks = c.open() && c.replies.last().is_some_and(|r| r.form.is_some());
@@ -974,7 +973,7 @@ impl Workspace {
                     .id(("agent-reply", id))
                     .flex_1()
                     .h(px(28.))
-                    .pl(px(1.))
+                    .pl(px(2.))
                     .flex()
                     .items_center()
                     .text_color(theme::faint())

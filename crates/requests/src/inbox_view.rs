@@ -1414,7 +1414,7 @@ pub struct NoticeLook<'a> {
     pub rich: bool,
     pub selecting: Selecting,
     /// A reply being written to it: the composer, in Reply…'s place.
-    pub writing: Option<AnyElement>,
+    pub writing: Option<artoo_ui_kit::thread::Writing>,
     /// How tall Reply… and the composer are, for the one growing into the other.
     pub heights: &'a artoo_ui_kit::room::Heights,
 }
@@ -1447,9 +1447,8 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
     let answerable = n.kind.answerable();
     let mut line = answerable.then(|| {
         let placeholder = if thread.is_some() {
-            // The first name, as Design's composer says it.
-            let first = n.who.split_whitespace().next().unwrap_or(&n.who);
-            format!("Reply to {first}…")
+            // As in every discussion's card: the field it opens says the same.
+            "Reply…".to_owned()
         } else {
             format!("Comment on {}…", words::number(n.iid))
         };
@@ -1460,7 +1459,7 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
             .id("inbox-reply")
             .max_w(px(720.))
             .h(px(if quiet { 28. } else { 36. }))
-            .px(px(if quiet { 0. } else { 12. }))
+            .px(px(if quiet { 2. } else { 12. }))
             .flex()
             .items_center()
             .gap_2()
@@ -1694,7 +1693,7 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
                             .children(resolve())
                             .into_any_element();
                         // Its composer has no Reply and resolve: Resolve stays, under it.
-                        let writing = writing.take().map(|editor| {
+                        let within = |editor: AnyElement| {
                             div()
                                 .flex_1()
                                 .min_w_0()
@@ -1704,7 +1703,8 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
                                 .child(editor)
                                 .children(resolve().map(|r| div().flex().justify_end().child(r)))
                                 .into_any_element()
-                        });
+                        };
+                        let writing = writing.take().map(|w| w.map(within));
                         let key = format!("inbox-{}", t.id);
                         let foot = crate::cards::reply_foot(heights, &key, me, line, writing);
                         Some(foot)
@@ -1768,7 +1768,7 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
         .children(line.map(|line| {
             let (on, now, was) = match writing {
                 // No card holds it: a box of its own, as the quiet line's.
-                Some(editor) => {
+                Some(w) => {
                     let boxed = div()
                         .max_w(px(720.))
                         .px(px(12.))
@@ -1777,8 +1777,12 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
                         .border_1()
                         .border_color(theme::island_border())
                         .bg(theme::panel())
-                        .child(editor);
-                    (true, boxed.into_any_element(), Some(line))
+                        .child(w.editor)
+                        .into_any_element();
+                    match w.leaving {
+                        true => (false, line, Some(boxed)),
+                        false => (true, boxed, Some(line)),
+                    }
                 }
                 None => (false, line, None),
             };

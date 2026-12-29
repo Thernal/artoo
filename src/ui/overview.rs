@@ -71,14 +71,23 @@ impl Workspace {
         };
         // The quiet line grows into the field and back.
         let end = end.map(|(open, now)| {
-            let was = open.then(|| self.idle_composer(iid, this.clone(), cx));
+            let was = match open {
+                true => Some(self.idle_composer(iid, this.clone(), cx)),
+                // Just let go: it fades as its box closes.
+                false => (self.compose.is_none())
+                    .then(|| self.compose_shown().and_then(Compose::overview))
+                    .flatten()
+                    .filter(|&i| i == iid)
+                    .and_then(|_| self.compose_box(this.clone(), cx))
+                    .map(IntoElement::into_any_element),
+            };
             super::motion::swap(&self.heights, "overview-composer", open, now, was)
         });
-        let reply = match (compose.map(|c| c.target), self.overview_reply) {
+        let reply = match (self.compose_shown().map(|c| c.target), self.overview_reply) {
             // The same as in the diff and the Discussions window, a note for your agent (⇥) too.
             (Some(Target::Reply(ix) | Target::ThreadNote(ix)), Some(here)) if ix == here => self
                 .reply_editor(this.clone(), cx)
-                .map(|boxed| (ix, boxed.into_any_element())),
+                .map(|writing| (ix, writing)),
             _ => None,
         };
         let edits = self.overview_edits(iid, this, cx);
