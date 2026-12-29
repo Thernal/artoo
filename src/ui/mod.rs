@@ -183,7 +183,6 @@ actions!(
         TryKeys,
         TryReview,
         TryAgent,
-        TryProjects,
         TryNext,
         TryPaste,
         TrySearch,
@@ -1197,7 +1196,6 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                             let kind = match of.next() {
                                 Some("review") => tours::Kind::Review,
                                 Some("agent") => tours::Kind::Agent,
-                                Some("projects") => tours::Kind::Projects,
                                 Some("next") => tours::Kind::Next,
                                 Some("paste") => tours::Kind::Paste,
                                 Some("search") => tours::Kind::Search,
@@ -1658,14 +1656,7 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
         let hover = std::env::var("ARTOO_SNAPSHOT_HOVER").unwrap_or_default();
         let (hover, held) = match hover.trim().strip_prefix("cmd:") {
             Some(at) => (at.to_owned(), gpui::Modifiers::command()),
-            // ⌃ held over it (the project's mark, Design round 66 B1).
-            None => match hover.trim().strip_prefix("ctrl:") {
-                Some(at) => {
-                    artoo_ui_kit::keys::set_control(true);
-                    (at.to_owned(), gpui::Modifiers::control())
-                }
-                None => (hover, gpui::Modifiers::default()),
-            },
+            None => (hover, gpui::Modifiers::default()),
         };
         if let Some((x, y)) = hover.split_once(',')
             && let (Ok(x), Ok(y)) = (x.trim().parse::<f32>(), y.trim().parse::<f32>())
@@ -2447,6 +2438,10 @@ impl Workspace {
                 .update(cx, |this, cx| {
                     if !held::is_modifier(&event.keystroke) {
                         this.key_ends_taps(window);
+                    }
+                    if this.menu_key(&event.keystroke, window, cx) {
+                        cx.stop_propagation();
+                        return None;
                     }
                     this.whole_key(&event.keystroke, cx);
                     this.settings_key(&event.keystroke, window, cx)

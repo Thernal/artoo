@@ -289,14 +289,6 @@ impl title::TitleHost for TitleGlue {
         self.tab(cx, |this, cx| this.project_list(at, cx));
     }
 
-    fn switch_project(&self, ix: usize, window: &mut Window, cx: &mut App) {
-        // The rail's way: a pinned page's visit ends on it, else the window shows the tab.
-        let Some(host) = self.0.update(cx, |this, cx| this.tabs_host(cx)).ok() else {
-            return;
-        };
-        host.select(ix, window, cx);
-    }
-
     fn search(&self, _: &mut Window, cx: &mut App) {
         self.tab(cx, |this, cx| this.search(artoo_shell_api::search::ALL, cx));
     }
@@ -893,9 +885,6 @@ impl Render for Workspace {
                     this.try_tour(Kind::Agent, window, cx)
                 }),
             )
-            .on_action(cx.listener(|this, _: &TryProjects, window, cx| {
-                this.try_tour(Kind::Projects, window, cx)
-            }))
             .on_action(
                 cx.listener(|this, _: &TryNext, window, cx| this.try_tour(Kind::Next, window, cx)),
             )

@@ -8,8 +8,8 @@ use artoo_ui_kit::hover::{self, CutInTip, Tip};
 use artoo_ui_kit::monogram::{initials, monogram};
 use artoo_ui_kit::{GAP, ROW_RADIUS, icons, keys, motion, px, theme};
 use gpui::{
-    AnyElement, Bounds, FontWeight, MouseButton, MouseDownEvent, Pixels, ScrollWheelEvent,
-    SharedString, canvas, deferred, div, prelude::*,
+    AnyElement, Bounds, FontWeight, MouseButton, MouseDownEvent, Pixels, SharedString, canvas, div,
+    prelude::*,
 };
 use std::rc::Rc;
 
@@ -26,12 +26,8 @@ impl TitleRenderer for Renderer {
 }
 
 thread_local! {
-    /// The pointer is over the project: ⌃ held shows its neighbours.
-    static OVER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Where the project is drawn: its menu drops from under it.
     static AT: std::cell::Cell<Option<Bounds<Pixels>>> = const { std::cell::Cell::new(None) };
-    /// Where its neighbours' list is drawn, while ⌃ is held.
-    static NEAR: std::cell::Cell<Option<Bounds<Pixels>>> = const { std::cell::Cell::new(None) };
     /// Where ⌘K's field, or its icon, is drawn.
     static SEARCH: std::cell::Cell<Option<Bounds<Pixels>>> = const { std::cell::Cell::new(None) };
 }
@@ -48,13 +44,6 @@ fn search_here() -> impl IntoElement {
         .inset_0()
 }
 
-/// The head's row as last drawn, the room round it that The Design's tour lights with it (6); its neighbours' list,
-/// while that is up.
-pub(crate) fn head_bounds() -> Option<Bounds<Pixels>> {
-    NEAR.get()
-        .or_else(|| AT.get().map(|row| row.dilate(gpui::px(6.))))
-}
-
 /// Where the head's menus open: under its row's edge, at its left.
 pub(crate) fn head_menu_at() -> Option<gpui::Point<gpui::Pixels>> {
     AT.with(std::cell::Cell::get)
@@ -62,8 +51,7 @@ pub(crate) fn head_menu_at() -> Option<gpui::Point<gpui::Pixels>> {
 }
 
 /// The project: its mark, its name and ▾ (Design round 66). A click lists the window's projects under it (B2),
-/// ⌘-clicked the folders it lives in (round 67, D2), its right click is the rail's menu; ⌃ + scroll over it steps
-/// from project to project, and while ⌃ is held its neighbours show as whole rows round it (B1).
+/// ⌘-clicked the folders it lives in (round 67, D2), its right click is the rail's menu.
 #[allow(clippy::too_many_arguments)]
 fn project_row(
     repo: String,
@@ -97,15 +85,6 @@ fn project_row(
         ),
         None => (initials(&repo), crate::rail::project_hue(None, &repo)),
     };
-    let n = projects.len();
-    let wheel = host.clone();
-    let near = (OVER.with(std::cell::Cell::get) && keys::control() && n > 1 && !folded)
-        .then_some(at)
-        .flatten()
-        .map(|at| neighbours(&projects, at));
-    if near.is_none() {
-        NEAR.set(None);
-    }
     // Folded, its name goes and its mark stays where it is: ⌘B moves nothing in the head (the owner, 2026-12-22).
     let name = (!folded || moving).then(|| {
         motion::toward(
@@ -149,7 +128,7 @@ fn project_row(
         .child(monogram(&mark, hue, 20.))
         .children(name)
         .when(folded, |s| {
-            let tip: SharedString = format!("{repo} · ⌃ + scroll to switch").into();
+            let tip: SharedString = repo.clone().into();
             s.tooltip_show_delay(hover::LONG)
                 .tooltip(move |_, cx| cx.new(|_| hover::TipOwned(tip.clone())).into())
         })
@@ -164,21 +143,6 @@ fn project_row(
             .left_0()
             .size_full(),
         )
-        .on_hover(|over, window, _| {
-            if OVER.with(|o| o.replace(*over)) != *over && keys::control() {
-                window.refresh();
-            }
-        })
-        .on_scroll_wheel(move |e: &ScrollWheelEvent, window, cx| {
-            let Some(at) = at.filter(|_| e.modifiers.control) else {
-                return;
-            };
-            cx.stop_propagation();
-            let dy = f32::from(e.delta.pixel_delta(px(16.)).y);
-            if let Some(to) = crate::rail::scroll_step(dy).and_then(|d| step(at, d, n)) {
-                wheel.switch_project(to, window, cx);
-            }
-        })
         // Open a repository (⌘T) is the list's Add a project…, the projects filtered as you type (the developer,
         // 2026-10-23: its old menu took no typing). ⌘-clicked, the folders it lives in (Design round 67, D2).
         .on_click(move |e, window, cx| {
@@ -189,12 +153,11 @@ fn project_row(
             }
             host.project_list(under, window, cx)
         })
-        .children(near)
         .into_any_element()
 }
 
-/// The project heading the menu of spaces (Design's `.ws`): its mark and its name, a click listing the window's projects,
-/// ⌃ + scroll stepping through them. The menu folded to its glyphs, the same row with its mark alone (Design's rail:
+/// The project heading the menu of spaces (Design's `.ws`): its mark and its name, a click listing the window's projects.
+/// The menu folded to its glyphs, the same row with its mark alone (Design's rail:
 /// `.ri.proj`), where it stood.
 pub fn project_head(
     repo: String,
@@ -230,84 +193,6 @@ pub(crate) fn artoo_mark(size: f32) -> gpui::Div {
                 .size(px(size * 0.6))
                 .text_color(theme::on_accent()),
         )
-}
-
-/// Project `at` of `n` stepped `d` by ⌃ + scroll: a reel past three (The Design's, mobile-shell over the first), the
-/// last's next the first again; two step to each other and stop.
-fn step(at: usize, d: isize, n: usize) -> Option<usize> {
-    match n {
-        0..=2 => at.checked_add_signed(d).filter(|&to| to < n),
-        _ => Some((at as isize + d).rem_euclid(n as isize) as usize),
-    }
-}
-
-/// ⌃ held over the project (Design round 66 B1): the one before it, itself and the one after as whole rows — mark,
-/// name, the way ⌃ + scroll goes to it — under the title bar. Nothing is said beside them: the tour teaches it (the
-/// owner, 2026-12-27).
-fn neighbours(projects: &[TabInfo], at: usize) -> impl IntoElement + use<> {
-    // The Design's: the head's own row stays where it is, lit, its neighbours 26 above and below it in one card.
-    const ROW: f32 = 26.;
-    const HEAD: f32 = 30.;
-    let n = projects.len();
-    let rows: Vec<(usize, &'static str)> = [
-        step(at, -1, n)
-            .filter(|&ix| ix != at)
-            .map(|ix| (ix, "arrow-up")),
-        Some((at, "")),
-        step(at, 1, n)
-            .filter(|&ix| ix != at)
-            .map(|ix| (ix, "arrow-down")),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
-    let lit = rows.iter().position(|(ix, _)| *ix == at).unwrap_or(0);
-    let panel = div()
-        .absolute()
-        .left(px(-4.))
-        .top(px(HEAD / 2. - 4. - lit as f32 * ROW - ROW / 2.))
-        .w(px(218.))
-        .p(px(4.))
-        .rounded(px(artoo_ui_kit::tokens::RADIUS_MD))
-        .border_1()
-        .border_color(theme::island_border())
-        .bg(theme::floating())
-        .shadow_lg()
-        .child(
-            canvas(|bounds, _, _| NEAR.set(Some(bounds)), |_, _, _, _| {})
-                .absolute()
-                .inset_0(),
-        )
-        .children(rows.into_iter().map(|(ix, way)| {
-            let p = &projects[ix];
-            div()
-                .h(px(ROW))
-                .pl(px(6.))
-                .pr(px(6.))
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .rounded(px(ROW_RADIUS))
-                .when(ix == at, |s| {
-                    s.bg(theme::selected())
-                        .text_color(theme::text())
-                        .font_weight(FontWeight::SEMIBOLD)
-                })
-                .when(ix != at, |s| {
-                    s.text_color(theme::muted()).font_weight(FontWeight::MEDIUM)
-                })
-                .child(monogram(
-                    &initials(&p.title),
-                    crate::rail::project_hue(p.root.as_deref(), &p.title),
-                    18.,
-                ))
-                .child(hover::cut(("near", ix), p.title.clone()).flex_1())
-                .children(
-                    (!way.is_empty())
-                        .then(|| icons::icon(way).size(px(12.)).text_color(theme::faint())),
-                )
-        }));
-    deferred(div().absolute().top_0().left_0().size_full().child(panel)).with_priority(2)
 }
 
 /// The window's header (Design round 66, A1): the menu's fold and the project, where you are — the page's path, starting
@@ -452,20 +337,4 @@ fn icon_button(
         )
         .tooltip_show_delay(hover::LONG)
         .tooltip(move |_, cx| cx.new(|_| Tip(tip)).into())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::step;
-
-    #[test]
-    fn three_projects_are_a_reel_two_are_not() {
-        assert_eq!(step(0, -1, 3), Some(2));
-        assert_eq!(step(2, 1, 3), Some(0));
-        assert_eq!(step(1, 1, 3), Some(2));
-        assert_eq!(step(0, -1, 2), None);
-        assert_eq!(step(1, 1, 2), None);
-        assert_eq!(step(0, 1, 2), Some(1));
-        assert_eq!(step(0, 1, 1), None);
-    }
 }

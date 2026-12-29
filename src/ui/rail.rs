@@ -1,68 +1,14 @@
-//! The window's projects, the tab's side (`artoo_shell_api::tabs`): what the project heading the menu lists and steps
-//! through with ⌃ + scroll; a click goes to the window's tabs, a right click opens the project's menu here.
+//! The window's projects, the tab's side (`artoo_shell_api::tabs`): what the project heading the menu lists; a click
+//! goes to the window's tab, a right click opens the project's menu here.
 
 use super::Workspace;
 use super::menu::{Act, Entry};
 use super::shell::TabInfo;
-use artoo_shell_api::tabs::TabsHost;
 pub(super) use artoo_ui_kit::monogram::{hue, hue_at, initials, monogram};
-use gpui::{App, Context, Pixels, Point, WeakEntity, Window};
-use std::rc::Rc;
+use gpui::{Context, Pixels, Point};
 
 /// A project's menus' width (The Design's `.wsmenu`).
 pub(super) const WS_MENU: f32 = 264.;
-
-/// What a click on the window's tabs does, answered by the tab.
-struct Host(WeakEntity<Workspace>);
-
-impl TabsHost for Host {
-    fn select(&self, ix: usize, window: &mut Window, cx: &mut App) {
-        self.0
-            .update(cx, |this, cx| {
-                // Showing another project's pinned page: the visit ends on the tab picked (Design round 49).
-                if this.visiting.is_some() {
-                    return this.end_visit_to(Some(ix), cx);
-                }
-                this.with_shell(window, cx, move |s, window, cx| s.select(ix, window, cx))
-            })
-            .ok();
-    }
-
-    fn close(&self, ix: usize, window: &mut Window, cx: &mut App) {
-        self.0
-            .update(cx, |this, cx| {
-                this.with_shell(window, cx, move |s, window, cx| s.close(ix, window, cx))
-            })
-            .ok();
-    }
-
-    fn moved(&self, from: usize, to: usize, window: &mut Window, cx: &mut App) {
-        self.0
-            .update(cx, |this, cx| {
-                this.with_shell(window, cx, move |s, _, cx| s.move_tab(from, to, cx))
-            })
-            .ok();
-    }
-
-    fn menu(&self, ix: usize, at: Point<Pixels>, _: &mut Window, cx: &mut App) {
-        self.0
-            .update(cx, |this, cx| {
-                let tabs = this.tabs.borrow().clone();
-                if let Some(tab) = tabs.get(ix) {
-                    this.project_menu(ix, tabs.len(), tab, at, cx)
-                }
-            })
-            .ok();
-    }
-
-    fn add(&self, _: &mut Window, cx: &mut App) {
-        self.0
-            .update(cx, |this, cx| {
-                this.search(super::palette_lists::PROJECTS, cx)
-            })
-            .ok();
-    }
-}
 
 impl Workspace {
     /// The window's tabs as the project's head lists them: this one lit while it shows another project's pinned page,
@@ -78,13 +24,9 @@ impl Workspace {
         tabs
     }
 
-    pub(super) fn tabs_host(&self, cx: &mut Context<Self>) -> Rc<dyn TabsHost> {
-        Rc::new(Host(cx.weak_entity()))
-    }
-
     /// The project clicked (Design round 66 B2): the window's projects, each with its mark and name alone (no host
-    /// under it, no ⌃ + scroll line at the foot: the owner, 2026-12-19), the one on screen ticked; Add a project… (the
-    /// projects filtered as you type, a path, Browse: ⌘T).
+    /// under it: the owner, 2026-12-19), the one on screen ticked, picked from by typing a name
+    /// and ↵; Add a project… (the projects filtered as you type, a path, Browse: ⌘T).
     pub(super) fn project_list(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
         use artoo_ui_kit::menu::Lead;
         let tabs = self.rail_tabs(cx);
@@ -113,6 +55,7 @@ impl Workspace {
         )
         .icon("plus");
         self.open_headed(at, "Projects", vec![rows.collect(), vec![add]], WS_MENU, cx);
+        self.ctx_menu.update(cx, |m, _| m.finds());
     }
 
     /// The right-click menu of project `ix` of `n`.

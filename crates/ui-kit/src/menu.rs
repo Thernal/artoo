@@ -421,8 +421,31 @@ struct Panel<A> {
     ws_head: bool,
     /// `Some`: headings in sentence case, the first with an info glyph whose tooltip is this (Merge's list).
     plain: Option<String>,
+    /// `Some`: letters typed pick among its first group (`Menu::finds`).
+    find: Option<Find>,
     /// `WIDTH`, or wider for entries with a detail (#164).
     width: f32,
+}
+
+/// What is typed over a menu that is picked from by its names, and the row the keyboard is on.
+#[derive(Default)]
+struct Find {
+    typed: String,
+    at: Option<(usize, usize)>,
+}
+
+/// Which of `names` what is `typed` means: one it begins, else one a word of which it begins, else one it is in.
+fn meant<'a>(names: impl Iterator<Item = &'a str> + Clone, typed: &str) -> Option<usize> {
+    let typed = typed.to_lowercase();
+    let first = |fits: &dyn Fn(&str) -> bool| names.clone().position(|n| fits(&n.to_lowercase()));
+    first(&|n| n.starts_with(&typed))
+        .or_else(|| {
+            first(&|n| {
+                n.split(|c: char| !c.is_alphanumeric())
+                    .any(|word| word.starts_with(&typed))
+            })
+        })
+        .or_else(|| first(&|n| n.contains(&typed)))
 }
 
 const ROW: f32 = crate::height::ROW;
@@ -500,6 +523,7 @@ impl<A: Clone + 'static> Menu<A> {
                 titles,
                 ws_head: false,
                 plain: None,
+                find: None,
                 width,
             });
             self.sub.clear();
@@ -530,6 +554,91 @@ impl<A: Clone + 'static> Menu<A> {
             }
             panel.ws_head = true;
         }
+    }
+
+    /// The menu just opened is picked from by typing: letters go to the first row of its first group they name, ↑ ↓
+    /// step, ↵ opens it (the window's projects: the owner, 2026-12-29). The keyboard starts on the row lit.
+    pub fn finds(&mut self) {
+        if let Some(panel) = self.open.as_mut() {
+            let lit = panel
+                .groups
+                .first()
+                .and_then(|g| g.iter().position(|e| e.on));
+            panel.find = Some(Find {
+                typed: String::new(),
+                at: lit.map(|i| (0, i)),
+            });
+        }
+    }
+
+    /// Key `key` for a menu picked from by typing; whether it took it.
+    pub fn key(
+        &mut self,
+        key: &gpui::Keystroke,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(panel) = self.open.as_mut() else {
+            return false;
+        };
+        let m = &key.modifiers;
+        let Some(find) = panel.find.as_mut().filter(|_| !m.platform && !m.control) else {
+            return false;
+        };
+        match key.key.as_str() {
+            "up" | "down" => {
+                let rows: Vec<(usize, usize)> = (panel.groups.iter().enumerate())
+                    .flat_map(|(g, entries)| {
+                        let live = entries.iter().enumerate().filter(|(_, e)| e.act.is_some());
+                        live.map(move |(i, _)| (g, i))
+                    })
+                    .collect();
+                let down = key.key == "down";
+                let to = match find.at.and_then(|at| rows.iter().position(|r| *r == at)) {
+                    Some(ix) if down => (ix + 1).min(rows.len().saturating_sub(1)),
+                    Some(ix) => ix.saturating_sub(1),
+                    None => 0,
+                };
+                find.at = rows.get(to).copied();
+            }
+            "enter" => {
+                let act = find
+                    .at
+                    .and_then(|(g, i)| panel.groups.get(g)?.get(i)?.act.clone());
+                if let Some(act) = act {
+                    self.press(act, window, cx);
+                }
+                return true;
+            }
+            // What is typed goes first, then the menu.
+            "escape" if find.typed.is_empty() => return false,
+            "tab" => return true,
+            other => {
+                match other {
+                    "escape" => find.typed.clear(),
+                    "backspace" => {
+                        find.typed.pop();
+                    }
+                    _ => match key.key_char.as_deref() {
+                        Some(typed) if !(find.typed.is_empty() && typed.trim().is_empty()) => {
+                            find.typed.push_str(typed)
+                        }
+                        _ => return true,
+                    },
+                }
+                let first = panel.groups.first().map(Vec::as_slice).unwrap_or_default();
+                let at = match find.typed.is_empty() {
+                    true => first.iter().position(|e| e.on),
+                    false => meant(
+                        first.iter().map(|e| e.label.as_str()),
+                        find.typed.trim_end(),
+                    ),
+                };
+                find.at = at.map(|i| (0, i));
+            }
+        }
+        cx.notify();
+        true
     }
 
     /// `open` with headings in sentence case, the first one ending in an info glyph saying `info`.
@@ -634,7 +743,21 @@ impl<A: Clone + 'static> Menu<A> {
                         } else {
                             theme::quiet_on_card()
                         })
-                        .child(div().flex_1().child(t))
+                        .child(
+                            match menu.find.as_ref().filter(|f| g == 0 && !f.typed.is_empty()) {
+                                // What is typed stands in the heading's place.
+                                Some(find) => div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex()
+                                    .gap(px(6.))
+                                    .child(
+                                        div().text_color(theme::text()).child(find.typed.clone()),
+                                    )
+                                    .when(find.at.is_none(), |s| s.child("· no match")),
+                                None => div().flex_1().child(t),
+                            },
+                        )
                         .children((g == 0).then_some(()).and(menu.plain.clone()).map(|info| {
                             div()
                                 .id("head-info")
@@ -649,13 +772,16 @@ impl<A: Clone + 'static> Menu<A> {
                     // One that cannot be done takes no hover: `row` gives it none as "selected",
                     // and its fill is taken away.
                     let danger = matches!(entry.lead, Some(Lead::Icon("trash", _)));
+                    // Picked from by typing, the row the keyboard is on alone.
+                    let lit = match &menu.find {
+                        Some(find) => find.at == Some((g, i)),
+                        None => entry.on || entry.picked == Some(true),
+                    };
                     row(("ctx-entry", (g * 100 + i) as u64), off)
                         .h(px(entry.height()))
                         .gap(px(if entry.project { 10. } else { 8. }))
                         .text_color(theme::body())
-                        .when(entry.on || entry.picked == Some(true), |s| {
-                            s.bg(theme::overlay(6)).text_color(theme::text())
-                        })
+                        .when(lit, |s| s.bg(theme::overlay(6)).text_color(theme::text()))
                         .when(danger && !off, |s| s.text_color(theme::removed()))
                         .when(off, |s| {
                             s.bg(gpui::transparent_black())
@@ -973,6 +1099,7 @@ impl<A: Clone + 'static> Menu<A> {
                     .collect(),
                 groups,
                 ws_head: false,
+                find: None,
                 plain: None,
                 width,
             };
@@ -1041,5 +1168,21 @@ impl<A: Clone + 'static> Render for Menu<A> {
             ))
             .children(second)
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::meant;
+
+    #[test]
+    fn what_is_typed_means_the_name_it_begins_before_a_word_of_one_before_a_part() {
+        let names = ["web-payments", "payments-api", "Mobile shell", "repay"];
+        let of = |typed: &str| meant(names.into_iter(), typed);
+        assert_eq!(of("pay"), Some(1));
+        assert_eq!(of("SHE"), Some(2));
+        assert_eq!(of("epa"), Some(3));
+        assert_eq!(of("web"), Some(0));
+        assert_eq!(of("zzz"), None);
     }
 }

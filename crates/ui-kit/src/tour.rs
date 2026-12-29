@@ -83,7 +83,7 @@ pub struct Step {
 }
 
 /// What a tour keeps between its frames: how tall its card was drawn, and its motion. It is the tour's and no
-/// element's, so it goes on where it was when another tab draws it (⌃ + scroll goes from project to project).
+/// element's, so it goes on where it was when another tab draws it.
 #[derive(Clone, Default)]
 pub struct Drawn(Rc<Kept>);
 

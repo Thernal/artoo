@@ -194,6 +194,19 @@ impl Workspace {
             .update(cx, |m, cx| m.open_headed(at, head, groups, width, cx));
     }
 
+    /// Key `key` to the menu open, before any binding: one picked from by typing takes the letters. Whether it did.
+    pub(super) fn menu_key(
+        &mut self,
+        key: &gpui::Keystroke,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        !super::held::is_modifier(key)
+            && self.ctx_menu.read(cx).is_open()
+            && self.focus.contains_focused(window, cx)
+            && self.ctx_menu.update(cx, |m, cx| m.key(key, window, cx))
+    }
+
     pub(super) fn close_menu(&mut self, cx: &mut Context<Self>) {
         self.ctx_menu.update(cx, |m, cx| m.close(cx));
     }

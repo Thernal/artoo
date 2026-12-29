@@ -1,5 +1,5 @@
 //! Tours of what a new person would not find, each done by them (Design round 105): the keys of what is on screen, a
-//! review file by file, a comment written to the agent, the project changed by ⌃ + scroll. Each comes on its own once,
+//! review file by file, a comment written to the agent. Each comes on its own once,
 //! where it belongs, one a day at most (`artoo_ui_kit::tour`), and again from ⌘K.
 //!
 //! Nothing here acts: the keys are the app's own and do what they always do — a comment sent is sent —, the tour looks
@@ -30,8 +30,6 @@ pub(super) enum Kind {
     Review,
     /// A comment on a line written to the agent: a diff on screen while an agent works here.
     Agent,
-    /// ⌃ + scroll over the project's name: once there is a second project.
-    Projects,
     /// ⌥↓ to the next request: the first one viewed to its last file (the owner, 2026-12-29).
     Next,
     /// ⌘V with a screenshot copied: the first comment begun while one is (the owner, 2026-12-29).
@@ -49,13 +47,7 @@ pub(super) enum Did {
 
 impl Kind {
     /// Those that come by themselves where their place is; the others are asked for as it happens (`tour_due`).
-    const ALL: [Kind; 5] = [
-        Kind::Projects,
-        Kind::Review,
-        Kind::Agent,
-        Kind::Keys,
-        Kind::Search,
-    ];
+    const ALL: [Kind; 4] = [Kind::Review, Kind::Agent, Kind::Keys, Kind::Search];
 
     /// What keeps that it was shown.
     fn seen_key(self) -> &'static str {
@@ -63,7 +55,6 @@ impl Kind {
             Kind::Keys => "keys-tour",
             Kind::Review => "review-tour",
             Kind::Agent => "agent-tour",
-            Kind::Projects => "projects-tour",
             Kind::Next => "next-tour",
             Kind::Paste => "paste-tour",
             Kind::Search => "search-tour",
@@ -72,7 +63,7 @@ impl Kind {
 
     fn steps(self) -> usize {
         match self {
-            Kind::Keys | Kind::Projects | Kind::Next | Kind::Paste => 1,
+            Kind::Keys | Kind::Next | Kind::Paste => 1,
             Kind::Review | Kind::Search => 2,
             Kind::Agent => 4,
         }
@@ -80,9 +71,9 @@ impl Kind {
 
     /// Step `at` as it is said: its title, its words, its keys (with the modifier each is), where its card stands.
     fn says(self, at: usize) -> Says {
-        let (alt, cmd, ctrl, enter) = match platform::MAC {
-            true => ("⌥", "⌘", "⌃", "↵"),
-            false => ("Alt", "Ctrl", "Ctrl", "Enter"),
+        let (alt, cmd, enter) = match platform::MAC {
+            true => ("⌥", "⌘", "↵"),
+            false => ("Alt", "Ctrl", "Enter"),
         };
         let (title, text, keys, side) = match (self, at) {
             (Kind::Keys, _) => (
@@ -125,12 +116,6 @@ impl Kind {
                 "It answers under your line",
                 Some("And in the Inbox, when you are elsewhere."),
                 Vec::new(),
-                Side::Beside,
-            ),
-            (Kind::Projects, _) => (
-                "Change project",
-                Some("With the pointer on its name."),
-                vec![(ctrl, Hold::Control), ("scroll", Hold::None)],
                 Side::Beside,
             ),
             (Kind::Next, _) => (
@@ -193,14 +178,12 @@ struct Place {
 enum Hold {
     None,
     Alt,
-    Control,
     Secondary,
 }
 
 /// What was so as a step came.
 #[derive(Default)]
 struct Was {
-    project: Option<u64>,
     request: Option<u64>,
     attached: usize,
     notes: usize,
@@ -215,8 +198,6 @@ struct Running {
     step: usize,
     done: Option<Instant>,
     leaving: Option<Instant>,
-    /// The project on screen, and since when: scrolled on, the tour waits.
-    on: (Option<u64>, Instant),
     was: Was,
     from: Option<Place>,
     place: Option<Place>,
@@ -295,11 +276,6 @@ pub(super) fn never(kind: Kind) -> bool {
 }
 
 impl Workspace {
-    /// The window's project on screen, by its tab.
-    fn project_on(&self) -> Option<u64> {
-        self.tabs.borrow().iter().find(|t| t.active).map(|t| t.id)
-    }
-
     fn agent_works_here(&self, cx: &App) -> bool {
         let listening = self.agents.listening(cx);
         (self.agents.chats(cx).iter()).any(|c| listening.contains(&c.session))
@@ -313,7 +289,6 @@ impl Workspace {
             Kind::Keys | Kind::Search => true,
             Kind::Review => on_diff() && self.showing_request(cx) && files() > 1,
             Kind::Agent => on_diff() && files() > 0 && self.agent_works_here(cx),
-            Kind::Projects => self.tabs.borrow().len() > 1 && shell_head().is_some(),
             // ⌥↓ works on any page: asked for from ⌘K, it needs only a request to go to (the owner, 2026-12-29: it
             // said to open a request's Changes with them open, as no other one waited).
             Kind::Next => self.compose.is_none() && self.next_request(cx).is_some(),
@@ -438,7 +413,6 @@ impl Workspace {
             Kind::Keys | Kind::Search => return,
             Kind::Review => "Open a merge request's Changes with more than one file first",
             Kind::Agent => "Open a diff in a project an agent works in first",
-            Kind::Projects => "Open a second project first",
             Kind::Next if self.compose.is_some() => "Finish the comment you are writing first",
             Kind::Next => "No other merge request in the list waits for you now",
             Kind::Paste => "Start a comment first",
@@ -464,7 +438,6 @@ impl Workspace {
             step: step.min(kind.steps() - 1),
             done: None,
             leaving: None,
-            on: (self.project_on(), Instant::now()),
             was: self.tour_was(cx),
             from: None,
             place: None,
@@ -485,7 +458,6 @@ impl Workspace {
 
     fn tour_was(&self, cx: &App) -> Was {
         Was {
-            project: self.project_on(),
             request: self.current_request(cx),
             attached: self.attached(),
             notes: self.comments(cx).len(),
@@ -509,7 +481,6 @@ impl Workspace {
                 room,
             }),
             (Kind::Search, _) => artoo_shell::palette_bounds().map(|b| at(b, 0.)),
-            (Kind::Projects, _) => shell_head().map(|b| at(b, 0.)),
             (Kind::Agent, 1..) if BOX.get().is_some() => BOX.get().map(|b| at(b, 6.)),
             (Kind::Paste, _) => BOX.get().map(|b| at(b, 6.)),
             (Kind::Agent, 1 | 2) => None,
@@ -537,7 +508,6 @@ impl Workspace {
             (Kind::Agent, 2) => compose.is_none() && self.comments(cx).len() > r.was.notes,
             // It only says something: Done ends it.
             (Kind::Agent, _) => false,
-            (Kind::Projects, _) => self.project_on() != r.was.project,
             (Kind::Next, _) => self.current_request(cx) != r.was.request,
             (Kind::Paste, _) => self.attached() > r.was.attached,
             (Kind::Search, 0) => self.palette_open(cx),
@@ -561,11 +531,8 @@ impl Workspace {
 
     /// Looks at what came of the keys, and goes on.
     fn tour_look(&self, r: &mut Running, window: &Window, cx: &App) {
-        if r.on.0 != self.project_on() {
-            r.on = (self.project_on(), Instant::now());
-        }
         let place = self.tour_place(r, window, cx);
-        if place.is_some() && (r.done.is_none() || r.kind == Kind::Projects) {
+        if place.is_some() && r.done.is_none() {
             r.place = place;
         }
         if r.still {
@@ -579,7 +546,7 @@ impl Workspace {
             }
             return;
         };
-        if at.elapsed() < DONE || r.kind == Kind::Projects && r.on.1.elapsed() < DONE {
+        if at.elapsed() < DONE {
             return;
         }
         if r.step + 1 == r.kind.steps() {
@@ -616,7 +583,6 @@ impl Workspace {
             let down = |hold: Hold| match hold {
                 Hold::None => r.done.is_some(),
                 Hold::Alt => m.alt,
-                Hold::Control => m.control,
                 Hold::Secondary => m.secondary(),
             };
             let step = tour::Step {
@@ -643,10 +609,6 @@ impl Workspace {
         RUNNING.set(Some(r));
         view
     }
-}
-
-fn shell_head() -> Option<Bounds<Pixels>> {
-    artoo_shell::head_bounds()
 }
 
 #[cfg(test)]

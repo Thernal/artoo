@@ -40,10 +40,6 @@ pub trait TitleHost {
         let _ = at;
         self.projects(window, cx);
     }
-    /// ⌃ + scroll over the project's mark: project `ix` of `projects` on screen (Design round 66 B1).
-    fn switch_project(&self, ix: usize, window: &mut Window, cx: &mut App) {
-        let _ = (ix, window, cx);
-    }
     /// The project ⌘-clicked, at `at` (Design round 67, D2): the folders it lives in, each opening in Finder.
     fn folders(&self, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
         let _ = (at, window, cx);
