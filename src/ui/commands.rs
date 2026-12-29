@@ -827,6 +827,14 @@ pub(super) fn own() -> Vec<Action> {
             .words("Try changing project")
             .order(at(44))
             .icon("folder"),
+        Action::new("shell.tour-next", TryNext)
+            .words("Try going to the next request")
+            .order(at(44))
+            .icon("arrow-right"),
+        Action::new("shell.tour-paste", TryPaste)
+            .words("Try pasting a screenshot into a comment")
+            .order(at(44))
+            .icon("image"),
         Action::new("review.expand-all", ToggleExpandAll)
             .heading(Heading::View)
             .words("Expand all files, or collapse them all")

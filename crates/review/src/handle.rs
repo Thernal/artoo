@@ -579,10 +579,6 @@ impl artoo_review_api::Review for Handle {
         self.with(cx, |rv, _| rv.step_change(forward))
     }
 
-    fn done_open(&self, cx: &App) -> bool {
-        self.read(cx, |rv, _| rv.done_card)
-    }
-
     fn goline_open(&self, cx: &App) -> bool {
         self.read(cx, |rv, _| rv.goline.is_some())
     }

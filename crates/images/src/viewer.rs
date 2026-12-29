@@ -30,6 +30,8 @@ pub(crate) const HEAD: f32 = 48.;
 /// Room kept around the image, and a step button's width.
 pub(crate) const PAD: f32 = 24.;
 const STEP: f32 = 36.;
+/// The largest an image is pinched, times its fitted size.
+const ZOOM_MOST: f32 = 8.;
 
 pub(crate) fn parts(frame: Rc<dyn Frame>, mermaid: Arc<Mermaid>, cx: &mut App) -> Parts {
     let open = Rc::new(Cell::new(false));
@@ -41,6 +43,8 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, mermaid: Arc<Mermaid>, cx: &mut App) -
         saved: None,
         mermaid: mermaid.clone(),
         whole: None,
+        zoom: 1.,
+        scroll: Default::default(),
     });
     frame
         .services()
@@ -117,6 +121,10 @@ pub(crate) struct State {
     /// The file last saved to Downloads, for the toast's Show in Finder.
     saved: Option<PathBuf>,
     pub mermaid: Arc<Mermaid>,
+    /// The image pinched larger, times its fitted size; 1 as it fits.
+    zoom: f32,
+    /// Where what is larger than the window is scrolled to.
+    pub scroll: gpui::ScrollHandle,
     /// A diagram open in place of the images.
     pub whole: Option<Whole>,
 }
@@ -128,6 +136,7 @@ impl State {
         }
         self.at = at.min(images.len() - 1);
         self.images = images;
+        self.fit();
         self.whole = None;
         self.open.set(true);
         cx.notify();
@@ -136,6 +145,7 @@ impl State {
 
     fn show_whole(&mut self, whole: Whole, cx: &mut Context<Self>) {
         self.whole = Some(whole);
+        self.fit();
         self.open.set(true);
         cx.notify();
         self.frame.redraw(cx);
@@ -147,9 +157,48 @@ impl State {
         self.frame.redraw(cx);
     }
 
+    fn fit(&mut self) {
+        self.zoom = 1.;
+        self.scroll.set_offset(Default::default());
+    }
+
+    /// The image drawn `zoom` times its fitted size, what is at `at` (the middle without one) staying there.
+    fn zoom_to(
+        &mut self,
+        zoom: f32,
+        at: Option<gpui::Point<gpui::Pixels>>,
+        cx: &mut Context<Self>,
+    ) {
+        let zoom = zoom.clamp(1., ZOOM_MOST);
+        self.keep_place(zoom / self.zoom, at);
+        self.zoom = zoom;
+        cx.notify();
+    }
+
+    /// What is shown grows `k` times: scrolled so that what is at `at` stays under it.
+    pub fn keep_place(&self, k: f32, at: Option<gpui::Point<gpui::Pixels>>) {
+        let room = self.scroll.bounds();
+        let at = at.unwrap_or(room.center()) - room.origin;
+        let was = self.scroll.offset();
+        self.scroll
+            .set_offset(gpui::point(kept(at.x, was.x, k), kept(at.y, was.y, k)));
+    }
+
+    /// Two fingers on the trackpad: the image or the diagram larger or smaller, round the pointer (the owner,
+    /// 2026-12-29).
+    pub fn pinched(&mut self, e: &gpui::PinchEvent, cx: &mut Context<Self>) {
+        cx.stop_propagation();
+        let k = (1. + e.delta).clamp(0.5, 2.);
+        match self.whole.is_some() {
+            true => self.pinch_diagram(k, e.position, e.phase == gpui::TouchPhase::Ended, cx),
+            false => self.zoom_to(self.zoom * k, Some(e.position), cx),
+        }
+    }
+
     /// The next image, or the one before; round past the ends.
     fn step(&mut self, forward: bool, cx: &mut Context<Self>) {
         self.at = stepped(self.at, self.images.len(), forward);
+        self.fit();
         cx.notify();
         self.frame.redraw(cx);
     }
@@ -163,6 +212,9 @@ impl State {
             "-" if self.whole.is_some() => self.resize(false, cx),
             "0" if self.whole.is_some() => self.fit_diagram(cx),
             _ if self.whole.is_some() => {}
+            "=" | "+" => self.zoom_to(self.zoom * 1.25, None, cx),
+            "-" => self.zoom_to(self.zoom / 1.25, None, cx),
+            "0" => self.zoom_to(1., None, cx),
             "left" if !m.modified() => self.step(false, cx),
             "right" if !m.modified() => self.step(true, cx),
             "s" if m.platform && !m.alt && !m.shift => self.download(cx),
@@ -210,6 +262,11 @@ impl State {
             cx.open_url(&source.url);
         }
     }
+}
+
+/// The scroll offset (0 or less) after what is shown grew `k` times, `at` in the room staying on what it is on.
+fn kept(at: gpui::Pixels, was: gpui::Pixels, k: f32) -> gpui::Pixels {
+    (at - (at - was) * k).min(gpui::px(0.))
 }
 
 /// `at` moved one step in `n` images, round past the ends.
@@ -378,6 +435,7 @@ impl Render for State {
             return div().into_any_element();
         };
         let n = self.images.len();
+        let large = self.zoom > 1.;
         let shown = picture(&image.picture, cx);
         let bytes = shown.as_ref().map(|(p, _)| p.bytes().len());
         let zoom = ui_zoom();
@@ -455,9 +513,11 @@ impl Render for State {
                 // A size its header does not say (an SVG draws at any): a box of a page's picture.
                 let natural = size.map_or((640., 480.), |(w, h)| (w as f32, h as f32));
                 let (w, h) = fitted(natural, room);
+                let (w, h) = (w * self.zoom, h * self.zoom);
                 div()
                     .id("image-viewer-picture")
-                    .occlude()
+                    // Scrolled over it too, once larger than the window.
+                    .block_mouse_except_scroll()
                     .flex_none()
                     .child(
                         img(picture)
@@ -494,19 +554,34 @@ impl Render for State {
             .flex_col()
             .bg(scrim())
             .on_mouse_down(MouseButton::Left, cx.listener(|s, _, _, cx| s.hide(cx)))
+            .capture_pinch(cx.listener(|s, e, _, cx| s.pinched(e, cx)))
             .child(head)
             .child(
                 div()
+                    .id("image-viewer-room")
                     .flex_1()
                     .min_h_0()
-                    .p(px(PAD))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .gap(px(PAD))
-                    .child(step_button("image-viewer-back", false, n > 1, cx))
-                    .child(picture)
-                    .child(step_button("image-viewer-next", true, n > 1, cx)),
+                    .overflow_scroll()
+                    .track_scroll(&self.scroll)
+                    .child(
+                        div()
+                            .min_w_full()
+                            .min_h_full()
+                            .w(gpui::Length::Auto)
+                            .p(px(PAD))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .gap(px(PAD))
+                            // Pinched larger, it has the window alone; ← → still step.
+                            .when(!large, |s| {
+                                s.child(step_button("image-viewer-back", false, n > 1, cx))
+                            })
+                            .child(picture)
+                            .when(!large, |s| {
+                                s.child(step_button("image-viewer-next", true, n > 1, cx))
+                            }),
+                    ),
             )
             .into_any_element()
     }
@@ -571,6 +646,16 @@ mod tests {
         assert_eq!(stepped(0, 2, false), 1);
         assert_eq!(stepped(0, 3, true), 1);
         assert_eq!(stepped(0, 1, true), 0);
+    }
+
+    #[test]
+    fn what_is_under_the_fingers_stays_under_them() {
+        let p = |v| gpui::px(v);
+        // 100 in, scrolled by 50: on 150 of it; twice as large that is 300, so it is scrolled by 200.
+        assert_eq!(kept(p(100.), p(-50.), 2.), p(-200.));
+        assert_eq!(kept(p(100.), p(-200.), 0.5), p(-50.));
+        // Never scrolled past its start.
+        assert_eq!(kept(p(100.), p(0.), 0.5), p(0.));
     }
 
     #[test]

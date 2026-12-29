@@ -227,7 +227,6 @@ fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts {
         pieces: vec![
             pieces::create_form(requests.clone(), frame.clone()),
             outdated::since_piece(requests.clone(), services.clone()),
-            pieces::done(requests.clone(), services),
             reach::piece(requests.clone(), frame.clone()),
         ],
         links: vec![numbers],

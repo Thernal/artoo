@@ -183,6 +183,8 @@ actions!(
         TryReview,
         TryAgent,
         TryProjects,
+        TryNext,
+        TryPaste,
         ToggleExpandAll,
         ToggleRichComments,
         ToggleRendered,
@@ -1866,6 +1868,8 @@ pub struct Workspace {
     /// Where the reply on an agent's card, or an edit of it, is written: the comment's card may be on two at once.
     /// What the page's `⋯` holds, as its bar was last drawn: a right click on the page opens it too.
     page_more: PageMore,
+    /// The tour that comes at the next frame (`tours`).
+    tour_due: Option<tours::Kind>,
     answer_in: agent_comments::Shown,
     /// The agent's comment whose reply ⇥ made a comment for everyone, and the line it is on (path, old, line).
     switched_from: Option<(u64, (String, bool, u32))>,
@@ -2150,6 +2154,7 @@ impl Workspace {
             hover_note: None,
             hover_agent: None,
             page_more: PageMore::default(),
+            tour_due: None,
             answer_in: Default::default(),
             switched_from: None,
             comment_wanted: None,

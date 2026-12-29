@@ -380,9 +380,6 @@ pub trait Review {
     /// before its first), where the tab goes on to the next file (#191).
     fn step_change(&self, forward: bool, cx: &mut App) -> bool;
 
-    /// The card saying every file is reviewed shows.
-    fn done_open(&self, cx: &App) -> bool;
-
     /// The line typed after `c` is open.
     fn goline_open(&self, cx: &App) -> bool;
 

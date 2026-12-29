@@ -81,6 +81,22 @@ impl Workspace {
         self.compose.as_ref().is_some_and(|c| c.waiting())
     }
 
+    /// Whether the comment being written takes files.
+    pub(super) fn compose_takes_files(&self) -> bool {
+        self.compose.as_ref().is_some_and(|c| self.compose_clip(c))
+    }
+
+    /// A comment was begun: with a screenshot copied, the tour of ⌘V comes, once.
+    pub(super) fn offer_paste(&mut self, cx: &mut Context<Self>) {
+        let image = |e: &gpui::ClipboardEntry| matches!(e, gpui::ClipboardEntry::Image(_));
+        if self.compose_takes_files()
+            && super::tours::never(super::tours::Kind::Paste)
+            && (cx.read_from_clipboard()).is_some_and(|c| c.entries().iter().any(image))
+        {
+            self.tour_due(super::tours::Kind::Paste);
+        }
+    }
+
     /// ⌘V with a screenshot or copied files on the clipboard, in a composer that takes them: attached instead of
     /// pasted. Whether it was.
     pub(super) fn paste_attachment(

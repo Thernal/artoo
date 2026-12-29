@@ -102,9 +102,6 @@ impl Workspace {
                 cx.notify();
             } else if self.dismiss_toast(cx) {
                 // The toast on top goes first, then what was open (round 40).
-            } else if self.rv().done_open(cx) {
-                self.rv().close_done(cx);
-                cx.notify();
             } else if self.pushing_over.take().is_some() {
                 cx.notify();
             } else if self.label_edit.is_some() {

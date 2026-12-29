@@ -305,6 +305,9 @@ pub struct SpaceRow {
 pub struct SpacesMenu<'a> {
     /// Folded to icons.
     pub folded: bool,
+    /// Open under the pointer over the folded one: its rows stand where the folded rows do, so the one aimed at stays
+    /// under the pointer (the owner, 2026-12-29).
+    pub peek: bool,
     /// Open lists its pages in the order they were opened, one list with no place's head (Design round 67, A2).
     pub flat: bool,
     /// Its width open, dragged by `edge` (#186).

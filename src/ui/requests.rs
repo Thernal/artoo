@@ -347,7 +347,7 @@ impl Workspace {
     }
 
     /// The next request to review below the open one (`Requests::next_request`).
-    fn next_request(&self, cx: &App) -> Option<Mr> {
+    pub(super) fn next_request(&self, cx: &App) -> Option<Mr> {
         let review = self.review_api();
         let done = |m: &Mr| {
             let head = git2::Oid::from_str(&m.head).ok();

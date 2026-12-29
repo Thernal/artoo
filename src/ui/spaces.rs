@@ -887,6 +887,7 @@ impl Workspace {
         let menu = spaces::menu(
             SpacesMenu {
                 folded: self.menu_folded() && !peeking,
+                peek: peeks,
                 flat: self.layout.opens_flat,
                 width: match peeks {
                     true => open - PEEK_IN - 1.,

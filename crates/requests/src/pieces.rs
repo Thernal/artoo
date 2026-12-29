@@ -4,17 +4,15 @@
 //! answers to the requests' acts from the tab's services.
 
 use crate::create::{self, CreateLook};
-use crate::requests::{Act, Acts, Requests};
+use crate::requests::{Acts, Requests};
 use artoo_branches_api::Branches;
 use artoo_core::route::{Place, Route};
 use artoo_requests_api::{
     RequestCommitRoute, RequestCommitsRoute, RequestRoute, RequestVersionsRoute,
 };
-use artoo_review_api::{Review, Seen};
-use artoo_shell_api::{Frame, Piece, Services, Slot, input_box};
-use artoo_ui_kit::done::{DoneEvent, DoneLook, render_done_card};
+use artoo_shell_api::{Frame, Piece, Slot, input_box};
 use artoo_ui_kit::island;
-use gpui::{App, Entity, prelude::*};
+use gpui::{Entity, prelude::*};
 use std::rc::Rc;
 
 /// The form in the diff's place while a request is written there (`Requests::render_create_form`); the page bar's
@@ -55,61 +53,4 @@ pub(crate) fn request_of(route: &Route) -> Option<u64> {
         .or_else(|| RequestCommitRoute::from_route(route).map(|r| r.number))
         .or_else(|| RequestCommitsRoute::from_route(route).map(|r| r.number))
         .or_else(|| RequestVersionsRoute::from_route(route).map(|r| r.number))
-}
-
-/// The card over a request's diff once its last file is marked (`artoo_ui_kit::done`): Submit review with what is
-/// pending (#188), the next request to review (`Requests::next_request`).
-pub fn done(requests: Entity<Requests>, services: Rc<Services>) -> Piece {
-    Piece {
-        id: "requests.done",
-        slot: Slot::OverRows,
-        draw: Rc::new(move |route, drawing, cx| {
-            let iid = request_of(route)?;
-            let review = services.get::<Rc<dyn Review>>()?;
-            let files = review.done(cx)?;
-            let acts = services.get::<Acts>()?;
-            let cx: &App = cx;
-            let rq = requests.read(cx);
-            let next = rq.next_request(&drawing.filter, &|m| {
-                review.request_seen(m.iid, git2::Oid::from_str(&m.head).ok(), cx) == Seen::Done
-            });
-            // Submit review while there is something to send: comments pending, or an approval you may give.
-            let pending = rq.drafts.len();
-            let may_approve = rq.approvals.as_ref().is_some_and(|a| a.can && !a.mine);
-            let look = DoneLook {
-                files,
-                request: Some(iid),
-                submit: (pending > 0 || may_approve).then_some(pending),
-                next: next.as_ref().map(|m| {
-                    (
-                        format!("Next: !{} {}", m.iid, artoo_core::emoji::shown(&m.title)),
-                        "⌥↓",
-                    )
-                }),
-            };
-            let next = next.map(|m| m.iid);
-            Some(render_done_card(
-                look,
-                Rc::new(move |event, cx| match event {
-                    DoneEvent::Close => review.close_done(cx),
-                    // On Approve while you may: the verdict and what is pending go as one (#188).
-                    DoneEvent::Submit => {
-                        review.close_done(cx);
-                        acts(
-                            Act::OpenSubmit {
-                                approve: may_approve,
-                            },
-                            cx,
-                        );
-                    }
-                    DoneEvent::Next => {
-                        review.close_done(cx);
-                        if let Some(iid) = next {
-                            acts(Act::OpenRequest { iid, note: None }, cx);
-                        }
-                    }
-                }),
-            ))
-        }),
-    }
 }

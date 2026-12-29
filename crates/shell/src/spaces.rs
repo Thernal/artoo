@@ -649,6 +649,7 @@ fn sections(
     drawn: Vec<Drawn>,
     named: bool,
     folded: bool,
+    peek: bool,
     moving: bool,
     flat: bool,
     menu_at: Option<gpui::Point<gpui::Pixels>>,
@@ -659,6 +660,8 @@ fn sections(
         artoo_shell_api::spaces::PINNED,
         artoo_shell_api::spaces::GROUPS,
     );
+    // Whether titles and heads have their room: in a peek they keep the folded menu's, a title in its rule's.
+    let roomy = !folded && !peek;
     // A section's title: its words fade as the menu folds, a rule in their place folded (The Design's rail).
     let section =
         |id: &'static str,
@@ -706,8 +709,9 @@ fn sections(
                     moving,
                     motion::BASE,
                     // In the middle of its row, whatever the row's height on the way.
-                    |rule, v| {
-                        rule.top(px((motion::mix(SECTION_H, FOLDED_RULE, v) - 1.) / 2.))
+                    move |rule, v| {
+                        let open = if peek { FOLDED_RULE } else { SECTION_H };
+                        rule.top(px((motion::mix(open, FOLDED_RULE, v) - 1.) / 2.))
                             .opacity(v)
                     },
                 )
@@ -740,7 +744,7 @@ fn sections(
         motion::toward(
             title,
             (id, 3usize),
-            !folded,
+            roomy,
             moving,
             motion::BASE,
             move |title, v| {
@@ -754,7 +758,7 @@ fn sections(
         motion::toward(
             part,
             (id, 4usize),
-            !folded,
+            roomy,
             moving,
             motion::BASE,
             |part, v| part.mt(px(motion::mix(0., 12., v))),
@@ -795,7 +799,7 @@ fn sections(
         let first = open_part.is_empty();
         // Folded, its words go and so does its room, as The Design's folded menu has none: its pages one under another,
         // with no gap where the head was (the owner, 2026-12-22). The room grows and goes with the menu's own motion.
-        let words = named.then(|| {
+        let words = (named && !peek).then(|| {
             motion::toward(
                 div()
                     .flex_1()
@@ -854,7 +858,7 @@ fn sections(
         let head = motion::toward(
             head,
             (id.clone(), 42usize),
-            !folded,
+            roomy,
             moving,
             motion::BASE,
             // Its words show once their room is nearly there, not cut in half by it.
@@ -1751,6 +1755,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
         drawn,
         named,
         folded,
+        menu.peek,
         moving,
         menu.flat,
         menu.menu_at,

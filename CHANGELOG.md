@@ -11,6 +11,13 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **E goes through the whole Inbox.** After the last of GitLab's rows the selection goes on to the agents' by itself.
 - **Esc closes an edit begun by a stray click.** With nothing changed the editor goes; a description you did change is kept
   for when you edit it again.
+- **Pinch to zoom a picture or a Mermaid diagram** opened over the window, round the pointer; + − and 0 on a picture too,
+  and two fingers move what is larger than the window.
+- **The folded menu opens in place.** Under the pointer its rows no longer move up or down: titles take the lines' room.
+- **A review done says so in a notification**, not in a card of buttons over the diff: comments not sent yet keep Submit
+  review on it. The first time, ⌥↓ is shown there instead.
+- **Two new tours:** ⌥↓ to the next request, and ⌘V for a screenshot in a comment, as you begin one with an image copied.
+- The line of the back and forward gesture fades towards its ends.
 - **A folder has its Viewed box.** One click marks or unmarks every file under it, a line in the box says some are; in the
   working tree it stages them.
 - **⌘A picks every file of Changes**, from the diff too when no text is selected, and V marks them all or, when all are

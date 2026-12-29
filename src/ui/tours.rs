@@ -32,6 +32,10 @@ pub(super) enum Kind {
     Agent,
     /// ⌃ + scroll over the project's name: once there is a second project.
     Projects,
+    /// ⌥↓ to the next request: the first one viewed to its last file (the owner, 2026-12-29).
+    Next,
+    /// ⌘V with a screenshot copied: the first comment begun while one is (the owner, 2026-12-29).
+    Paste,
 }
 
 /// What a person did that nothing on screen would tell of.
@@ -42,6 +46,7 @@ pub(super) enum Did {
 }
 
 impl Kind {
+    /// Those that come by themselves where their place is; the others are asked for as it happens (`tour_due`).
     const ALL: [Kind; 4] = [Kind::Projects, Kind::Review, Kind::Agent, Kind::Keys];
 
     /// What keeps that it was shown.
@@ -51,12 +56,14 @@ impl Kind {
             Kind::Review => "review-tour",
             Kind::Agent => "agent-tour",
             Kind::Projects => "projects-tour",
+            Kind::Next => "next-tour",
+            Kind::Paste => "paste-tour",
         }
     }
 
     fn steps(self) -> usize {
         match self {
-            Kind::Keys | Kind::Projects => 1,
+            Kind::Keys | Kind::Projects | Kind::Next | Kind::Paste => 1,
             Kind::Review => 2,
             Kind::Agent => 4,
         }
@@ -117,6 +124,18 @@ impl Kind {
                 vec![(ctrl, Hold::Control), ("scroll", Hold::None)],
                 tour::Side::Beside,
             ),
+            (Kind::Next, _) => (
+                "On to the next request",
+                Some("Every file here is viewed. It opens the next one waiting for you."),
+                vec![(alt, Hold::Alt), ("\u{2193}", Hold::None)],
+                tour::Side::In,
+            ),
+            (Kind::Paste, _) => (
+                "Paste your screenshot",
+                Some("The image you copied goes with the comment."),
+                vec![(cmd, Hold::Secondary), ("V", Hold::None)],
+                tour::Side::Beside,
+            ),
         };
         Says {
             title,
@@ -147,6 +166,8 @@ enum Hold {
 #[derive(Default)]
 struct Was {
     project: Option<u64>,
+    request: Option<u64>,
+    attached: usize,
     notes: usize,
     did: Option<Did>,
 }
@@ -231,6 +252,11 @@ fn seen(kind: Kind) -> bool {
     storage::value(storage::PANEL, kind.seen_key(), storage::PANEL).is_some()
 }
 
+/// `kind` was never shown.
+pub(super) fn never(kind: Kind) -> bool {
+    !seen(kind)
+}
+
 impl Workspace {
     /// The window's project on screen, by its tab.
     fn project_on(&self) -> Option<u64> {
@@ -251,6 +277,8 @@ impl Workspace {
             Kind::Review => on_diff() && self.showing_request(cx) && files() > 1,
             Kind::Agent => on_diff() && files() > 0 && self.agent_works_here(cx),
             Kind::Projects => self.tabs.borrow().len() > 1 && shell_head().is_some(),
+            Kind::Next => on_diff() && self.showing_request(cx) && self.next_request(cx).is_some(),
+            Kind::Paste => self.compose.is_some() && self.compose_takes_files(),
         }
     }
 
@@ -295,6 +323,70 @@ impl Workspace {
         }
     }
 
+    fn attached(&self) -> usize {
+        self.compose.as_ref().map_or(0, |c| c.attachments.len())
+    }
+
+    /// `kind` comes at the next frame, when it was never shown and no other is on; whether it does.
+    pub(super) fn tour_due(&mut self, kind: Kind) -> bool {
+        let due = !seen(kind)
+            && RUNNING.with_borrow(Option::is_none)
+            && !storage::snapshot_run()
+            && !cfg!(test);
+        if due {
+            self.tour_due = Some(kind);
+        }
+        due
+    }
+
+    /// The one due begins.
+    pub(super) fn tour_begins(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(kind) = self.tour_due.take()
+            && self.tour_fits(kind, cx)
+        {
+            tour::came();
+            self.start_tour(kind, 0, false, window, cx);
+        }
+    }
+
+    /// The last file of the diff on screen was marked: the first time ⌥↓ is shown on it, from then on a notification
+    /// says the review is done (the owner, 2026-12-29: no card with buttons over the diff). What waits to be sent
+    /// keeps its button.
+    pub(super) fn say_done(&mut self, cx: &mut Context<Self>) {
+        let Some(files) = self.rv().done(cx) else {
+            return;
+        };
+        self.rv().close_done(cx);
+        let files = super::plural(files, "file");
+        let request = self
+            .current_request(cx)
+            .filter(|_| self.showing_request(cx));
+        let Some(iid) = request else {
+            let toast = artoo_shell_api::Toast::new(format!("All {files} viewed")).success();
+            return self.show_toast(toast, cx);
+        };
+        let (pending, next) = (self.request_drafts(cx).len(), self.next_request(cx));
+        if pending == 0 && next.is_some() && self.tour_due(Kind::Next) {
+            return cx.notify();
+        }
+        let toast = artoo_shell_api::Toast::new(format!(
+            "All {files} of {} viewed",
+            super::words::number(iid)
+        ))
+        .success();
+        let toast = match (pending, next) {
+            (0, Some(_)) => toast.about(match platform::MAC {
+                true => "⌥↓ opens the next one",
+                false => "Alt+↓ opens the next one",
+            }),
+            (0, None) => toast.about("Nothing left to review"),
+            (n, _) => toast
+                .about(format!("{} not sent yet", super::plural(n, "comment")))
+                .button("Submit review", super::SubmitReview),
+        };
+        self.show_toast(toast, cx);
+    }
+
     /// `kind` from ⌘K: where it cannot be done, it says what it is for.
     pub(super) fn try_tour(&mut self, kind: Kind, window: &mut Window, cx: &mut Context<Self>) {
         if self.tour_fits(kind, cx) {
@@ -305,6 +397,8 @@ impl Workspace {
             Kind::Review => "Open a merge request's Changes with more than one file first",
             Kind::Agent => "Open a diff in a project an agent works in first",
             Kind::Projects => "Open a second project first",
+            Kind::Next => "Open a merge request's Changes first, with another one to review",
+            Kind::Paste => "Start a comment first",
         };
         self.toast_info(why.into(), cx);
     }
@@ -349,6 +443,8 @@ impl Workspace {
     fn tour_was(&self, cx: &App) -> Was {
         Was {
             project: self.project_on(),
+            request: self.current_request(cx),
+            attached: self.attached(),
             notes: self.comments(cx).len(),
             did: None,
         }
@@ -363,6 +459,7 @@ impl Workspace {
             )),
             (Kind::Projects, _) => shell_head(),
             (Kind::Agent, 1..) if BOX.get().is_some() => BOX.get().map(|b| b.dilate(gpui::px(6.))),
+            (Kind::Paste, _) => BOX.get().map(|b| b.dilate(gpui::px(6.))),
             (Kind::Agent, 1 | 2) => None,
             _ => Some(self.diff_list(cx).viewport_bounds()),
         }
@@ -383,13 +480,16 @@ impl Workspace {
             // It only says something: Done ends it.
             (Kind::Agent, _) => false,
             (Kind::Projects, _) => self.project_on() != r.was.project,
+            (Kind::Next, _) => self.current_request(cx) != r.was.request,
+            (Kind::Paste, _) => self.attached() > r.was.attached,
         }
     }
 
     /// The step can be done no more: its comment was let go, its diff left.
     fn tour_lost(&self, r: &Running, cx: &App) -> bool {
         match (r.kind, r.step) {
-            (Kind::Agent, 1 | 2) => self.compose.is_none(),
+            (Kind::Agent, 1 | 2) | (Kind::Paste, _) => self.compose.is_none(),
+            (Kind::Next, _) => !self.showing_request(cx),
             (Kind::Agent | Kind::Review, _) => !self.diff_on_screen(cx),
             _ => false,
         }
@@ -488,7 +588,7 @@ mod tests {
 
     #[test]
     fn every_step_says_what_to_do_and_only_the_last_may_have_no_key() {
-        for kind in Kind::ALL {
+        for kind in Kind::ALL.into_iter().chain([Kind::Next, Kind::Paste]) {
             for at in 0..kind.steps() {
                 let says = kind.says(at);
                 assert!(!says.title.is_empty());

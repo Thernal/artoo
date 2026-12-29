@@ -12,7 +12,6 @@
 mod card;
 mod commits_page;
 mod compare;
-mod done;
 mod facts;
 mod find;
 mod head;
@@ -108,7 +107,6 @@ fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts {
             head::piece(history.clone(), services.clone()),
             head::bar_piece(history.clone(), services.clone()),
             head::since_piece(history.clone(), services.clone()),
-            done::piece(history.clone(), services.clone()),
             pairs::piece(history.clone(), services),
         ],
         searches: vec![

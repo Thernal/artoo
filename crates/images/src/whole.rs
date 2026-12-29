@@ -28,6 +28,10 @@ pub(crate) struct Whole {
     /// Its size in percent; none fits the window.
     size: Option<u32>,
     source: bool,
+    /// Fingers on it: the picture drawn is stretched, and drawn anew once they let go.
+    pinching: bool,
+    /// Its size while they are, a fraction of a percent kept.
+    live: Option<f32>,
     /// The picture last drawn, and the percent it was drawn at.
     drawn: Option<(u32, Arc<RenderImage>)>,
 }
@@ -39,6 +43,8 @@ impl Whole {
             place,
             size: None,
             source: false,
+            pinching: false,
+            live: None,
             drawn: None,
         }
     }
@@ -99,6 +105,29 @@ impl State {
         }
     }
 
+    /// The diagram `k` times as large as it is, what is at `at` staying there; `done` as the fingers let go.
+    pub fn pinch_diagram(
+        &mut self,
+        k: f32,
+        at: gpui::Point<gpui::Pixels>,
+        done: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(whole) = self.whole.as_mut().filter(|w| !w.source) else {
+            return;
+        };
+        let Some((drawn, _)) = whole.drawn else {
+            return;
+        };
+        let was = whole.live.unwrap_or(drawn as f32);
+        let now = (was * k).clamp(STEPS[0] as f32, STEPS[STEPS.len() - 1] as f32);
+        whole.live = (!done).then_some(now);
+        whole.pinching = !done;
+        whole.size = Some(now.round() as u32);
+        self.keep_place(now / was, Some(at));
+        cx.notify();
+    }
+
     pub fn fit_diagram(&mut self, cx: &mut Context<Self>) {
         if let Some(whole) = &mut self.whole {
             whole.size = None;
@@ -122,6 +151,9 @@ impl State {
     ) -> Option<(u32, Arc<RenderImage>)> {
         let whole = self.whole.as_mut()?;
         let at = whole.size.unwrap_or_else(|| fit(sheet.size, room(window)));
+        if let Some((_, image)) = whole.drawn.as_ref().filter(|_| whole.pinching) {
+            return Some((at, image.clone()));
+        }
         if whole.drawn.as_ref().is_none_or(|(was, _)| *was != at) {
             let image = sheet.at(at as f32 / 100. * ui_zoom(), &cx.svg_renderer())?;
             if let Some((_, old)) = whole.drawn.replace((at, image)) {
@@ -222,7 +254,8 @@ impl State {
                 let k = at as f32 / 100.;
                 div()
                     .id("diagram-picture")
-                    .occlude()
+                    // Scrolled over it too, once larger than the window.
+                    .block_mouse_except_scroll()
                     .flex_none()
                     .child(img(image).w(px(w * k)).h(px(h * k)))
                     .into_any_element()
@@ -297,6 +330,7 @@ impl State {
                 .flex_col()
                 .bg(scrim())
                 .on_mouse_down(MouseButton::Left, cx.listener(|s, _, _, cx| s.hide(cx)))
+                .capture_pinch(cx.listener(|s, e, _, cx| s.pinched(e, cx)))
                 .child(head)
                 .child(
                     div()
@@ -304,6 +338,7 @@ impl State {
                         .flex_1()
                         .min_h_0()
                         .overflow_scroll()
+                        .track_scroll(&self.scroll)
                         .child(
                             // As large as the diagram, and never less than the room: small, it is in the middle;
                             // large, scrolled from its corner.

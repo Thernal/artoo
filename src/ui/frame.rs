@@ -376,6 +376,8 @@ impl Render for Workspace {
             && matches!(self.shown_page(), Some(super::nav::Page::File(_)));
         self.rv().set_code_shown(code_file, cx);
         self.sync_answered(cx);
+        self.say_done(cx);
+        self.tour_begins(window, cx);
         // The requests read whole since, grouped under Reviewed (#251).
         if let Some(requests) = self.requests_api() {
             requests.sync_reviews(cx);
@@ -894,6 +896,14 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &TryProjects, window, cx| {
                 this.try_tour(Kind::Projects, window, cx)
             }))
+            .on_action(
+                cx.listener(|this, _: &TryNext, window, cx| this.try_tour(Kind::Next, window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &TryPaste, window, cx| {
+                    this.try_tour(Kind::Paste, window, cx)
+                }),
+            )
             .on_action(cx.listener(Self::toggle_expand_all_action))
             .on_action(cx.listener(Self::toggle_rich_comments_action))
             .on_action(cx.listener(|this, _: &LeaveRequest, _, cx| this.leave_request(cx)))

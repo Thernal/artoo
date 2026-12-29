@@ -11,7 +11,8 @@ use super::Workspace;
 use artoo_ui_kit::{motion, px, theme};
 use gpui::{
     AnyElement, App, Context, DispatchPhase, HitboxBehavior, MouseButton, NavigationDirection,
-    Rgba, ScrollWheelEvent, TouchPhase, WeakEntity, Window, canvas, div, prelude::*, relative,
+    Rgba, ScrollWheelEvent, TouchPhase, WeakEntity, Window, canvas, div, linear_color_stop as stop,
+    linear_gradient, prelude::*, relative,
 };
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -218,25 +219,33 @@ impl Workspace {
         let light = (look.light > 0.).then(|| {
             let bright = look.light >= 1.;
             let accent = theme::accent();
+            // Gone at both ends, brightest in its middle: the line is not cut anywhere (the owner, 2026-12-29).
+            let line = |width: f32, alpha: f32| {
+                let full = Rgba { a: alpha, ..accent };
+                let none = Rgba { a: 0., ..accent };
+                let half = |from: Rgba, to: Rgba| {
+                    div()
+                        .flex_1()
+                        .w_full()
+                        .bg(linear_gradient(180., stop(from, 0.), stop(to, 1.)))
+                };
+                div()
+                    .absolute()
+                    .left(px((3. - width) / 2.))
+                    .top(relative((1. - look.light) / 2.))
+                    .h(relative(look.light.max(0.05)))
+                    .w(px(width))
+                    .flex()
+                    .flex_col()
+                    .child(half(none, full))
+                    .child(half(full, none))
+            };
+            // Past the point of no return, a glow round it.
             let edge = div()
-                .absolute()
-                .top(relative((1. - look.light) / 2.))
-                .h(relative(look.light.max(0.05)))
-                .w_full()
-                .rounded_full()
-                .bg(Rgba {
-                    a: 0.25 + 0.75 * look.light,
-                    ..accent
-                })
-                .when(bright, |edge| {
-                    edge.shadow(vec![gpui::BoxShadow {
-                        color: Rgba { a: 0.6, ..accent }.into(),
-                        offset: gpui::point(px(0.), px(0.)),
-                        blur_radius: px(10.),
-                        spread_radius: px(1.),
-                        inset: false,
-                    }])
-                });
+                .size_full()
+                .relative()
+                .when(bright, |s| s.child(line(9., 0.25)))
+                .child(line(3., 0.25 + 0.75 * look.light));
             // Its track keeps inside the content's border: off the island's round corners, a pixel in from its side
             // (the owner, 2026-12-23: the line ran past the border; a clip is square, the corners are not).
             let track = div()
