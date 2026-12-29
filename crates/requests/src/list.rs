@@ -1249,14 +1249,9 @@ fn band(
         .when(top, |s| s.rounded_t(px(corner)))
         .child(head.flex_1().min_w_0())
         .when(foldable, |s| {
-            s.cursor_pointer().on_click(
-                // A double click folds or opens it once, as one click does.
-                move |e: &ClickEvent, _, cx| {
-                    if e.click_count() < 2 {
-                        acts(Act::ToggleGroup(g.clone()), cx)
-                    }
-                },
-            )
+            s.cursor_pointer().on_click(move |_: &ClickEvent, _, cx| {
+                acts(Act::ToggleGroup(g.clone()), cx);
+            })
         })
 }
 

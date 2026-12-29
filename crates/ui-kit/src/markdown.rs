@@ -324,6 +324,9 @@ fn drawn(
         foot: foot.flatten(),
     };
     let blocks = rich.then(|| markdown::parse(text));
+    // `:warning:` is its emoji in a comment of plain words too, and in one read Raw (the owner, 2026-12-29).
+    let shown = artoo_core::emoji::shortcodes(text);
+    let text = shown.as_ref();
     match blocks.filter(|b| markdown::is_rich(b)) {
         Some(blocks) => blocks_of(&blocks, &mut ctx).into_any_element(),
         // As written, its found links alone drawn as links (a commit's message with a `!398`).
@@ -426,11 +429,6 @@ struct Ctx<'a> {
 /// A block of text that can be selected: numbered, its selection painted under it, the mouse
 /// turned into presses. Without a `Selecting`, the text alone.
 fn text_block(text_el: AnyElement, layout: TextLayout, text: &str, ctx: &mut Ctx) -> AnyElement {
-    let text_el = div()
-        .relative()
-        .child(text_el)
-        .child(crate::long::lines_of(layout.clone()))
-        .into_any_element();
     let Some(sel) = ctx.sel.clone() else {
         return div().child(text_el).into_any_element();
     };

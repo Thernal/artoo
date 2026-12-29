@@ -43,7 +43,8 @@ impl Workspace {
         cx.notify();
     }
 
-    /// F7 / ⇧F7: the next (or previous) change in the open file.
+    /// F7 / ⇧F7: the next (or previous) change in the open file, and no further (the owner, 2026-12-29: N threw them into
+    /// the next file; V goes on to it).
     pub(super) fn step_change(&mut self, forward: bool, cx: &mut Context<Self>) {
         super::tours::did(super::tours::Did::Change);
         // A document read as a page: its changed blocks (#11).
@@ -53,19 +54,16 @@ impl Workspace {
         if self.rv().step_change(forward, cx) {
             return cx.notify();
         }
-        // Past the file's last change, the next file's first (#191).
-        let file = self.diff_file(cx);
-        let list = self.diff_list(cx);
-        let (from, rows) = (list.logical_scroll_top(), list.item_count());
-        self.step_file(forward, cx);
-        if self.diff_file(cx) != file {
-            // In the one scroll it goes on from where it was; a file opened over it moved its rows, so not then.
-            if self.rv().stacked(cx) && (forward || list.item_count() == rows) {
-                list.scroll_to(from);
-            }
-            self.rv().step_change(forward, cx);
-            cx.notify();
-        }
+        self.no_change_past(forward, cx);
+    }
+
+    /// Said where N or P has no change left to go to in the file.
+    pub(super) fn no_change_past(&mut self, forward: bool, cx: &mut Context<Self>) {
+        let said = match forward {
+            true => "No change after this one in the file",
+            false => "No change before this one in the file",
+        };
+        self.toast_info(said.into(), cx);
     }
 
     /// A key: to the input with the keyboard (#168), else the keys of what is on screen.

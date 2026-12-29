@@ -9,7 +9,6 @@ use crate::waiting::FADED;
 use artoo_hosts_api::{Draft, Note, Thread};
 use artoo_ui_kit::format;
 use artoo_ui_kit::hover::{self, Hover};
-use artoo_ui_kit::long::long;
 use artoo_ui_kit::markdown;
 pub(crate) use artoo_ui_kit::thread::{EDGE, Folded, NEXT, fold_button, replies, reply_foot};
 use artoo_ui_kit::{discussion, icons, px, theme};
@@ -84,8 +83,6 @@ pub(crate) struct NoteDraw<'a> {
     pub room: (f32, f32),
     /// The card's first note, which folds to a line of it.
     pub folded: Option<Folded<'a>>,
-    /// In a panel at the right, where it does not fold: long, it shows three lines and `Show more`.
-    pub panel: bool,
     /// The ⋯ at its line's end.
     pub more: Option<AnyElement>,
     /// Where its links start from.
@@ -98,13 +95,7 @@ pub(crate) fn note_row(n: NoteDraw, cx: &App) -> Div {
     let (name, mine, when, body) = n.said;
     let key = gpui::SharedString::from(n.key);
     let part = |part: &'static str| gpui::ElementId::from((key.clone().into(), part));
-    let full = || {
-        let words = markdown::body(body, true, key.clone(), n.base, None, cx).into_any_element();
-        match n.panel {
-            true => long(key.to_string(), body, words).into_any_element(),
-            false => words,
-        }
-    };
+    let full = || markdown::body(body, true, key.clone(), n.base, None, cx).into_any_element();
     let said = match n.folded {
         Some(folded) => {
             let line = hover::cut(part("folded"), format::one_line(body, true));
@@ -184,18 +175,17 @@ pub(crate) fn note_more(
         })
 }
 
-/// `reply_foot`'s line on Overview and in the Discussions window: Reply…, and Resolve at its end (`resolved`: whether it
-/// is, none where it cannot be).
+/// `reply_foot`'s line on Overview and in the Discussions window: Reply…, and its end, Resolve (`resolved`: whether it is,
+/// none where it cannot be).
 pub(crate) fn reply_line(
     id: (&'static str, usize),
     resolved: Option<bool>,
     reply: impl Fn(&mut App) + 'static,
     resolve: impl Fn(&mut App) + 'static,
-) -> AnyElement {
-    div()
+) -> (AnyElement, Option<AnyElement>) {
+    let line = div()
         .flex()
         .items_center()
-        .gap(px(10.))
         .child(
             div()
                 .id(id)
@@ -215,8 +205,9 @@ pub(crate) fn reply_line(
                     reply(cx)
                 }),
         )
-        .children(resolved.map(|done| resolve_button(id, done, resolve)))
-        .into_any_element()
+        .into_any_element();
+    let end = resolved.map(|done| resolve_button(id, done, resolve).into_any_element());
+    (line, end)
 }
 
 /// Resolve, or Reopen, at the end of a discussion's foot.
@@ -595,7 +586,6 @@ impl Requests {
                 author: author.as_deref() == Some(said.0.as_str()),
                 room,
                 folded: (n == 0).then_some(folded),
-                panel: false,
                 more: if n == 0 { more.take() } else { None },
                 base,
             };
@@ -730,7 +720,7 @@ impl Requests {
                 if resolved && writing.as_ref().is_none_or(|w| w.leaving) {
                     return reopen_foot(foot, resolve).into_any_element();
                 }
-                let line = reply_line(
+                let (line, end) = reply_line(
                     foot,
                     resolvable.then_some(resolved),
                     move |cx| reply(Act::OverviewReply(ix), cx),
@@ -741,6 +731,7 @@ impl Requests {
                     &format!("overview-{key}"),
                     me,
                     line,
+                    end,
                     writing,
                 )
                 .into_any_element()

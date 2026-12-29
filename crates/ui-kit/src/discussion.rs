@@ -351,7 +351,7 @@ pub fn note_of(
                         .children(action.map(|a| {
                             div()
                                 .ml_auto()
-                                .flex_none()
+                                .min_w_0()
                                 .h(px(20.))
                                 .flex()
                                 .items_center()

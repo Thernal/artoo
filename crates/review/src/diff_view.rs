@@ -387,12 +387,7 @@ fn gutter(
                         .size(px(13.))
                         .text_color(tone),
                     )
-                    // A double click opens or folds its notes once, as one click does.
-                    .on_click(move |e: &gpui::ClickEvent, _, cx| {
-                        if e.click_count() < 2 {
-                            (events.toggle)(old, line, cx)
-                        }
-                    }),
+                    .on_click(move |_: &gpui::ClickEvent, _, cx| (events.toggle)(old, line, cx)),
             )
         }))
         .children(comment.and_then(|(old, line, events)| {

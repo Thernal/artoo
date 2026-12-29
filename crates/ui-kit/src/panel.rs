@@ -57,12 +57,8 @@ pub fn head(id: &'static str, h: Head, fold: impl Fn(&mut App) + 'static) -> Sta
         .flex()
         .when(h.opens, |s| {
             s.cursor_pointer().on_click(
-                // A double click folds or opens it once, as one click does.
-                move |e: &ClickEvent, _, cx| {
-                    if e.click_count() < 2 {
-                        fold(cx)
-                    }
-                },
+                // Every click turns it, however fast they come (the owner, 2026-12-29).
+                move |_: &ClickEvent, _, cx| fold(cx),
             )
         });
     let band = band

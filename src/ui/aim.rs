@@ -258,7 +258,8 @@ impl Workspace {
         };
         artoo_ui_kit::controls::badge_frame(Some(tone))
             .id(("comment-to", id))
-            .flex_shrink(1.)
+            // It gives way before anything beside it.
+            .flex_shrink(1000.)
             .min_w_0()
             .max_w(px(280.))
             // The hue is the frame's: the words stay easy to read.

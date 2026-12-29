@@ -761,11 +761,9 @@ impl Review {
                                 },
                             )
                         })
-                        // A double click folds or opens it once, as one click does.
-                        .on_click(move |e: &ClickEvent, _, cx| {
-                            if e.click_count() < 2 {
-                                host.changes(ChangesEvent::Fold(target.clone()), cx)
-                            }
+                        // Every click turns it, however fast they come (the owner, 2026-12-29).
+                        .on_click(move |_: &ClickEvent, _, cx| {
+                            host.changes(ChangesEvent::Fold(target.clone()), cx)
                         }),
                     )
                     .into_any_element()
@@ -823,11 +821,8 @@ impl Review {
                         .text_color(theme::faint())
                         .child(count.to_string()),
                 )
-                // A double click folds or opens it once, as one click does.
-                .on_click(move |e: &ClickEvent, _, cx| {
-                    if e.click_count() < 2 {
-                        host.changes(ChangesEvent::Fold(key.to_owned()), cx)
-                    }
+                .on_click(move |_: &ClickEvent, _, cx| {
+                    host.changes(ChangesEvent::Fold(key.to_owned()), cx)
                 }),
             )
             .into_any_element()

@@ -73,16 +73,20 @@ impl Folded<'_> {
         div().relative().child(full).children(line)
     }
 
-    /// What only the folded card shows, fading as it opens.
+    /// What only the folded card shows, fading and giving its room up as it opens, cut where the line has too little:
+    /// what stands after it never moves (the owner, 2026-12-29: the ⋯ left the card for a moment).
     pub fn shut(self, key: String, el: Div) -> Option<AnyElement> {
         (!self.open || self.moving).then(|| {
             motion::toward(
-                el,
+                el.min_w_0().overflow_hidden(),
                 gpui::SharedString::from(key),
                 !self.open,
                 self.moving,
                 motion::BASE,
-                |el, v| el.opacity(v),
+                |el, v| match v >= 0.999 {
+                    true => el,
+                    false => el.opacity(v).max_w(px(SHUT * v)),
+                },
             )
         })
     }
@@ -94,6 +98,9 @@ impl Folded<'_> {
             .flatten()
     }
 }
+
+/// About as wide as what a folded card says at its line's end gets.
+const SHUT: f32 = 200.;
 
 /// Whether `body`'s markdown begins with a plain line of text, which reads the same alone.
 fn starts_as_a_line(body: &str) -> bool {
@@ -152,12 +159,15 @@ impl Writing {
 /// A discussion's foot, on Overview, in the diff, in the Discussions window and the Inbox alike: your face, which stays
 /// where it is, and `line` (a quiet Reply…, Resolve beside it), which grows into the reply being written (`writing`)
 /// and back (the owner, 2026-12-24). The card is the only box. Its words stand where the reply's hint does, in its
-/// colour (`theme::faint`, 2 in): a click in or out moves and recolours nothing.
+/// colour (`theme::faint`, 2 in): a click in or out moves and recolours nothing. `end`, Resolve at the line's end, goes
+/// down as the box grows and becomes the reply's own button, which comes from there (`becoming`), and back (the owner,
+/// 2026-12-29).
 pub fn reply_foot(
     heights: &crate::room::Heights,
     key: &str,
     me: &str,
     line: AnyElement,
+    end: Option<AnyElement>,
     writing: Option<Writing>,
 ) -> Div {
     let on = writing.as_ref().is_some_and(|w| !w.leaving);
@@ -176,6 +186,27 @@ pub fn reply_foot(
         false => (line, editor),
     };
     let foot = crate::motion::grow(heights, format!("reply-{key}"), on, now, was);
+    let end = end.map(|end| {
+        motion::toward(
+            div().flex_none(),
+            gpui::SharedString::from(format!("reply-end-{key}")),
+            !on,
+            false,
+            motion::BASE,
+            move |el, v| match on {
+                // Gone into the reply's button; it takes no room there.
+                true if v <= 0.001 => el.absolute(),
+                // At rest beside the line, which ends before it.
+                false if v >= 0.999 => el.ml(px(10.)).child(end),
+                _ => el
+                    .absolute()
+                    .top(px(BECOMES * (1. - v)))
+                    .right_0()
+                    .opacity((2. * v - 1.).clamp(0., 1.))
+                    .child(end),
+            },
+        )
+    });
     div()
         .py(px(6.))
         .pl(px(14.))
@@ -187,7 +218,36 @@ pub fn reply_foot(
         .gap(px(10.))
         // In line with the first line of words.
         .child(div().pt(px(5.)).child(discussion::avatar(me, true, 18.)))
-        .child(div().flex_1().min_w_0().child(foot))
+        .child(
+            div()
+                .relative()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .items_start()
+                .child(div().flex_1().min_w_0().child(foot))
+                .children(end),
+        )
+}
+
+/// How far under the end of the quiet line the reply's own button stands.
+const BECOMES: f32 = 30.;
+
+/// The reply's button as its foot opens (`on`) and closes: it comes from where Resolve stood, and goes back there.
+pub fn becoming(button: AnyElement, on: bool, moving: bool) -> AnyElement {
+    motion::toward(
+        div().relative().flex_none().child(button),
+        "reply-becoming",
+        on,
+        moving,
+        motion::BASE,
+        |el, v| match v >= 0.999 {
+            true => el,
+            false => el
+                .top(px(-BECOMES * (1. - v)))
+                .opacity((2. * v).clamp(0., 1.)),
+        },
+    )
 }
 
 #[cfg(test)]

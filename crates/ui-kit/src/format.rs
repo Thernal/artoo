@@ -169,7 +169,7 @@ pub fn one_line(body: &str, rich: bool) -> String {
     if rich {
         artoo_core::markdown::plain(body)
     } else {
-        body.replace('\n', " ")
+        artoo_core::emoji::shown(body).replace('\n', " ")
     }
 }
 
@@ -197,6 +197,16 @@ pub fn bytes(n: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_comments_line_shows_its_emoji_formatted_or_raw() {
+        for rich in [true, false] {
+            assert_eq!(
+                super::one_line(":warning: read this", rich).trim(),
+                "⚠️ read this"
+            );
+        }
+    }
 
     #[test]
     fn a_day_reads_as_its_month_and_date() {

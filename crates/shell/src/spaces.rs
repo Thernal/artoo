@@ -1076,11 +1076,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                 .tooltip_show_delay(hover::LONG)
                 .tooltip(|_, cx| cx.new(|_| Tip("Show or hide what is open here")).into())
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(move |e: &ClickEvent, window, cx| {
-                    if e.click_count() < 2 {
-                        toggle.toggle(space, window, cx)
-                    }
-                })
+                .on_click(move |_: &ClickEvent, window, cx| toggle.toggle(space, window, cx))
         });
         let line = div()
             .id(id.clone())

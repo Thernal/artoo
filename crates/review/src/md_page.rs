@@ -981,10 +981,7 @@ impl BlockCtx {
                                     .text_color(theme::accent_text()),
                             )
                             .child(count.to_string())
-                            .on_click(move |e: &ClickEvent, _, cx| {
-                                if e.click_count() > 1 {
-                                    return;
-                                }
+                            .on_click(move |_: &ClickEvent, _, cx| {
                                 show(PageEvent::Notes { ix, old, first }, cx);
                             })
                     })),

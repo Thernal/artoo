@@ -1247,7 +1247,12 @@ impl Workspace {
         let on: artoo_ui_kit::composer::OnFoot = std::rc::Rc::new(move |event, cx| {
             on.update(cx, |this, cx| this.foot_event(event, cx)).ok();
         });
-        let (tail, placeholder) = compose.reply_foot(self.compose_room(cx), self.inbox, on.clone());
+        let (tail, placeholder) = compose.reply_foot(
+            self.compose_room(cx),
+            self.inbox,
+            (self.compose.is_some(), self.motion.recent("composer")),
+            on.clone(),
+        );
         // Who reads a reply, the `To:` chip over its text (#200): everyone on the request, or — ⇥ — the chat a note
         // for your agent goes to.
         let head = match compose.target {

@@ -1,5 +1,5 @@
 //! Going to a line (#7): the line typed after `c` — digits, a minus first for a removed line, ↑ ↓ stepping it, ⇧↑ ⇧↓
-//! making a range, `n` `p` the next or the previous change, carried into the next file at the last (#191) —; with
+//! making a range, `n` `p` the next or the previous change of the file —; with
 //! nothing typed, the change you are at; the marker on its row, the run of unchanged lines that holds it opened,
 //! where ↵ writes, and the prompt drawn:
 //! under the marked line, or over the diff while the line is on no row. Its field is one of the tab's inputs
@@ -58,7 +58,7 @@ impl Review {
             self.goline = Some(format!("{}{next}", if old { "-" } else { "" }));
             return GoLineKey::Moved;
         }
-        // `n` `p`: the next or the previous change; past the file's last, the next file's first (#191).
+        // `n` `p`: the next or the previous change; past the file's last, the tab says there is none.
         let plain = !key.modifiers.shift
             && !key.modifiers.control
             && !key.modifiers.alt

@@ -307,7 +307,7 @@ impl Review {
     }
 
     /// The open file's next (or previous) change comes into view; false when it has none, or none past the one it
-    /// is at: the tab goes on to the next file then (#191).
+    /// is at: the tab says so then.
     pub fn step_change(&mut self, forward: bool, cx: &mut Context<Self>) -> bool {
         let n = self.changes.len();
         let at = match (self.change_at, forward) {

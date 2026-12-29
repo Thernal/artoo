@@ -35,9 +35,6 @@ pub struct Code {
     task: Option<Task<()>>,
     /// The folders open in the tree.
     open: HashSet<String>,
-    /// The folder a click on its row just unfolded: the same double click's second click leaves
-    /// it open rather than folding it again.
-    unfolded_now: Option<String>,
     /// The folder last folded or unfolded, whether open, when, and how many times one has moved: its rows fade in
     /// on their way in, and out on their way out (the owner, 2026-12-03: folders opened in one jump).
     moved: Option<(String, bool, std::time::Instant, u64)>,
@@ -1234,12 +1231,8 @@ impl CodeSpace {
                             .size(px(12.))
                             .text_color(theme::faint()),
                     )
-                    // A double click folds or opens it once, as one click does.
-                    .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         cx.stop_propagation();
-                        if e.click_count() > 1 {
-                            return;
-                        }
                         let open = !this.code.open.remove(&fold);
                         if open {
                             this.code.open.insert(fold.clone());
@@ -1295,20 +1288,14 @@ impl CodeSpace {
                 }),
             )
             .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
-                // A folder: one click its page, unfolded; a double click folds one that was
-                // open already (the developer, 2026-10-23: everything that folds folds so).
+                // A folder: every click turns it, however fast they come (the owner, 2026-12-29); unfolded, its page
+                // shows too.
                 if row.folder.is_some() {
                     this.frame.close_drawer(cx);
-                    if e.click_count() > 1 {
-                        if this.code.unfolded_now.take().as_deref() != Some(path.as_str()) {
-                            this.code.open.remove(&path);
-                            this.mark_moved(&path, false, cx);
-                            cx.notify();
-                        }
-                        return;
+                    if this.code.open.remove(&path) {
+                        this.mark_moved(&path, false, cx);
+                        return cx.notify();
                     }
-                    this.code.unfolded_now =
-                        (!this.code.open.contains(&path)).then(|| path.clone());
                     return this.open_folder(path.clone(), cx);
                 }
                 // A second click keeps it as a tab; picked in the drawer, it goes (#80).

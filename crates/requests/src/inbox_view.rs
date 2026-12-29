@@ -1592,23 +1592,14 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
                                             div().flex_1().flex().justify_end().child(more)
                                         })),
                                 )
-                                .child(
-                                    div().text_color(theme::body()).child(
-                                        artoo_ui_kit::long::long(
-                                            format!("inbox-{}", note.id),
-                                            &note.body,
-                                            markdown::body(
-                                                &note.body,
-                                                rich,
-                                                format!("md-inbox-{}", note.id),
-                                                None,
-                                                Some(selecting.clone()),
-                                                cx,
-                                            )
-                                            .into_any_element(),
-                                        ),
-                                    ),
-                                )
+                                .child(div().text_color(theme::body()).child(markdown::body(
+                                    &note.body,
+                                    rich,
+                                    format!("md-inbox-{}", note.id),
+                                    None,
+                                    Some(selecting.clone()),
+                                    cx,
+                                )))
                                 .children(unsent),
                         )
                         .when(waits.is_some(), |s| s.opacity(FADED))
@@ -1690,8 +1681,8 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
                             .items_center()
                             .gap(px(10.))
                             .child(div().flex_1().min_w_0().child(reply))
-                            .children(resolve())
                             .into_any_element();
+                        let end = resolve().map(IntoElement::into_any_element);
                         // Its composer has no Reply and resolve: Resolve stays, under it.
                         let within = |editor: AnyElement| {
                             div()
@@ -1706,7 +1697,7 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
                         };
                         let writing = writing.take().map(|w| w.map(within));
                         let key = format!("inbox-{}", t.id);
-                        let foot = crate::cards::reply_foot(heights, &key, me, line, writing);
+                        let foot = crate::cards::reply_foot(heights, &key, me, line, end, writing);
                         Some(foot)
                     }
                     None => resolve().map(|resolve| {

@@ -306,12 +306,9 @@ pub fn render_thread(
                                     focused.then_some("O"),
                                 )
                                 .on_click(
-                                    move |e: &ClickEvent, _, cx| {
+                                    move |_: &ClickEvent, _, cx| {
                                         cx.stop_propagation();
-                                        // A double click turns it once, as one click does.
-                                        if e.click_count() < 2 {
-                                            fold(ThreadEvent::Fold(!open), cx);
-                                        }
+                                        fold(ThreadEvent::Fold(!open), cx);
                                     },
                                 )
                             }))
@@ -394,27 +391,30 @@ pub fn render_thread(
                         .filter(|_| !sending)
                         .map(|word| div().flex_none().text_color(theme::muted()).child(word)),
                 )
-                .children(t.resolvable.then(|| {
-                    let (icon, label) = if t.resolved {
-                        ("rotate-ccw", "Reopen")
-                    } else {
-                        ("check", "Resolve")
-                    };
-                    artoo_ui_kit::components::button_with(
-                        ("thread-resolve", ix),
-                        artoo_ui_kit::components::Kind::Outlined,
-                        artoo_ui_kit::components::Size::Bar,
-                        Some(icon),
-                        label,
-                    )
-                    .children(focused.then(|| keys::caps("x", keys::On::Plain)))
-                    .on_click(move |_, _, cx| resolve(ThreadEvent::Resolve, cx))
-                }));
+                .into_any_element();
+            let end = t.resolvable.then(|| {
+                let (icon, label) = if t.resolved {
+                    ("rotate-ccw", "Reopen")
+                } else {
+                    ("check", "Resolve")
+                };
+                artoo_ui_kit::components::button_with(
+                    ("thread-resolve", ix),
+                    artoo_ui_kit::components::Kind::Outlined,
+                    artoo_ui_kit::components::Size::Bar,
+                    Some(icon),
+                    label,
+                )
+                .children(focused.then(|| keys::caps("x", keys::On::Plain)))
+                .on_click(move |_, _, cx| resolve(ThreadEvent::Resolve, cx))
+                .into_any_element()
+            });
             Some(crate::cards::reply_foot(
                 &rq.page.folding.heights,
                 &format!("diff-{}", t.id),
                 rq.login.as_deref().unwrap_or("You"),
-                line.into_any_element(),
+                line,
+                end,
                 writing.flatten(),
             ))
         }
@@ -462,10 +462,8 @@ pub fn render_thread(
                 })
                 // Folded, a click anywhere opens it.
                 .when(!open, |s| {
-                    s.cursor_pointer().on_click(move |e: &ClickEvent, _, cx| {
-                        if e.click_count() < 2 {
-                            unfold(ThreadEvent::Fold(true), cx);
-                        }
+                    s.cursor_pointer().on_click(move |_: &ClickEvent, _, cx| {
+                        unfold(ThreadEvent::Fold(true), cx);
                     })
                 })
                 .children(head.map(|head| div().px(px(PAD)).child(head)))

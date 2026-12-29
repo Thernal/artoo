@@ -234,11 +234,7 @@ pub fn draw(h: &History, item: &Item, look: &ListLook, acts: &Acts) -> AnyElemen
                 )
                 .id(SharedString::from(format!("branches-group{key}")))
                 .cursor_pointer()
-                .on_click(move |e: &ClickEvent, _, cx| {
-                    if e.click_count() < 2 {
-                        acts(Act::ToggleRemote(key.to_owned()), cx)
-                    }
-                })
+                .on_click(move |_: &ClickEvent, _, cx| acts(Act::ToggleRemote(key.to_owned()), cx))
                 .into_any_element()
         }
         Item::Row { row: r, flat } => row(*r, *flat),
@@ -332,11 +328,7 @@ pub fn draw(h: &History, item: &Item, look: &ListLook, acts: &Acts) -> AnyElemen
             group_band(chevron, remote.clone(), Some(count.to_string()))
                 .id(SharedString::from(key.clone()))
                 .cursor_pointer()
-                .on_click(move |e: &ClickEvent, _, cx| {
-                    if e.click_count() < 2 {
-                        acts(Act::ToggleRemote(name.clone()), cx)
-                    }
-                })
+                .on_click(move |_: &ClickEvent, _, cx| acts(Act::ToggleRemote(name.clone()), cx))
                 .into_any_element()
         }
         Item::Fold { remote, open } => {

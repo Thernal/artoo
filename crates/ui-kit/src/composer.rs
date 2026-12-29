@@ -1488,6 +1488,8 @@ impl Compose {
         &self,
         room: Room,
         inbox: bool,
+        // Whether it is open, and opened or let go a moment ago: its button comes from Resolve (`thread::becoming`).
+        (open, moving): (bool, bool),
         on: OnFoot,
     ) -> (Vec<AnyElement>, &'static str) {
         let waits = self.waiting();
@@ -1595,7 +1597,7 @@ impl Compose {
             })
         })
         .on_click(move |_, _, cx| send(FootEvent::Add, cx));
-        tail.push(if with_more {
+        let primary = if with_more {
             div()
                 .flex()
                 .flex_none()
@@ -1619,7 +1621,8 @@ impl Compose {
                 .into_any_element()
         } else {
             reply.into_any_element()
-        });
+        };
+        tail.push(crate::thread::becoming(primary, open, moving));
         let placeholder = match (self.target, room) {
             (Target::ThreadNote(_), _) => "Note for your agent",
             (Target::AnswerValue(_), _) => "Your own value",

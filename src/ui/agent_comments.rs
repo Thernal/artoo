@@ -475,7 +475,8 @@ impl Workspace {
                 .gap(px(8.))
                 .children(thread::replies(count.saturating_sub(1)))
                 .children((c.state == State::Draft).then(|| note_tag("Draft", false)))
-                .children((!c.unsent()).then(|| discussion::state(resolved)))
+                // In the Agents window its group says so.
+                .children((!c.unsent() && at != Shown::Window).then(|| discussion::state(resolved)))
         };
         let mut notes = (said.into_iter().enumerate())
             .take(if open || moving { count } else { 1 })
@@ -519,12 +520,10 @@ impl Workspace {
             // Folded, a click anywhere opens it.
             .when(!open, |s| {
                 s.cursor_pointer()
-                    .on_click(move |e: &gpui::ClickEvent, _, cx| {
-                        if e.click_count() < 2 {
-                            unfold
-                                .update(cx, |this, cx| this.fold_agent_thread(id, cx))
-                                .ok();
-                        }
+                    .on_click(move |_: &gpui::ClickEvent, _, cx| {
+                        unfold
+                            .update(cx, |this, cx| this.fold_agent_thread(id, cx))
+                            .ok();
                     })
             })
             .children((at == Shown::Inbox).then(|| self.place_band(c, this.clone())))
@@ -666,7 +665,9 @@ impl Workspace {
             .font_weight(gpui::FontWeight::MEDIUM)
             .child(note.agent.clone().unwrap_or_else(|| "You".to_owned()));
         let mut tags = Vec::new();
-        if first && note.agent.is_none() {
+        // Folded in a panel, its line is for what became of it.
+        let line_is_narrow = at != Shown::Diff && (!folded.open || folded.moving);
+        if first && note.agent.is_none() && !line_is_narrow {
             // Whom it is for, to be changed there while it waits (Design round 70 C1).
             tags.push(self.chat_chip(c, this.clone(), cx));
         }
@@ -674,7 +675,7 @@ impl Workspace {
             tags.push(note_tag("On a discussion", false).into_any_element());
         }
         // Folded, the card's end says it.
-        if note.waits && (folded.open || !first) {
+        if note.waits && (folded.open && !folded.moving || !first) {
             tags.push(note_tag("Draft", false).into_any_element());
         }
         let timed = !note.waits && note.at > 0;
@@ -719,16 +720,6 @@ impl Workspace {
                 };
                 Some(artoo_agents_api::view::record(form, answered, cx))
             });
-            // Under its line a card folds: there its words are whole.
-            let words = match editing || at == Shown::Diff {
-                true => words,
-                false => {
-                    let root =
-                        (self.root.as_ref()).map_or(String::new(), |r| r.display().to_string());
-                    artoo_ui_kit::long::long(format!("{root}-{key}-{n}"), &note.body, words)
-                        .into_any_element()
-                }
-            };
             div().child(words).children(record).into_any_element()
         };
         let body = match first {
@@ -742,11 +733,13 @@ impl Workspace {
             false => full,
         };
         let hovered = self.hover_agent == Some((at, id, n));
-        let tools = (hovered && folded.open && !editing)
+        // Not before what the folded card said there has gone: both do not fit a panel's line.
+        let tools = (hovered && folded.open && !folded.moving && !editing)
             .then(|| self.agent_note_tools(c, n, &note, at, this.clone()));
         let (more, fold, hover) = (this.clone(), this.clone(), this);
         let ends = first.then(|| {
             div()
+                .flex_none()
                 .flex()
                 .items_center()
                 .gap_2()
@@ -766,19 +759,17 @@ impl Workspace {
                 )
                 .child(
                     thread::fold_button(("agent-fold", id), folded.open, None).on_click(
-                        move |e: &gpui::ClickEvent, _, cx| {
+                        move |_: &gpui::ClickEvent, _, cx| {
                             cx.stop_propagation();
-                            // A double click turns it once, as one click does.
-                            if e.click_count() < 2 {
-                                fold.update(cx, |this, cx| this.fold_agent_thread(id, cx))
-                                    .ok();
-                            }
+                            fold.update(cx, |this, cx| this.fold_agent_thread(id, cx))
+                                .ok();
                         },
                     ),
                 )
         });
         let action = (first || tools.is_some()).then(|| {
             div()
+                .min_w_0()
                 .flex()
                 .items_center()
                 .gap_2()
@@ -999,12 +990,13 @@ impl Workspace {
                             .ok();
                     }),
             )
-            .children(ends);
+            .into_any_element();
         Some(thread::reply_foot(
             &self.heights,
             key,
             &self.me,
-            line.into_any_element(),
+            line,
+            ends.map(IntoElement::into_any_element),
             writing,
         ))
     }

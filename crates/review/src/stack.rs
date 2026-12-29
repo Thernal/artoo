@@ -380,11 +380,7 @@ impl Review {
                             )
                     })),
             )
-            // A double click folds or opens it once, as one click does.
-            .on_click(move |e: &ClickEvent, _, cx| {
-                if e.click_count() > 1 {
-                    return;
-                }
+            .on_click(move |_: &ClickEvent, _, cx| {
                 fold.file(FileEvent::Fold(ix), cx);
             })
             .into_any_element()

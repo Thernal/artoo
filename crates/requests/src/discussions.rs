@@ -1190,7 +1190,6 @@ impl Requests {
                 author: author == Some(n.author.as_str()),
                 room,
                 folded: None,
-                panel: true,
                 more,
                 base: look.base.as_deref(),
             };
@@ -1226,14 +1225,14 @@ impl Requests {
         let foot = if t.resolved && replying.as_ref().is_none_or(|w| w.leaving) {
             cards::reopen_foot(id, resolve)
         } else {
-            let line = cards::reply_line(
+            let (line, end) = cards::reply_line(
                 id,
                 t.resolvable.then_some(t.resolved),
                 move |cx| reply(Act::Reply(ix), cx),
                 resolve,
             );
             let key = format!("window-{}", t.id);
-            cards::reply_foot(&folds.folding.heights, &key, me, line, replying)
+            cards::reply_foot(&folds.folding.heights, &key, me, line, end, replying)
         };
         div()
             .flex()
