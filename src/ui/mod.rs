@@ -9,6 +9,7 @@ use artoo_ui_kit::{
     words,
 };
 mod agent;
+mod agent_acts;
 mod agent_comments;
 mod agent_events;
 mod agent_tools;

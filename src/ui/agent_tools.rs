@@ -1,10 +1,12 @@
 //! What an agent does in Artoo besides the review (#258): reads the pages open on its project and their groups, opens
 //! or closes a page, makes or changes a group, runs a command ⌘K offers. Each is an `artoo.` tool of the app's own
 //! (`artoo_plugin_sdk::tools`), listed and called as the plugins' are; the MCP server gives each the agent's project
-//! (`project`), and the tool acts in the tab that has it open, in whichever window. What sends, approves, merges,
-//! resolves or marks a file reviewed stays the reviewer's: no command of those runs from here.
+//! (`project`), and the tool acts in the tab that has it open, in whichever window. The review's own — comments moved,
+//! archived, resolved, files marked viewed, the Inbox — are in `agent_acts`. What speaks for the reviewer (sends,
+//! approves, merges) runs only with `asked`, when they asked for it (the owner, 2026-12-29: an agent does what they can).
 
 use super::Workspace;
+use super::agent_acts;
 use super::grouping::list_of;
 use super::groups::{Group, List, Row, Target, Unit};
 use super::shell::Shell;
@@ -53,6 +55,7 @@ const REQUESTS: &str = r#"{"type": "object", "properties": {
 const COMMANDS: &str = r#"{"type": "object", "properties": {
   "words": {"type": "string", "description": "Only the commands whose words hold this."}}}"#;
 const RUN: &str = r#"{"type": "object", "required": ["id"], "properties": {
+  "asked": {"type": "boolean", "description": "true for a command marked (asked): the reviewer asked for exactly this in the chat."},
   "id": {"type": "string", "description": "The command's id, as artoo_commands lists it."}}}"#;
 
 /// Each tool: its name, what it does, what it takes, how it runs.
@@ -95,7 +98,7 @@ const TOOLS: &[(&str, &str, &str, Run)] = &[
     ),
     (
         "artoo.commands",
-        "The commands Artoo's ⌘K offers, each with its id and words: what artoo_run_command runs. Those that send, approve, merge, resolve or mark viewed are the reviewer's and are not listed.",
+        "The commands Artoo's ⌘K offers, each with its id and words: what artoo_run_command runs. Those marked (asked) speak for the reviewer — send, approve, merge —: run one only when the reviewer asked for exactly that in the chat.",
         COMMANDS,
         Run::Tab(commands),
     ),
@@ -105,10 +108,52 @@ const TOOLS: &[(&str, &str, &str, Run)] = &[
         RUN,
         Run::Command,
     ),
+    (
+        "artoo.chats",
+        "The agents' chats Artoo knows on this project, yours among them: each one's id, agent, title, branch and whether it listens for review comments.",
+        agent_acts::CHATS,
+        Run::Tab(agent_acts::chats),
+    ),
+    (
+        "artoo.comments",
+        "Every comment for agents on this project, of all chats, with its id, how it stands (draft, sent, addressed, resolved), its chat, its place and the whole thread. Your own chat's new ones come with list_comments.",
+        agent_acts::COMMENTS,
+        Run::Tab(agent_acts::comments),
+    ),
+    (
+        "artoo.edit_comments",
+        "Change comments for agents as the reviewer can, when they ask for it: send or move them to another chat, resolve or reopen them, archive them or bring them back, delete them.",
+        agent_acts::EDIT_COMMENTS,
+        Run::Tab(agent_acts::edit_comments),
+    ),
+    (
+        "artoo.mark_viewed",
+        "Mark files or whole folders of the diff on screen viewed, or no longer, when the reviewer asks for it.",
+        agent_acts::VIEWED,
+        Run::Tab(agent_acts::viewed),
+    ),
+    (
+        "artoo.discussion",
+        "Reply in a discussion of the merge request on screen in the reviewer's name, resolve it or open it again: only what the reviewer asked for in the chat. For remarks of your own use add_pending_comment.",
+        agent_acts::DISCUSSION,
+        Run::Tab(agent_acts::discussion),
+    ),
+    (
+        "artoo.inbox",
+        "The rows of Artoo's Inbox on this project, each with its key and what happened.",
+        agent_acts::INBOX,
+        Run::Tab(agent_acts::inbox),
+    ),
+    (
+        "artoo.inbox_done",
+        "Mark rows of the Inbox done when the reviewer asks for it, as E does; the reviewer can undo it from the toast.",
+        agent_acts::INBOX_DONE,
+        Run::Tab(agent_acts::inbox_done),
+    ),
 ];
 
-/// Commands an agent may not run: what speaks for the reviewer — sends, approves, merges, resolves, marks reviewed —
-/// or leaves what they work in.
+/// Commands an agent runs only when the reviewer asked for them (`asked`): what speaks for them — sends, approves,
+/// merges — or leaves what they work in.
 const THE_REVIEWERS: &[&str] = &[
     "agents.send",
     "requests.approve",
@@ -118,13 +163,10 @@ const THE_REVIEWERS: &[&str] = &[
     "requests.merge",
     "requests.rebase",
     "requests.react",
-    "requests.resolve",
     "requests.send-now",
     "requests.since-read",
     "requests.submit",
-    "review.all-reviewed",
-    "review.mark-reviewed",
-    "review.toggle-reviewed",
+    "requests.resolve",
     "shell.quit",
 ];
 
@@ -145,7 +187,7 @@ pub(super) fn install(cx: &mut App) {
 
 /// A command an agent may run: offered in ⌘K, not the reviewer's.
 fn offered(action: &artoo_shell_api::Action) -> bool {
-    action.words.is_some() && !THE_REVIEWERS.contains(&action.id)
+    action.words.is_some()
 }
 
 fn call(run: Run, args: &str, cx: &mut App) -> Task<Result<String, String>> {
@@ -177,6 +219,9 @@ fn call(run: Run, args: &str, cx: &mut App) -> Task<Result<String, String>> {
                         .find(|a| a.id == id && offered(a))
                         .map(|a| (a.act.boxed_clone(), a.words.unwrap_or_default()))
                 });
+                if THE_REVIEWERS.contains(&id.as_str()) {
+                    agent_acts::asked(&args)?;
+                }
                 let Some((act, words)) = found else {
                     return Err(format!(
                         "no command `{id}` here: artoo_commands lists those an agent may run"
@@ -529,7 +574,13 @@ fn commands(
         .collect();
     offered.sort_by_key(|a| a.order);
     let lines: Vec<String> = (offered.iter())
-        .map(|a| format!("{} — {}", a.id, a.words.unwrap_or_default()))
+        .map(|a| {
+            let asked = match THE_REVIEWERS.contains(&a.id) {
+                true => " (asked)",
+                false => "",
+            };
+            format!("{}{asked} — {}", a.id, a.words.unwrap_or_default())
+        })
         .collect();
     Ok(if lines.is_empty() {
         "No command has those words.".to_owned()

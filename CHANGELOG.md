@@ -18,6 +18,9 @@ for someone using the app, not for someone reading the code; the commits follow 
   review on it. The first time, ⌥↓ is shown there instead.
 - **Two new tours:** ⌥↓ to the next request, and ⌘V for a screenshot in a comment, as you begin one with an image copied.
 - The line of the back and forward gesture fades towards its ends.
+- **An agent can do in Artoo what you can, when you ask it to:** move comments to another agent's chat, resolve, archive or
+  delete them, mark files viewed, reply in or resolve a discussion of the request on screen, and go through the Inbox.
+  Approving, merging and sending a review need your word for exactly that in the chat.
 - **A folder has its Viewed box.** One click marks or unmarks every file under it, a line in the box says some are; in the
   working tree it stages them.
 - **⌘A picks every file of Changes**, from the diff too when no text is selected, and V marks them all or, when all are

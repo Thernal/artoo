@@ -367,7 +367,7 @@ impl Workspace {
     /// A plugin's row `id` done (E): the selection on to the next, the row kept done for the whole app so no read of its
     /// plugin lists it again and the Inbox's Done does, Undo in the toast (#263); done at its source too where its part
     /// says how. Another project's (All projects) is done in its own tab, and said here.
-    fn done_part(&mut self, id: u64, cx: &mut Context<Self>) {
+    pub(super) fn done_part(&mut self, id: u64, cx: &mut Context<Self>) {
         self.inbox_leave(InboxRow::Part(id), cx);
         if self.inbox_part(id, cx).is_none()
             && let Some((tab, key)) = self.elsewhere_row(id, cx)
@@ -395,7 +395,7 @@ impl Workspace {
     /// An agent's answer `id` done (E), as any notice is (the owner, 2026-12-23): the selection on to the next, the
     /// comment archived — off the Inbox, its line and the Agents window; a "done" resolved first —, kept under the
     /// Inbox's Done, Undo in the toast. Its agent's next answer lists it again.
-    fn done_agent_row(&mut self, id: u64, cx: &mut Context<Self>) {
+    pub(super) fn done_agent_row(&mut self, id: u64, cx: &mut Context<Self>) {
         self.inbox_leave(InboxRow::Agent(id), cx);
         let done = self.agent_done(id, cx);
         self.toast_done(done, cx);
@@ -486,7 +486,7 @@ impl Workspace {
     }
 
     /// A part's row `id` (a plugin's, #196), with what lists it, while it is listed.
-    fn inbox_part(
+    pub(super) fn inbox_part(
         &self,
         id: u64,
         cx: &App,

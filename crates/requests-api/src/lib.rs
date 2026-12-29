@@ -1196,6 +1196,8 @@ pub trait Requests {
     /// a notice of no comment.
     fn notice_key(&self, ix: usize, cx: &App) -> Option<String>;
     fn notice_link(&self, ix: usize, cx: &App) -> Option<String>;
+    /// Notice `ix` in one line: who did what, on which request, and what they wrote.
+    fn notice_says(&self, ix: usize, cx: &App) -> Option<String>;
     /// Note `note` of notice `ix`'s discussion: its words, and its link on the host.
     fn notice_note(&self, ix: usize, note: u64, cx: &App) -> Option<(String, Option<String>)>;
     /// The notice keyed `key`, by its place; the request of notice `ix`; the request of the notice selected.

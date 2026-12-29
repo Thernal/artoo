@@ -1553,6 +1553,19 @@ impl artoo_requests_api::Requests for Handle {
         self.read_notices_with(cx, |n| n.list.get(ix).map(|n| n.key.clone()))?
     }
 
+    fn notice_says(&self, ix: usize, cx: &App) -> Option<String> {
+        self.read_notices_with(cx, |n| {
+            let n = n.list.get(ix)?;
+            let said = n.text.lines().next().unwrap_or_default().trim();
+            let who = format!("{} {}", n.who, n.kind.verb());
+            let about = format!("{} · !{} {}", who.trim(), n.iid, n.title);
+            Some(match said.is_empty() {
+                true => about,
+                false => format!("{about}: {said}"),
+            })
+        })?
+    }
+
     fn notice_note(&self, ix: usize, note: u64, cx: &App) -> Option<(String, Option<String>)> {
         let requests = self.0.upgrade()?;
         let rq = requests.read(cx);
