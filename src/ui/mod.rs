@@ -2036,8 +2036,8 @@ pub struct Workspace {
     frame: Rc<dyn artoo_shell_api::Frame>,
     /// The chosen editor's name for Branches' working-tree page, set as the tab is drawn.
     editor_name: artoo_branches_api::EditorName,
-    /// The tree folder opened last, and a count of openings: its rows fade in (`tree_row`).
-    tree_opened: Option<(String, usize)>,
+    /// The trees' folders turned lately: the rows of one just opened fade in (`tree_row`).
+    tree_turns: motion::Turns,
     /// What a narrow window folded, for the session (#80).
     narrowed: narrow::Narrowed,
     /// The folded menu opened over the page under the pointer (Design round 67, B2).
@@ -2243,7 +2243,7 @@ impl Workspace {
             parts: Vec::new(),
             frame: frame.clone(),
             editor_name: Default::default(),
-            tree_opened: None,
+            tree_turns: Default::default(),
             narrowed: Default::default(),
             peek: Default::default(),
             bars: bar_custom::Bars::load(),

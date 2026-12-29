@@ -346,30 +346,15 @@ impl Workspace {
         cx.notify();
     }
 
-    /// The list's filter in the page bar: ⌘F gives it the keyboard.
-    /// The list's filter as a bar action: the field, its icon when the bar has no room for it (a list's head is
-    /// narrower than the page) until it is used.
+    /// The list's filter as a bar action: the field, narrower when the bar has no room for it whole. It never stands
+    /// as an icon that turns into a field (the owner, 2026-12-29: an input is one from the start).
     pub(super) fn filter_action(
         &self,
         placeholder: &'static str,
         cx: &Context<Self>,
     ) -> artoo_shell_api::bar::BarAction {
-        let action =
-            artoo_shell_api::bar::BarAction::new("filter", self.bar_filter(placeholder, cx));
-        if self.field != Some(Field::Branches) && self.bfilter.is_empty() {
-            action.short(self.filter_icon(placeholder, cx))
-        } else {
-            action
-        }
-    }
-
-    /// The filter as its icon until it is used.
-    fn filter_icon(&self, placeholder: &'static str, cx: &Context<Self>) -> AnyElement {
-        super::bar::bar_icon("list-filter-icon", "search", format!("{placeholder}  ⌘F"))
-            .on_click(
-                cx.listener(|this, _: &ClickEvent, _, cx| this.start_field(Field::Branches, cx)),
-            )
-            .into_any_element()
+        artoo_shell_api::bar::BarAction::new("filter", self.bar_filter(placeholder, cx))
+            .short(self.filter_field(placeholder, true, cx))
     }
 
     /// A filter opened by ⌘F as its glyph, The Design's `filter`: a click opens it as ⌘F does.
@@ -385,20 +370,27 @@ impl Workspace {
         .into_any_element()
     }
 
+    /// The list's filter in the page bar: ⌘F gives it the keyboard.
     pub(super) fn bar_filter(&self, placeholder: &'static str, cx: &Context<Self>) -> AnyElement {
-        // Narrow, the field is its icon until it is used (#80).
-        if self.compact() && self.field != Some(Field::Branches) && self.bfilter.is_empty() {
-            return self.filter_icon(placeholder, cx);
-        }
-        // As wide as Design's list bar draws it (`.lbar .inp`), at the list's head beside its tabs.
+        self.filter_field(placeholder, self.compact(), cx)
+    }
+
+    fn filter_field(
+        &self,
+        placeholder: &'static str,
+        narrow: bool,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         div()
             .flex()
             .items_center()
-            .w(px(150.))
+            // As wide as Design's list bar draws it (`.lbar .inp`), at the list's head beside its tabs; narrow, its
+            // words alone.
+            .w(px(if narrow { 112. } else { 150. }))
             .child(
                 self.field_box("list-filter", Field::Branches, placeholder, cx)
                     .flex_1()
-                    .when(self.field != Some(Field::Branches), |s| {
+                    .when(self.field != Some(Field::Branches) && !narrow, |s| {
                         s.child(keys::caps("⌘F", keys::On::Plain))
                     }),
             )

@@ -345,6 +345,56 @@ impl Folds {
     }
 }
 
+/// How soon after its last turn a fold turned again is in a hurry: the time a double click has.
+const HURRY: Duration = Duration::from_millis(500);
+
+/// The folders of a tree as they turn, whose rows fade in as one opens and go at once as it shuts. One turned again in
+/// a hurry stands as it is, whole: the fade began at nothing at every click, so fast clicks blinked (the owner,
+/// 2026-12-29). A folder opened while another's rows still come in leaves those on their way.
+#[derive(Default)]
+pub struct Turns {
+    last: HashMap<String, Turn>,
+    count: usize,
+}
+
+struct Turn {
+    at: Instant,
+    /// The fade its opening began, by its number; none when it shut, or stands whole.
+    fade: Option<usize>,
+}
+
+impl Turns {
+    /// Folder `dir` turned now, `open` or shut: whether its rows fade in.
+    pub fn turned(&mut self, dir: &str, open: bool) -> bool {
+        self.turned_at(dir, open, Instant::now())
+    }
+
+    fn turned_at(&mut self, dir: &str, open: bool, at: Instant) -> bool {
+        self.last
+            .retain(|_, t| at.duration_since(t.at) < Duration::from_secs(2));
+        let hurried = (self.last.get(dir)).is_some_and(|t| at.duration_since(t.at) < HURRY);
+        let fade = (open && !hurried).then(|| {
+            self.count += 1;
+            self.count
+        });
+        self.last.insert(dir.to_owned(), Turn { at, fade });
+        fade.is_some()
+    }
+
+    /// The fade the row at `path` comes in with: that of the folder above it opened last.
+    pub fn fade(&self, path: &str) -> Option<usize> {
+        (self.last.iter())
+            .filter(|(dir, turn)| {
+                on_its_way(turn.at)
+                    && path
+                        .strip_prefix(dir.as_str())
+                        .is_some_and(|rest| rest.starts_with('/'))
+            })
+            .max_by_key(|(_, turn)| turn.at)
+            .and_then(|(_, turn)| turn.fade)
+    }
+}
+
 /// `element` coming in: `draw` gets 0 at its first frame, 1 after `duration`, on the curve.
 pub fn appear<E: IntoElement + 'static>(
     element: E,
@@ -729,6 +779,24 @@ pub fn grow(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folder_turned_in_a_hurry_stands_whole_and_leaves_anothers_rows_on_their_way() {
+        let (mut turns, now) = (Turns::default(), Instant::now());
+        assert!(turns.turned_at("a", true, now));
+        let a = turns.fade("a/x.rs");
+        assert!(a.is_some() && turns.fade("ab/x.rs").is_none() && turns.fade("a").is_none());
+        // One inside it: its own rows come in anew, the others go on.
+        assert!(turns.turned_at("a/b", true, now + Duration::from_millis(1)));
+        assert_eq!(turns.fade("a/x.rs"), a);
+        assert_ne!(turns.fade("a/b/y.rs"), a);
+        // Shut and open again at once: nothing fades.
+        assert!(!turns.turned_at("a", false, now + Duration::from_millis(100)));
+        assert!(!turns.turned_at("a", true, now + Duration::from_millis(200)));
+        assert_eq!(turns.fade("a/x.rs"), None);
+        // Left alone for a while, it comes in as at first.
+        assert!(turns.turned_at("a", true, now + Duration::from_millis(900)));
+    }
 
     #[test]
     fn a_spring_by_the_clock_starts_at_rest_and_arrives_in_its_time() {

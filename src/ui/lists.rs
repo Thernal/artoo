@@ -207,9 +207,8 @@ impl Workspace {
     }
 
     pub(super) fn toggle_dir(&mut self, path: &str, cx: &mut Context<Self>) {
-        if self.rv().flip_dir(path, cx) {
-            self.tree_opening(path, cx);
-        }
+        let open = self.rv().flip_dir(path, cx);
+        self.tree_turned(path, open, cx);
         cx.notify();
     }
 }

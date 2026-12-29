@@ -117,8 +117,8 @@ pub trait Host {
     /// File `path` picked in search everywhere: one of the diff on screen (`in_diff`) is picked there, its page on
     /// screen, unless Code is; else it is read in Code, as of the revision the diff shows.
     fn pick_file(&self, path: String, in_diff: bool, cx: &mut App);
-    /// Folder `folder` of the tree opened: its rows fade in.
-    fn tree_opening(&self, folder: String, cx: &mut App);
+    /// Folder `folder` of the tree turned, `open` or shut: the rows of one opened fade in.
+    fn tree_turned(&self, folder: String, open: bool, cx: &mut App);
     /// Commit `id`'s diff opened at the file `path` it changed (History's click).
     fn open_commit_at(&self, id: git2::Oid, path: String, cx: &mut App);
     /// Line `line` of the file read brought into view, among the notes the tab pins on its lines (Outline's click).

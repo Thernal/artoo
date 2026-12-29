@@ -59,7 +59,7 @@ impl Workspace {
     /// Folder `path` opens as Code's page (#97), unfolded in the tree, in the preview tab.
     pub(super) fn open_folder_page(&mut self, path: String, cx: &mut Context<Self>) {
         if self.code().is_some_and(|c| c.reveal_folder(&path, cx)) {
-            self.tree_opening(&path, cx);
+            self.tree_turned(&path, true, cx);
         }
         self.go_page(Page::Folder(path).route(), cx);
     }
@@ -196,8 +196,8 @@ impl Host for CodeHost {
         self.later(cx, move |tab, cx| tab.pick_file(path, in_diff, cx));
     }
 
-    fn tree_opening(&self, folder: String, cx: &mut App) {
-        self.later(cx, move |tab, cx| tab.tree_opening(&folder, cx));
+    fn tree_turned(&self, folder: String, open: bool, cx: &mut App) {
+        self.later(cx, move |tab, cx| tab.tree_turned(&folder, open, cx));
     }
 
     fn open_commit_at(&self, id: git2::Oid, path: String, cx: &mut App) {

@@ -27,7 +27,13 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **Graphite is the theme Artoo starts with**, dark or light as your system is the first time, and it stays what you picked:
   System is no longer a choice. Where you had it, you now have Graphite.
 - **A file a plugin draws has its text a press away**: the eye and the code glyph over it, or M, in a diff and in Code.
-- **A folder turns at every click**, however fast you click; in Code a click on an open folder closes it.
+- **Shift and ⌘ pick any open pages together**: requests, branches, tasks, terminals, in one run down the menu, to close or
+  drag as one. A pick used to be lost at the next kind of page.
+- **An agent manages your groups whole**: subgroups, the order of rows, pages taken out, whole groups moved, pinned to
+  every project, several pages closed at once.
+- **A list's filter is a field from the start**: with little room it is a narrower one, no longer an icon that turns into it.
+- **A folder turns at every click**, however fast you click, and its rows no longer blink when you do;
+  in Code a click on an open folder closes it.
 - **A merge request's reviewers, pipeline and labels stay in view** while its page scrolls; longer than the window, they
   scroll by themselves.
 - **Mark as unviewed** in a merge request's and a branch's menu takes back every file of it you viewed.

@@ -1798,30 +1798,55 @@ impl Workspace {
             .or_else(|| drawn.space(item))
     }
 
+    /// The open pages in the order the menu draws them, whatever they are — requests, branches, a plugin's pages —:
+    /// each place's in turn, or as they were opened, then those in Groups; one folded away is left out.
+    fn menu_items(&self, cx: &App) -> Vec<Route> {
+        let flat = self.layout.opens_flat;
+        let groups = self.synced_groups();
+        let shown = |space: Space| -> Vec<Route> {
+            (groups.rows(&super::grouping::list_of(space)).into_iter())
+                .filter_map(|(_, row)| match row {
+                    super::groups::Row::Page(item) => Some(item.clone()),
+                    super::groups::Row::Head(_) => None,
+                })
+                .filter(|item| self.nav.opened(item).is_some())
+                .collect()
+        };
+        let folded = |space: &Space| self.nav.folded.contains(space);
+        let offered = self.offered_spaces(cx);
+        let spaces = artoo_shell_api::spaces::ordered(&self.layout.spaces, &offered);
+        let mut items: Vec<Route> = (spaces.iter())
+            .map(|info| info.space)
+            .filter(|space| *space != artoo_shell_api::spaces::GROUPS && (flat || !folded(space)))
+            .flat_map(shown)
+            .collect();
+        if flat {
+            let at = |item: &Route| self.nav.open.iter().position(|o| &o.item == item);
+            items.sort_by_key(at);
+        }
+        if !folded(&artoo_shell_api::spaces::GROUPS) {
+            items.extend(shown(artoo_shell_api::spaces::GROUPS));
+        }
+        items
+    }
+
     /// Shift or ⌘ and a click on an open item in the menu: picked as a list's rows are (`artoo_ui_kit::picks`) among
-    /// the items of its space, from the one on screen when none was, to close with ⌘W or drag together.
+    /// all the menu's open pages, of whatever kind (the owner, 2026-12-29), from the one on screen when none was, to
+    /// close with ⌘W or drag together.
     pub(super) fn pick_open(
         &mut self,
         item: Route,
         how: artoo_ui_kit::picks::Click,
         cx: &mut Context<Self>,
     ) {
-        let Some(space) = self.item_space(&item) else {
-            return;
-        };
-        let items: Vec<Route> = self
-            .open_items(space)
-            .into_iter()
-            .map(|o| o.item.clone())
-            .collect();
+        let items = self.menu_items(cx);
         // Nothing picked yet: the picking begins at the page on screen, as a list's at its selected row.
         if self.nav.picked.is_empty()
-            && let Some(shown) = self.page_of(space).and_then(|p| self.item_of(p))
+            && let Some(shown) = self.nav_page().and_then(|p| self.item_of(p))
             && items.contains(&shown)
         {
             self.nav.picked.only(shown);
         }
-        // Another space's picked pages let go: the run is the menu's under one space.
         self.nav.picked.keep(&items);
         self.nav.picked.click(&items, item, how);
         cx.notify();

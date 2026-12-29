@@ -8,7 +8,7 @@
 use super::Workspace;
 use super::agent_acts;
 use super::grouping::list_of;
-use super::groups::{Group, List, Row, Target, Unit};
+use super::groups::{At, Group, Groups, List, Row, Target, Unit};
 use super::shell::Shell;
 use super::spaces::GROUPS;
 use artoo_core::links::Target as Link;
@@ -37,19 +37,30 @@ const OPEN: &str = r#"{"type": "object", "properties": {
   "request": {"type": "integer", "description": "A merge request's number."},
   "commit": {"type": "string", "description": "A commit's sha, or its start."},
   "branch": {"type": "string", "description": "A branch's name."}}}"#;
-const CLOSE: &str = r#"{"type": "object", "required": ["route"], "properties": {
-  "route": {"type": "string", "description": "The page, as artoo_pages lists it."}}}"#;
+const CLOSE: &str = r#"{"type": "object", "properties": {
+  "route": {"type": "string", "description": "The page, as artoo_pages lists it."},
+  "routes": {"type": "array", "items": {"type": "string"}, "description": "Several pages at once."}}}"#;
 const NEW_GROUP: &str = r#"{"type": "object", "required": ["name"], "properties": {
   "name": {"type": "string"},
   "pages": {"type": "array", "items": {"type": "string"}, "description": "Pages open already, by their route as artoo_pages lists them; none makes an empty group."},
+  "inside": {"type": "integer", "description": "A group's id: the new one is a subgroup at its bottom."},
   "in": {"type": "string", "description": "The list it goes in, by its id as artoo_pages heads it (`requests`, `branches`, `groups`). By default the pages' own list when they are all of one, else `groups`."}}}"#;
 const EDIT_GROUP: &str = r#"{"type": "object", "required": ["group"], "properties": {
   "group": {"type": "integer", "description": "The group's id, as artoo_pages lists it."},
   "name": {"type": "string", "description": "Its new name."},
   "add": {"type": "array", "items": {"type": "string"}, "description": "Open pages, by their route, moved into it at its bottom."},
+  "remove": {"type": "array", "items": {"type": "string"}, "description": "Its pages, by their route, taken out of it: each back in its own list, still open."},
   "folded": {"type": "boolean", "description": "Folded to its head, or open."},
+  "pin": {"type": "boolean", "description": "true: pinned to every project with its pages, under Pinned."},
   "ungroup": {"type": "boolean", "description": "The group taken away, what it holds standing where it stood."},
   "close_pages": {"type": "boolean", "description": "Its pages closed, and the group with them."}}}"#;
+const MOVE: &str = r#"{"type": "object", "properties": {
+  "pages": {"type": "array", "items": {"type": "string"}, "description": "Open pages, by their route, of any kind, in the order they are to stand."},
+  "groups": {"type": "array", "items": {"type": "integer"}, "description": "Groups, by their id, each with all it holds; after the pages."},
+  "into_group": {"type": "integer", "description": "To the bottom of this group."},
+  "into": {"type": "string", "description": "`own`: each page out of its group, or unpinned, to the bottom of its own list; `groups`: a group to the bottom of Groups; `pinned`: pinned to every project."},
+  "before": {"type": "string", "description": "Right before this row: a page's route or a group's id."},
+  "after": {"type": "string", "description": "Right after this row: a page's route or a group's id."}}}"#;
 const REQUESTS: &str = r#"{"type": "object", "properties": {
   "words": {"type": "string", "description": "Only those whose title, number, branch or author hold this, as the list's filter finds them."}}}"#;
 const COMMANDS: &str = r#"{"type": "object", "properties": {
@@ -74,21 +85,27 @@ const TOOLS: &[(&str, &str, &str, Run)] = &[
     ),
     (
         "artoo.close_page",
-        "Close a page open in Artoo on this project; the reviewer can reopen it.",
+        "Close a page open in Artoo on this project, or several; the reviewer can reopen them.",
         CLOSE,
         Run::Tab(close_page),
     ),
     (
         "artoo.new_group",
-        "Make a group of pages in Artoo's menu on this project, with a name: of pages open already, or empty for pages to come. Answers its id.",
+        "Make a group of pages in Artoo's menu on this project, with a name: of pages open already, of any kind, or empty for pages to come; or a subgroup of one. Answers its id.",
         NEW_GROUP,
         Run::Tab(new_group),
     ),
     (
         "artoo.edit_group",
-        "Change a group of Artoo's menu on this project: rename it, move open pages into it, fold or open it, ungroup it (its pages stay), or close its pages.",
+        "Change a group of Artoo's menu on this project: rename it, move open pages into it or take some out, fold or open it, pin it to every project, ungroup it (its pages stay; an empty one is deleted), or close its pages. artoo_move orders rows and moves whole groups.",
         EDIT_GROUP,
         Run::Tab(edit_group),
+    ),
+    (
+        "artoo.move",
+        "Move rows of Artoo's menu on this project, as the reviewer drags them: pages and whole groups into a group, before or after another row (their order), back to their own lists, or into Pinned. Say one place.",
+        MOVE,
+        Run::Tab(move_rows),
     ),
     (
         "artoo.requests",
@@ -372,6 +389,16 @@ fn pages(
             }
         }
     }
+    let pinned: Vec<&super::nav::Opened> = (ws.nav.open.iter())
+        .filter(|o| ws.nav.pinned.contains(&o.item))
+        .collect();
+    if !pinned.is_empty() {
+        out.push_str("Pinned (`pinned`), in every project\n");
+        for open in pinned {
+            let label = ws.item_row(open, cx).label;
+            out.push_str(&format!("  {} — {label}\n", open.item.text()));
+        }
+    }
     if out.is_empty() {
         out.push_str("No page is open.");
     }
@@ -431,10 +458,30 @@ fn close_page(
     _: &mut Window,
     cx: &mut Context<Workspace>,
 ) -> Result<String, String> {
-    let text = args["route"].as_str().unwrap_or_default();
-    let item = open_page_of(ws, text)?;
-    ws.close_open(&item, cx);
-    Ok(format!("Closed {text}."))
+    let mut items = open_pages(ws, args, "routes")?;
+    if let Some(text) = args["route"].as_str() {
+        items.push(open_page_of(ws, text)?);
+    }
+    if items.is_empty() {
+        return Err("say which page: route, or routes".into());
+    }
+    for item in &items {
+        ws.close_open(item, cx);
+    }
+    // One that asks the reviewer first (a terminal at work) is still open.
+    let (left, closed): (Vec<_>, Vec<_>) =
+        (items.iter()).partition(|item| ws.nav.opened(item).is_some());
+    let mut said = Vec::new();
+    if !closed.is_empty() {
+        said.push(format!("Closed {}.", routes(closed)));
+    }
+    if !left.is_empty() {
+        said.push(format!(
+            "Left open, the reviewer is asked: {}.",
+            routes(left)
+        ));
+    }
+    Ok(said.join(" "))
 }
 
 /// The list `args["in"]` names: a space's by its id, or Groups'.
@@ -459,6 +506,9 @@ fn new_group(
         .ok_or("a group needs a name")?
         .to_owned();
     let items = open_pages(ws, args, "pages")?;
+    if let Some(parent) = args["inside"].as_u64() {
+        return new_subgroup(ws, parent, name, &items, cx);
+    }
     let tabs = ws.open_tabs();
     let own: Vec<String> = items.iter().map(|i| tabs.of(i)).collect();
     let list = match args["in"].as_str() {
@@ -489,6 +539,196 @@ fn new_group(
     Ok(format!("Made group {id} “{name}”."))
 }
 
+/// A group named `name` at the bottom of group `parent`, `items` in it.
+fn new_subgroup(
+    ws: &mut Workspace,
+    parent: u64,
+    name: String,
+    items: &[Route],
+    cx: &mut Context<Workspace>,
+) -> Result<String, String> {
+    let groups = ws.synced_groups();
+    if groups.get(parent).is_none() {
+        return Err(no_group(parent));
+    }
+    if !groups.takes_subgroup(parent) {
+        return Err(format!("group {parent} is as deep as groups go"));
+    }
+    let made = ws.regroup(cx, |groups, tabs| {
+        let id = groups.subgroup(parent)?;
+        if let Some(group) = groups.get_mut(id) {
+            group.name = name.clone();
+        }
+        for item in items {
+            place(
+                groups,
+                &|i| tabs.of(i),
+                &Unit::Page(item.clone()),
+                Target::List(List::Group(id)),
+            );
+        }
+        Some(id)
+    });
+    ws.save_nav();
+    cx.notify();
+    let id = made.ok_or_else(|| no_group(parent))?;
+    Ok(format!("Made group {id} “{name}” in group {parent}."))
+}
+
+fn no_group(id: u64) -> String {
+    format!("no group {id}: artoo_pages lists them")
+}
+
+fn routes<'a>(items: impl IntoIterator<Item = &'a Route>) -> String {
+    let words: Vec<String> = items.into_iter().map(Route::text).collect();
+    words.join(", ")
+}
+
+/// `unit` put at `to`; whether it stands there now, one that did before too.
+fn place(groups: &mut Groups, tab_of: &dyn Fn(&Route) -> String, unit: &Unit, to: Target) -> bool {
+    match groups.plan(unit, to.clone(), tab_of) {
+        Some(plan) => {
+            groups.apply(unit, &plan);
+            true
+        }
+        None => {
+            matches!(to, Target::List(list) if groups.find(unit).is_some_and(|(l, _)| l == list))
+        }
+    }
+}
+
+/// `units` put at `to` in their order; those that may not go there stay, named.
+fn put_all(
+    groups: &mut Groups,
+    tab_of: &dyn Fn(&Route) -> String,
+    units: &[Unit],
+    to: &Place,
+) -> Vec<String> {
+    let mut refused = Vec::new();
+    // Put after a row, each goes after the one before it: they stand in the order asked.
+    let mut last: Option<Unit> = None;
+    for unit in units {
+        let target = match (to, &last, unit) {
+            (Place::Own, _, Unit::Page(item)) => Target::List(List::Tab(tab_of(item))),
+            (Place::Own | Place::Pinned, ..) => Target::List(List::Groups),
+            (Place::At(Target::Row(_, At::After)), Some(before), _) => {
+                Target::Row(before.clone(), At::After)
+            }
+            (Place::At(target), ..) => target.clone(),
+        };
+        match place(groups, tab_of, unit, target) {
+            true => last = Some(unit.clone()),
+            false => refused.push(unit_text(unit)),
+        }
+    }
+    refused
+}
+
+fn unit_text(unit: &Unit) -> String {
+    match unit {
+        Unit::Page(item) => item.text(),
+        Unit::Group(id) => format!("group {id}"),
+    }
+}
+
+/// The row `text` names: a group by its id, a page by its route.
+fn row_named(ws: &Workspace, groups: &Groups, text: &str) -> Result<Unit, String> {
+    match text.trim().trim_start_matches("group ").parse::<u64>() {
+        Ok(id) => match groups.get(id) {
+            Some(_) => Ok(Unit::Group(id)),
+            None => Err(no_group(id)),
+        },
+        Err(_) => open_page_of(ws, text).map(Unit::Page),
+    }
+}
+
+/// Where `move_rows` puts the rows.
+enum Place {
+    /// Each page to its own list, unpinned when it was pinned.
+    Own,
+    Pinned,
+    At(Target),
+}
+
+fn move_rows(
+    ws: &mut Workspace,
+    args: &Value,
+    _: &mut Window,
+    cx: &mut Context<Workspace>,
+) -> Result<String, String> {
+    let groups = ws.synced_groups();
+    let mut units: Vec<Unit> = (open_pages(ws, args, "pages")?.into_iter())
+        .map(Unit::Page)
+        .collect();
+    for id in args["groups"].as_array().into_iter().flatten() {
+        let id = id.as_u64().ok_or("a group is named by its id")?;
+        if groups.get(id).is_none() {
+            return Err(no_group(id));
+        }
+        units.push(Unit::Group(id));
+    }
+    if units.is_empty() {
+        return Err("say what to move: pages, groups".into());
+    }
+    let mut places = Vec::new();
+    if let Some(id) = args["into_group"].as_u64() {
+        if groups.get(id).is_none() {
+            return Err(no_group(id));
+        }
+        places.push(Place::At(Target::List(List::Group(id))));
+    }
+    match args["into"].as_str() {
+        Some("own") => places.push(Place::Own),
+        Some("pinned") => places.push(Place::Pinned),
+        Some(name) => places.push(Place::At(Target::List(named_list(ws, name, cx)?))),
+        None => {}
+    }
+    for (key, at) in [("before", At::Before), ("after", At::After)] {
+        if let Some(text) = args[key].as_str() {
+            let row = row_named(ws, &groups, text)?;
+            places.push(Place::At(Target::Row(row, at)));
+        }
+    }
+    let Ok([to]) = <[Place; 1]>::try_from(places) else {
+        return Err("say one place: into_group, into, before or after".into());
+    };
+    let mut refused = Vec::new();
+    if matches!(to, Place::Pinned) {
+        for unit in &units {
+            match unit {
+                Unit::Page(item) => ws.pin_page(item, cx),
+                Unit::Group(id) => ws.pin_group(*id, cx),
+            }
+        }
+    } else {
+        if let (Place::Own, Some(root)) = (&to, ws.root.clone()) {
+            for unit in &units {
+                if let Unit::Page(item) = unit
+                    && ws.nav.pinned.contains(item)
+                {
+                    ws.unpin(&super::pinned::key(&root, item), cx);
+                }
+            }
+        }
+        refused = ws.regroup(cx, |groups, tabs| {
+            put_all(groups, &|item| tabs.of(item), &units, &to)
+        });
+        ws.save_nav();
+        cx.notify();
+    }
+    if refused.len() == units.len() {
+        return Err(format!("it may not go there: {}", refused.join(", ")));
+    }
+    let mut said = format!("Moved {} row(s).", units.len() - refused.len());
+    if !refused.is_empty() {
+        said.push_str(&format!(
+            " Not moved (it may not go there): {}.",
+            refused.join(", ")
+        ));
+    }
+    Ok(said)
+}
+
 fn edit_group(
     ws: &mut Workspace,
     args: &Value,
@@ -497,9 +737,14 @@ fn edit_group(
 ) -> Result<String, String> {
     let id = args["group"].as_u64().ok_or("say which group: its id")?;
     if ws.synced_groups().get(id).is_none() {
-        return Err(format!("no group {id}: artoo_pages lists them"));
+        return Err(no_group(id));
     }
     let items = open_pages(ws, args, "add")?;
+    let out = open_pages(ws, args, "remove")?;
+    let held = ws.synced_groups().pages(id);
+    if let Some(other) = out.iter().find(|item| !held.contains(item)) {
+        return Err(format!("{} is not in group {id}", other.text()));
+    }
     let mut done = Vec::new();
     if args["close_pages"].as_bool() == Some(true) {
         ws.close_group(id, cx);
@@ -515,12 +760,18 @@ fn edit_group(
         let mut refused = Vec::new();
         for item in &items {
             let unit = Unit::Page(item.clone());
-            match groups.plan(&unit, Target::List(List::Group(id)), &|i| tabs.of(i)) {
-                Some(plan) => {
-                    groups.apply(&unit, &plan);
-                }
-                None => refused.push(item.text()),
+            if !place(
+                groups,
+                &|i| tabs.of(i),
+                &unit,
+                Target::List(List::Group(id)),
+            ) {
+                refused.push(item.text());
             }
+        }
+        for item in &out {
+            let own = Target::List(List::Tab(tabs.of(item)));
+            place(groups, &|i| tabs.of(i), &Unit::Page(item.clone()), own);
         }
         if let Some(group) = groups.get_mut(id) {
             if let Some(name) = name {
@@ -543,6 +794,9 @@ fn edit_group(
     if items.len() > refused.len() {
         done.push(format!("{} page(s) moved in", items.len() - refused.len()));
     }
+    if !out.is_empty() {
+        done.push(format!("{} page(s) taken out", out.len()));
+    }
     match folded {
         Some(true) => done.push("folded".into()),
         Some(false) => done.push("opened".into()),
@@ -550,6 +804,9 @@ fn edit_group(
     }
     if ungroup {
         done.push("ungrouped".into());
+    } else if args["pin"].as_bool() == Some(true) {
+        ws.pin_group(id, cx);
+        done.push("pinned to every project".into());
     }
     let mut said = format!("Group {id}: {}.", done.join(", "));
     if !refused.is_empty() {
@@ -600,5 +857,32 @@ mod tests {
             let schema: Value = serde_json::from_str(input).expect(name);
             assert_eq!(schema["type"], "object", "{name}");
         }
+    }
+
+    #[test]
+    fn rows_are_moved_in_the_order_asked_and_one_that_may_not_go_is_named() {
+        let page = |n: u32| Route {
+            kind: "requests.request".into(),
+            args: format!("{{\"number\":{n}}}"),
+        };
+        let tab_of = |_: &Route| "requests".to_owned();
+        let own = List::Tab("requests".into());
+        let mut groups = Groups::default();
+        let open: Vec<_> = (1..=4).map(|n| (page(n), "requests".to_owned())).collect();
+        groups.sync(&open);
+        let id = groups.start(&List::Groups, &[page(1)]);
+        // After a row, two side by side as asked; in a group already, still there.
+        let units = [Unit::Page(page(4)), Unit::Page(page(3))];
+        let after = Place::At(Target::Row(Unit::Page(page(1)), At::After));
+        assert!(put_all(&mut groups, &tab_of, &units, &after).is_empty());
+        assert_eq!(groups.pages(id), [page(1), page(4), page(3)]);
+        let into = Place::At(Target::List(List::Group(id)));
+        assert!(put_all(&mut groups, &tab_of, &units[1..], &into).is_empty());
+        // Back to their own list; a group is of Groups alone.
+        assert!(put_all(&mut groups, &tab_of, &units, &Place::Own).is_empty());
+        assert_eq!(groups.pages(id), [page(1)]);
+        let to_own = Place::At(Target::List(own));
+        let refused = put_all(&mut groups, &tab_of, &[Unit::Group(id)], &to_own);
+        assert_eq!(refused, [format!("group {id}")]);
     }
 }

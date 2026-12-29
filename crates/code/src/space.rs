@@ -498,7 +498,7 @@ impl CodeSpace {
     /// Folder `path`'s page opens (#97), unfolded in the tree, in the preview tab.
     fn open_folder(&mut self, path: String, cx: &mut Context<Self>) {
         if self.reveal_folder(&path, cx) {
-            self.host.tree_opening(path.clone(), cx);
+            self.host.tree_turned(path.clone(), true, cx);
         }
         self.frame.open(FolderRoute { path }.route(), cx);
     }
@@ -1237,8 +1237,8 @@ impl CodeSpace {
                         if open {
                             this.code.open.insert(fold.clone());
                             this.read_unread(&fold);
-                            this.host.tree_opening(fold.clone(), cx);
                         }
+                        this.host.tree_turned(fold.clone(), open, cx);
                         this.mark_moved(&fold, open, cx);
                         cx.notify();
                     }))
@@ -1293,6 +1293,7 @@ impl CodeSpace {
                 if row.folder.is_some() {
                     this.frame.close_drawer(cx);
                     if this.code.open.remove(&path) {
+                        this.host.tree_turned(path.clone(), false, cx);
                         this.mark_moved(&path, false, cx);
                         return cx.notify();
                     }

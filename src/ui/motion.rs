@@ -5,34 +5,26 @@ pub(super) use artoo_ui_kit::motion::*;
 use gpui::IntoElement;
 
 impl super::Workspace {
-    /// Folder `dir` of a tree opened: the rows it shows fade in. A tree's rows keep one height
-    /// (a uniform list), so only their alpha moves (#110).
-    pub(super) fn tree_opening(&mut self, dir: &str, cx: &mut gpui::Context<Self>) {
-        let generation = self.tree_opened.as_ref().map_or(0, |(_, g)| g + 1);
-        self.tree_opened = Some((dir.to_owned(), generation));
-        self.mark_motion("tree-open", cx);
+    /// Folder `dir` of a tree turned, `open` or shut: the rows it shows fade in, unless it is turned back and forth in
+    /// a hurry. A tree's rows keep one height (a uniform list), so only their alpha moves (#110).
+    pub(super) fn tree_turned(&mut self, dir: &str, open: bool, cx: &mut gpui::Context<Self>) {
+        if self.tree_turns.turned(dir, open) {
+            self.mark_motion("tree-open", cx);
+        }
     }
 
     /// Row `path` of a tree, fading in when a folder just opened above it.
     pub(super) fn tree_row(&self, path: &str, row: gpui::AnyElement) -> gpui::AnyElement {
         use gpui::{div, prelude::*};
-        match &self.tree_opened {
-            Some((dir, generation))
-                if self.motion.recent("tree-open")
-                    && path
-                        .strip_prefix(dir.as_str())
-                        .is_some_and(|r| r.starts_with('/')) =>
-            {
-                appear(
-                    div().child(row),
-                    gpui::SharedString::from(format!("tree-in-{generation}-{path}")),
-                    BASE,
-                    |row, v| row.opacity(v),
-                )
-                .into_any_element()
-            }
-            _ => row,
-        }
+        let Some(fade) = self.tree_turns.fade(path) else {
+            return row;
+        };
+        appear(
+            div().child(row),
+            gpui::SharedString::from(format!("tree-in-{fade}-{path}")),
+            BASE,
+            |row, v| row.opacity(v),
+        )
     }
 
     /// Something that folds open and shut (the kit's `folding`): `moving` names the mark its toggle set
