@@ -23,7 +23,7 @@ impl ToolsRenderer for Renderer {
 /// The stripe's width, the page's edge to the window's (The Design's `.tools`).
 pub const STRIPE: f32 = 40.;
 
-/// The stripe of `buttons`: 28 px ghost buttons 2 apart, the first 6 under the header (The Design's `.tools`).
+/// The stripe of `buttons`: 32 px ghost buttons 2 apart, the first 6 under the header (The Design's `.tools`).
 fn stripe(buttons: Vec<Button>, toggle: OnTool) -> impl IntoElement {
     div()
         .flex_none()
@@ -67,7 +67,7 @@ fn button(b: Button, toggle: OnTool) -> impl IntoElement {
     div()
         .id(id)
         .relative()
-        .size(px(28.))
+        .size(px(32.))
         .flex()
         .items_center()
         .justify_center()
@@ -77,9 +77,9 @@ fn button(b: Button, toggle: OnTool) -> impl IntoElement {
         .when(on, |s| s.bg(theme::selected()))
         .hover(|s| s.bg(theme::hover()))
         .child(
-            // Two over the kit's 18 (the owner, 2026-12-29: small).
+            // 24, not the kit's 18 (the owner, 2026-12-29).
             icons::icon(icon)
-                .size(px(20.))
+                .size(px(24.))
                 .text_color(if on { theme::text() } else { theme::muted() })
                 .group_hover(id, |s| s.text_color(theme::text())),
         )

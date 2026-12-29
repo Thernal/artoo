@@ -112,20 +112,20 @@ fn project_row(
         })
         .flex()
         .items_center()
-        // The Design's `.ws`, a folded row's height and its mark (20) 6 in, the name semibold, folded or open. No chevron
+        // The Design's `.ws`, a folded row's height and its mark (24) 4 in, the name semibold, folded or open. No chevron
         // (the owner, 2026-12-19: at the row's end it looked stuck there); the row lights under the pointer and while
         // its list is open.
         .w_full()
         .gap(px(8.))
         .h(px(32.))
-        .pl(px(6.))
+        .pl(px(4.))
         .pr(px(4.))
         .rounded(px(ROW_RADIUS))
         .font_weight(FontWeight::SEMIBOLD)
         .cursor_pointer()
         .when(lit, |s| s.bg(theme::hover()))
         .hover(|s| s.bg(theme::hover()))
-        .child(monogram(&mark, hue, 20.))
+        .child(monogram(&mark, hue, 24.))
         .children(name)
         .when(folded, |s| {
             let tip: SharedString = repo.clone().into();
