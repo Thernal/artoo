@@ -547,7 +547,7 @@ pub fn index(name: &str) -> Option<usize> {
 
 /// The theme every other extends unless it names one.
 pub const BASE: &str = "linear-dark";
-/// The light one, chosen by the system when it is light.
+/// Its light one.
 pub const LIGHT: &str = "linear-light";
 
 /// The built-in themes: (id, file), Linear's dark first; each dark one with its light one after it.

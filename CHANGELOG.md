@@ -24,6 +24,9 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **Reply… stays still as you click in and out of it**, and a comment you let go of closes the way it opened.
 - **N and P scroll to the change**, they do not jump there, and stay in the file: past its last change they say so, V goes
   on to the next file.
+- **Graphite is the theme Artoo starts with**, dark or light as your system is the first time, and it stays what you picked:
+  System is no longer a choice. Where you had it, you now have Graphite.
+- **A file a plugin draws has its text a press away**: the eye and the code glyph over it, or M, in a diff and in Code.
 - **A folder turns at every click**, however fast you click; in Code a click on an open folder closes it.
 - **A merge request's reviewers, pipeline and labels stay in view** while its page scrolls; longer than the window, they
   scroll by themselves.

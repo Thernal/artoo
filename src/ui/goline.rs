@@ -162,6 +162,7 @@ impl Workspace {
     /// comment below it in view.
     pub(super) fn apply_jump(&mut self, cx: &mut Context<Self>) {
         if let Some((line, old)) = self.rv().take_jump(cx) {
+            self.show_text_of_drawn(cx);
             self.reveal_line(line, old, cx);
             if self.rv().take_jump_whole(cx) {
                 self.reveal_function(line, old, cx);
@@ -186,6 +187,7 @@ impl Workspace {
         let Some(id) = self.jump.take() else {
             return;
         };
+        self.show_text_of_drawn(cx);
         if let Some(at) = (self.rv().rows(cx).iter()).position(|r| *r == Row::Thread(id)) {
             self.rv().reveal_rows(at.saturating_sub(1)..at + 1, cx);
             cx.notify();

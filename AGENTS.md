@@ -399,9 +399,10 @@ formed from the app; when the owner asks for a change the design does not draw, 
 - **No worktrees, no checkouts.** Branch and range diffs are read from objects, not from a second working tree.
 - **GPUI is pre-1.0.** Pin it to an exact version (or Zed commit) in `Cargo.toml`; an upgrade is its own
   change. It builds with `runtime_shaders`, so full Xcode is not needed.
-- **Colours come from a theme** (#12, #275): Linear Dark and Linear Light are the only built-in themes
-  (`assets/themes/linear-{dark,light}.json`), and the default choice, `system`, follows macOS between them
-  (`theme::set_system_light`; a choice naming a theme no longer there does the same). The theme files and
+- **Colours come from a theme** (#12, #275): Linear, Graphite and One Dark are built in, each dark and light
+  (`assets/themes/`). The first start chooses Graphite, dark or light as the system is then, and keeps it
+  (`theme::load`, `theme::first`): no choice follows the system (the owner, 2026-12-29). A choice naming a theme no
+  longer there is drawn as Graphite too. Linear's theme files and
   `crates/ui-kit/src/tokens.rs` are written by Design's `design/system/linear/tools/export.py <desktop-root>`
   from `tokens.css` (`--check` says when they are stale): never edit them by hand. A theme file's keys are
   `tokens.css`'s colour names (`artoo_core::themes::TOKENS`, each with its job), its `shadows` the elevations and its

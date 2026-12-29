@@ -322,17 +322,14 @@ pub fn run(path: Option<PathBuf>, install: impl FnOnce(&mut App) + 'static) {
             // Before any window: who Artoo is to the system's notifications (#26).
             system_notes::install(cx);
             faces::add_bundled(cx);
-            theme::load();
-            // Linear's light or dark by the system (#275); a snapshot keeps the dark one, the same on every Mac.
+            // The first start's theme is light or dark as the system is; a snapshot's dark, the same on every Mac.
             let pinned = cfg!(feature = "snapshot") && std::env::var_os("ARTOO_SNAPSHOT").is_some();
-            let system_light = move |cx: &App| {
-                !pinned
-                    && matches!(
-                        cx.window_appearance(),
-                        gpui::WindowAppearance::Light | gpui::WindowAppearance::VibrantLight
-                    )
-            };
-            theme::set_system_light(system_light(cx));
+            let light = !pinned
+                && matches!(
+                    cx.window_appearance(),
+                    gpui::WindowAppearance::Light | gpui::WindowAppearance::VibrantLight
+                );
+            theme::load(light);
             motion::set(Settings::load().animations, cx);
             // The themes folder is read again when it changes, with a repository open or not (X52).
             let mut settings_at = settings_written();
@@ -342,9 +339,6 @@ pub fn run(path: Option<PathBuf>, install: impl FnOnce(&mut App) + 'static) {
                         .timer(std::time::Duration::from_secs(2))
                         .await;
                     // The icons folder too (#95).
-                    // A snapshot's look is its own: the system's is never read again (`theme:` views turn it).
-                    let system =
-                        !pinned && cx.update(|cx| theme::set_system_light(system_light(cx)));
                     // settings.txt written: each tab reads it again as it draws (`reload_settings`).
                     let written = settings_written();
                     let settings = written != settings_at;
@@ -354,7 +348,6 @@ pub fn run(path: Option<PathBuf>, install: impl FnOnce(&mut App) + 'static) {
                     }
                     if theme::reload_if_changed()
                         | crate::file_icons::reload_if_changed()
-                        | system
                         | settings
                     {
                         cx.update(|cx| cx.refresh_windows());
@@ -729,15 +722,9 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                 let mut tried = theme::choice();
                 for name in view.split(',') {
                     if let Some(id) = name.trim().strip_prefix("theme:") {
-                        // Following the system (the default, #275), Linear's two are the system's look: turned, so
-                        // Appearance says what a Mac in that look shows (`System · Linear Light`).
-                        let pair = [artoo_core::themes::BASE, artoo_core::themes::LIGHT];
-                        if tried.window == theme::SYSTEM && pair.contains(&id) {
-                            theme::set_system_light(id == artoo_core::themes::LIGHT);
-                        } else {
-                            tried.window = id.to_owned();
-                            theme::preview(&tried);
-                        }
+                        // Chosen, not tried, so Appearance names it; a snapshot writes nothing.
+                        tried.window = id.to_owned();
+                        theme::choose(tried.clone());
                         continue;
                     }
                     // The fetch mark by the search, no remote asked: `fetch-running`, `-done`, `-offline`, `-failed`.
@@ -1928,9 +1915,11 @@ pub struct Workspace {
     /// The pages' area once the menu has folded or opened, while it moves: what the side panel's room is measured
     /// against, so it folds as the menu starts and not half-way (the owner, 2026-12-22).
     pages_aim: Option<f32>,
-    /// The file on Code's page a module's or a plugin's opener shows (`artoo_shell_api::openers`): its path and the
-    /// opener's view, or none when Code shows it; made once while that file is the one shown.
-    opened: std::cell::RefCell<Option<(String, Option<gpui::AnyView>)>>,
+    /// The file on Code's page a module's or a plugin's opener shows (`artoo_shell_api::openers`): its path, the
+    /// revision it is read at and the opener's view, or none when Code shows it; made once while that file is the one shown.
+    opened: std::cell::RefCell<Option<file_view::Opened>>,
+    /// The files an opener claims that are read as their text until the tab closes.
+    opened_as_text: HashSet<String>,
     /// Discussions whose open or folded state differs from the default (a resolved one is folded).
     toggled_mr: HashSet<usize>,
     /// Agent comments the reader folded.
@@ -2196,6 +2185,7 @@ impl Workspace {
             pages_width: Rc::default(),
             pages_aim: None,
             opened: Default::default(),
+            opened_as_text: HashSet::new(),
             toggled_mr: HashSet::new(),
             toggled_agent: HashSet::new(),
             thread_at: None,

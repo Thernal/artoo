@@ -639,11 +639,9 @@ fn oklch(l: f32, c: f32, h: f32) -> u32 {
 
 // ---- the themes found and the ones chosen ---------------------------------------------------
 
-/// The window's choice that follows the system: Linear Light while macOS is light, Linear Dark otherwise.
-pub const SYSTEM: &str = "system";
-
-/// Which themes are in use (`theme.txt`: the window's id or `system`, then the code's or nothing — the code
-/// follows the window). A theme no longer there (One Dark and the others left the app, #275) is the system's.
+/// Which themes are in use (`theme.txt`: the window's id, then the code's or nothing — the code follows the window).
+/// The first start picks one (`first`) and keeps it: no choice follows the system (the owner, 2026-12-29). A theme no
+/// longer there (a plugin's, turned off) is drawn as that one, its name kept for when it is back.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Choice {
     pub window: String,
@@ -656,8 +654,9 @@ impl Choice {
         let mut lines = text.lines().map(str::trim);
         let window = lines
             .next()
-            .filter(|l| !l.is_empty())
-            .unwrap_or(SYSTEM)
+            // `system`: what followed the system before 2026-12-29.
+            .filter(|l| !matches!(*l, "" | "system"))
+            .unwrap_or_default()
             .to_owned();
         let code = lines.next().filter(|l| !l.is_empty()).map(str::to_owned);
         Self { window, code }
@@ -702,12 +701,19 @@ fn resolve_all() -> Vec<Theme> {
     themes::resolve_with(&plugins, &themes::read_folder())
 }
 
-/// Reads the themes (built in and the folder's) and the choice, and draws with it.
-pub fn load() {
+/// Reads the themes (built in and the folder's) and the choice, and draws with it; with none chosen yet, Graphite by
+/// the system's look now (`light`) is the choice from then on.
+pub fn load(light: bool) {
+    STARTED_LIGHT.store(light, std::sync::atomic::Ordering::Relaxed);
     draw_faces(&Faces::parse(&crate::storage::read("fonts.txt")));
+    let mut choice = Choice::read();
+    if choice.window.is_empty() {
+        choice.window = first().to_owned();
+        choice.save();
+    }
     let registry = Registry {
         themes: resolve_all(),
-        choice: Choice::read(),
+        choice,
         stamp: themes::folder_stamp(),
     };
     apply(&registry, &registry.choice);
@@ -733,54 +739,31 @@ pub fn find(id: &str) -> Option<Theme> {
 /// The themes chosen (not one being tried).
 pub fn choice() -> Choice {
     with(|r| r.choice.clone()).unwrap_or_else(|| Choice {
-        window: SYSTEM.into(),
+        window: first().into(),
         code: None,
     })
 }
 
-/// Whether the system's appearance is light, as the window last said (`set_system_light`).
-static SYSTEM_LIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Whether the system was light as Artoo started (`load`); never asked again.
+static STARTED_LIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// The system's appearance changed (or is first read): a window following it is drawn again in Linear's light or
-/// dark. True when the colours changed.
-pub fn set_system_light(light: bool) -> bool {
-    use std::sync::atomic::Ordering;
-    if SYSTEM_LIGHT.swap(light, Ordering::Relaxed) == light {
-        return false;
+/// The theme Artoo starts with where none was chosen: Graphite, light or dark as the system was at the start.
+pub fn first() -> &'static str {
+    match STARTED_LIGHT.load(std::sync::atomic::Ordering::Relaxed) {
+        true => "graphite-light",
+        false => "graphite-dark",
     }
-    with(|r| {
-        let follows = r.themes.iter().all(|t| t.id != r.choice.window);
-        if follows {
-            apply(r, &r.choice);
-        }
-        follows
-    })
-    .unwrap_or(false)
 }
 
-/// The window theme `choice` draws: the one named, else Linear's light or dark by the system.
+/// The window theme `choice` draws: the one named, else the one Artoo starts with.
 fn window_of<'a>(themes: &'a [Theme], choice: &Choice) -> &'a Theme {
     let find = |id: &str| themes.iter().find(|t| t.id == id);
-    find(&choice.window).unwrap_or_else(|| {
-        let light = SYSTEM_LIGHT.load(std::sync::atomic::Ordering::Relaxed);
-        (light.then(|| find(themes::LIGHT)).flatten()).unwrap_or(&themes[0])
-    })
+    (find(&choice.window).or_else(|| find(first()))).unwrap_or(&themes[0])
 }
 
-/// The window theme in force: the one chosen, or Linear's light or dark by the system.
+/// The window theme in force: the one chosen, or the one Artoo starts with.
 pub fn in_force() -> Theme {
     with(|r| window_of(&r.themes, &r.choice).clone()).unwrap_or_else(|| base_theme().clone())
-}
-
-/// The theme the system's appearance draws: Linear Light or Dark.
-pub fn system_theme() -> Option<Theme> {
-    with(|r| {
-        let none = Choice {
-            window: SYSTEM.into(),
-            code: None,
-        };
-        window_of(&r.themes, &none).clone()
-    })
 }
 
 fn apply(registry: &Registry, choice: &Choice) {

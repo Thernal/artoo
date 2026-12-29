@@ -217,7 +217,7 @@ On Windows and Linux ⌘ is Ctrl. Every key can be rebound in Settings → Keybo
 <details>
 <summary><b>🎨 Appearance</b></summary>
 
-- Linear's style, dark and light, or the one the system is in; other themes come as plugins or your own JSON, with an
+- Graphite, Linear and One Dark, each dark and light; other themes come as plugins or your own JSON, with an
   editor that checks contrast. A theme plugin is JSON alone, shared on GitHub and installed from Plugins → Discover.
   The code can follow the window or use another theme. Islands or flat panes.
 - File and folder icons in colour (IntelliJ's), replaceable by your own in the data folder's `icons/`.

@@ -144,14 +144,37 @@ impl Workspace {
         cx.notify();
     }
 
-    /// M: the active file, when it is a document, turns Rendered or Source.
+    /// Whether a plugin's viewer draws `file`, its text diff a press away.
+    fn plugin_draws(file: &artoo_core::git::FileDiff, cx: &App) -> bool {
+        artoo_review_api::viewers::of(&artoo_review_api::viewers::all(cx), file)
+            .is_some_and(|v| !v.id.starts_with("review."))
+    }
+
+    /// The active file read as its text diff when a plugin draws it: what a jump goes to is a line of it.
+    pub(super) fn show_text_of_drawn(&mut self, cx: &mut Context<Self>) {
+        let path = (self.shown_diff(cx).as_ref())
+            .and_then(|d| d.files.get(self.diff_file(cx)))
+            .filter(|f| Self::plugin_draws(f, cx))
+            .map(|f| f.path().to_owned());
+        if let Some(path) = path
+            && !self.rv().page_is_source(&path, cx)
+        {
+            self.set_page_source(&path, true, cx);
+        }
+    }
+
+    /// M: the active file, when it is a document or a plugin draws it, turns Rendered or Source; in Code, the file a
+    /// plugin shows turns to its text and back.
     pub(super) fn toggle_page_source(&mut self, cx: &mut Context<Self>) {
+        if !self.diff_on_screen(cx) {
+            return self.toggle_opened(cx);
+        }
         let Some(path) = self
             .shown_diff(cx)
             .as_ref()
             .and_then(|d| d.files.get(self.diff_file(cx)))
+            .filter(|f| markdown::is_document(f.path()) || Self::plugin_draws(f, cx))
             .map(|f| f.path().to_owned())
-            .filter(|p| markdown::is_document(p))
         else {
             return;
         };

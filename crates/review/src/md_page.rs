@@ -230,9 +230,18 @@ impl Review {
         self.page_switch(file, emitting(this))
     }
 
-    /// Rendered | Source and M for a document's header; no legend of the bars beside it (round 72 B2).
+    /// Whether `file`, a text, is drawn by a viewer from outside the review (a plugin's: an Android vector as its
+    /// picture), which a press turns to its text diff and back.
+    fn drawn_by_another(&self, file: &FileDiff) -> bool {
+        artoo_review_api::viewers::of(&self.viewers, file)
+            .is_some_and(|v| v.id != ID && v.id != crate::image_view::ID)
+    }
+
+    /// Rendered | Source and M for a document's header, and for a text another viewer draws; no legend of the bars
+    /// beside it (round 72 B2).
     pub fn page_switch(&self, file: &FileDiff, on: OnPage) -> Option<AnyElement> {
-        if !markdown::is_document(file.path()) || file.note.is_some() || file.hunks.is_empty() {
+        let drawn = markdown::is_document(file.path()) || self.drawn_by_another(file);
+        if !drawn || file.note.is_some() || file.hunks.is_empty() {
             return None;
         }
         let source = self.page.is_source(file.path());

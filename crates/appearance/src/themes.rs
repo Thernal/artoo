@@ -56,18 +56,6 @@ fn list_of(code: bool, edit: EditTheme) -> List {
             let all = theme::all();
             let window = Some(theme::in_force());
             let mut finds = Vec::new();
-            // Linear's light or dark, as the system is (#275): first, and what a choice no longer there falls to.
-            if !code && words.iter().all(|w| word_matches(w, "System light dark")) {
-                let open = Opens::Run(Rc::new(|cx| window_theme(theme::SYSTEM, true, cx)));
-                let follows = all.iter().all(|t| t.id != choice.window);
-                let mut system = Find::new("Built in", "System".to_owned(), String::new(), open)
-                    .current(follows)
-                    .tried(Rc::new(|cx| window_theme(theme::SYSTEM, false, cx)));
-                if let Some(t) = theme::system_theme() {
-                    system = system.swatch(swatch_of(&t));
-                }
-                finds.push(system);
-            }
             if code && words.iter().all(|w| word_matches(w, SAME)) {
                 let open = Opens::Run(Rc::new(|cx| code_theme(None, true, cx)));
                 let mut same = Find::new("", SAME.to_owned(), String::new(), open)
@@ -94,7 +82,7 @@ fn list_of(code: bool, edit: EditTheme) -> List {
                     .map(|t| {
                         let current = match code {
                             true => choice.code.as_deref() == Some(t.id.as_str()),
-                            false => t.id == choice.window,
+                            false => window.as_ref().is_some_and(|w| t.id == w.id),
                         };
                         let low = match (&window, code) {
                             (Some(w), true) => themes::code_on(t, w),

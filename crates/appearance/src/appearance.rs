@@ -195,12 +195,7 @@ impl Appearance {
     /// Look, #203).
     pub(crate) fn render_theme_row(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let (window, _) = in_force();
-        // Following the system, the row says so: "System · Linear Dark".
-        let follows = theme::all().iter().all(|t| t.id != theme::choice().window);
-        let label = match follows {
-            true => format!("System · {}", window.label),
-            false => window.label.clone(),
-        };
+        let label = window.label.clone();
         let picker = self.theme_picker("theme-pick", Some(&window), label, (lists::THEMES, 0), cx);
         setting("Theme", "", picker).into_any_element()
     }
