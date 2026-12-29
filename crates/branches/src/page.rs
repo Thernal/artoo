@@ -358,11 +358,10 @@ fn row(item: &Route, page: &Route, services: &Services, cx: &App) -> Option<Item
     })
 }
 
-/// A row's icon in the menu, as the menu draws its rows'.
-/// A page's glyph in the menu, The Design's: 15 px as the menu's rows' (`.s-d .ni .icon`), in Branches' colour.
+/// A page's glyph in the menu, in Branches' colour.
 fn row_icon(name: &'static str) -> AnyElement {
     artoo_ui_kit::icons::icon(name)
-        .size(px(15.))
+        .size(px(artoo_shell_api::PAGE_GLYPH))
         .text_color(artoo_ui_kit::icons::lit_or(theme::area(
             theme::Area::Branches,
         )))

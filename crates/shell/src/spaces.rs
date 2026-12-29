@@ -29,8 +29,8 @@ const FOLDED_ROW: f32 = 32.;
 /// down (the owner, 2026-12-22: the folded gap open too) and the peek is as tight as The Design's.
 const ROW_H: f32 = 28.;
 const ROW_GAP: f32 = 1.;
-/// A folded row's glyph (The Design's `.ri > .icon`: 16 px); the slot an open row's sits in.
-const GLYPH: f32 = 16.;
+/// A row's glyph, folded and open; the slot a page's sits in. Two over The Design's 16 (the owner, 2026-12-29: small).
+const GLYPH: f32 = 18.;
 /// An open row's glyph, a place's or a page's, 10 before its words: the folded row's, so ⌘B sizes nothing again (the
 /// owner, 2026-12-22; The Design's open one is 15).
 const ROW_GLYPH: f32 = GLYPH;
@@ -815,7 +815,7 @@ fn sections(
                     .child(
                         icons::icon(d.icon)
                             .flex_none()
-                            .size(px(13.))
+                            .size(px(15.))
                             .text_color(space_hue(space.name())),
                     )
                     .child(
@@ -1181,7 +1181,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                         // The Design's `.rb`: a 14 px chip on the glyph's corner, white on the chip's grey.
                         .absolute()
                         .top(px(3.))
-                        .left(px(CENTRED + 8.))
+                        .left(px(CENTRED + 10.))
                         .min_w(px(14.))
                         .h(px(14.))
                         .px(px(3.))
@@ -1436,7 +1436,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                             div()
                                 .absolute()
                                 .top(px(6.))
-                                .left(px(CENTRED + 11.))
+                                .left(px(CENTRED + 13.))
                                 .size(px(10.))
                                 .rounded_full()
                                 .border_2()

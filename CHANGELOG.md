@@ -8,6 +8,7 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 - **Your projects are a click and a name away.** The project's name lists the others; type and the one you mean is picked, ↵
   opens it. ⌃ + scroll over the name, its box of neighbours and its tour are gone.
+- **Bigger icons in the menu and at the window's right edge.**
 - **⌥↓ goes on, never back.** It passes a merge request you have read whole and opened since its last reply, and one merged
   or closed while the list still shows it.
 - **E goes through the whole Inbox.** After the last of GitLab's rows the selection goes on to the agents' by itself.

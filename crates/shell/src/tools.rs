@@ -77,7 +77,9 @@ fn button(b: Button, toggle: OnTool) -> impl IntoElement {
         .when(on, |s| s.bg(theme::selected()))
         .hover(|s| s.bg(theme::hover()))
         .child(
+            // Two over the kit's 18 (the owner, 2026-12-29: small).
             icons::icon(icon)
+                .size(px(20.))
                 .text_color(if on { theme::text() } else { theme::muted() })
                 .group_hover(id, |s| s.text_color(theme::text())),
         )

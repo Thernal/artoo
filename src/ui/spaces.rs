@@ -361,7 +361,7 @@ impl Workspace {
         })
         .unwrap_or_else(|| ItemRow {
             icon: icons::icon("layers")
-                .size(px(16.))
+                .size(px(artoo_shell_api::PAGE_GLYPH))
                 .text_color(theme::faint())
                 .into_any_element(),
             label: open.page.kind.clone(),

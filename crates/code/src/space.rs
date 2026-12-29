@@ -2283,13 +2283,12 @@ impl artoo_code_api::Code for Handle {
 fn row(route: &Route) -> Option<ItemRow> {
     let page = Page::from_route(route)?;
     let (Page::File(path) | Page::Folder(path)) = &page;
-    // The Design's: Code's glyph for a file or a folder, 15 px as the menu's rows' (`.s-d .ni .icon`), in Code's
-    // colour.
+    // A file's or a folder's glyph, in Code's colour.
     let icon = icons::icon(match &page {
         Page::Folder(_) => "folder",
         Page::File(_) => "file",
     })
-    .size(px(15.))
+    .size(px(artoo_shell_api::PAGE_GLYPH))
     .text_color(icons::lit_or(theme::area(theme::Area::Code)))
     .into_any_element();
     Some(ItemRow {
