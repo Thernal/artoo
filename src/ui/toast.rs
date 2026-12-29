@@ -389,6 +389,10 @@ impl Workspace {
         if act.as_any().is::<ShowChat>() {
             return self.press(&artoo_agents::ToggleAgents, cx);
         }
+        // A review done with comments not sent yet (`say_done`).
+        if act.as_any().is::<super::SubmitReview>() {
+            return self.open_submit(cx);
+        }
         if self.answer_agents(act, cx)
             || self.answer_settings(act, cx)
             || self.answer_notice(act, cx)

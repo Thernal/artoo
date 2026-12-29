@@ -1210,6 +1210,8 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                                 Some("review") => tours::Kind::Review,
                                 Some("agent") => tours::Kind::Agent,
                                 Some("projects") => tours::Kind::Projects,
+                                Some("next") => tours::Kind::Next,
+                                Some("paste") => tours::Kind::Paste,
                                 _ => tours::Kind::Keys,
                             };
                             // `tour:review:live` goes on by the keys, as a person's.
