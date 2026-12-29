@@ -1,7 +1,8 @@
 //! Comments folded (Design round 104, `screen=folds`): each run of comment lines goes to a mark on the seam it leaves,
 //! in every diff and in the file Code reads. The mark says how many lines there are and is the same button, at the
-//! same place, that shuts them again: opened, a chevron stands where the count was. A run with something said on it
-//! stays open, without a mark.
+//! same place, that shuts them again: opened, a chevron stands where the count was. While comments are shown every run
+//! has its chevron too, however it was opened — by a click, by the option's key or never folded at all (the owner,
+//! 2026-12-29) — and shuts alone. A run with something said on it stays open, without a mark.
 //!
 //! What moves: the rows are laid out open until the motion is over, each drawn at its share of its height, and only
 //! then laid out as they stay (`Event::Refold` asks the tab, which has what is pinned on the lines).
@@ -45,12 +46,16 @@ struct Moving {
     opening: bool,
 }
 
-/// Which runs are open while comments fold, and what is on its way.
+/// Which runs are not as the option has them, and what is on its way.
 #[derive(Default)]
 pub struct Folds {
-    opened: HashSet<Key>,
+    /// Opened while comments fold, shut while they show.
+    turned: HashSet<Key>,
     /// Code's file's, by their first line (0-based).
-    file_opened: HashSet<usize>,
+    file_turned: HashSet<usize>,
+    /// Those turned as every run was folded or shown: there already, they do not move.
+    there: HashSet<Key>,
+    file_there: HashSet<usize>,
     /// The run the find opened for the match it is at: shut again as it goes on.
     found: Option<Key>,
     /// The match the find is at comes into view once the rows are laid out.
@@ -125,17 +130,12 @@ pub struct Mark {
 }
 
 impl Review {
-    /// Seams are among the rows: comments fold, or are on their way back.
-    fn seams(&self) -> bool {
-        self.options.fold_comments
-            || (self.folds.moving).is_some_and(|m| m.what == What::All && m.opening)
-    }
-
-    /// The lines of run `what` are laid out: it is open, or still moving.
-    fn laid(&self, opened: bool, what: What) -> bool {
-        !self.options.fold_comments
-            || opened
-            || (self.folds.moving).is_some_and(|m| m.what == What::All || m.what == what)
+    /// The lines of run `what` are laid out: it is open, or still moving. `turned`: it is not as the option has it;
+    /// `there`: it was so before every run began to move.
+    fn laid(&self, turned: bool, there: bool, what: What) -> bool {
+        self.options.fold_comments == turned
+            || (self.folds.moving)
+                .is_some_and(|m| (m.what == What::All && !there) || m.what == what)
     }
 
     /// `rows` of file `file` with its comments folded, where they are; `held` are the lines something is pinned on.
@@ -146,49 +146,49 @@ impl Review {
         rows: Vec<Row>,
         held: &[(bool, u32)],
     ) -> Vec<Row> {
-        if !self.seams() {
-            return rows;
-        }
-        rows::fold_comments(data, rows, held, |first| {
+        let own = self.options.fold_comments;
+        rows::fold_comments(data, rows, held, own, |first| {
             let key = (file, first);
-            self.laid(self.folds.opened.contains(&key), What::Diff(key))
+            let (turned, there) = (&self.folds.turned, &self.folds.there);
+            self.laid(turned.contains(&key), there.contains(&key), What::Diff(key))
         })
     }
 
     /// The runs of the diff it replaces are gone.
     pub fn forget_folds(&mut self) {
-        self.folds.opened.clear();
+        self.folds.turned.clear();
+        self.folds.there.clear();
         self.folds.found = None;
     }
 
     /// Every run folded, or shown: the option as it is now (`fold_comments`).
     pub fn fold_all(&mut self, on: bool, cx: &mut Context<Self>) {
         self.folds.found = None;
-        if on {
-            self.folds.opened.clear();
-            self.folds.file_opened.clear();
-        }
+        self.folds.there = std::mem::take(&mut self.folds.turned);
+        self.folds.file_there = std::mem::take(&mut self.folds.file_turned);
         self.move_folds(What::All, !on, cx);
     }
 
     /// The mark of run `key` was clicked.
     pub fn toggle_run(&mut self, key: Key, cx: &mut Context<Self>) {
-        let opening = !self.folds.opened.remove(&key);
-        if opening {
-            self.folds.opened.insert(key);
-            self.folds.opens += 1;
+        let turned = !self.folds.turned.remove(&key);
+        if turned {
+            self.folds.turned.insert(key);
         }
+        let opening = turned == self.options.fold_comments;
+        self.folds.opens += usize::from(opening);
         self.folds.found = None;
         self.move_folds(What::Diff(key), opening, cx);
     }
 
     /// The mark of the run of Code's file that starts on `line` was clicked.
     pub fn toggle_file_run(&mut self, line: usize, cx: &mut Context<Self>) {
-        let opening = !self.folds.file_opened.remove(&line);
-        if opening {
-            self.folds.file_opened.insert(line);
-            self.folds.opens += 1;
+        let turned = !self.folds.file_turned.remove(&line);
+        if turned {
+            self.folds.file_turned.insert(line);
         }
+        let opening = turned == self.options.fold_comments;
+        self.folds.opens += usize::from(opening);
         self.move_folds(What::File(line), opening, cx);
     }
 
@@ -216,7 +216,15 @@ impl Review {
             Row::Comments { run, open: false } if run.holds((old, line)) => Some(run.first),
             _ => None,
         });
-        run.is_some_and(|first| self.folds.opened.insert((self.file, first)))
+        run.is_some_and(|first| self.show_run((self.file, first), true))
+    }
+
+    /// Run `key` open, or shut, at once: whether it was not.
+    fn show_run(&mut self, key: Key, open: bool) -> bool {
+        match open == self.options.fold_comments {
+            true => self.folds.turned.insert(key),
+            false => self.folds.turned.remove(&key),
+        }
     }
 
     /// The run of comments row `ix` of `rows` is in, its seam above it.
@@ -234,7 +242,7 @@ impl Review {
 
     /// The find is at a match in a folded run: it opens, and the one opened for the match before shuts.
     pub fn open_found(&mut self, cx: &mut Context<Self>) {
-        if !self.options.fold_comments || self.file_lines_shown() {
+        if self.file_lines_shown() {
             return;
         }
         let at = match &self.stack {
@@ -254,11 +262,11 @@ impl Review {
         let before = self.folds.found.filter(|f| Some(*f) != key);
         if let Some(before) = before {
             self.folds.found = None;
-            self.folds.opened.remove(&before);
+            self.show_run(before, false);
         }
         if let Some(key) = key.filter(|_| folded) {
             self.folds.found = Some(key);
-            self.folds.opened.insert(key);
+            self.show_run(key, true);
         }
         if folded || before.is_some() {
             self.folds.reveal = true;
@@ -302,8 +310,8 @@ impl Review {
                 && Self::run_of(rows, ix, data).is_some_and(|run| {
                     let key = (file, run.first);
                     match m.what {
-                        // What was open already stays where it is.
-                        What::All => !(m.opening && self.folds.opened.contains(&key)),
+                        // What was there already stays where it is.
+                        What::All => !self.folds.there.contains(&key),
                         what => what == What::Diff(key),
                     }
                 })
@@ -318,31 +326,33 @@ impl Review {
     pub fn moving_line(&self, first: usize, element: AnyElement, row: f32) -> AnyElement {
         match self.folds.moving {
             Some(m) if m.what == What::File(first) => grown(element, m.opening, row),
-            Some(m)
-                if m.what == What::All
-                    && !(m.opening && self.folds.file_opened.contains(&first)) =>
-            {
+            Some(m) if m.what == What::All && !self.folds.file_there.contains(&first) => {
                 grown(element, m.opening, row)
             }
             _ => element,
         }
     }
 
-    /// The run of Code's file that starts on `first` shows its lines; whether seams are among its rows at all.
+    /// The run of Code's file that starts on `first` shows its lines.
     pub fn file_run_laid(&self, first: usize) -> bool {
-        self.laid(self.folds.file_opened.contains(&first), What::File(first))
-    }
-
-    pub fn file_seams(&self) -> bool {
-        self.seams()
+        let (turned, there) = (&self.folds.file_turned, &self.folds.file_there);
+        self.laid(
+            turned.contains(&first),
+            there.contains(&first),
+            What::File(first),
+        )
     }
 
     pub fn open_file_run(&mut self, first: usize) {
-        self.folds.file_opened.insert(first);
+        match self.options.fold_comments {
+            true => self.folds.file_turned.insert(first),
+            false => self.folds.file_turned.remove(&first),
+        };
     }
 
     pub fn forget_file_folds(&mut self) {
-        self.folds.file_opened.clear();
+        self.folds.file_turned.clear();
+        self.folds.file_there.clear();
     }
 
     /// The mark row `ix` of file `file` draws: the seam right above it, or its own when nothing follows it.
@@ -393,7 +403,6 @@ impl Review {
         let moving = self.folds.moving;
         let open = mark.open
             && !moving.is_some_and(|m| !m.opening && (m.what == What::All || self.shutting(run)));
-        let all = moving.filter(|m| m.what == What::All);
         let changed = run.added + run.removed > 0;
         let whole = |n: u32| n == run.lines;
         let round = px(tokens::RADIUS_XS);
@@ -551,18 +560,7 @@ impl Review {
                     .child(seam)
                     .child(button),
             );
-        match all {
-            // Every mark comes as comments fold, and goes as they are shown.
-            Some(m) => motion::toward(
-                line,
-                "comment-mark",
-                !m.opening,
-                true,
-                motion::FAST,
-                |el, v| el.opacity(v),
-            ),
-            None => line.into_any_element(),
-        }
+        line.into_any_element()
     }
 
     /// The run that is on its way is `run`, by its first line: the only one that can be.
@@ -738,7 +736,10 @@ mod tests {
     fn a_mark_opens_its_comment_and_shuts_it_again(cx: &mut gpui::TestAppContext) {
         let rv = reviewing(cx);
         rv.update(cx, |rv, cx| {
-            assert_eq!((rv.rows.len(), seams(rv)), (8, Vec::new()));
+            assert_eq!(
+                (rv.rows.len(), seams(rv)),
+                (11, vec![(2, true), (1, true), (1, true)])
+            );
             rv.set_option(Opt::Comments, true);
             rv.fold_all(true, cx);
             rv.relayout_all(&Pins::default());
@@ -748,11 +749,14 @@ mod tests {
                 rv.relayout_all(&Pins::default());
                 assert_eq!(seams(rv), [(2, false), (1, open), (1, false)]);
             }
-            // Folded anew, nothing is left open.
+            // Folded anew, nothing is left open. Shown, one shuts alone; shown again, none is shut.
             rv.set_option(Opt::Comments, false);
             rv.fold_all(false, cx);
             rv.relayout_all(&Pins::default());
-            assert_eq!((rv.rows.len(), seams(rv)), (8, Vec::new()));
+            assert_eq!(
+                (rv.rows.len(), seams(rv)),
+                (11, vec![(2, true), (1, true), (1, true)])
+            );
             rv.set_option(Opt::Comments, true);
             rv.fold_all(true, cx);
             rv.relayout_all(&Pins::default());

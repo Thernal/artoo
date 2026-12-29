@@ -585,6 +585,7 @@ pub fn awards(
                         .unwrap_or(0),
                     name: crate::emoji::from_github(r["content"].as_str()?)?.to_owned(),
                     user: s(&r["user"]["login"]),
+                    who: String::new(),
                 })
             })
             .collect()

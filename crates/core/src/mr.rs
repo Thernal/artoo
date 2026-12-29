@@ -244,12 +244,14 @@ pub struct Push {
     pub created: i64,
 }
 
-/// One reaction on a note (#9): its id (to take one's own back), its GitLab name, who gave it.
+/// One reaction on a note (#9): its id (to take one's own back), its GitLab name, who gave it (the username, and the
+/// person's name where the host says it).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Award {
     pub id: u64,
     pub name: String,
     pub user: String,
+    pub who: String,
 }
 
 /// A label of a request, with its colour as 0xRRGGBB when the project gives one.

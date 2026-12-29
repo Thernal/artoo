@@ -11,6 +11,13 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **E goes through the whole Inbox.** After the last of GitLab's rows the selection goes on to the agents' by itself.
 - **Esc closes an edit begun by a stray click.** With nothing changed the editor goes; a description you did change is kept
   for when you edit it again.
+- **A comment in the code folds from where it is.** Shown by a click or by the key, each has its chevron beside it.
+- **Long comments show three lines and Show more.** Six lines or fewer are always whole, and a folded discussion's line ends
+  in an ellipsis where there is more.
+- **C writes where the pointer is.** On a line of a diff the comment opens there at once; elsewhere it asks for the line as
+  before.
+- **⇥ in an agent's comment writes to everyone** on the same line of the merge request, and back, what was typed kept.
+- A reaction's tip says people by name, not by username.
 - A merged request's branch gone from the remote is no longer said as an error, and the tip over a line number no longer
   stays behind after its line has gone.
 - **Signing in is one button.** Artoo offers the easiest way this computer has, with whose account it is; when it does not

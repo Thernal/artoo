@@ -60,6 +60,8 @@ pub struct Review {
     /// Blame for a long hover on a line number (D19), and the tip shown.
     pub blames: crate::annotate::Blames,
     pub blame_tip: Option<crate::annotate::BlameTip>,
+    /// The line under the pointer as the diff was last drawn: its file, its side (old), its number.
+    pub under: Rc<std::cell::Cell<Option<(usize, bool, u32)>>>,
     /// A file the diff does not change, shown in its place (D18), and its read.
     pub file_view: Option<crate::file_view::FileView>,
     pub file_reading: crate::file_view::Reading,
@@ -248,6 +250,7 @@ impl Review {
             annot_task: None,
             blames: Default::default(),
             blame_tip: None,
+            under: Rc::default(),
             file_view: None,
             file_reading: None,
             code_shown: true,
@@ -343,6 +346,7 @@ impl Review {
     ) -> impl IntoElement + use<> {
         use crate::review::LineEvent;
         self.folds.draws(self.diff_list.viewport_bounds());
+        self.under.set(None);
         let this = cx.entity().downgrade();
         let outer = this.clone();
         let (row_host, list_host) = (host.clone(), host);
@@ -430,6 +434,10 @@ impl Review {
             };
             let on = || send.clone();
             let events = diff_view::Events {
+                under: {
+                    let under = review.under.clone();
+                    Rc::new(move |old, line| under.set(Some((file_ix, old, line))))
+                },
                 blame: {
                     let send = on();
                     Box::new(move |old, line, at, cx| send(LineEvent::Number { old, line, at }, cx))
@@ -929,47 +937,20 @@ impl Review {
     /// Shows the hidden lines of an unchanged run in place, keeping the scroll position; false when
     /// there is nothing to show.
     pub fn expand_gap(&mut self, segment: usize, pins: &Pins) -> bool {
-        let Some(data) = self.data.clone() else {
+        if self.data.is_none() {
             return false;
-        };
+        }
         if self.stack.is_some() {
             self.expanded.insert(segment);
             self.relayout(pins);
             return true;
         }
-        // Lines shown may be more of a comment above or below: what changes is not the gap alone.
-        if self.options.fold_comments {
-            self.expanded.insert(segment);
-            self.relayout_all(pins);
-            return true;
-        }
-        let Some(at) = self
-            .rows
-            .iter()
-            .position(|r| matches!(r, Row::Gap { segment: s, .. } if *s == segment))
-        else {
+        if !(self.rows.iter()).any(|r| matches!(r, Row::Gap { segment: s, .. } if *s == segment)) {
             return false;
-        };
-        self.expanded.insert(segment);
-        // A run opened around its comments has several gaps: the list is laid out again.
-        let gaps = (self.rows.iter())
-            .filter(|r| matches!(r, Row::Gap { segment: s, .. } if *s == segment))
-            .count();
-        if gaps > 1 {
-            self.relayout(pins);
-            return true;
         }
-        let shown = (self.current_path())
-            .map(|path| self.pinned_lines(&path, &data, pins))
-            .unwrap_or_default();
-        let rows = self.with_pins(
-            rows::layout_showing(&data, &self.view_options(), &self.expanded, &shown),
-            pins,
-        );
-        let inserted = rows.len() + 1 - self.rows.len();
-        self.rows = rows;
-        self.diff_list.splice(at..at + 1, inserted);
-        self.recompute_matches();
+        // Lines shown may be more of a comment above or below, whose mark changes: more than the gap does.
+        self.expanded.insert(segment);
+        self.relayout_all(pins);
         true
     }
 

@@ -1862,6 +1862,8 @@ pub struct Workspace {
     hover_agent: Option<(agent_comments::Shown, u64, usize)>,
     /// Where the reply on an agent's card, or an edit of it, is written: the comment's card may be on two at once.
     answer_in: agent_comments::Shown,
+    /// The agent's comment whose reply ⇥ made a comment for everyone, and the line it is on (path, old, line).
+    switched_from: Option<(u64, (String, bool, u32))>,
     /// The comment to go to once the diff of the page it was written on is in.
     comment_wanted: Option<(u64, artoo_core::route::Route)>,
     /// The menu's scroll (#146).
@@ -2143,6 +2145,7 @@ impl Workspace {
             hover_note: None,
             hover_agent: None,
             answer_in: Default::default(),
+            switched_from: None,
             comment_wanted: None,
             title: String::new(),
             services: services.clone(),

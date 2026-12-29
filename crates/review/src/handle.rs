@@ -771,6 +771,10 @@ impl artoo_review_api::Review for Handle {
         self.read(cx, |rv, _| rv.selected_lines())
     }
 
+    fn line_under_pointer(&self, cx: &App) -> Option<(usize, bool, u32)> {
+        self.read(cx, |rv, _| rv.under.get())
+    }
+
     fn page_comment_target(&self, cx: &App) -> Option<(usize, bool, u32)> {
         self.read(cx, |rv, _| rv.page_comment_target())
     }

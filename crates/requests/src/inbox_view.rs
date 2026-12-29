@@ -1593,14 +1593,23 @@ pub fn notice_preview(n: &Notice, look: NoticeLook, on: &OnInbox, cx: &App) -> D
                                             div().flex_1().flex().justify_end().child(more)
                                         })),
                                 )
-                                .child(div().text_color(theme::body()).child(markdown::body(
-                                    &note.body,
-                                    rich,
-                                    format!("md-inbox-{}", note.id),
-                                    None,
-                                    Some(selecting.clone()),
-                                    cx,
-                                )))
+                                .child(
+                                    div().text_color(theme::body()).child(
+                                        artoo_ui_kit::long::long(
+                                            format!("inbox-{}", note.id),
+                                            &note.body,
+                                            markdown::body(
+                                                &note.body,
+                                                rich,
+                                                format!("md-inbox-{}", note.id),
+                                                None,
+                                                Some(selecting.clone()),
+                                                cx,
+                                            )
+                                            .into_any_element(),
+                                        ),
+                                    ),
+                                )
                                 .children(unsent),
                         )
                         .when(waits.is_some(), |s| s.opacity(FADED))

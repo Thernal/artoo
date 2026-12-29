@@ -20,6 +20,7 @@ pub mod hover;
 pub mod icons;
 pub mod input;
 pub mod keys;
+pub mod long;
 pub mod markdown;
 pub mod marked;
 pub mod menu;

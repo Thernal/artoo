@@ -228,14 +228,16 @@ fn apart(data: &FileData, rows: Vec<Row>) -> Vec<Row> {
 }
 
 /// `rows` with each run of comment lines under a seam of its own: its lines after it where `open` says so (by the
-/// run's first line), else gone. A run with a line in `held` (something is pinned on it) stays as it is.
+/// run's first line), else gone. A run with a line in `held` (something is pinned on it) stays as it is. `own`: side by
+/// side, a comment changed beside code takes rows of its own (`apart`), so it folds too.
 pub fn fold_comments(
     data: &FileData,
     rows: Vec<Row>,
     held: &[(bool, u32)],
+    own: bool,
     open: impl Fn((bool, u32)) -> bool,
 ) -> Vec<Row> {
-    let rows = apart(data, rows);
+    let rows = if own { apart(data, rows) } else { rows };
     let mut out = Vec::with_capacity(rows.len());
     let mut at = 0;
     while at < rows.len() {
@@ -1503,7 +1505,7 @@ mod tests {
                 ..Default::default()
             };
             let all = layout(&data, &options, &HashSet::new());
-            let rows = fold_comments(&data, all.clone(), &[], |_| false);
+            let rows = fold_comments(&data, all.clone(), &[], true, |_| false);
             // Rewritten: its three lines one fold; the block with its empty line and its tag; the new one.
             assert_eq!(
                 seams(&rows),
@@ -1520,7 +1522,7 @@ mod tests {
                 Row::Comments { run, .. } => run.first,
                 _ => unreachable!(),
             };
-            let opened = fold_comments(&data, all, &[], |f| f == first);
+            let opened = fold_comments(&data, all, &[], true, |f| f == first);
             assert_eq!(opened.len(), rows.len() + 4);
             assert_eq!(opened[..2], rows[..2]);
         }
@@ -1553,7 +1555,7 @@ mod tests {
             DiffMode::Lines,
         );
         let all = layout(&data, &ViewOptions::default(), &HashSet::new());
-        let rows = fold_comments(&data, all, &[], |_| false);
+        let rows = fold_comments(&data, all, &[], true, |_| false);
         assert_eq!(seams(&rows), [(1, 0, 1, false), (1, 1, 0, false)]);
         let sides: Vec<_> = (rows.iter())
             .filter_map(|r| match r {
@@ -1576,7 +1578,7 @@ mod tests {
     fn a_comment_with_something_said_on_it_stays_open() {
         let data = commented();
         let all = layout(&data, &ViewOptions::default(), &HashSet::new());
-        let rows = fold_comments(&data, all, &[(false, 5)], |_| false);
+        let rows = fold_comments(&data, all, &[(false, 5)], true, |_| false);
         assert_eq!(seams(&rows), [(3, 1, 2, false), (1, 1, 0, false)]);
         assert!(
             row_with(&rows, (5, false)).is_some_and(|at| line_of(&rows[at]) == Some((5, false)))
@@ -1587,7 +1589,7 @@ mod tests {
     fn a_find_counts_a_folded_comment_that_has_it() {
         let data = commented();
         let all = layout(&data, &ViewOptions::default(), &HashSet::new());
-        let rows = fold_comments(&data, all, &[], |_| false);
+        let rows = fold_comments(&data, all, &[], true, |_| false);
         let terms = crate::search::Terms::find("tax", false, false, false).unwrap();
         assert_eq!(matching_rows(&data, &rows, &terms), [2]);
         // Once for each line that has it, as when they show.
@@ -1599,7 +1601,7 @@ mod tests {
     fn a_folded_comment_is_read_as_a_unified_diff_has_it() {
         let data = commented();
         let all = layout(&data, &ViewOptions::default(), &HashSet::new());
-        let runs: Vec<_> = (fold_comments(&data, all, &[], |_| false).iter())
+        let runs: Vec<_> = (fold_comments(&data, all, &[], true, |_| false).iter())
             .filter_map(|r| match r {
                 Row::Comments { run, .. } => Some(run_lines(&data, run)),
                 _ => None,

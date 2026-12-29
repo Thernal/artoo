@@ -245,6 +245,7 @@ impl Workspace {
             return;
         };
         let code = data.side(old).line(line).0.to_owned();
+        self.switched_from = None;
         let (at, target) = (self.comment_at(cx), self.comment_target(cx));
         self.compose = Some(Compose {
             path,
@@ -499,7 +500,25 @@ impl Workspace {
             if !offers_audience(compose.target, &compose.path) {
                 return;
             }
+            // A reply in an agent's card on the diff: a comment for everyone on the same line instead, and back (the
+            // owner, 2026-12-29).
+            let line = (compose.path.clone(), compose.old, compose.line);
+            let answers = (self.switched_from.as_ref())
+                .filter(|(_, on)| *on == line)
+                .map(|(id, _)| *id);
+            let mut moved = false;
             compose.target = match (compose.target, request) {
+                (Target::Answer(id), Some(iid))
+                    if self.answer_in == super::agent_comments::Shown::Diff =>
+                {
+                    self.switched_from = Some((id, line));
+                    moved = true;
+                    Target::Request(iid)
+                }
+                (Target::Request(_), _) if answers.is_some() => {
+                    moved = true;
+                    Target::Answer(answers.unwrap_or_default())
+                }
                 (Target::Request(_), _) if overview.is_some() => {
                     Target::Overview(overview.unwrap_or_default(), 0)
                 }
@@ -516,6 +535,10 @@ impl Workspace {
                 _ => Target::Agent,
             };
             compose.error = None;
+            // From the card to a row of its own, or back.
+            if moved {
+                self.refresh_rows(cx);
+            }
             // ⇥ goes to the branch's own chat, and back to everyone (#200).
             cx.notify();
         }
@@ -1206,6 +1229,22 @@ impl Workspace {
                 Some(Audience {
                     words: self.aim_words(&aim, cx),
                     mark: aim.chat().map(|c| self.agents.mark(&c.session, cx)),
+                    both: false,
+                    switch: true,
+                    hue: None,
+                })
+            }
+            // In an agent's card on the request's diff: ⇥ writes to everyone there instead.
+            Target::Answer(id)
+                if self.answer_in == super::agent_comments::Shown::Diff
+                    && self.compose_request(cx).is_some() =>
+            {
+                let c = self.comments(cx).iter().find(|c| c.id == id);
+                Some(Audience {
+                    words: c
+                        .and_then(|c| self.agent_name_of(c, cx))
+                        .unwrap_or_else(|| "Your agent".to_owned()),
+                    mark: None,
                     both: false,
                     switch: true,
                     hue: None,

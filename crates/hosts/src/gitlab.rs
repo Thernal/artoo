@@ -381,6 +381,7 @@ pub fn awards(
                 id: a.get("id").and_then(Value::as_u64).unwrap_or(0),
                 name: text(a, "name"),
                 user: text(a.get("user").unwrap_or(&Value::Null), "username"),
+                who: text(a.get("user").unwrap_or(&Value::Null), "name"),
             })
             .collect()
     };
@@ -423,7 +424,7 @@ fn awards_graphql(
     const QUERY: &str = "query($path: ID!, $iid: String!, $after: String) {
   project(fullPath: $path) { mergeRequest(iid: $iid) {
     notes(first: 100, after: $after) {
-      nodes { id awardEmoji { nodes { id name user { username } } } }
+      nodes { id awardEmoji { nodes { id name user { username name } } } }
       pageInfo { hasNextPage endCursor }
     }
   } }
@@ -450,6 +451,7 @@ fn awards_graphql(
                     id: number(&a["id"]).unwrap_or(0),
                     name: text(a, "name"),
                     user: text(a.get("user").unwrap_or(&Value::Null), "username"),
+                    who: text(a.get("user").unwrap_or(&Value::Null), "name"),
                 })
                 .collect();
             out.insert(number(&n["id"])?, list);

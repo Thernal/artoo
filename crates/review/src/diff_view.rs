@@ -110,6 +110,8 @@ pub struct Events {
     pub context: OnContext,
     /// A long hover on a line number: who wrote that line (D19).
     pub blame: OnBlame,
+    /// The pointer is on a line as it is drawn: where `c` writes.
+    pub under: Rc<dyn Fn(bool, u32)>,
 }
 
 pub type OnEvents = Rc<Events>;
@@ -340,6 +342,9 @@ fn gutter(
             })
         })
         .children(line.map(|l| l.to_string()))
+        .children(
+            (comment.as_ref()).map(|(old, line, e)| under_pointer(*old, *line, e.under.clone())),
+        )
         .children(comment.clone().and_then(|(old, line, events)| {
             let note = style
                 .notes
@@ -491,6 +496,7 @@ fn code(
             .child(text)
     };
     let line_no = cell.line;
+    let under = events.under.clone();
     let (press, drag, context) = (events.clone(), events.clone(), events);
     let (at_press, at_drag) = (at.clone(), at);
     div()
@@ -499,7 +505,9 @@ fn code(
         .min_w_0()
         .overflow_hidden()
         .cursor_text()
+        .relative()
         .child(line)
+        .child(under_pointer(old, line_no, under))
         // A press puts the caret (or takes a word, or the line), a drag selects, a right click
         // opens the menu.
         .on_mouse_down(MouseButton::Left, move |event, _, cx| {
@@ -520,6 +528,22 @@ fn code(
         .on_mouse_down(MouseButton::Right, move |event, _, cx| {
             (context.context)(old, line_no, event.position, cx)
         })
+}
+
+/// Laid over a part of line `line`: says it is under the pointer, as each frame draws it, so a scroll under a pointer
+/// at rest is told too.
+fn under_pointer(old: bool, line: u32, under: Rc<dyn Fn(bool, u32)>) -> impl IntoElement {
+    gpui::canvas(
+        move |bounds, window, _| {
+            let at = window.mouse_position();
+            if bounds.contains(&at) && window.content_mask().bounds.contains(&at) {
+                under(old, line);
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .inset_0()
 }
 
 /// The byte of the original text that tab-expanded byte `expanded` came from.

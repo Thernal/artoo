@@ -9,6 +9,7 @@ use crate::waiting::FADED;
 use artoo_hosts_api::{Draft, Note, Thread};
 use artoo_ui_kit::format;
 use artoo_ui_kit::hover::{self, Hover};
+use artoo_ui_kit::long::long;
 use artoo_ui_kit::markdown;
 pub(crate) use artoo_ui_kit::thread::{EDGE, Folded, NEXT, fold_button, replies, reply_foot};
 use artoo_ui_kit::{discussion, icons, px, theme};
@@ -97,7 +98,11 @@ pub(crate) fn note_row(n: NoteDraw, cx: &App) -> Div {
     let part = |part: &'static str| gpui::ElementId::from((key.clone().into(), part));
     let full = || {
         div()
-            .child(markdown::body(body, true, key.clone(), n.base, None, cx))
+            .child(long(
+                key.to_string(),
+                body,
+                markdown::body(body, true, key.clone(), n.base, None, cx).into_any_element(),
+            ))
             .into_any_element()
     };
     let said = match n.folded {

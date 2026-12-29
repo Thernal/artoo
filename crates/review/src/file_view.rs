@@ -478,10 +478,7 @@ impl Review {
     /// The rows of the file in `view` with `notes` and the peek on its lines, its comments folded where they are.
     fn file_rows(&self, view: &FileView, notes: &FileNotes) -> Vec<Row> {
         let rows = with_peek(rows(&view.lines, notes), self.peek.as_ref().map(|p| p.line));
-        match self.file_seams() {
-            true => fold(rows, &view.comments, |first| self.file_run_laid(first)),
-            false => rows,
-        }
+        fold(rows, &view.comments, |first| self.file_run_laid(first))
     }
 
     /// The folded comment that holds line `line` (0-based) opened, so the line shows.

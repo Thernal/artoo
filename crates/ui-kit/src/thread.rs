@@ -34,10 +34,12 @@ pub struct Folded<'a> {
 impl Folded<'_> {
     /// The first note's words: folded, their first line; opened, they grow from it, the same words in the same place.
     /// Those that begin with something other than a line of text (a heading, a list, a picture) are `line` when
-    /// folded, one gone before the other comes.
+    /// folded, one gone before the other comes. Folded and at rest it is always `line`, which ends in an ellipsis where
+    /// there is more (the owner, 2026-12-29).
     pub fn words(self, key: &str, body: &str, line: Div, full: AnyElement) -> Div {
         let key = format!("{key}-words");
-        let same = starts_as_a_line(body);
+        let rest = !self.open && !self.moving;
+        let same = starts_as_a_line(body) && !rest;
         let height = self.heights.get(&key).max(LINE);
         let inner = div()
             .relative()

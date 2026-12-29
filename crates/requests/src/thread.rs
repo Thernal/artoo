@@ -201,16 +201,22 @@ pub fn render_thread(
                         div()
                             .child(match edit_box {
                                 Some(edit_box) => edit_box,
-                                None => markdown::body_suggesting(
+                                None => artoo_ui_kit::long::long(
+                                    format!("note-{note_id}"),
                                     &note.body,
-                                    look.rich,
-                                    format!("md-note-{ix}-{n}"),
-                                    look.link_base,
-                                    Some(look.selecting.clone()),
-                                    &replaced,
-                                    Some(&foot),
-                                    cx,
-                                ),
+                                    markdown::body_suggesting(
+                                        &note.body,
+                                        look.rich,
+                                        format!("md-note-{ix}-{n}"),
+                                        look.link_base,
+                                        Some(look.selecting.clone()),
+                                        &replaced,
+                                        Some(&foot),
+                                        cx,
+                                    )
+                                    .into_any_element(),
+                                )
+                                .into_any_element(),
                             })
                             .children(pills)
                             .children(unsent.filter(|_| !rewriting).map(|why| {

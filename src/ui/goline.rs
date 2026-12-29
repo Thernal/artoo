@@ -1,4 +1,5 @@
-//! Going to a line (#7), the tab's side: `c` opens the composer on the lines selected at once, on a folder's page
+//! Going to a line (#7), the tab's side: `c` opens the composer at once on the lines selected, else on the line under
+//! the pointer, on a folder's page
 //! or a file in Code its note, else the review's marker (`artoo_review::goline`), whose line is one of the review's
 //! inputs; what it did comes back here, where the rows are laid out and the composer opens. And a comment's place
 //! shown: its file, its line in view, from the Agents window or the Inbox.
@@ -69,6 +70,14 @@ impl Workspace {
         if let Some((old, first, last)) = self.rv().selected_lines(cx) {
             self.zone = super::zones::Zone::Diff;
             return self.start_comment_on(old, Some(first), last, cx);
+        }
+        // The pointer on a line: the composer there at once (the owner, 2026-12-29).
+        if let Some((file, old, line)) = self.rv().line_under_pointer(cx) {
+            self.zone = super::zones::Zone::Diff;
+            if file != self.diff_file(cx) {
+                self.activate_file(file, cx);
+            }
+            return self.start_comment(old, line, cx);
         }
         self.zone = super::zones::Zone::Diff;
         self.rv().open_goline(cx);

@@ -72,6 +72,7 @@ impl Requests {
                     id: 0,
                     name: name.clone(),
                     user: me.clone(),
+                    who: String::new(),
                 });
                 None
             }
@@ -161,15 +162,35 @@ impl Requests {
         })
     }
 
+    /// Who gave `award`, by name (the owner, 2026-12-29: a username may be a number): the host's word for it, else as the
+    /// notes here or the project's members have it; the username when nobody knows more.
+    fn award_by(&self, award: &Award) -> String {
+        if !award.who.is_empty() {
+            return award.who.clone();
+        }
+        let named = |name: &&str| !name.is_empty();
+        (self.threads.iter().flat_map(|t| &t.notes))
+            .find(|n| n.login == award.user)
+            .map(|n| n.author.as_str())
+            .filter(named)
+            .or_else(|| {
+                (self.members.iter().find(|(login, _)| *login == award.user))
+                    .map(|(_, name)| name.as_str())
+                    .filter(named)
+            })
+            .unwrap_or(&award.user)
+            .to_owned()
+    }
+
     /// Under a note: its reactions as pills, one per emoji, yours outlined.
     pub fn reaction_pills(&self, note: u64, motion: &Marks, acts: Acts) -> Option<AnyElement> {
         let list = self.awards.get(&note).filter(|l| !l.is_empty())?;
         let me = self.login.clone().unwrap_or_default();
-        let mut groups: Vec<(String, Vec<String>)> = Vec::new();
+        let mut groups: Vec<(String, Vec<&Award>)> = Vec::new();
         for a in list {
             match groups.iter_mut().find(|(n, _)| *n == a.name) {
-                Some((_, who)) => who.push(a.user.clone()),
-                None => groups.push((a.name.clone(), vec![a.user.clone()])),
+                Some((_, who)) => who.push(a),
+                None => groups.push((a.name.clone(), vec![a])),
             }
         }
         Some(
@@ -179,12 +200,15 @@ impl Requests {
                 .gap(px(6.))
                 .mt(px(6.))
                 .children(groups.into_iter().enumerate().map(|(i, (name, who))| {
-                    let mine = who.contains(&me);
+                    let mine = who.iter().any(|a| a.user == me);
                     // Yours, on its way to the host: faded until it answers (#139).
                     let waits = list
                         .iter()
                         .any(|a| a.id == 0 && a.name == name && a.user == me);
-                    let tip: gpui::SharedString = format!(":{name}: {}", who.join(", ")).into();
+                    let tip: gpui::SharedString = {
+                        let who: Vec<String> = who.iter().map(|a| self.award_by(a)).collect();
+                        format!(":{name}: {}", who.join(", ")).into()
+                    };
                     let acts = acts.clone();
                     let toggle = name.clone();
                     let pops = motion.recent(&format!("award-{note}-{name}"));

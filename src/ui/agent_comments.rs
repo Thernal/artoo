@@ -719,6 +719,15 @@ impl Workspace {
                 };
                 Some(artoo_agents_api::view::record(form, answered, cx))
             });
+            let words = match editing {
+                true => words,
+                false => {
+                    let root =
+                        (self.root.as_ref()).map_or(String::new(), |r| r.display().to_string());
+                    artoo_ui_kit::long::long(format!("{root}-{key}-{n}"), &note.body, words)
+                        .into_any_element()
+                }
+            };
             div().child(words).children(record).into_any_element()
         };
         let body = match first {
