@@ -352,6 +352,12 @@ pub trait Frame {
         cx: &mut App,
     );
 
+    /// A menu of choices that stays open as they are made — a filter's, a list's Group or Display (the owner,
+    /// 2026-12-30) —, until a press outside it or esc; an item that is no choice (`MenuItem::checked`, `switch`) closes
+    /// it as ever. `items` is asked once the update under way is over, and again with each frame: it reads what is in
+    /// force then.
+    fn live_menu(&self, at: Point<Pixels>, items: LiveItems, cx: &mut App);
+
     /// The side panel's drawer closed, when the tab is narrow and it is open.
     fn close_drawer(&self, cx: &mut App);
 
@@ -648,6 +654,9 @@ impl From<String> for Toast {
         Self::new(text)
     }
 }
+
+/// What a menu that stays open lists (`Frame::live_menu`).
+pub type LiveItems = Rc<dyn Fn(&App) -> Vec<Vec<MenuItem>>>;
 
 /// An item of a menu a part opens (`Frame::menu`).
 #[derive(Clone)]

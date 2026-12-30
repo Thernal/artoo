@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-/// What a menu's entry does in the tab, once the menu has closed.
+/// What a menu's entry does in the tab, once the menu has closed; a choice of one that stays open, at once.
 #[derive(Clone)]
 pub struct Act(Rc<Run>);
 
@@ -58,6 +58,12 @@ impl Act {
 
 /// A menu's entry doing one of the tab's acts.
 pub type Entry = artoo_ui_kit::menu::Entry<Act>;
+
+/// A menu's groups, each with its heading or none.
+pub(super) type Titled = Vec<(Option<&'static str>, Vec<Entry>)>;
+
+/// What a menu that stays open lists, made again from the tab with each frame.
+pub(super) type Live = Rc<dyn Fn(&Workspace, &gpui::App) -> Titled>;
 
 /// The menu's width, unless its entries need more room (#164).
 pub(super) use artoo_ui_kit::menu::WIDTH;
@@ -178,6 +184,32 @@ impl Workspace {
             .update(cx, |m, cx| m.open(at, groups, width, cx));
     }
 
+    /// A menu of choices, `width` wide, open until a press outside it or esc: a filter's, a view's options (the owner,
+    /// 2026-12-30: several are set in one opening). `live` says what it lists, asked again with each frame, so its ticks
+    /// are what is in force however that was set.
+    pub(super) fn open_live(
+        &mut self,
+        at: Point<Pixels>,
+        width: f32,
+        live: Live,
+        cx: &mut Context<Self>,
+    ) {
+        let groups = live(self, cx);
+        self.open_titled_wide(at, groups, width, cx);
+        self.ctx_menu.update(cx, |m, _| m.stays());
+        self.menu_live = Some(live);
+    }
+
+    /// The menu that stays open lists what is in force now: the tab says so as it draws.
+    pub(super) fn refill_menu(&mut self, cx: &mut Context<Self>) {
+        if !self.ctx_menu.read(cx).is_staying() {
+            self.menu_live = None;
+        } else if let Some(live) = self.menu_live.clone() {
+            let groups = live(self, cx);
+            self.ctx_menu.update(cx, |m, _| m.refill(groups));
+        }
+    }
+
     /// A project's menu (The Design's `.wsmenu`): `head` over its first group, made as it opens.
     pub(super) fn open_headed(
         &mut self,
@@ -211,9 +243,8 @@ impl Workspace {
         self.ctx_menu.update(cx, |m, cx| m.close(cx));
     }
 
-    /// Runs `act` from a menu click, the menu closed first.
+    /// Runs `act` from a menu click; the menu has closed, unless it stays (`open_live`).
     pub(super) fn run_act_in(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
-        self.close_menu(cx);
         (act.0)(self, window, cx);
         cx.notify();
     }

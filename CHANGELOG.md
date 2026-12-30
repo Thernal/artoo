@@ -10,6 +10,7 @@ for someone using the app, not for someone reading the code; the commits follow 
   opens it. ⌃ + scroll over the name, its box of neighbours and its tour are gone.
 - **Bigger icons in the menu and at the window's right edge.**
 - **Everything that folds looks and moves alike**: a rounded ground while folded, the chevron turning, the rows growing and going — in Branches, Code, Commits, Inbox, Discussions, Pipelines, Agents and the menu.
+- **Filter menus stay open while you choose**: the diff's View, a list's State, Group and Sort, the Inbox's Filter and Display, Commits' order and Plugins' sort; a press outside or esc closes them.
 - **Statuses are icons**: Reading, Refreshing, Updated, Can't reach and the like are a glyph, their words in its tooltip.
 - **⌥↓ goes on, never back.** It passes a merge request you have read whole and opened since its last reply, and one merged
   or closed while the list still shows it.

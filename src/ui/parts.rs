@@ -135,6 +135,21 @@ impl Frame for TabFrame {
         });
     }
 
+    fn live_menu(&self, at: Point<Pixels>, items: artoo_shell_api::LiveItems, cx: &mut App) {
+        self.later(cx, move |this, cx| {
+            let titled = |groups: Vec<Vec<MenuItem>>| {
+                groups.into_iter().map(|g| (None, g)).collect::<Vec<_>>()
+            };
+            let width = menu_width(&titled(items(cx)));
+            let live = move |_: &Workspace, cx: &App| {
+                (titled(items(cx)).into_iter())
+                    .map(|(title, group)| (title, group.into_iter().map(entry_of).collect()))
+                    .collect()
+            };
+            this.open_live(at, width, Rc::new(live), cx);
+        });
+    }
+
     fn close_drawer(&self, cx: &mut App) {
         self.later(cx, |this, cx| this.close_drawer(cx));
     }

@@ -943,8 +943,8 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
                             continue;
                         }
                         "viewmenu" => {
-                            let groups = this.view_menu(cx);
-                            this.open_titled(Point::new(px(1090.), px(78.)), groups, cx);
+                            let at = Point::new(px(1090.), px(78.));
+                            this.open_live(at, menu::WIDTH, Rc::new(Workspace::view_menu), cx);
                             continue;
                         }
                         "linemenu" => {
@@ -1984,6 +1984,8 @@ pub struct Workspace {
     field: Option<Field>,
     /// A context menu open at the pointer, and the repository's address on the web.
     ctx_menu: gpui::Entity<artoo_ui_kit::menu::Menu<Act>>,
+    /// What the menu open lists, while it is one that stays (`open_live`).
+    menu_live: Option<menu::Live>,
     /// The link whose menu `ctx_menu` shows (`linked`): what ↵, ⌥↵ and ⇧⌘C act on while it is open.
     menu_link: Option<(String, gpui::Point<gpui::Pixels>)>,
     web: Option<crate::git::WebRemote>,
@@ -2213,6 +2215,7 @@ impl Workspace {
             bfilter: String::new(),
             field: None,
             ctx_menu: menu::menu(cx),
+            menu_live: None,
             menu_link: None,
             web: None,
             host: None,
@@ -3215,24 +3218,24 @@ impl Workspace {
 
     /// A Commits page's order (Design round 87, C1): Newest first, Oldest first.
     pub(super) fn commits_order_menu(&mut self, at: Point<gpui::Pixels>, cx: &mut Context<Self>) {
-        let Some(branches) = self.branches() else {
-            return;
+        let live = |this: &Self, cx: &App| {
+            let oldest = this.branches().is_some_and(|b| b.oldest_first(cx));
+            let entry = |name: &'static str, on: bool| {
+                Entry::new(
+                    name,
+                    Act::new(move |this, _, cx| {
+                        if let Some(b) = this.branches() {
+                            b.set_oldest_first(on, cx);
+                        }
+                        cx.notify();
+                    }),
+                )
+                .checked(oldest == on)
+            };
+            let order = vec![entry("Newest first", false), entry("Oldest first", true)];
+            vec![(None, order)]
         };
-        let oldest = branches.oldest_first(cx);
-        let entry = |name: &'static str, on: bool| {
-            Entry::new(
-                name,
-                Act::new(move |this, _, cx| {
-                    if let Some(b) = this.branches() {
-                        b.set_oldest_first(on, cx);
-                    }
-                    cx.notify();
-                }),
-            )
-            .checked(oldest == on)
-        };
-        let order = vec![entry("Newest first", false), entry("Oldest first", true)];
-        self.open_menu(at, vec![order], cx);
+        self.open_live(at, menu::WIDTH, Rc::new(live), cx);
     }
 
     fn commit_context(&mut self, ix: usize, at: Point<gpui::Pixels>, cx: &mut Context<Self>) {
@@ -4083,8 +4086,7 @@ impl artoo_review_api::Host for TabHost {
                 PaneEvent::ViewMenu { under } => {
                     // The menu hangs from the button, its right edge on the button's.
                     let at = Point::new(under.right() - px(menu::WIDTH), under.bottom() + px(6.));
-                    let groups = this.view_menu(cx);
-                    this.open_titled(at, groups, cx);
+                    this.open_live(at, menu::WIDTH, Rc::new(Workspace::view_menu), cx);
                 }
                 PaneEvent::ImageMode(mode) => {
                     this.rv().set_image_mode(mode, cx);

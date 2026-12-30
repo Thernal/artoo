@@ -1277,64 +1277,13 @@ impl Workspace {
             .list_select("request-state", format!("State: {word}"))
             // Off its default it is lit (Design's `.sel.mq-on`).
             .when(every || past, |s| s.bg(theme::overlay(7)))
-            .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
-                use super::menu::{Act, Entry};
-                let Some(requests) = this.requests_api() else {
-                    return;
-                };
-                let listed = [
-                    mr::MrState::Opened,
-                    mr::MrState::Merged,
-                    mr::MrState::Closed,
-                ]
-                .into_iter()
-                .map(|s| {
-                    // Each state by its glyph in its colour (Design round 87, A1).
-                    let lead = match s {
-                        mr::MrState::Opened => Lead::Dot(theme::added()),
-                        mr::MrState::Merged => {
-                            Lead::Icon("merge", theme::area(theme::Area::Requests))
-                        }
-                        mr::MrState::Closed => Lead::Icon("x", theme::quiet_on_card()),
-                    };
-                    let entry = Entry::new(
-                        s.word(),
-                        Act::new(move |this, _, cx| this.set_request_view(s, cx)),
-                    )
-                    .lead(lead)
-                    .picked(!every && s == view);
-                    // How many, as far as it is known without asking.
-                    match requests.state_count(s, cx) {
-                        Some(n) => entry.quiet(n.to_string()),
-                        None => entry,
-                    }
-                })
-                .collect();
-                // Every state, how many in all when each is known.
-                let total = [
-                    mr::MrState::Opened,
-                    mr::MrState::Merged,
-                    mr::MrState::Closed,
-                ]
-                .into_iter()
-                .map(|s| requests.state_count(s, cx))
-                .sum::<Option<usize>>();
-                let all = Entry::new(
-                    "Every state",
-                    Act::new(|this, _, cx| {
-                        if let Some(requests) = this.requests_api() {
-                            requests.set_every_state(cx);
-                        }
-                        cx.notify();
-                    }),
-                )
-                .lead(Lead::Icon("layers", theme::muted()))
-                .picked(every);
-                let all = match total {
-                    Some(n) => all.quiet(n.to_string()),
-                    None => all,
-                };
-                this.open_select("request-state", e.position(), vec![listed, vec![all]], cx);
+            .on_click(cx.listener(|this, e: &ClickEvent, _, cx| {
+                this.open_select(
+                    "request-state",
+                    e.position(),
+                    Rc::new(Self::listed_states),
+                    cx,
+                );
             }));
         // How the open rows are grouped and ordered (#189); the merged and the closed are newest first.
         use artoo_requests_api::{GroupBy, SortBy};
@@ -1361,43 +1310,57 @@ impl Workspace {
             .list_select("request-group", format!("Group: {group_name}"))
             .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
                 use super::menu::{Act, Entry};
-                let group = GROUPS
-                    .into_iter()
-                    .map(|(g, name)| {
-                        Entry::new(
-                            name,
-                            Act::new(move |this, _, cx| {
-                                if let Some(requests) = this.requests_api() {
-                                    requests.set_display(Some(g), None, cx);
-                                }
-                                cx.notify();
-                            }),
-                        )
-                        .picked(g == by)
-                    })
-                    .collect();
-                this.open_select("request-group", e.position(), vec![group], cx);
+                let live = move |this: &Self, cx: &App| {
+                    let (by, _) = this
+                        .requests_api()
+                        .map(|r| r.display(cx))
+                        .unwrap_or_default();
+                    let group = GROUPS
+                        .into_iter()
+                        .map(|(g, name)| {
+                            Entry::new(
+                                name,
+                                Act::new(move |this, _, cx| {
+                                    if let Some(requests) = this.requests_api() {
+                                        requests.set_display(Some(g), None, cx);
+                                    }
+                                    cx.notify();
+                                }),
+                            )
+                            .picked(g == by)
+                        })
+                        .collect();
+                    vec![(None, group)]
+                };
+                this.open_select("request-group", e.position(), Rc::new(live), cx);
             }));
         let sorting = self
             .list_select("request-sort", format!("Sort: {sort_name}"))
             .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
                 use super::menu::{Act, Entry};
-                let order = SORTS
-                    .into_iter()
-                    .map(|(o, name)| {
-                        Entry::new(
-                            name,
-                            Act::new(move |this, _, cx| {
-                                if let Some(requests) = this.requests_api() {
-                                    requests.set_display(None, Some(o), cx);
-                                }
-                                cx.notify();
-                            }),
-                        )
-                        .picked(o == sort)
-                    })
-                    .collect();
-                this.open_select("request-sort", e.position(), vec![order], cx);
+                let live = move |this: &Self, cx: &App| {
+                    let (_, sort) = this
+                        .requests_api()
+                        .map(|r| r.display(cx))
+                        .unwrap_or_default();
+                    let order = SORTS
+                        .into_iter()
+                        .map(|(o, name)| {
+                            Entry::new(
+                                name,
+                                Act::new(move |this, _, cx| {
+                                    if let Some(requests) = this.requests_api() {
+                                        requests.set_display(None, Some(o), cx);
+                                    }
+                                    cx.notify();
+                                }),
+                            )
+                            .picked(o == sort)
+                        })
+                        .collect();
+                    vec![(None, order)]
+                };
+                this.open_select("request-sort", e.position(), Rc::new(live), cx);
             }));
         // The list's second bar (Design round 69 A4, `.lbar2`): 40 tall with its rule, 12 in from the pane's edges.
         let menus = div()
@@ -1427,16 +1390,76 @@ impl Workspace {
             .child(self.placed.mark(id))
     }
 
-    /// The menu of select `id`, its values `picked`: under it, 200 wide (Design's `.mq-menu`).
+    /// State ▾: each state and every one, with how many as far as it is known.
+    fn listed_states(&self, cx: &App) -> super::menu::Titled {
+        use super::menu::{Act, Entry};
+        let Some(requests) = self.requests_api() else {
+            return Vec::new();
+        };
+        let (view, every) = (requests.view(cx), requests.every_state(cx));
+        let listed = [
+            mr::MrState::Opened,
+            mr::MrState::Merged,
+            mr::MrState::Closed,
+        ]
+        .into_iter()
+        .map(|s| {
+            // Each state by its glyph in its colour (Design round 87, A1).
+            let lead = match s {
+                mr::MrState::Opened => Lead::Dot(theme::added()),
+                mr::MrState::Merged => Lead::Icon("merge", theme::area(theme::Area::Requests)),
+                mr::MrState::Closed => Lead::Icon("x", theme::quiet_on_card()),
+            };
+            let entry = Entry::new(
+                s.word(),
+                Act::new(move |this, _, cx| this.set_request_view(s, cx)),
+            )
+            .lead(lead)
+            .picked(!every && s == view);
+            // How many, as far as it is known without asking.
+            match requests.state_count(s, cx) {
+                Some(n) => entry.quiet(n.to_string()),
+                None => entry,
+            }
+        })
+        .collect();
+        // Every state, how many in all when each is known.
+        let total = [
+            mr::MrState::Opened,
+            mr::MrState::Merged,
+            mr::MrState::Closed,
+        ]
+        .into_iter()
+        .map(|s| requests.state_count(s, cx))
+        .sum::<Option<usize>>();
+        let all = Entry::new(
+            "Every state",
+            Act::new(|this, _, cx| {
+                if let Some(requests) = this.requests_api() {
+                    requests.set_every_state(cx);
+                }
+                cx.notify();
+            }),
+        )
+        .lead(Lead::Icon("layers", theme::muted()))
+        .picked(every);
+        let all = match total {
+            Some(n) => all.quiet(n.to_string()),
+            None => all,
+        };
+        vec![(None, listed), (None, vec![all])]
+    }
+
+    /// The menu of select `id`, its values `picked`: under it, 200 wide (Design's `.mq-menu`), open while they are picked.
     fn open_select(
         &mut self,
         id: &'static str,
         at: gpui::Point<gpui::Pixels>,
-        groups: Vec<Vec<super::menu::Entry>>,
+        live: super::menu::Live,
         cx: &mut Context<Self>,
     ) {
         let at = self.placed.under(id).unwrap_or(at);
-        self.open_wide(at, groups, 200., cx);
+        self.open_live(at, 200., live, cx);
     }
 
     /// The merged or closed list's Group (Day, Author, None) and Sort (Merged or Closed, Updated) menus.
@@ -1464,41 +1487,55 @@ impl Workspace {
             .list_select("request-past-group", format!("Group: {}", name_of(by)))
             .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
                 use super::menu::{Act, Entry};
-                let group = (GROUPS.into_iter())
-                    .map(|(g, name)| {
-                        Entry::new(
-                            name,
-                            Act::new(move |this, _, cx| {
-                                if let Some(requests) = this.requests_api() {
-                                    requests.set_past_display(Some(g), None, cx);
-                                }
-                                cx.notify();
-                            }),
-                        )
-                        .picked(g == by)
-                    })
-                    .collect();
-                this.open_select("request-past-group", e.position(), vec![group], cx);
+                let live = move |this: &Self, cx: &App| {
+                    let (by, _) = this
+                        .requests_api()
+                        .map(|r| r.past_display(cx))
+                        .unwrap_or_default();
+                    let group = (GROUPS.into_iter())
+                        .map(|(g, name)| {
+                            Entry::new(
+                                name,
+                                Act::new(move |this, _, cx| {
+                                    if let Some(requests) = this.requests_api() {
+                                        requests.set_past_display(Some(g), None, cx);
+                                    }
+                                    cx.notify();
+                                }),
+                            )
+                            .picked(g == by)
+                        })
+                        .collect();
+                    vec![(None, group)]
+                };
+                this.open_select("request-past-group", e.position(), Rc::new(live), cx);
             }));
         let sorting = self
             .list_select("request-past-sort", format!("Sort: {}", sort_of(sort)))
             .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
                 use super::menu::{Act, Entry};
-                let order = (sorts.into_iter())
-                    .map(|(o, name)| {
-                        Entry::new(
-                            name,
-                            Act::new(move |this, _, cx| {
-                                if let Some(requests) = this.requests_api() {
-                                    requests.set_past_display(None, Some(o), cx);
-                                }
-                                cx.notify();
-                            }),
-                        )
-                        .picked(o == sort)
-                    })
-                    .collect();
-                this.open_select("request-past-sort", e.position(), vec![order], cx);
+                let live = move |this: &Self, cx: &App| {
+                    let (_, sort) = this
+                        .requests_api()
+                        .map(|r| r.past_display(cx))
+                        .unwrap_or_default();
+                    let order = (sorts.into_iter())
+                        .map(|(o, name)| {
+                            Entry::new(
+                                name,
+                                Act::new(move |this, _, cx| {
+                                    if let Some(requests) = this.requests_api() {
+                                        requests.set_past_display(None, Some(o), cx);
+                                    }
+                                    cx.notify();
+                                }),
+                            )
+                            .picked(o == sort)
+                        })
+                        .collect();
+                    vec![(None, order)]
+                };
+                this.open_select("request-past-sort", e.position(), Rc::new(live), cx);
             }));
         [grouping, sorting]
     }

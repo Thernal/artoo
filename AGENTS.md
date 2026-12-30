@@ -482,6 +482,10 @@ formed from the app; when the owner asks for a change the design does not draw, 
   `fold::band`, `fold::ground` for words of its own) — the chevron turning, a rounded ground while folded —, what is under
   it `fold::content`, which keeps its own motion (`motion::folding` where rows are a list's own lines). No page draws a
   chevron, a ground or a motion of its own for a fold.
+- **A menu of choices stays open while they are made** (the owner, 2026-12-30): a filter's, a list's Group, Sort or
+  Display, the diff's View — `Workspace::open_live`, a part's `Frame::live_menu`, which list what is in force with each
+  frame. A press outside or esc closes it, and an item that is no choice. A menu of acts, or a setting's one value,
+  closes on its pick (`open_menu`, `Frame::menu`).
 - **A status is a glyph, its words the tooltip** (the owner, 2026-12-30): `fresh::slot` for how current a page is,
   `fresh::busy` for what is read, looked for or sent; never `Reading…` in words. A button's own label may say it.
 - **The open requests list loads without a jump** (round 41, `crates/requests/src/freshness.rs`): no banner and no

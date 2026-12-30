@@ -1148,21 +1148,24 @@ impl Page {
 
     fn sort_menu(&mut self, at: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
         let this = cx.weak_entity();
-        let items = Sort::ALL
-            .into_iter()
-            .map(|sort| {
-                let this = this.clone();
-                MenuItem::new(sort.label(), move |_, cx| {
-                    this.update(cx, |p, cx| {
-                        p.sort = sort;
-                        cx.notify();
+        let items = move |cx: &App| {
+            let now = this.upgrade().map(|p| p.read(cx).sort);
+            let items = (Sort::ALL.into_iter())
+                .map(|sort| {
+                    let this = this.clone();
+                    MenuItem::new(sort.label(), move |_, cx| {
+                        this.update(cx, |p, cx| {
+                            p.sort = sort;
+                            cx.notify();
+                        })
+                        .ok();
                     })
-                    .ok();
+                    .checked(now == Some(sort))
                 })
-                .checked(self.sort == sort)
-            })
-            .collect();
-        self.frame.menu(at, vec![items], cx);
+                .collect();
+            vec![items]
+        };
+        self.frame.live_menu(at, Rc::new(items), cx);
     }
 }
 

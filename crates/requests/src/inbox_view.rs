@@ -74,18 +74,20 @@ pub fn filters(
                     .text_color(theme::muted()),
             )
             .on_click(move |e: &ClickEvent, _, cx| {
-                let items = (whys.iter())
-                    .map(|&(why, name, new)| {
-                        let on = on.clone();
-                        artoo_shell_api::MenuItem::new(counted(name, new), move |_, cx| {
-                            on(InboxEvent::Filter(InboxFilter { why, ..shown }), cx)
+                let (whys, on) = (whys.clone(), on.clone());
+                live_menu(&view, e.position(), cx, move |v| {
+                    let shown = v.filter;
+                    let tab = shown.why.filter(|w| w.is_tab());
+                    (whys.iter())
+                        .map(|&(why, name, new)| {
+                            let on = on.clone();
+                            artoo_shell_api::MenuItem::new(counted(name, new), move |_, cx| {
+                                on(InboxEvent::Filter(InboxFilter { why, ..shown }), cx)
+                            })
+                            .checked(why == tab)
                         })
-                        .checked(why == tab)
-                    })
-                    .collect();
-                if let Some(frame) = view.read(cx).frame.as_ref().and_then(|f| f.upgrade()) {
-                    frame.menu(e.position(), vec![items], cx);
-                }
+                        .collect()
+                });
             })
             .into_any_element()
     } else {
@@ -174,8 +176,9 @@ fn display(view: &Entity<InboxView>, all: bool, done: bool) -> Stateful<Div> {
         .tooltip_show_delay(artoo_ui_kit::hover::LONG)
         .tooltip(move |_, cx| cx.new(|_| hover::TipOwned(tip.clone())).into())
         .on_click(move |e: &ClickEvent, _, cx| {
-            let flip = |all: bool| {
-                let view = view.clone();
+            let flips = view.clone();
+            let flip = move |all: bool| {
+                let view = flips.clone();
                 move |_: &mut gpui::Window, cx: &mut App| {
                     view.update(cx, |v, cx| {
                         if all {
@@ -187,18 +190,30 @@ fn display(view: &Entity<InboxView>, all: bool, done: bool) -> Stateful<Div> {
                     })
                 }
             };
-            let items = vec![
-                artoo_shell_api::MenuItem::new("All projects", flip(true))
-                    .icon("layers")
-                    .checked(all),
-                artoo_shell_api::MenuItem::new("Done", flip(false))
-                    .icon("archive")
-                    .checked(done),
-            ];
-            if let Some(frame) = view.read(cx).frame.as_ref().and_then(|f| f.upgrade()) {
-                frame.menu(e.position(), vec![items], cx);
-            }
+            live_menu(&view, e.position(), cx, move |v| {
+                vec![
+                    artoo_shell_api::MenuItem::new("All projects", flip(true))
+                        .icon("layers")
+                        .checked(v.all),
+                    artoo_shell_api::MenuItem::new("Done", flip(false))
+                        .icon("archive")
+                        .checked(v.done),
+                ]
+            });
         })
+}
+
+/// A menu of the Inbox's choices at `at`, open while they are made (`Frame::live_menu`): `items`, from the view as it is.
+fn live_menu(
+    view: &Entity<InboxView>,
+    at: gpui::Point<gpui::Pixels>,
+    cx: &mut App,
+    items: impl Fn(&InboxView) -> Vec<artoo_shell_api::MenuItem> + 'static,
+) {
+    let of = view.clone();
+    if let Some(frame) = view.read(cx).frame.as_ref().and_then(|f| f.upgrade()) {
+        frame.live_menu(at, Rc::new(move |cx| vec![items(of.read(cx))]), cx);
+    }
 }
 
 /// Filter's menu opened, its field with the keyboard; again, it closes.
@@ -218,7 +233,7 @@ fn open_sources(view: &Entity<InboxView>, cx: &mut App) {
     }
 }
 
-/// Filter's menu closed: a press outside it, a source picked.
+/// Filter's menu closed: a press outside it, or its Kind opened.
 pub fn close_sources(view: &Entity<InboxView>, cx: &mut App) {
     let frame = view.update(cx, |v, cx| {
         v.sources = None;
@@ -232,7 +247,7 @@ pub fn close_sources(view: &Entity<InboxView>, cx: &mut App) {
 
 /// Filter's menu open (#197; Design round 90, A3): its field, then under Source `All sources` with what is new in all,
 /// the sources with something new, the rest dimmed under `Nothing new`, the source chosen lit and ticked at its end;
-/// the row the keys point at lit. A click picks one as ↵ does. Last, `Kind:` the kinds that are not tabs, its own menu.
+/// the row the keys point at lit. A click picks one and leaves it open (the owner, 2026-12-30); ↵ picks and closes. Last, `Kind:` the kinds that are not tabs, its own menu.
 pub fn source_picker(
     view: &Entity<InboxView>,
     pick: &SourcePick,
@@ -253,7 +268,7 @@ pub fn source_picker(
                     (s.name.clone(), s.new, s.mark.clone(), s.icon)
                 }),
         };
-        let (view, on) = (view.clone(), on.clone());
+        let on = on.clone();
         div()
             .id(("inbox-source-row", n))
             .h(px(28.))
@@ -300,7 +315,6 @@ pub fn source_picker(
                     .text_color(theme::text())
             }))
             .on_click(move |_: &ClickEvent, _, cx| {
-                close_sources(&view, cx);
                 on(
                     InboxEvent::Filter(InboxFilter {
                         source: id,
@@ -451,19 +465,23 @@ fn kind_row(
         )
         .on_click(move |e: &ClickEvent, _, cx| {
             close_sources(&view, cx);
-            let item = |name: String, why: Option<Why>| {
-                let on = on.clone();
-                artoo_shell_api::MenuItem::new(name, move |_, cx| {
-                    on(InboxEvent::Filter(InboxFilter { why, ..shown }), cx)
-                })
-                .checked(picked == why)
-            };
-            let items = std::iter::once(item("Any kind".into(), None))
-                .chain((kinds.iter()).map(|&(why, new)| item(counted(why.name(), new), Some(why))))
-                .collect();
-            if let Some(frame) = view.read(cx).frame.as_ref().and_then(|f| f.upgrade()) {
-                frame.menu(e.position(), vec![items], cx);
-            }
+            let (kinds, on) = (kinds.clone(), on.clone());
+            live_menu(&view, e.position(), cx, move |v| {
+                let shown = v.filter;
+                let picked = shown.why.filter(|w| !w.is_tab());
+                let item = |name: String, why: Option<Why>| {
+                    let on = on.clone();
+                    artoo_shell_api::MenuItem::new(name, move |_, cx| {
+                        on(InboxEvent::Filter(InboxFilter { why, ..shown }), cx)
+                    })
+                    .checked(picked == why)
+                };
+                std::iter::once(item("Any kind".into(), None))
+                    .chain(
+                        (kinds.iter()).map(|&(why, new)| item(counted(why.name(), new), Some(why))),
+                    )
+                    .collect()
+            });
         })
 }
 

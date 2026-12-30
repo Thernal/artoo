@@ -302,6 +302,11 @@ impl<A> Entry<A> {
         self
     }
 
+    /// A choice, on or off, or a value of a list: what a menu that `stays` stays open for.
+    fn is_choice(&self) -> bool {
+        self.checked.is_some() || self.picked.is_some() || self.switch.is_some()
+    }
+
     /// Its row's height.
     fn height(&self) -> f32 {
         match (self.project, self.under.is_some()) {
@@ -425,6 +430,8 @@ struct Panel<A> {
     find: Option<Find>,
     /// `WIDTH`, or wider for entries with a detail (#164).
     width: f32,
+    /// Its choices leave it open (`Menu::stays`).
+    stays: bool,
 }
 
 /// What is typed over a menu that is picked from by its names, and the row the keyboard is on.
@@ -525,6 +532,7 @@ impl<A: Clone + 'static> Menu<A> {
                 plain: None,
                 find: None,
                 width,
+                stays: false,
             });
             self.sub.clear();
             self.leaving = None;
@@ -553,6 +561,35 @@ impl<A: Clone + 'static> Menu<A> {
                 *first = Some(head.into());
             }
             panel.ws_head = true;
+        }
+    }
+
+    /// The menu just opened stays while its choices are made — a filter's, a view's options: several are set in one
+    /// opening (the owner, 2026-12-30). A press outside or esc closes it; an entry that is no choice does as ever. Who
+    /// opened it hands it its entries again as they change (`refill`).
+    pub fn stays(&mut self) {
+        if let Some(panel) = self.open.as_mut() {
+            panel.stays = true;
+        }
+    }
+
+    /// Whether the menu open is one that `stays`.
+    pub fn is_staying(&self) -> bool {
+        self.open.as_ref().is_some_and(|panel| panel.stays)
+    }
+
+    /// The entries of a menu that `stays`, as they are now, in its place. Drawn with the frame under way: it asks for
+    /// none.
+    pub fn refill(&mut self, groups: Vec<(Option<&'static str>, Vec<Entry<A>>)>) {
+        let Some(panel) = self.open.as_mut().filter(|panel| panel.stays) else {
+            return;
+        };
+        let (titles, groups): (Vec<_>, Vec<_>) = (groups.into_iter())
+            .filter(|(_, g)| !g.is_empty())
+            .map(|(t, g)| (t.map(SharedString::from), g))
+            .unzip();
+        if !groups.is_empty() {
+            (panel.titles, panel.groups) = (titles, groups);
         }
     }
 
@@ -606,7 +643,7 @@ impl<A: Clone + 'static> Menu<A> {
                     .at
                     .and_then(|(g, i)| panel.groups.get(g)?.get(i)?.act.clone());
                 if let Some(act) = act {
-                    self.press(act, window, cx);
+                    self.press(act, false, window, cx);
                 }
                 return true;
             }
@@ -680,9 +717,11 @@ impl<A: Clone + 'static> Menu<A> {
         }
     }
 
-    /// Entry `act` clicked: the menu lets go, then the tab runs it.
-    fn press(&mut self, act: A, window: &mut Window, cx: &mut Context<Self>) {
-        self.close(cx);
+    /// Entry `act` clicked: the menu lets go, then the tab runs it. A `choice` of a menu that `stays` leaves it open.
+    fn press(&mut self, act: A, choice: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if !(choice && self.is_staying()) {
+            self.close(cx);
+        }
         let run = self.run.clone();
         window.defer(cx, move |window, cx| run(act, window, cx));
     }
@@ -768,6 +807,7 @@ impl<A: Clone + 'static> Menu<A> {
                 }))
                 .children(entries.iter().enumerate().map(|(i, entry)| {
                     let act = entry.act.clone();
+                    let choice = entry.is_choice();
                     let off = act.is_none();
                     // One that cannot be done takes no hover: `row` gives it none as "selected",
                     // and its fill is taken away.
@@ -939,7 +979,7 @@ impl<A: Clone + 'static> Menu<A> {
                         })
                         .when_some(act.filter(|_| live && entry.subs.is_none()), |s, act| {
                             s.on_click(cx.listener(move |this, _, window, cx| {
-                                this.press(act.clone(), window, cx)
+                                this.press(act.clone(), choice, window, cx)
                             }))
                         })
                         .when_some(
@@ -1102,6 +1142,7 @@ impl<A: Clone + 'static> Menu<A> {
                 find: None,
                 plain: None,
                 width,
+                stays: false,
             };
             panels.push(next);
             let (panel, y) = Self::panel(
@@ -1173,7 +1214,15 @@ impl<A: Clone + 'static> Render for Menu<A> {
 
 #[cfg(test)]
 mod tests {
-    use super::meant;
+    use super::{Entry, meant};
+
+    #[test]
+    fn a_choice_is_what_is_ticked_or_switched_not_an_act() {
+        assert!(Entry::new("Wrap long lines", ()).checked(false).is_choice());
+        assert!(Entry::new("Updated", ()).picked(true).is_choice());
+        assert!(Entry::new("A source", ()).switch(false).is_choice());
+        assert!(!Entry::new("Swap the sides", ()).is_choice());
+    }
 
     #[test]
     fn what_is_typed_means_the_name_it_begins_before_a_word_of_one_before_a_part() {
