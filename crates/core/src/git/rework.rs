@@ -590,7 +590,10 @@ mod tests {
         let url = bare.path().to_str().unwrap().to_owned();
         run(dir.path(), &["remote", "add", "origin", &url]);
         run(dir.path(), &["push", "-q", "-u", "origin", "main"]);
-        run(other.path(), &["clone", "-q", &url, "."]);
+        run(
+            other.path(),
+            &["clone", "-q", "-c", "core.autocrlf=false", &url, "."],
+        );
         settle(other.path());
         (dir, bare, other)
     }

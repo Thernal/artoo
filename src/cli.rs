@@ -13,6 +13,7 @@ artoo main..feature compare two refs, as git diff does; main...feature since the
 artoo feature       compare a branch, tag or commit with what is checked out, since they parted";
 
 /// What the script says of itself: only a file with it is written over.
+#[cfg(unix)]
 const MARK: &str = "# The `artoo` command: Artoo wrote this file.";
 
 /// `artoo open <args>`: what it asked for shown, else why not on stderr. The process's exit code.
