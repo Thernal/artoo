@@ -30,7 +30,7 @@ No IDE to open, no worktrees to create.
 | 🔍 | **Review any diff** | a commit, a branch, the working tree or any two revisions — every file in one scroll, each marked reviewed as you go |
 | 🔀 | **Merge and pull requests** | GitLab's and GitHub's, grouped by what each needs from you; discuss on the lines, approve, submit a review, merge, create one |
 | 🕘 | **Versions of a branch** | after an amend, a rebase or a force push: what changed between two versions, without the rebase's noise |
-| 🤖 | **Comments for your agent** | write them on lines, files or folders; Claude Code or Codex changes the code and answers each one |
+| 🤖 | **Comments for your agent** | write them on lines, files or folders; Claude Code, Codex or Antigravity changes the code and answers each one |
 | 📥 | **Inbox** | mentions, review requests, replies and your agents' answers in one list, answered in place |
 | 🗂️ | **Code** | the project's tree at the working tree, a branch or a commit; files open as tabs, Markdown rendered, Mermaid drawn |
 | 🎨 | **Made yours** | five themes and your own, any installed face for the interface and the code, every key rebindable (Artoo, Android Studio or VS Code keys), zoom |
@@ -43,7 +43,7 @@ tree; it never checks out ([what it writes](#in-detail)).
 | | |
 |---|---|
 | **Code hosts** | GitLab (gitlab.com and self-managed) · GitHub (github.com and Enterprise) |
-| **Coding agents** | Claude Code · Codex (limited) |
+| **Coding agents** | Claude Code · Antigravity CLI · Codex (limited) |
 | **Systems** | macOS 12+ (Apple silicon and Intel) · Windows x64 · Linux x86_64 (X11 and Wayland) |
 
 ## Install
@@ -198,6 +198,7 @@ their notes, and a file another chat is changing says so over its diff.
 | Agent | Setup |
 |---|---|
 | **Claude Code** | Settings → Agents → Connect adds Artoo's MCP server to every Claude Code profile, with a `artoo` skill telling the agent when to open its changes for you. A hook in the profile keeps each chat listening in the background, with no messages in it, and wakes it when comments arrive; after four hours without a message the chat sleeps, and your next message there wakes it, with what you sent meanwhile. Disconnect takes it all out again. |
+| **Antigravity** (its CLI, `agy`) | Settings → Agents → Connect adds Artoo's MCP server, its skill and a hook. At your next message a chat starts Artoo's watcher in the background and is woken when comments arrive; Antigravity asks you before it runs that command and Artoo's tools, unless its rules allow them. Disconnect takes it all out again. Not seen: the Antigravity desktop app. |
 | **Codex** (limited) | `codex mcp add artoo -- <Artoo> mcp`. A Codex running in a terminal in the project then listens by itself. Not seen yet: Codex in VS Code or the Codex app. |
 
 </details>

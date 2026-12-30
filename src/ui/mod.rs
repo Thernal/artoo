@@ -1443,6 +1443,14 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
             });
             wait(1000).await;
         }
+        // A tour that cannot be done here says what it is for (`toast-tour`): a title alone, longer than its width.
+        if std::env::var("ARTOO_SNAPSHOT_VIEW").is_ok_and(|v| v.contains("toast-tour")) {
+            cx.update_window(window.into(), |_, window, cx| {
+                ws.update(cx, |this, cx| this.try_tour(tours::Kind::Review, window, cx))
+            })
+            .ok();
+            wait(1000).await;
+        }
         // Words longer than its width (`toast-long`): all of them, on as many lines as they take.
         if std::env::var("ARTOO_SNAPSHOT_VIEW").is_ok_and(|v| v.contains("toast-long")) {
             ws.update(cx, |this, cx| {
@@ -4466,7 +4474,7 @@ mod tests {
     }
 
     /// The kinds the hosts and the agents offer (#171 phase 5), with every feature installed: each host's links read
-    /// by its own kind; Claude Code, then Codex.
+    /// by its own kind; Claude Code, Codex, then Antigravity.
     #[test]
     fn the_hosts_and_the_agents_offer_their_kinds() {
         let (github, gitlab, agents) = installed(|cx| {
@@ -4482,7 +4490,7 @@ mod tests {
         });
         assert!(github.is_some_and(|l| l.github));
         assert!(gitlab.is_some_and(|l| !l.github && l.base == "https://git.example.com/g/p"));
-        assert_eq!(agents, ["Claude Code", "Codex"]);
+        assert_eq!(agents, ["Claude Code", "Codex", "Antigravity"]);
     }
 
     /// The spaces their owners offer (#171 phase 6), in the menu's order and first in ⌘K as they always were, each

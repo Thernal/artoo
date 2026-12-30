@@ -261,6 +261,11 @@ impl Notices {
                 self.failed = true;
                 self.current.why = "Can't reach gitlab.example.com — is the VPN on?".to_owned();
             }
+            // The host refused the token: the list as it was, under the band that signs in again.
+            "expired" => {
+                self.failed = true;
+                self.current.why = "GitLab refused the token".to_owned();
+            }
             "failed" => {
                 self.list.clear();
                 self.failed = true;

@@ -9,6 +9,7 @@
 //! an agent runs.
 
 mod agents;
+mod antigravity;
 mod chats;
 mod cites;
 mod claude;
@@ -124,7 +125,7 @@ pub fn opener(uid: &str) -> Option<String> {
 }
 
 /// Wires the agents in: the contract other features read them through (`artoo_agents_api`) — the kinds of agent,
-/// Claude Code and Codex, the reports chats drafted, the folder the windows read, how a tab's agents are made and
+/// Claude Code, Codex and Antigravity, the reports chats drafted, the folder the windows read, how a tab's agents are made and
 /// drawn — and their parts in every tab: the notes'
 /// summary over the diff, the Agents window, the card asking which chat, Settings → Agents, Set up's Agents.
 pub fn install(cx: &mut gpui::App) {
@@ -196,6 +197,8 @@ pub fn install(cx: &mut gpui::App) {
             .words("mcp agent chat connect"),
         artoo_shell_api::settings::Named::new(artoo_agents_api::view::SETTINGS, "Codex")
             .words("mcp agent chat connect"),
+        artoo_shell_api::settings::Named::new(artoo_agents_api::view::SETTINGS, "Antigravity")
+            .words("mcp agent chat connect gemini google agy"),
     ] {
         artoo_shell_api::add_setting(cx, named);
     }
@@ -231,9 +234,13 @@ pub fn show(
 }
 
 /// A chat's watcher (`agent-watch`, `--hook` from Claude Code's hook): its chat's comments handed over, then it exits
-/// so the agent wakes.
+/// so the agent wakes. With `--antigravity` it is that agent's hook, which says whether the chat should start one.
 pub fn watch() {
-    watch::run(std::env::args().skip(2).any(|a| a == "--hook"))
+    let told = |word: &str| std::env::args().skip(2).any(|a| a == word);
+    if told(antigravity::HOOK_ARG) {
+        return antigravity::hooked();
+    }
+    watch::run(told("--hook"))
 }
 
 /// The parts of a tab that offers its agents' notes, its chats and its comments to them; none in one that does not.

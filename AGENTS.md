@@ -331,8 +331,10 @@ formed from the app; when the owner asks for a change the design does not draw, 
   or git's token is only no longer used, a variable's or `~/.config/gitlab-token`'s said where to remove (#262); a test's fixture reaches another crate's tests through
   `test_fixture` (its `sandbox`). `crates/agents` (`artoo-agents`): the MCP
   server, `agent-watch`, comments sent to a chat and their answers, notes, the kinds of agent it offers (#171 phase 5:
-  `agents::providers()`, Claude Code's `claude.rs` — its profiles, Connect, its transcripts — and Codex's `codex.rs`,
-  the app its sessions' watcher), the Agents window (`window.rs`, a
+  `agents::providers()`, Claude Code's `claude.rs` — its profiles, Connect, its transcripts —, Codex's `codex.rs`,
+  the app its sessions' watcher, and Antigravity's `antigravity.rs`: `agy mcp add`, the skill, and a `PreInvocation` hook in `~/.gemini/config/hooks.json`
+  (`agent-watch --antigravity`) that at a turn's first model call has the agent run `agent-watch` as a daemon command, whose end wakes an idle chat; its MCP
+  server is told no session, so it goes by the process the watcher registered), the Agents window (`window.rs`, a
   tool window part: the tab its `AgentsHost`; the open chat's row its head, `Tool::head` built from `&App` with clicks through a weak handle since the shell draws the head before the view; its chats' Find a chat, ⌘⇧J `ShowChats`, takes the keys through the tool's `typing`, a row who · branch · what needs you, round 75 D1), the card asking which chat (`pick.rs`, a card over the window: every
   provider's recent chats, a new chat of the first that starts one), an agent's form under its question (`form.rs`, its clicks the tab's), Settings → Agents (`connect.rs`: each
   provider in its order — Connect for one Artoo connects itself, its state shared with Set up's Agents, else its
@@ -613,8 +615,8 @@ formed from the app; when the owner asks for a change the design does not draw, 
   2026-12-20), its keys in their tooltips: its button, `⌥↵` on the newest (`OpenToast`, a field with a caret keeps the
   key), `⌘Z` on the newest Undo instead (`UndoToast`, #191), `⋯` on a notice: `Turn off banners for <kind>`, answered `… are off` with Undo, and Notification settings… —;
   ✕ in the corner; its words are never cut, on as many lines as they take (the owner, 2026-12-30); its time runs unseen, held while the pointer is on it. What it is about is bold (`Words::lead`,
-  `Words::naming`). At the window's bottom right, clear of the right stripe; several are a deck, their count at its
-  corner; the tab's menu draws over it.
+  `Words::naming`). At the window's top right (the owner, 2026-12-31), under the page bar and clear of the right
+  stripe; several are a deck, the newest in front and the older under and behind it, their count at its corner; the tab's menu draws over it.
 - **The first window comes back as it was left** (the owner, 2026-12-30; `src/ui/window_state.rs`): size, place, display,
   full screen, in `window.txt`, written once a change rests; another window opens at the usual size in the middle.
 - **Links** (#162; what a page is on the host, or why none, its owner's — `Pages::link`, `Pages::called`: a request's

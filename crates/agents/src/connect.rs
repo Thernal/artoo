@@ -92,9 +92,11 @@ pub fn settings(connect: Entity<Connect>, cx: &mut App) -> Rows {
     let all = view(None, cx);
     // Each agent alone, as Settings' search shows it (#203).
     let (claude, codex) = (view(Some("Claude Code"), cx), view(Some("Codex"), cx));
+    let antigravity = view(Some(crate::antigravity::AGENT), cx);
     Rows::new(artoo_agents_api::view::SETTINGS, 10, all)
         .hit("Claude Code", claude)
         .hit("Codex", codex)
+        .hit(crate::antigravity::AGENT, antigravity)
 }
 
 /// Settings → Agents: each agent's Connect, or its command by hand.
@@ -324,10 +326,16 @@ impl Render for AgentsSettings {
                     .collect::<Vec<_>>()
                     .join(" · ")
             };
-            // Codex has no profiles here: its own config says whether it has Artoo's server.
+            // The others have no profiles here: their own files say whether they have Artoo's parts.
+            let link = match name {
+                crate::antigravity::AGENT => crate::antigravity::link(),
+                _ if word == "claude" => Link::Not,
+                _ if crate::codex::connected() => Link::Whole,
+                _ => Link::Not,
+            };
             let all_in = match word.as_str() {
                 "claude" => !profiles.is_empty() && profiles.iter().all(|p| p.link == Link::Whole),
-                _ => crate::codex::connected(),
+                _ => link == Link::Whole,
             };
             let to_connect = provider.clone();
             let none = word == "claude" && profiles.is_empty();
@@ -364,7 +372,7 @@ impl Render for AgentsSettings {
                     // profile added since or Artoo moved.
                     if profiles.is_empty() {
                         end.push(state(
-                            "agents-state-codex",
+                            format!("agents-state-{word}"),
                             "circle-check",
                             "Connected".into(),
                         ));
@@ -392,14 +400,20 @@ impl Render for AgentsSettings {
                         .into_any_element(),
                     );
                 }
-                // All of it taken back, the hook in each profile's settings with it.
-                if profiles.iter().any(|p| p.link != Link::Not) {
+                // All of it taken back, the hook in each profile's settings with it; Codex is by hand.
+                let whole = name == crate::antigravity::AGENT && link != Link::Not;
+                if whole || profiles.iter().any(|p| p.link != Link::Not) {
                     let (connect, provider) = (self.connect.clone(), to_connect.clone());
                     end.push(
                         icon_button(
                             format!("agents-disconnect-{word}"),
                             "log-out",
-                            "Disconnect: Artoo's server, skill and hook out of every profile",
+                            match whole {
+                                true => "Disconnect: Artoo's server, skill and hook out of Antigravity",
+                                false => {
+                                    "Disconnect: Artoo's server, skill and hook out of every profile"
+                                }
+                            },
                         )
                         .on_click(move |_: &ClickEvent, _, cx| {
                             connect.update(cx, |c, cx| c.disconnect(provider.clone(), cx))

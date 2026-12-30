@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 const PROTOCOL: &str = "2025-06-18";
 
 /// What the agent is told when the server connects.
-fn instructions(exe: &str, by_hook: bool) -> String {
+fn instructions(exe: &str, by_hook: bool, antigravity: bool) -> String {
     // Who starts the chat's watcher, and what the agent does once it brought something: Claude Code's hook, where
     // Connect added it (`crate::hook`); else the agent, never with the Monitor tool, whose half an hour ends in a
     // message in the chat and a new start, all day long.
@@ -30,6 +30,16 @@ fn instructions(exe: &str, by_hook: bool) -> String {
 background and wakes you when they arrive: never start `agent-watch` yourself, with any tool. Only when the reviewer \
 asks you to listen again, after telling this chat to stop, run `\"{exe}\" agent-watch` once with Bash and \
 run_in_background. When it wakes you"
+            ),
+            "",
+        )
+    } else if antigravity {
+        // Its hook asks for the watcher where none runs (`crate::antigravity`).
+        (
+            format!(
+                "So that they reach this chat, a watcher runs in the background: Artoo's hook tells you when to start it \
+(`\"{exe}\" agent-watch`, {}). When it prints",
+                crate::antigravity::RUN
             ),
             "",
         )
@@ -653,7 +663,11 @@ fn handle(hosts: &dyn Hosts, bus: &Bus, exe: &str, message: &Value) -> Option<Va
             "protocolVersion": message["params"]["protocolVersion"].as_str().unwrap_or(PROTOCOL),
             "capabilities": {"tools": {"listChanged": true}},
             "serverInfo": {"name": "artoo", "version": env!("CARGO_PKG_VERSION")},
-            "instructions": instructions(exe, agents::watched_by_hook()),
+            "instructions": instructions(
+                exe,
+                agents::watched_by_hook(),
+                crate::antigravity::running().is_some(),
+            ),
         }),
         "ping" => json!({}),
         "tools/list" => json!({"tools": all_tools(bus)}),
@@ -738,12 +752,12 @@ mod tests {
 
     #[test]
     fn the_agent_starts_the_watcher_only_where_no_hook_does_and_never_with_monitor() {
-        let by_hand = super::instructions("/x/Artoo", false);
+        let by_hand = super::instructions("/x/Artoo", false, false);
         assert!(by_hand.contains(
             "run `\"/x/Artoo\" agent-watch` with Bash and run_in_background, never with the Monitor tool"
         ));
         assert!(by_hand.contains("then start the watcher again the same way. Read each"));
-        let hook = super::instructions("/x/Artoo", true);
+        let hook = super::instructions("/x/Artoo", true, false);
         assert!(hook.contains("never start `agent-watch` yourself, with any tool"));
         assert!(!hook.contains("start the watcher") && !hook.contains("Monitor"));
         assert!(hook.contains(

@@ -26,6 +26,21 @@ impl Taps {
         let first = self.tapped.is_some_and(|at| now - at < TWICE);
         usize::from(first) + usize::from(self.down.is_some())
     }
+
+    /// The modifiers changed at `now`: ⌥ is down with no other (`alone`), or none is (`none`). Whether that ended the
+    /// second of two taps.
+    fn change(&mut self, alone: bool, none: bool, now: Instant) -> bool {
+        match (alone, self.down.take()) {
+            (true, _) => self.down = Some(now),
+            // Let go soon enough: a tap; the second one soon after the first is what is waited for.
+            (false, Some(down)) if none && now - down < TAP => match self.tapped.take() {
+                Some(first) if now - first < TWICE => return true,
+                _ => self.tapped = Some(now),
+            },
+            _ => self.tapped = None,
+        }
+        false
+    }
 }
 
 /// GPUI tells a modifier pressed and let go alone as a keystroke of its own (`alt`), before the change of modifiers
@@ -53,22 +68,15 @@ impl Workspace {
         // A name under the pointer in Code's file is underlined while ⌘ is held (#207).
         self.rv().cmd_held(m.platform, cx);
         let alt_alone = m.alt && !(m.platform || m.control || m.shift || m.function);
-        let now = Instant::now();
-        match (alt_alone, self.taps.down.take()) {
-            (true, _) => self.taps.down = Some(now),
-            // Let go soon enough: a tap; the second one soon after the first shows the keys, or hides them.
-            (false, Some(down)) if m.number_of_modifiers() == 0 && now - down < TAP => {
-                match self.taps.tapped.take() {
-                    Some(first) if now - first < TWICE => {
-                        let shown = keys::held().is_some();
-                        if keys::set_held((!shown).then_some(Held::Cmd)) {
-                            window.refresh();
-                        }
-                    }
-                    _ => self.taps.tapped = Some(now),
-                }
+        if self
+            .taps
+            .change(alt_alone, m.number_of_modifiers() == 0, Instant::now())
+        {
+            // Shows the keys, or hides them.
+            let shown = keys::held().is_some();
+            if keys::set_held((!shown).then_some(Held::Cmd)) {
+                window.refresh();
             }
-            _ => self.taps.tapped = None,
         }
     }
 
@@ -84,7 +92,33 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::{TWICE, Taps, is_modifier};
-    use std::time::Instant;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn a_hand_tapping_twice_has_one_key_down_until_the_second_press() {
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        let mut taps = Taps::default();
+        // Pressed, let go, pressed again, let go: what is down after each, and whether the keys come.
+        for (ms, alone, down, shows) in [
+            (0, true, 1, false),
+            (90, false, 1, false),
+            (260, true, 2, false),
+            (340, false, 0, true),
+        ] {
+            assert_eq!(taps.change(alone, !alone, at(ms)), shows, "{ms}");
+            assert_eq!(taps.made(at(ms)), down, "{ms}");
+        }
+        // One tap alone: its key is up again once a second would come too late.
+        taps.change(true, false, at(2000));
+        taps.change(false, true, at(2090));
+        assert_eq!(taps.made(at(2100)), 1);
+        assert_eq!(taps.made(at(2600)), 0);
+        // Held long: no tap.
+        taps.change(true, false, at(4000));
+        assert!(!taps.change(false, true, at(4500)));
+        assert_eq!(taps.made(at(4510)), 0);
+    }
 
     #[test]
     fn the_taps_are_counted_one_by_one_and_a_late_second_starts_again() {

@@ -87,7 +87,10 @@ pub fn event(project: PathBuf, what: What) -> Event {
 
 /// The agent running this, by name, for what it leaves: "Claude Code", else "An agent".
 pub fn agent_name() -> String {
-    whoami().map_or_else(|| "An agent".to_owned(), |(p, _)| p.name().to_owned())
+    let name = whoami().map(|(p, _)| p.name());
+    // Antigravity tells its MCP server nothing, and its chat may not have listened yet.
+    let name = name.or_else(|| crate::antigravity::running().map(|_| crate::antigravity::AGENT));
+    name.unwrap_or("An agent").to_owned()
 }
 
 /// The folder all of this lives in.
@@ -482,6 +485,13 @@ impl Bus {
     }
 
     /// Every chat's record, whatever its project.
+    /// The chat of `agent`'s process `pid` heard from last.
+    pub fn latest_of(&self, pid: u32, agent: &str) -> Option<Chat> {
+        (self.records().into_iter())
+            .filter(|c| pid != 0 && c.pid == pid && c.agent == agent)
+            .max_by_key(|c| c.beat)
+    }
+
     fn records(&self) -> Vec<Chat> {
         let Ok(dir) = std::fs::read_dir(self.dir.join("chats")) else {
             return Vec::new();
@@ -654,12 +664,13 @@ pub fn waiting_messages<'a>(messages: &'a [Message], session: &str) -> Vec<&'a M
         .collect()
 }
 
-/// The agents' own kinds, in their order: Claude Code, then Codex. `install` offers them; a mode without a window
+/// The agents' own kinds, in their order: Claude Code, Codex, then Antigravity. `install` offers them; a mode without a window
 /// (the MCP server, a chat's watcher) asks them here.
 pub fn providers() -> Vec<(u16, Arc<dyn Provider>)> {
     vec![
         (10, Arc::new(crate::claude::ClaudeCode)),
         (20, Arc::new(crate::codex::Codex)),
+        (30, Arc::new(crate::antigravity::Antigravity)),
     ]
 }
 

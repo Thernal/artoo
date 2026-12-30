@@ -1,5 +1,5 @@
-//! Toasts stacked at the window's bottom right as The Design has them (`.toasts`: 56 from the right, 20 from the
-//! bottom), newest at the bottom (#198): who raised it and what happened
+//! Toasts stacked at the window's top right (the owner, 2026-12-31), 56 from the right and under the page bar, whose
+//! actions they leave free; the newest on top, the older under and behind it (#198): who raised it and what happened
 //! (`Jira · Assigned to you`), the item it is about under it, then its actions — one on the words' row, two under the
 //! words with the main one first and filled (Design round 68, C1 and C2), `⌥↵` on the newest one with a button, and
 //! `⋯` for what its kind offers —; ✕ in the corner. Its time runs unseen, as Linear's, held while the pointer is on
@@ -24,6 +24,8 @@ const MOST: usize = 4;
 /// Every toast's width, and its mark's slot.
 const WIDTH: f32 = 360.;
 const MARK: f32 = 20.;
+/// The stack's top: under the title bar and the page bar, 8 from it.
+const TOP: f32 = 92.;
 /// A line of a toast, its words' and its body's.
 const LINE: f32 = 20.;
 /// The longest action that stands on the words' row, in letters (`Undo`, `Settings`).
@@ -350,7 +352,7 @@ impl<A: Clone + PartialEq + 'static> Toasts<A> {
         self.list.is_empty()
     }
 
-    /// Shows `words` (`info`: news, else an error); the same news already showing starts over at the bottom instead.
+    /// Shows `words` (`info`: news, else an error); the same news already showing starts over on top instead.
     pub fn show(&mut self, words: impl Into<Words>, info: bool, cx: &mut Context<Self>) {
         self.push(words.into(), None, info, cx);
     }
@@ -1067,36 +1069,42 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
         });
         let mut toasts: Vec<(bool, AnyElement)> = toasts.collect();
         let showing = toasts.iter().filter(|(leaving, _)| !leaving).count();
-        // The newest first: the deck has it in front, the column at its foot.
+        // The newest first: the deck has it in front, the column on top.
         toasts.reverse();
         let stack = div()
             .id("toasts")
             .absolute()
-            .bottom(px(20.))
+            .top(px(TOP))
             .right(px(56.))
             .on_hover(cx.listener(|this, held: &bool, _, cx| this.hold(*held, cx)));
         let stack = if self.spread || showing < 2 {
-            // Spread under the pointer (or one alone): each in a column rising from the bottom, the newest lowest.
+            // Spread under the pointer (or one alone): each in a column, the newest on top.
             stack
                 .flex()
-                .flex_col_reverse()
+                .flex_col()
                 .gap(px(8.))
                 .children(toasts.into_iter().map(|(_, toast)| toast))
         } else {
-            // A deck (The Design's `.deck`): the newest in front, two more behind it, blank, a step up and narrower each.
+            // A deck (The Design's `.deck`): the newest in front, two more behind it, blank, a step down and narrower
+            // each.
             let (leaving, mut showing_now): (Vec<_>, Vec<_>) =
                 toasts.into_iter().partition(|(leaving, _)| *leaving);
             let front = showing_now.remove(0).1;
             let backs = (1..=showing_now.len().min(2)).rev().map(|k| {
                 let k = k as f32;
-                crate::components::floating_card()
-                    .absolute()
-                    .top(px(-11. * k))
-                    .bottom(px(13. * k))
+                let card = crate::components::floating_card();
+                // Faded over a fill of its own: the page under the deck never shows through it.
+                card.absolute()
+                    .top(px(13. * k))
+                    .bottom(px(-11. * k))
                     .left(px(WIDTH * 0.025 * k))
                     .right(px(WIDTH * 0.025 * k))
-                    .bg(theme::hover_card())
-                    .opacity(if k < 2. { 0.85 } else { 0.55 })
+                    .bg(
+                        theme::editor().blend(theme::hover_card().opacity(match k < 2. {
+                            true => 0.85,
+                            false => 0.55,
+                        })),
+                    )
             });
             // Absolute already: what is absolute in it stands from it.
             stack
@@ -1112,9 +1120,9 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
                 .child(
                     div()
                         .absolute()
-                        // At the deck's top corner, over its blank ones (The Design's `.deck-n`).
+                        // At the deck's lower corner, over its blank ones (The Design's `.deck-n`).
                         .right(px(-8.))
-                        .top(px(-32.))
+                        .bottom(px(-32.))
                         .min_w(px(22.))
                         .h(px(22.))
                         .px(px(4.))

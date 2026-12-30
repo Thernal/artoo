@@ -146,11 +146,15 @@ impl Watch {
 }
 
 /// What the agent reads when the reviewer's words arrive.
-fn arrived(messages: usize, comments: usize, by_hook: bool) -> String {
+fn arrived(messages: usize, comments: usize, by_hook: bool, agent: &str) -> String {
     let then = if by_hook {
-        ". Artoo listens again by itself: do not start `agent-watch`."
+        ". Artoo listens again by itself: do not start `agent-watch`.".to_owned()
+    } else if agent == crate::antigravity::AGENT {
+        // Its hook, at the turn this begins, says to start it again.
+        ".".to_owned()
     } else {
         ", then start `agent-watch` again with Bash and run_in_background, never with the Monitor tool."
+            .to_owned()
     };
     format!(
         "Artoo: the reviewer sent {messages} message(s) and {comments} review comment(s) to this chat. Call the artoo list_comments tool, read the messages, change the code for each comment, answer each with address_comment{then}"
@@ -195,7 +199,9 @@ pub fn run(by_hook: bool) {
         agents::whoami().map(|(agent, me)| (agent, me, Input::default()))
     };
     let Some((agent, me, input)) = found else {
-        fail("run it from an agent's chat (Claude Code); its session id is not in the environment")
+        fail(
+            "run it from an agent's chat (Claude Code, Antigravity); its session id is not in the environment",
+        )
     };
     let cwd = Some(input.cwd)
         .filter(|cwd| cwd.is_dir())
@@ -249,13 +255,21 @@ pub fn run(by_hook: bool) {
     match end {
         End::Brought(messages, comments) if by_hook => {
             // Exit code 2 wakes the chat with what is on stderr (`asyncRewake`).
-            eprintln!("{}", arrived(messages, comments, true));
+            eprintln!("{}", arrived(messages, comments, true, agent.name()));
             std::process::exit(2);
         }
-        End::Brought(messages, comments) => println!("{}", arrived(messages, comments, false)),
+        End::Brought(messages, comments) => {
+            println!("{}", arrived(messages, comments, false, agent.name()))
+        }
         End::Replaced if !by_hook => {
             println!(
                 "Artoo already listens to this chat by itself: do not start `agent-watch` again."
+            )
+        }
+        // Its end wakes the agent all the same: said, so it does not start another.
+        End::Stopped if !by_hook => {
+            println!(
+                "Artoo: the reviewer stopped listening to this chat. Nothing to do; do not start `agent-watch` again."
             )
         }
         End::Unwritable => fail("cannot write to Artoo's data folder"),
@@ -419,10 +433,12 @@ mod tests {
 
     #[test]
     fn the_line_says_who_listens_next() {
-        let hook = arrived(1, 2, true);
+        let hook = arrived(1, 2, true, "Claude Code");
         assert!(hook.contains("1 message(s) and 2 review comment(s)"));
         assert!(hook.contains("do not start `agent-watch`"));
-        let by_hand = arrived(0, 1, false);
+        let by_hand = arrived(0, 1, false, "Claude Code");
         assert!(by_hand.contains("run_in_background, never with the Monitor tool"));
+        let theirs = arrived(0, 1, false, crate::antigravity::AGENT);
+        assert!(theirs.ends_with("answer each with address_comment."));
     }
 }

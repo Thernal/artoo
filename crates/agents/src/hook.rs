@@ -170,12 +170,47 @@ fn take_out(settings: &mut Json, new: &mut Option<Json>) {
     }
 }
 
+/// Whether Antigravity's hooks `file` has Artoo's (`crate::antigravity`): a key of its own there.
+pub(crate) fn has_named(file: &Path) -> bool {
+    std::fs::read_to_string(file)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .is_some_and(|hooks| hooks["artoo"].is_object())
+}
+
+/// Artoo's key in Antigravity's hooks `file` made `hook`, where it stands, or taken out.
+pub(crate) fn set_named(file: &Path, hook: Option<Value>) -> Result<(), String> {
+    if hook.is_none() && !file.exists() {
+        return Ok(());
+    }
+    let hook = hook
+        .map(|h| serde_json::from_value::<Json>(h).map_err(|e| e.to_string()))
+        .transpose()?;
+    change_file(file, |hooks| {
+        let Json::Map(all) = hooks else {
+            return Err("its hooks are not as Antigravity writes them".to_owned());
+        };
+        match hook {
+            None => all.retain(|(k, _)| k != "artoo"),
+            Some(hook) => match all.iter_mut().find(|(k, _)| k == "artoo") {
+                Some((_, old)) => *old = hook,
+                None => all.push(("artoo".to_owned(), hook)),
+            },
+        }
+        Ok(())
+    })
+}
+
 /// `profile`'s settings changed by `f`, written only when that changed them.
 fn change(profile: &Path, f: impl FnOnce(&mut Json) -> Result<(), String>) -> Result<(), String> {
-    let file = file(profile);
+    change_file(&file(profile), f)
+}
+
+/// The JSON of `file` changed by `f`.
+fn change_file(file: &Path, f: impl FnOnce(&mut Json) -> Result<(), String>) -> Result<(), String> {
     let said = |why: String| format!("{}: {why}", file.display());
     // A link (settings kept elsewhere) stays one: what it points to is written.
-    let target = file.canonicalize().unwrap_or_else(|_| file.clone());
+    let target = file.canonicalize().unwrap_or_else(|_| file.to_owned());
     let text = match std::fs::read_to_string(&target) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),

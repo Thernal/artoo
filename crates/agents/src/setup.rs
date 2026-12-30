@@ -1,11 +1,11 @@
 //! Set up's Agents (#143 B): Settings → Agents at its shortest — Claude Code with its profiles and whether each has
-//! Artoo, Connect for them all; Codex, the command that adds it by hand. Offered again once to agents connected under
+//! Artoo, Connect for them all; Codex and Antigravity, each its own. Offered again once to agents connected under
 //! GitLance, the name Artoo had, and once to profiles connected before the hook that keeps their chats listening.
 
 use crate::claude::{Link, Parts};
 use crate::connect::Connect;
 use crate::connect::state;
-use crate::{agents, claude, codex};
+use crate::{agents, antigravity, claude, codex};
 use artoo_agents_api::provider::Provider;
 use artoo_core::storage;
 use artoo_shell_api::setup::Part;
@@ -26,6 +26,9 @@ struct Seen {
     codex: bool,
     /// Codex has a home here: it was run on this machine.
     codex_here: bool,
+    /// Antigravity has all of Artoo's parts; it is on this machine.
+    antigravity: bool,
+    antigravity_here: bool,
 }
 
 impl Seen {
@@ -39,6 +42,8 @@ impl Seen {
             .collect();
         self.codex = codex::connected();
         self.codex_here = codex::installed();
+        self.antigravity = antigravity::link() == Link::Whole;
+        self.antigravity_here = antigravity::installed();
     }
 }
 
@@ -61,7 +66,7 @@ pub(crate) fn part(connect: Entity<Connect>, frame: Rc<dyn Frame>, cx: &mut App)
         order: 0,
         done: Rc::new(move |cx| {
             let s = done.read(cx);
-            s.codex || s.profiles.iter().any(|(_, on)| *on)
+            s.codex || s.antigravity || s.profiles.iter().any(|(_, on)| *on)
         }),
         body: Rc::new(move |_, cx| body(&seen, &connect, &frame, cx)),
         shown: Some(Rc::new(move |cx| {
@@ -83,7 +88,7 @@ pub(crate) fn part(connect: Entity<Connect>, frame: Rc<dyn Frame>, cx: &mut App)
     }
 }
 
-/// Claude Code with its profiles, Codex — Settings → Agents' rows; each with Connect, which Artoo runs, and the
+/// Claude Code with its profiles, Codex, Antigravity — Settings → Agents' rows; each with Connect, which Artoo runs, and the
 /// command it runs on a line of its own with a copy button (Design round 73 B4).
 fn body(
     seen: &Entity<Seen>,
@@ -94,6 +99,7 @@ fn body(
     let server = agents::server_command();
     let claude_cmd = claude::ClaudeCode.add_command(&server);
     let codex_cmd = codex::Codex.add_command(&server);
+    let antigravity_cmd = antigravity::Antigravity.add_command(&server);
     let (busy, busy_for, said) = {
         let c = connect.read(cx);
         (c.busy, c.busy_for, c.said.clone().map(|(_, text)| text))
@@ -156,6 +162,20 @@ fn body(
     } else {
         connect_button("setup-connect-codex", "Codex", "Connect", s.codex_here)
     };
+    let antigravity_end: AnyElement = if s.antigravity {
+        state(
+            "setup-antigravity-state",
+            "circle-check",
+            "Connected: a chat listens from its next message".into(),
+        )
+    } else {
+        connect_button(
+            "setup-connect-antigravity",
+            antigravity::AGENT,
+            "Connect",
+            s.antigravity_here,
+        )
+    };
     // Claude Code's profiles under its name: a glyph and the folder, cut in its middle, its sentence the tooltip.
     let profiles = div()
         .flex()
@@ -196,15 +216,18 @@ fn body(
             d.child("No profile found in ~/.claude")
         });
     // Connected, it says so where it was found (The Design's 225).
-    let codex_found = codex::Codex.found().unwrap_or_default();
-    let codex_found = match s.codex {
-        true => codex_found.replacen("Found in", "Connected in", 1),
-        false => codex_found,
+    let under = |found: Option<String>, connected: bool| {
+        let found = found.unwrap_or_default();
+        div()
+            .text_size(px(12.))
+            .text_color(theme::muted())
+            .child(match connected {
+                true => found.replacen("Found in", "Connected in", 1),
+                false => found,
+            })
     };
-    let codex_under = div()
-        .text_size(px(12.))
-        .text_color(theme::muted())
-        .child(codex_found);
+    let codex_under = under(codex::Codex.found(), s.codex);
+    let antigravity_under = under(antigravity::Antigravity.found(), s.antigravity);
     // An agent's card: its glyph, name and what was found, Connect at the end; the command under them while it is not
     // connected.
     let card = |id: &'static str,
@@ -325,6 +348,14 @@ fn body(
             codex_under.into_any_element(),
             codex_end,
             (!s.codex).then_some(codex_cmd),
+        ))
+        .child(card(
+            "setup-antigravity",
+            "terminal",
+            antigravity::AGENT,
+            antigravity_under.into_any_element(),
+            antigravity_end,
+            (!s.antigravity).then_some(antigravity_cmd),
         ))
         .children(said.map(|said| {
             div()
