@@ -18,6 +18,7 @@ pub struct ItemsOf {
     filter: String,
     collapsed: (usize, u64),
     still: Option<Rc<Vec<FileStat>>>,
+    hidden: Option<HashSet<usize>>,
 }
 
 impl PartialEq for ItemsOf {
@@ -27,6 +28,7 @@ impl PartialEq for ItemsOf {
                 (Some(a), Some(b)) => Rc::ptr_eq(a, b),
                 (a, b) => a.is_none() && b.is_none(),
             }
+            && self.hidden == other.hidden
             && (self.list, &self.filter, self.collapsed)
                 == (other.list, &other.filter, other.collapsed)
     }
@@ -76,6 +78,7 @@ impl Review {
             filter: self.pfilter.clone(),
             collapsed: folds(&self.collapsed),
             still: self.since.as_ref().map(|s| s.still.clone()),
+            hidden: self.viewed_hidden(),
         };
         if let Some((built, items)) = self.items_built.borrow().as_ref()
             && *built == of
@@ -85,10 +88,15 @@ impl Review {
         let items = Rc::new(match &self.since {
             Some(since) => since_items(
                 &diff.files,
-                &since.still,
+                // As they were at the version you read: nothing of theirs is left to view.
+                match of.hidden {
+                    Some(_) => &[],
+                    None => &since.still[..],
+                },
                 self.flat(),
                 &self.pfilter,
                 &self.collapsed,
+                of.hidden.as_ref(),
             ),
             None => file_items(
                 &diff.files,
@@ -96,10 +104,29 @@ impl Review {
                 &self.pfilter,
                 &self.collapsed,
                 diff.tags.unstaged,
+                of.hidden.as_ref(),
             ),
         });
         *self.items_built.borrow_mut() = Some((of, items.clone()));
         items
+    }
+
+    /// The files the list leaves out while it shows only those not viewed: the viewed ones, but the one open, which
+    /// goes once you leave it. None while it shows them all.
+    fn viewed_hidden(&self) -> Option<HashSet<usize>> {
+        let diff = (self.diff.as_ref()).filter(|_| self.only_unviewed())?;
+        let viewed = |ix: &usize| {
+            *ix != self.file && self.review_state(*ix) == Some(crate::reviewed::State::Done)
+        };
+        Some((0..diff.files.len()).filter(viewed).collect())
+    }
+
+    /// Whether the list leaves out the files viewed: as asked, where files are viewed and not staged.
+    pub(crate) fn only_unviewed(&self) -> bool {
+        self.options.only_unviewed
+            && !self.staging()
+            && !self.plain.get()
+            && self.review_progress().is_some()
     }
 
     /// File indexes in the order the island shows them: what ← and → walk through.
@@ -117,6 +144,7 @@ impl Review {
                 &self.pfilter,
                 &HashSet::new(),
                 diff.tags.unstaged,
+                self.viewed_hidden().as_ref(),
             )),
             None => Vec::new(),
         }

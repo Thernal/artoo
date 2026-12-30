@@ -145,6 +145,9 @@ impl Workspace {
                     }
                 }
                 here.extend(["shell.copy-link", "requests.next"]);
+                if self.can_edit_request(cx) {
+                    here.extend(["requests.change-target", "requests.close"]);
+                }
                 here
             }
             // A commit on a branch: made again elsewhere or undone, by GitLab (Design round 89, B1).

@@ -77,7 +77,7 @@ impl Workspace {
         // The window's own beat takes `Open` (`shell::Beat`).
         for event in folder.events() {
             if event.project != project
-                || event.what == What::Open
+                || matches!(event.what, What::Open | What::Show { .. })
                 || !folder.take_event(&event.uid)
             {
                 continue;
@@ -107,7 +107,7 @@ impl Workspace {
                 What::Commit { message, paths } => {
                     self.agent_committing(event.agent, message, paths, cx)
                 }
-                What::Open => {}
+                What::Open | What::Show { .. } => {}
             }
         }
     }

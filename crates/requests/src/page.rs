@@ -9,13 +9,14 @@ use crate::list::capital;
 use crate::requests::{Act, Acts, Requests};
 use crate::waiting::FADED;
 use artoo_hosts_api::{Details, Mr, MrState, Thread};
-use artoo_requests_api::{OverviewComposer, ReviewerSeen};
+use artoo_requests_api::{OverviewComposer, PickOf, ReviewerSeen};
 use artoo_ui_kit::format::{self, plural};
 use artoo_ui_kit::fresh;
 use artoo_ui_kit::hover::{self, Hover};
 use artoo_ui_kit::markdown::{self, Selecting};
 use artoo_ui_kit::{discussion, icons, island, px, theme, words};
 use gpui::{AnyElement, App, ClickEvent, Div, FontWeight, Rgba, SharedString, div, prelude::*};
+use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -343,12 +344,44 @@ impl Requests {
                 true,
             ))
             .when(!merged, |s| {
-                s.child("into").child(hover::ref_chip(
+                let chip = hover::ref_chip(
                     ("overview-target", m.iid as usize),
                     None,
                     m.target.clone(),
                     false,
-                ))
+                );
+                // Yours to change: a press picks another branch, its list dropped from the chip.
+                s.child("into").child(match edit.clone() {
+                    Some(show) => {
+                        let at: Rc<Cell<Option<gpui::Bounds<gpui::Pixels>>>> = Rc::default();
+                        let drawn = at.clone();
+                        chip.relative()
+                            .child(
+                                gpui::canvas(move |b, _, _| drawn.set(Some(b)), |_, _, _, _| {})
+                                    .absolute()
+                                    .top_0()
+                                    .left_0()
+                                    .size_full(),
+                            )
+                            .child(
+                                icons::icon("chevron-down")
+                                    .flex_none()
+                                    .size(px(12.))
+                                    .text_color(theme::muted()),
+                            )
+                            .id("overview-target-change")
+                            .cursor_pointer()
+                            .hover(|s| s.bg(theme::hover()))
+                            .tip("Change the target branch")
+                            .on_click(move |_: &ClickEvent, _, cx| {
+                                if let Some(at) = at.get() {
+                                    show(Act::ChangeTarget(at), cx)
+                                }
+                            })
+                            .into_any_element()
+                    }
+                    None => chip.into_any_element(),
+                })
             });
         let pill = artoo_ui_kit::components::pill;
         let glyph =
@@ -497,7 +530,31 @@ impl Requests {
         beside: bool,
         show: &Acts,
     ) -> AnyElement {
+        // Yours to change (the owner, 2026-12-30): a pencil at the head's end, and a fact it has none of is there to be
+        // given one.
+        let edits = d.can_edit && m.state == MrState::Opened;
         let section = |title: &'static str, body: Div| {
+            let of = match title {
+                "Reviewers" => Some(PickOf::Reviewers),
+                "Labels" => Some(PickOf::Labels),
+                "Milestone" => Some(PickOf::Milestone),
+                _ => None,
+            };
+            let pencil = of.filter(|_| edits).map(|of| {
+                let show = show.clone();
+                artoo_ui_kit::components::icon_button(
+                    ("overview-pick", of as usize),
+                    "pencil",
+                    artoo_ui_kit::components::Size::Inner,
+                )
+                .ml_auto()
+                .tip(match of {
+                    PickOf::Reviewers => "Change who reviews",
+                    PickOf::Labels => "Change the labels",
+                    PickOf::Milestone => "Change the milestone",
+                })
+                .on_click(move |e: &ClickEvent, _, cx| show(Act::PickFact(of, e.position()), cx))
+            });
             div()
                 .py(px(14.))
                 .flex()
@@ -505,11 +562,15 @@ impl Requests {
                 .gap(px(8.))
                 .child(
                     div()
+                        .flex()
+                        .items_center()
+                        .h(px(20.))
                         .text_size(px(12.))
                         .line_height(px(20.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme::muted())
-                        .child(title),
+                        .child(title)
+                        .children(pencil),
                 )
                 .child(
                     body.text_size(px(13.))
@@ -530,6 +591,7 @@ impl Requests {
                 // No words: what the caller puts in it alone, no gap before it.
                 .when(!words.is_empty(), |d| d.child(words))
         };
+        let none = |words: &'static str| div().text_color(theme::faint()).child(words);
         let mut sections: Vec<Div> = Vec::new();
         // Who approved first, then who asked for changes, then who is still to answer (Design round 86).
         let mut reviewers = self.reviewers_of(d);
@@ -590,6 +652,8 @@ impl Requests {
                     }),
                 ),
             ));
+        } else if edits {
+            sections.push(section("Reviewers", none("No one asked yet")));
         }
         if let Some(p) = &self.pipeline {
             let jobs = (self.jobs.as_ref())
@@ -639,6 +703,8 @@ impl Requests {
                         (d.labels.iter()).map(|l| artoo_ui_kit::components::tag(l.name.clone())),
                     ),
             ));
+        } else if edits {
+            sections.push(section("Labels", none("None")));
         }
         // Its due date in its hover, as Design has it.
         if let Some((title, due)) = &d.milestone {
@@ -656,6 +722,8 @@ impl Requests {
                         .tip(tip),
                 ),
             ));
+        } else if edits {
+            sections.push(section("Milestone", none("None")));
         }
         let size = self.size_of(m.iid);
         if size.is_some() || facts.commits > 0 {

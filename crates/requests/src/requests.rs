@@ -239,6 +239,15 @@ impl Requests {
             if edits.reopen {
                 m.state = mr::MrState::Opened;
             }
+            if edits.close {
+                m.state = mr::MrState::Closed;
+            }
+            if let Some(target) = &edits.target {
+                m.target = target.clone();
+            }
+            if let Some(people) = &edits.reviewers {
+                (m.reviewers, m.reviewer_names) = people.iter().cloned().unzip();
+            }
             if let Some(title) = &title {
                 m.title = title.clone();
             }
@@ -250,9 +259,25 @@ impl Requests {
             }
         }
         if self.current == Some(number)
-            && let (Some(details), Some(description)) = (self.details.as_mut(), &edits.description)
+            && let Some(details) = self.details.as_mut()
         {
-            details.description = description.clone();
+            if let Some(description) = &edits.description {
+                details.description = description.clone();
+            }
+            if let Some(people) = &edits.reviewers {
+                details.reviewers = (people.iter())
+                    .map(|(login, name)| match name.is_empty() {
+                        true => login.clone(),
+                        false => name.clone(),
+                    })
+                    .collect();
+            }
+            if let Some(labels) = &edits.labels {
+                details.labels = labels.clone();
+            }
+            if let Some(milestone) = &edits.milestone {
+                details.milestone = milestone.clone().map(|m| (m.title, m.due));
+            }
         }
     }
 
@@ -1324,6 +1349,19 @@ impl artoo_requests_api::Requests for Handle {
             description: rq.description_of(m).to_owned(),
             draft: m.draft,
             can: details.can_edit && m.state == artoo_hosts_api::MrState::Opened,
+            reviewers: (m.reviewers.iter())
+                .map(|login| {
+                    let name = m.reviewer_name(login).map(str::to_owned).or_else(|| {
+                        (rq.members.iter())
+                            .find(|(l, _)| l == login)
+                            .map(|(_, name)| name.clone())
+                    });
+                    (login.clone(), name.unwrap_or_default())
+                })
+                .collect(),
+            labels: details.labels.clone(),
+            milestone: details.milestone.as_ref().map(|(title, _)| title.clone()),
+            target: m.target.clone(),
         })
     }
 

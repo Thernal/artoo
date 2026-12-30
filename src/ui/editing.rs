@@ -22,7 +22,7 @@ use gpui::{
 
 impl Workspace {
     /// The open request when you may edit it.
-    fn editable(&self, cx: &App) -> Option<(u64, Editable)> {
+    pub(super) fn editable(&self, cx: &App) -> Option<(u64, Editable)> {
         let iid = self.current_request(cx)?;
         let now = self.requests_api()?.editable(iid, cx)?;
         now.can.then_some((iid, now))
@@ -45,7 +45,7 @@ impl Workspace {
 
     /// Sends `edits` of request `iid`; `after` runs once the host took them. Refused, the error says why and what
     /// was typed stays.
-    fn send_edits(
+    pub(super) fn send_edits(
         &mut self,
         iid: u64,
         edits: Edits,
@@ -59,7 +59,11 @@ impl Workspace {
             return;
         }
         let this = cx.weak_entity();
-        let reopen = edits.reopen;
+        let what = match (edits.reopen, edits.close) {
+            (true, _) => "Not reopened",
+            (_, true) => "Not closed",
+            _ => "Not saved",
+        };
         let done = Box::new(move |result: Result<(), Option<String>>, cx: &mut App| {
             this.update(cx, |this, cx| {
                 this.saving_edit = None;
@@ -70,7 +74,6 @@ impl Workspace {
                         after(this, cx);
                     }
                     Err(Some(why)) => {
-                        let what = if reopen { "Not reopened" } else { "Not saved" };
                         this.error = Some(format!("{what} — {why}").into());
                     }
                     Err(None) => {}
@@ -145,12 +148,16 @@ impl Workspace {
 
     /// Reopen on a closed request (Design round 95, R3): open again on the host, and read again with its list.
     pub(super) fn reopen_request(&mut self, cx: &mut Context<Self>) {
-        let Some(iid) = (self.current_request(cx)).filter(|iid| {
-            self.find_request(*iid, cx)
-                .is_some_and(|m| m.state == crate::mr::MrState::Closed)
-        }) else {
+        if let Some(iid) = self.current_request(cx) {
+            self.reopen(iid, cx);
+        }
+    }
+
+    /// Request `iid` open again, when it is closed.
+    pub(super) fn reopen(&mut self, iid: u64, cx: &mut Context<Self>) {
+        if !self.is_closed(iid, cx) {
             return;
-        };
+        }
         let edits = Edits {
             reopen: true,
             ..Default::default()
@@ -193,7 +200,18 @@ impl Workspace {
             Act::new(|this, _, cx| this.start_description_edit(cx)),
         )
         .key("E");
-        self.open_menu(at, vec![vec![turn, Entry::off(is)], vec![edit]], cx);
+        let target = Entry::new(
+            "Change the target branch\u{2026}",
+            Act::new(move |this, _, cx| {
+                this.change_target(Some(super::request_facts::drop_at(at)), cx)
+            }),
+        );
+        let close = Entry::new(
+            super::words::say("Close merge request"),
+            Act::new(|this, _, cx| this.close_request(cx)),
+        );
+        let groups = vec![vec![turn, Entry::off(is)], vec![edit, target], vec![close]];
+        self.open_menu(at, groups, cx);
     }
 
     /// The head's `+N` (#256): every reviewer, where each stands at the row's end; a click copies their `@username`

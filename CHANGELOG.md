@@ -8,6 +8,17 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 - **Your projects are a click and a name away.** The project's name lists the others; type and the one you mean is picked, ↵
   opens it. ⌃ + scroll over the name, its box of neighbours and its tour are gone.
+- **Change a merge request after it is made.** The pencil by Reviewers, Labels and Milestone on its Overview, a click on the
+  branch it merges into, and Close in ⋯, each with Undo.
+- **Take the last commit back.** ⋯ beside Commit amends it — its message comes back to the field — or undoes it and keeps its
+  changes staged. A commit already pushed is not undone.
+- **Discard a file's changes** from its right click in the working tree, several files or a folder at once, with Undo.
+- **Your stashes, listed.** Beside Stash: look at what one holds as you would at any change, and bring it back.
+- **Pull** on the branch you are on when its remote is ahead: fast-forward only, never a merge.
+- **Only the files not viewed yet**: the eye over the Changes list, or View ▾.
+- **Find a commit by what it changed**: `text:retryCount` or `text:"two words"` in the commits' search, beside `author:`,
+  `path:` and `since:`.
+- **`artoo .` and `artoo main..feature` in the terminal.** ⌘K → Install the artoo command, once.
 - **Bigger icons in the menu and at the window's right edge.**
 - **Everything that folds looks and moves alike**: a rounded ground while folded, the chevron turning, the rows growing and going — in Branches, Code, Commits, Inbox, Discussions, Pipelines, Agents and the menu.
 - **Filter menus stay open while you choose**: the diff's View, a list's State, Group and Sort, the Inbox's Filter and Display, Commits' order and Plugins' sort; a press outside or esc closes them.

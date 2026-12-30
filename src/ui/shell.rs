@@ -148,6 +148,7 @@ impl Beat {
                 self.said_at = now;
             }
         }
+        self.show_asked(shell, window, cx);
         if !shell.primary() {
             return;
         }
@@ -175,6 +176,10 @@ impl Beat {
         self.had.retain(|uid| events.iter().any(|e| e.uid == *uid));
         for event in events {
             let project = event.project.clone();
+            // `show_asked`'s, another window's that has it.
+            if matches!(event.what, crate::bus::What::Show { .. }) {
+                continue;
+            }
             if !projects.contains(&project) && !elsewhere.contains(&project) {
                 if !project.is_dir() {
                     folder.take_event(&event.uid);
@@ -201,6 +206,46 @@ impl Beat {
             } else {
                 self.had.insert(event.uid.clone());
             }
+        }
+    }
+}
+
+impl Beat {
+    /// What `artoo` in a terminal asked for (`What::Show`): the window that has the folder open comes to the front on it,
+    /// the first window opens it when none has.
+    fn show_asked(&mut self, shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
+        let folder = crate::bus::folder(cx);
+        for event in folder.events() {
+            let crate::bus::What::Show { changes } = &event.what else {
+                continue;
+            };
+            let project = &event.project;
+            let here = shell.tab_of(project).is_some();
+            let elsewhere = || {
+                let windows: Vec<_> = cx.windows();
+                windows.into_iter().any(|w| {
+                    // This one is being updated: it cannot be read here, and has not got it.
+                    (w.downcast::<Shell>())
+                        .and_then(|w| w.read(cx).ok())
+                        .is_some_and(|s| s.tab_of(project).is_some())
+                })
+            };
+            if !here && (!shell.primary() || elsewhere()) || !folder.take_event(&event.uid) {
+                continue;
+            }
+            if !project.is_dir() {
+                continue;
+            }
+            let page = (changes.as_deref())
+                .and_then(super::agent_events::changes_page)
+                .map(|(page, _)| page.route());
+            let tab = shell.open_tab(project.clone(), window, cx);
+            tab.update(cx, |ws, cx| {
+                ws.pending_page = page;
+                ws.follow_pending_link(cx);
+            });
+            window.activate_window();
+            cx.activate(true);
         }
     }
 }

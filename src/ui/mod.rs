@@ -68,9 +68,11 @@ mod rail;
 mod reactions;
 mod recents;
 mod replies;
+mod request_facts;
 mod request_page;
 mod requests;
 mod reviewed;
+mod rework;
 mod roots;
 mod routes;
 mod select;
@@ -165,6 +167,13 @@ actions!(
         RevertRequest,
         CherryPickRequest,
         RevertCommit,
+        CloseRequest,
+        InstallCommand,
+        AmendCommit,
+        UndoCommit,
+        ShowStashes,
+        PullBranch,
+        ChangeTarget,
         CherryPickCommit,
         RebaseRequest,
         RebaseRequestWithoutPipeline,
@@ -1757,6 +1766,8 @@ pub struct Workspace {
     toasts: gpui::Entity<artoo_ui_kit::toast::Toasts<toast::Press>>,
     /// A link's target waiting for its repository to load (`goto.rs`).
     pending_link: Option<crate::links::Target>,
+    /// A comparison to show once the repository is read (`artoo main..feature` in a terminal).
+    pending_page: Option<artoo_core::route::Route>,
     /// The pinned page of another project this tab shows, by its key (Design round 49, O1): that project's tab is
     /// on screen, drawing this one's title bar, rail and menu around its page.
     visiting: Option<artoo_core::route::Route>,
@@ -2010,6 +2021,14 @@ pub struct Workspace {
     title_editing: Option<u64>,
     /// The request whose edit is on its way to the host.
     saving_edit: Option<u64>,
+    /// A request's reviewers, labels or milestone being picked (`request_facts`).
+    fact_pick: Option<request_facts::FactPick>,
+    /// The repository's stashes, as last read (`rework`).
+    stashes: Vec<artoo_core::git::rework::Stash>,
+    /// How many commits the branch checked out and its remote's each have that the other has not, as last fetched.
+    apart: Option<(usize, usize)>,
+    /// Pull is under way: a second press waits for it.
+    pulling: bool,
     /// An agent's proposal shown as it would read, not with its words marked.
     proposal_plain: bool,
     /// The proposals read (`editing`), by project and request.
@@ -2129,6 +2148,7 @@ impl Workspace {
             settings_focus: None,
             keys_exact: false,
             pending_link: None,
+            pending_page: None,
             visiting: None,
             host_tab: None,
             visit_pending: None,
@@ -2232,6 +2252,10 @@ impl Workspace {
             pin_lit: None,
             title_editing: None,
             saving_edit: None,
+            fact_pick: None,
+            stashes: Vec::new(),
+            apart: None,
+            pulling: false,
             proposal_plain: false,
             proposals: Default::default(),
             parts: Vec::new(),
@@ -2674,17 +2698,26 @@ impl Workspace {
     /// What the history said: a branch read is shown, more of its history searched, a failed read said.
     fn history_event(&mut self, event: &BranchesEvent, cx: &mut Context<Self>) {
         match event {
-            BranchesEvent::Read => self.branch_read(cx),
+            BranchesEvent::Read => {
+                self.read_own(cx, |_, _| {});
+                self.branch_read(cx)
+            }
             BranchesEvent::Older => {
                 self.refilter(cx);
                 self.index_paths(cx);
             }
             BranchesEvent::Failed(err) => self.error = Some(err.clone().into()),
             BranchesEvent::Picked(ix) => self.pick(Selection::Commit(*ix), cx),
-            BranchesEvent::Working => self.working_changed(cx),
+            BranchesEvent::Working => {
+                self.read_own(cx, |_, _| {});
+                self.working_changed(cx)
+            }
             // The beat redraws only what changed on it.
             BranchesEvent::Beat => return self.beat(cx),
-            BranchesEvent::Reloaded(reloaded) => self.apply_reload(reloaded.clone(), cx),
+            BranchesEvent::Reloaded(reloaded) => {
+                self.read_own(cx, |_, _| {});
+                self.apply_reload(reloaded.clone(), cx)
+            }
         }
         cx.notify();
     }
@@ -2893,6 +2926,8 @@ impl Workspace {
             Opt::Whitespace => self.reload_diff(cx),
             // The review lays out what moves, then what stays (`ReviewEvent::Refold`).
             Opt::Comments => {}
+            // The list alone.
+            Opt::OnlyUnviewed => {}
         }
         cx.notify();
     }
@@ -2997,6 +3032,11 @@ impl Workspace {
                         Act::new(|this, _, cx| this.toggle(Opt::FoldReviewed, cx)),
                     )
                     .checked(o.fold_reviewed),
+                    Entry::new(
+                        "Only files not viewed",
+                        Act::new(|this, _, cx| this.toggle(Opt::OnlyUnviewed, cx)),
+                    )
+                    .checked(o.only_unviewed),
                     Entry::new(
                         "Mark viewed as I scroll past",
                         Act::new(|this, _, cx| {
@@ -3262,6 +3302,9 @@ impl Workspace {
                 Act::open_url(web.commit(&commit.id.to_string())),
             )]);
         }
+        if self.is_last_commit(commit.id, cx) {
+            groups.push(self.last_commit_rows());
+        }
         self.open_menu(at, groups, cx);
     }
 
@@ -3279,15 +3322,16 @@ impl Workspace {
             self.rv().review_state(*ix, cx) == Some(artoo_review_api::ReviewState::Done)
         };
         let all = !ixs.is_empty() && ixs.iter().all(viewed);
-        let mark = Entry::new(
-            match all {
-                true => "Mark the folder not viewed",
-                false => "Mark the folder viewed",
-            },
-            Act::new(move |this, _, cx| this.set_reviewed_many(&ixs, !all, cx)),
-        );
+        let mark = match all {
+            true => "Mark the folder not viewed",
+            false => "Mark the folder viewed",
+        };
+        let files = ixs.clone();
+        let viewed = Act::new(move |this, _, cx| this.set_reviewed_many(&files, !all, cx));
         let copy = Entry::new("Copy path", Act::copy(folder));
-        self.open_menu(at, vec![vec![mark], vec![copy]], cx);
+        let discard = self.discard_row(&ixs, cx).into_iter().collect();
+        let mark = Entry::new(mark, viewed);
+        self.open_menu(at, vec![vec![mark], vec![copy], discard], cx);
     }
 
     fn file_context(&mut self, ix: usize, at: Point<gpui::Pixels>, cx: &mut Context<Self>) {
@@ -3314,6 +3358,15 @@ impl Workspace {
                 Act::new(move |this, _, cx| this.open_in_editor(&path, 1, cx)),
             )]);
         }
+        // A file among those picked stands for all of them.
+        let picks = self.rv().file_picks(cx);
+        let ixs: Vec<usize> = match picks.contains(&ix) {
+            true => (self.rv().file_order(cx).into_iter())
+                .filter(|ix| picks.contains(ix))
+                .collect(),
+            false => vec![ix],
+        };
+        groups.push(self.discard_row(&ixs, cx).into_iter().collect());
         self.open_menu(at, groups, cx);
     }
 
@@ -3669,9 +3722,58 @@ impl Workspace {
         self.open_merge(cx);
     }
 
+    /// ⌘K's Install the artoo command: written where a terminal finds it, on the person's own press.
+    fn install_command(&mut self, _: &InstallCommand, _: &mut Window, cx: &mut Context<Self>) {
+        match crate::cli::install() {
+            Ok((at, on_path)) => {
+                let words = artoo_ui_kit::toast::Words::new("Type artoo . in a terminal").about(
+                    match on_path {
+                        true => format!("The command is {}", at.display()),
+                        false => format!("Once {} is on its PATH", at.with_file_name("").display()),
+                    },
+                );
+                self.toasts.update(cx, |t, cx| t.show(words, true, cx));
+            }
+            Err(why) => {
+                self.error = Some(format!("The command was not installed: {why}").into());
+                cx.notify();
+            }
+        }
+    }
+
+    /// ⌘K's Amend the last commit….
+    fn amend_last_commit(&mut self, _: &AmendCommit, _: &mut Window, cx: &mut Context<Self>) {
+        self.start_amend(cx);
+    }
+
+    /// ⌘K's Undo the last commit.
+    fn undo_last_commit(&mut self, _: &UndoCommit, _: &mut Window, cx: &mut Context<Self>) {
+        self.undo_last(cx);
+    }
+
+    /// ⌘K's Stashes….
+    fn show_stashes(&mut self, _: &ShowStashes, _: &mut Window, cx: &mut Context<Self>) {
+        self.open_stashes(None, cx);
+    }
+
+    /// ⌘K's Pull.
+    fn pull_branch(&mut self, _: &PullBranch, _: &mut Window, cx: &mut Context<Self>) {
+        self.pull(cx);
+    }
+
     /// ⌘K's Revert, on a merged request (Design round 46, M4).
     fn revert_merged(&mut self, _: &RevertRequest, _: &mut Window, cx: &mut Context<Self>) {
         self.revert_request(cx);
+    }
+
+    /// ⌘K's Close this merge request, on an open one you may edit.
+    fn close_this_request(&mut self, _: &CloseRequest, _: &mut Window, cx: &mut Context<Self>) {
+        self.close_request(cx);
+    }
+
+    /// ⌘K's Change the target branch….
+    fn change_this_target(&mut self, _: &ChangeTarget, _: &mut Window, cx: &mut Context<Self>) {
+        self.change_target(None, cx);
     }
 
     /// ⌘K's Cherry-pick…: the host's branches to pick from.
@@ -4156,6 +4258,7 @@ impl artoo_review_api::Host for TabHost {
                 ChangesEvent::Still(path) => this.show_still(path, cx),
                 ChangesEvent::ReviewAll => this.toggle_all_reviewed(cx),
                 ChangesEvent::ListFiles(list) => this.set_file_view(list, cx),
+                ChangesEvent::OnlyUnviewed(on) => this.set_option(Opt::OnlyUnviewed, on, cx),
                 ChangesEvent::Pick(ix) => {
                     // A file of the request being written: the form steps aside for Changes, on that file (the
                     // owner, 2026-11-26).
@@ -4183,7 +4286,11 @@ impl artoo_review_api::Host for TabHost {
                     }
                 }
                 ChangesEvent::Stage { paths, on } => this.stage_files(paths, on, cx),
-                ChangesEvent::Commit { message } => this.commit_staged(message, cx),
+                ChangesEvent::Commit { message, amends } => match amends {
+                    Some(was) => this.amend_commit(was, message, cx),
+                    None => this.commit_staged(message, cx),
+                },
+                ChangesEvent::LastCommit { at } => this.last_commit_menu(at, cx),
             })
             .ok();
     }

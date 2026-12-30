@@ -343,8 +343,10 @@ fn row(item: &Route, page: &Route, services: &Services, cx: &App) -> Option<Item
             (label, "branch", false)
         }
         ComparisonRoute::KIND => {
-            let label = CompareRoute::from_route(page)
-                .map_or_else(|| page.kind.clone(), |c| format!("{} … {}", c.base, c.head));
+            let label = CompareRoute::from_route(page).map_or_else(
+                || page.kind.clone(),
+                |c| artoo_branches_api::compared(&c.base, &c.head),
+            );
             (label, "layers", false)
         }
         _ => return None,
@@ -488,7 +490,7 @@ fn path(route: &Route, drawing: &Drawing, services: &Services, cx: &App) -> Opti
             let compare = PathUp::new("Compare", Some(route.clone()));
             (
                 vec![root(), compare],
-                format!("{} … {}", r.base, r.head),
+                artoo_branches_api::compared(&r.base, &r.head),
                 true,
                 None,
             )

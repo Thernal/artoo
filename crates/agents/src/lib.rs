@@ -208,6 +208,28 @@ pub fn serve_mcp(hosts: Arc<dyn Hosts>) {
     mcp::run(hosts)
 }
 
+/// `project` shown in the window that runs, or in one started for it, with `changes` on it when there are some: what
+/// `artoo` in a terminal does.
+pub fn show(
+    project: std::path::PathBuf,
+    changes: Option<artoo_agents_api::bus::What>,
+) -> Result<(), String> {
+    let bus = agents::Bus::new().ok_or("Artoo has no folder of its own here")?;
+    let changes = changes.map(Box::new);
+    let runs = !bus.running().is_empty();
+    bus.event(&agents::event(
+        project.clone(),
+        artoo_agents_api::bus::What::Show { changes },
+    ))
+    .map_err(|e| e.to_string())?;
+    if runs {
+        return Ok(());
+    }
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    artoo_core::platform::launch(&exe, &project)
+        .map_err(|e| format!("Artoo could not be started: {e}"))
+}
+
 /// A chat's watcher (`agent-watch`, `--hook` from Claude Code's hook): its chat's comments handed over, then it exits
 /// so the agent wakes.
 pub fn watch() {

@@ -485,6 +485,10 @@ impl Workspace {
                 )),
             );
         }
+        if matches!(page, Some(Page::WorkingTree)) {
+            out.extend(self.stashes_action(&tab, cx));
+            out.extend(self.pull_action(None, &tab, cx));
+        }
         // The Working tree of the branch checked out is its page (#209): its request's way there too.
         let checked_out = matches!(page, Some(Page::WorkingTree))
             .then(|| self.branches().and_then(|b| b.checked_out(cx)))
@@ -544,6 +548,7 @@ impl Workspace {
             (BRANCHES, Some(Page::Branch(refname)))
                 if self.branches().is_some_and(|b| b.main_line(refname, cx)) =>
             {
+                out.extend(self.pull_action(Some(refname), &tab, cx));
                 out.extend(self.push_action(refname, true, &tab, cx));
                 out.push(
                     BarAction::new(
@@ -566,6 +571,11 @@ impl Workspace {
             }
             // A comparison: Swap the sides and Change the range in the bar, not in the page's row (#149).
             (BRANCHES, Some(Page::Compare(base, head, since))) => {
+                // A stash looked at: brought back from here, no sides to swap.
+                if let Some(bring) = self.stash_action(&head.0, &tab, cx) {
+                    out.extend(bring);
+                    return out;
+                }
                 let (base, head, since) = (base.clone(), head.clone(), *since);
                 out.push(
                     BarAction::new(
@@ -615,6 +625,7 @@ impl Workspace {
                 let request = ix.and_then(|ix| self.request_of_branch(ix, cx).map(|m| m.iid));
                 // With no request yet Create is the one filled: it pushes too.
                 let fills = request.is_some() || !self.requests_available(cx);
+                out.extend(self.pull_action(Some(refname), &tab, cx));
                 out.extend(self.push_action(refname, fills, &tab, cx));
                 match request {
                     // Its request has a page of its own: the way there.
@@ -1021,8 +1032,15 @@ impl Workspace {
             Some(Page::BranchCommit(_, commit) | Page::RequestCommit(_, commit)) => {
                 return self.commit_more(*commit, cx);
             }
-            Some(page @ Page::Branch(_)) => {
-                return self.unview_row(page, cx).into_iter().collect();
+            Some(page @ Page::Branch(refname)) => {
+                let mut rows: Vec<MenuItem> = self.unview_row(page, cx).into_iter().collect();
+                if (self.branch_list(cx).iter()).any(|b| b.is_head && &b.refname == refname) {
+                    rows.extend(super::rework::last_commit_items(&cx.weak_entity()));
+                }
+                return rows;
+            }
+            Some(Page::WorkingTree) => {
+                return super::rework::last_commit_items(&cx.weak_entity());
             }
             _ => return Vec::new(),
         };
@@ -1062,6 +1080,17 @@ impl Workspace {
             .key("⌥⇧⌘C"),
         );
         rows.extend(self.unview_row(&Page::Request(*iid), cx));
+        // What is changed of an open one (the owner, 2026-12-30); a closed one's Reopen is its bar's.
+        if self.can_edit_request(cx) {
+            rows.push(MenuItem::new(
+                "Change the target branch\u{2026}",
+                on_tab(&tab, |this, cx| this.change_target(None, cx)),
+            ));
+            rows.push(MenuItem::new(
+                words::say("Close merge request"),
+                on_tab(&tab, |this, cx| this.close_request(cx)),
+            ));
+        }
         // What the bar holds, for each of the request's states (Design round 67, D1, D3).
         rows.push(MenuItem::new(
             "Customize bar…",

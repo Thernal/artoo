@@ -3,9 +3,10 @@
 //! field (`field`), its words when nothing matches (`no_match`), the field as a part's (`input`).
 
 use crate::history::{Act, Acts, Event, History, Selection};
-use artoo_core::git::Repo;
+use artoo_core::git::{Repo, rework};
 use artoo_core::search::{self, Query};
 use artoo_shell_api::{Input, Typed};
+use artoo_ui_kit::hover::Hover;
 use artoo_ui_kit::input::{self, Area, Edit};
 use artoo_ui_kit::{ROW_RADIUS, icons, keys, px, theme};
 use git2::Oid;
@@ -13,8 +14,9 @@ use gpui::{
     App, ClickEvent, Context, Div, Entity, HighlightStyle, Keystroke, ScrollStrategy, SharedString,
     StyledText, Task, WeakEntity, div, prelude::*,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
 /// The search's field as an input of the tab's (`artoo_shell_api::Input`).
 pub use artoo_branches_api::SEARCH_INPUT as INPUT;
@@ -33,23 +35,52 @@ pub struct Find {
     pub shown: Option<Vec<usize>>,
     /// Paths each commit touched, read in the background after a branch loads.
     paths: HashMap<Oid, Vec<String>>,
+    /// What the commits that add or take out the text asked for are (`text:`), as git finds them.
+    touched: Option<Touched>,
     /// Paths are still being read.
     pub indexing: bool,
     task: Option<Task<()>>,
 }
 
+/// The search of the changes themselves for `text:`, from the newest commit listed.
+struct Touched {
+    tip: Oid,
+    texts: Vec<String>,
+    /// Those found so far, for each text.
+    found: Vec<HashSet<Oid>>,
+    running: bool,
+    /// Holds git's processes: gone, they stop.
+    _task: Task<()>,
+}
+
 impl Find {
+    /// The changes are being searched still.
+    fn touching(&self) -> bool {
+        self.touched.as_ref().is_some_and(|t| t.running)
+    }
+
     /// A new repository: nothing known about its commits.
     pub fn reset(&mut self) {
         self.paths.clear();
         self.indexing = false;
         self.task = None;
+        self.touched = None;
         self.shown = None;
     }
 }
 
 /// Qualifiers offered as tags under the field.
-const QUALIFIERS: [&str; 3] = ["author:", "path:", "since:"];
+const QUALIFIERS: [(&str, &str); 4] = [
+    ("author:", "Who wrote it, by name or email"),
+    ("path:", "A file it changes"),
+    (
+        "text:",
+        "Text it adds or takes out, in quotes when it has spaces",
+    ),
+    ("since:", "How far back: 2w, 3d or 2026-09-01"),
+];
+/// How long the typing rests before git searches the changes.
+const REST: std::time::Duration = std::time::Duration::from_millis(300);
 
 fn now() -> i64 {
     artoo_core::clock::now()
@@ -133,14 +164,94 @@ impl History {
                     let paths = self.find.paths.get(&c.id).map(Vec::as_slice);
                     // A path condition cannot be judged before the paths are known.
                     self.find.query.matches(c, paths)
+                        && (self.find.query.texts().is_empty()
+                            || (self.find.touched.as_ref())
+                                .is_some_and(|t| t.found.iter().all(|f| f.contains(&c.id))))
                 })
                 .map(|(ix, _)| ix)
                 .collect()
         });
     }
 
+    /// Has git look for the query's `text:` in what each commit changes, unless it did or does already: those found show
+    /// as they come.
+    pub fn search_text(&mut self, cx: &mut Context<Self>) {
+        let texts = self.find.query.texts().to_vec();
+        let tip = self.commits.first().map(|c| c.id);
+        let (Some(root), Some(tip), false) = (self.root.clone(), tip, texts.is_empty()) else {
+            self.find.touched = None;
+            return;
+        };
+        if (self.find.touched.as_ref()).is_some_and(|t| t.tip == tip && t.texts == texts) {
+            return;
+        }
+        let asked = texts.clone();
+        let task = cx.spawn(async move |this, cx| {
+            // Told on git's own threads: each text's finds, and whether its history ended.
+            type Told = Arc<Mutex<(Vec<Oid>, bool)>>;
+            cx.background_executor().timer(REST).await;
+            let told: Vec<Told> = asked.iter().map(|_| Told::default()).collect();
+            let _running: Vec<_> = (asked.iter().zip(&told))
+                .map(|(text, told)| {
+                    let to = told.clone();
+                    let run = rework::touching(&root, tip, text, move |id| {
+                        if let Ok(mut to) = to.lock() {
+                            match id {
+                                Some(id) => to.0.push(id),
+                                None => to.1 = true,
+                            }
+                        }
+                    });
+                    // git cannot run: nothing is found, and nothing is waited for.
+                    if let (None, Ok(mut told)) = (&run, told.lock()) {
+                        told.1 = true;
+                    }
+                    run
+                })
+                .collect();
+            loop {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(100))
+                    .await;
+                let read: Vec<(Vec<Oid>, bool)> = (told.iter())
+                    .map(|t| match t.lock() {
+                        Ok(mut t) => (std::mem::take(&mut t.0), t.1),
+                        Err(_) => (Vec::new(), true),
+                    })
+                    .collect();
+                let done = read.iter().all(|(_, done)| *done);
+                let new = read.iter().any(|(ids, _)| !ids.is_empty());
+                let alive = this.update(cx, |h, cx| {
+                    let Some(t) = h.find.touched.as_mut() else {
+                        return;
+                    };
+                    t.running = !done;
+                    for (found, (ids, _)) in t.found.iter_mut().zip(read) {
+                        found.extend(ids);
+                    }
+                    if new || done {
+                        h.refilter();
+                        cx.notify();
+                    }
+                });
+                if done || alive.is_err() {
+                    return;
+                }
+            }
+        });
+        self.find.touched = Some(Touched {
+            tip,
+            found: vec![HashSet::new(); texts.len()],
+            texts,
+            running: true,
+            _task: task,
+        });
+        self.refilter();
+    }
+
     /// Reads the paths of every listed commit, a chunk at a time; the filter updates as they arrive.
     pub fn index_paths(&mut self, cx: &mut Context<Self>) {
+        self.search_text(cx);
         let Some(root) = self.root.clone() else {
             return;
         };
@@ -254,7 +365,7 @@ pub fn field(h: &History, active: bool, this: WeakEntity<History>, acts: &Acts) 
             .gap_1()
             .px(px(8.))
             .pb(px(6.))
-            .children(QUALIFIERS.into_iter().map(|q| {
+            .children(QUALIFIERS.into_iter().map(|(q, says)| {
                 let this = this.clone();
                 div()
                     .id(q)
@@ -267,6 +378,7 @@ pub fn field(h: &History, active: bool, this: WeakEntity<History>, acts: &Acts) 
                     .cursor_pointer()
                     .hover(|s| s.text_color(theme::text()))
                     .child(q)
+                    .tip(says)
                     .on_click(move |_: &ClickEvent, _, cx| {
                         this.update(cx, |h, cx| {
                             let mut text = h.find.text.clone().unwrap_or_default();
@@ -275,6 +387,7 @@ pub fn field(h: &History, active: bool, this: WeakEntity<History>, acts: &Acts) 
                             }
                             text.push_str(q);
                             h.set_find(text);
+                            h.search_text(cx);
                             cx.notify();
                         })
                         .ok();
@@ -284,7 +397,9 @@ pub fn field(h: &History, active: bool, this: WeakEntity<History>, acts: &Acts) 
     let count = h.find.shown.as_ref().map(|shown| {
         let mut line = format!("{} of {} commits", shown.len(), h.commits.len());
         // Older history still being read for it (#25).
-        if h.older.is_some() {
+        if h.find.touching() {
+            line.push_str(" · searching the changes…");
+        } else if h.older.is_some() {
             line.push_str(" · reading older ones…");
         } else if h.find.indexing {
             line.push_str(" · reading paths…");
@@ -323,6 +438,7 @@ pub fn no_match(h: &History) -> Div {
                 .text_size(px(11.))
                 .text_color(theme::faint())
                 .child(match h.older {
+                    _ if h.find.touching() => "Searching what each commit changes…".to_owned(),
                     Some(_) => format!(
                         "Searched the {} newest commits; reading older ones…",
                         h.commits.len()
@@ -350,6 +466,7 @@ pub fn input(history: Entity<History>) -> Input {
         key: Rc::new(move |event, _, cx| {
             key.update(cx, |h, cx| match h.find_key(&event.keystroke, cx) {
                 Edit::Changed | Edit::Selected => {
+                    h.search_text(cx);
                     cx.notify();
                     Typed::Kept
                 }

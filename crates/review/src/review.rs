@@ -791,6 +791,7 @@ impl Review {
             Opt::Whitespace => self.options.ignore_whitespace,
             Opt::OneFile => self.options.one_file,
             Opt::FoldReviewed => self.options.fold_reviewed,
+            Opt::OnlyUnviewed => self.options.only_unviewed,
             Opt::Comments => self.options.fold_comments,
         }
     }
@@ -1093,6 +1094,7 @@ impl Review {
             Opt::Whitespace => self.options.ignore_whitespace = value,
             Opt::OneFile => self.options.one_file = value,
             Opt::FoldReviewed => self.options.fold_reviewed = value,
+            Opt::OnlyUnviewed => self.options.only_unviewed = value,
             Opt::Comments => self.options.fold_comments = value,
         }
         true

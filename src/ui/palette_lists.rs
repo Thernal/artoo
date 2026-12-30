@@ -20,6 +20,10 @@ pub(super) const SWITCH: &str = "switch";
 pub(super) const PROJECTS: &str = "projects";
 /// Cherry-pick… on a merged request: the branches on the host to make it again on.
 pub(super) const CHERRY_PICK: &str = "cherry-pick";
+/// The branch a request merges into, picked anew: the host's.
+pub(super) const TARGET: &str = "target-branch";
+/// The repository's stashes, each to look at.
+pub(super) const STASHES: &str = "stashes";
 const FACES_UI: &str = "faces";
 const FACES_CODE: &str = "code-faces";
 
@@ -140,6 +144,16 @@ pub(super) fn lists(tab: WeakEntity<Workspace>) -> Vec<List> {
                 "Cherry-pick onto a branch",
                 "No other branch on the host by that name.",
             ),
+        ),
+        list(
+            STASHES,
+            stashes(tab.clone()),
+            says("Look at a stash", "No stash by those words."),
+        ),
+        list(
+            TARGET,
+            target(tab.clone()),
+            says("Merge into", "No other branch on the host by that name."),
         ),
         list(
             PROJECTS,
@@ -459,33 +473,76 @@ fn cherry_pick(tab: WeakEntity<Workspace>) -> Finds {
                 .map(|m| m.target)
                 .unwrap_or_default(),
         };
-        let list = this.branch_list(cx);
-        let mut remote: Vec<(&str, i64)> = (list.iter())
-            .filter(|b| b.kind == crate::git::RefKind::Remote)
-            .filter_map(|b| Some((b.name.split_once('/')?.1, b.time)))
-            .filter(|(name, _)| *name != "HEAD" && *name != target)
-            .collect();
-        // Nothing typed: the newest first (Design round 95, R5).
-        remote.sort_by_key(|(_, time)| std::cmp::Reverse(*time));
+        host_branches(this, ask.text, &[&target], cx, |onto| {
+            doing(&picks, move |this, cx| match commit {
+                true => this.cherry_pick_commits(onto.clone(), cx),
+                false => this.cherry_pick_request(onto.clone(), cx),
+            })
+        })
+    })
+}
+
+/// The stashes, the newest first: a pick shows what one holds.
+fn stashes(tab: WeakEntity<Workspace>) -> Finds {
+    let picks = tab.clone();
+    reading(tab, move |this, ask, _| {
+        let all = this.stashes.clone();
         let found = match ask.text.trim().is_empty() {
-            true => remote,
-            false => crate::rank::rank(remote, ask.text, |(name, _)| name),
+            true => all,
+            false => crate::rank::rank(all, ask.text, |s| s.words.as_str()),
         };
         (found.into_iter())
-            .take(30)
-            .map(|(name, time)| {
-                let onto = name.to_owned();
-                let pick = doing(&picks, move |this, cx| match commit {
-                    true => this.cherry_pick_commits(onto.clone(), cx),
-                    false => this.cherry_pick_request(onto.clone(), cx),
-                });
-                let mut find =
-                    Find::new("Branches", name.to_owned(), format::when_word(time), pick);
-                find.glyph = Some("branch");
-                find
+            .map(|stash| {
+                let (words, detail) = (stash.words.clone(), Workspace::stash_detail(&stash));
+                let pick = doing(&picks, move |this, cx| this.show_stash(stash.clone(), cx));
+                Find::new("Stashes", words, detail, pick).glyph("archive")
             })
             .collect()
     })
+}
+
+/// The branches a request can merge into instead: the host's, but its own and the one it goes to.
+fn target(tab: WeakEntity<Workspace>) -> Finds {
+    let picks = tab.clone();
+    reading(tab, move |this, ask, cx| {
+        let Some(m) = (this.current_request(cx)).and_then(|iid| this.find_request(iid, cx)) else {
+            return Vec::new();
+        };
+        host_branches(this, ask.text, &[&m.target, &m.source], cx, |name| {
+            doing(&picks, move |this, cx| this.set_target(name.clone(), cx))
+        })
+    })
+}
+
+/// The host's branches `text` finds but those `without`, each doing `pick`; nothing typed, the newest first (Design
+/// round 95, R5).
+fn host_branches(
+    this: &Workspace,
+    text: &str,
+    without: &[&str],
+    cx: &App,
+    pick: impl Fn(String) -> Opens,
+) -> Vec<Find> {
+    let list = this.branch_list(cx);
+    let mut remote: Vec<(&str, i64)> = (list.iter())
+        .filter(|b| b.kind == crate::git::RefKind::Remote)
+        .filter_map(|b| Some((b.name.split_once('/')?.1, b.time)))
+        .filter(|(name, _)| *name != "HEAD" && !without.contains(name))
+        .collect();
+    remote.sort_by_key(|(_, time)| std::cmp::Reverse(*time));
+    let found = match text.trim().is_empty() {
+        true => remote,
+        false => crate::rank::rank(remote, text, |(name, _)| name),
+    };
+    (found.into_iter())
+        .take(30)
+        .map(|(name, time)| {
+            let when = format::when_word(time);
+            let mut find = Find::new("Branches", name.to_owned(), when, pick(name.to_owned()));
+            find.glyph = Some("branch");
+            find
+        })
+        .collect()
 }
 
 /// Opening a repository: in a tab of its own, as + means; one that has it already comes on screen.

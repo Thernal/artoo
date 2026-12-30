@@ -382,6 +382,14 @@ pub struct Suggestion {
     pub lines: Vec<String>,
 }
 
+/// A fact of a request picked from a list of the project's (`Act::PickFact`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PickOf {
+    Reviewers,
+    Labels,
+    Milestone,
+}
+
 /// What a view of the requests asks the tab (`Acts`).
 pub enum Act {
     /// `a`: approve the request open, or take one's approval back.
@@ -453,6 +461,10 @@ pub enum Act {
     MarkReady,
     /// Its state chip's ▾ at a point: Mark as ready, or as a draft.
     StateMenu(Point<Pixels>),
+    /// The pencil by one of Overview's facts at a point: its list, to pick from.
+    PickFact(PickOf, Point<Pixels>),
+    /// The branch it merges into picked anew, from a list under the chip.
+    ChangeTarget(gpui::Bounds<Pixels>),
     /// The head's `+N` at a point: every reviewer with where they stand (#256).
     ReviewersMenu {
         at: Point<Pixels>,
@@ -882,6 +894,13 @@ pub struct Editable {
     pub draft: bool,
     /// The host lets you: an open request of yours, or one you may write to.
     pub can: bool,
+    /// Who is asked to review, by username and name.
+    pub reviewers: Vec<(String, String)>,
+    pub labels: Vec<artoo_core::mr::Label>,
+    /// Its milestone's title.
+    pub milestone: Option<String>,
+    /// The branch it merges into.
+    pub target: String,
 }
 
 /// The kind of place a note for an agent on a request's description is on (`artoo_agents_api::places`, #241).

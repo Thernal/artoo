@@ -739,10 +739,38 @@ pub fn edit_request(remote: &WebRemote, number: u64, edits: &Edits) -> Result<Op
     if edits.reopen {
         body.insert("state".to_owned(), json!("open"));
     }
+    if edits.close {
+        body.insert("state".to_owned(), json!("closed"));
+    }
+    if let Some(target) = &edits.target {
+        body.insert("base".to_owned(), json!(target));
+    }
     if !body.is_empty() {
         let body = Value::Object(body);
         if !crate::fixture::record(format!("edit {number} {body}"))? {
             rest(remote, "PATCH", &format!("pulls/{number}"), Some(&body))?;
+        }
+    }
+    // Labels and the milestone belong to the pull request's issue.
+    let mut issue = serde_json::Map::new();
+    if let Some(labels) = &edits.labels {
+        let names: Vec<&str> = labels.iter().map(|l| l.name.as_str()).collect();
+        issue.insert("labels".to_owned(), json!(names));
+    }
+    if let Some(milestone) = &edits.milestone {
+        let number = milestone.as_ref().map(|m| m.id);
+        issue.insert("milestone".to_owned(), json!(number));
+    }
+    if !issue.is_empty() {
+        let issue = Value::Object(issue);
+        if !crate::fixture::record(format!("edit issue {number} {issue}"))? {
+            rest(remote, "PATCH", &format!("issues/{number}"), Some(&issue))?;
+        }
+    }
+    if let Some(people) = &edits.reviewers {
+        let wanted: Vec<&str> = people.iter().map(|(login, _)| login.as_str()).collect();
+        if !crate::fixture::record(format!("reviewers {number} {}", wanted.join(",")))? {
+            ask_reviewers(remote, number, &wanted)?;
         }
     }
     if let Some(draft) = edits.draft
@@ -761,6 +789,27 @@ pub fn edit_request(remote: &WebRemote, number: u64, edits: &Edits) -> Result<Op
         graphql(remote, mutation, json!({ "id": id }))?;
     }
     Ok(edits.title.clone())
+}
+
+/// Exactly `wanted` asked to review pull request `number`: GitHub adds and takes off apart, so who is asked now is read.
+fn ask_reviewers(remote: &WebRemote, number: u64, wanted: &[&str]) -> Result<()> {
+    let pull = get(remote, &format!("pulls/{number}"))?;
+    let asked: Vec<String> = (pull["requested_reviewers"].as_array().into_iter().flatten())
+        .map(|u| s(&u["login"]))
+        .collect();
+    let path = format!("pulls/{number}/requested_reviewers");
+    let add: Vec<&str> = (wanted.iter().copied())
+        .filter(|w| !asked.iter().any(|a| a == w))
+        .collect();
+    let gone: Vec<&str> = (asked.iter().map(String::as_str))
+        .filter(|a| !wanted.contains(a))
+        .collect();
+    for (method, who) in [("POST", add), ("DELETE", gone)] {
+        if !who.is_empty() {
+            rest(remote, method, &path, Some(&json!({ "reviewers": who })))?;
+        }
+    }
+    Ok(())
 }
 
 /// How large pull request `number` is as GitHub counts it (#189): its files, lines and commits, from the pull

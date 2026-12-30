@@ -291,6 +291,14 @@ impl artoo_review_api::Review for Handle {
         self.with(cx, |rv, cx| rv.draft_commit(message, paths, by, cx))
     }
 
+    fn set_commit_message(&self, message: String, amends: Option<git2::Oid>, cx: &mut App) {
+        self.with(cx, |rv, cx| rv.set_commit_message(message, amends, cx))
+    }
+
+    fn commit_message(&self, cx: &App) -> String {
+        self.read(cx, |rv, _| rv.commit.message.clone())
+    }
+
     fn committed(&self, done: Result<(), ()>, cx: &mut App) {
         self.with(cx, |rv, cx| rv.committed(done.is_ok(), cx))
     }

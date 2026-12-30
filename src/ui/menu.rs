@@ -99,6 +99,11 @@ impl Placed {
         .size_full()
     }
 
+    /// Where button `id` is.
+    pub(super) fn bounds(&self, id: &'static str) -> Option<gpui::Bounds<Pixels>> {
+        self.0.borrow().get(id).copied()
+    }
+
     /// Where button `id`'s menu opens: its left edge, 4 under it.
     pub(super) fn under(&self, id: &'static str) -> Option<Point<Pixels>> {
         let bounds = *self.0.borrow().get(id)?;
@@ -208,6 +213,7 @@ impl Workspace {
             let groups = live(self, cx);
             self.ctx_menu.update(cx, |m, _| m.refill(groups));
         }
+        self.settle_fact_pick(cx);
     }
 
     /// A project's menu (The Design's `.wsmenu`): `head` over its first group, made as it opens.

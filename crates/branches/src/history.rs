@@ -538,9 +538,10 @@ impl artoo_branches_api::Branches for Handle {
 
     fn search(&self, text: String, cx: &mut gpui::App) {
         if let Some(h) = self.0.upgrade() {
-            h.update(cx, |h, _| {
+            h.update(cx, |h, cx| {
                 h.find.text = Some(text);
                 h.refilter();
+                h.search_text(cx);
             });
         }
     }
@@ -641,7 +642,10 @@ impl artoo_branches_api::Branches for Handle {
 
     fn close_find(&self, cx: &mut gpui::App) {
         if let Some(h) = self.0.upgrade() {
-            h.update(cx, |h, _| h.close_find());
+            h.update(cx, |h, cx| {
+                h.close_find();
+                h.search_text(cx);
+            });
         }
     }
 
@@ -653,7 +657,10 @@ impl artoo_branches_api::Branches for Handle {
 
     fn refilter(&self, cx: &mut gpui::App) {
         if let Some(h) = self.0.upgrade() {
-            h.update(cx, |h, _| h.refilter());
+            h.update(cx, |h, cx| {
+                h.refilter();
+                h.search_text(cx);
+            });
         }
     }
 

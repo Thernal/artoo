@@ -133,7 +133,10 @@ replaces.
   | Hide whitespace | ⌥W | whitespace-only changes count as unchanged |
 
 - The working tree against `HEAD` — staged, unstaged and untracked together — refreshed when a file changes.
-- Any two revisions compared (⌥⌘C).
+- Any two revisions compared (⌥⌘C), or from the terminal: `artoo main..feature` as `git diff` compares them,
+  `artoo main...feature` since they parted, `artoo .` for the folder. ⌘K → Install the artoo command writes it, once.
+- The files viewed already left out of the list (the eye over it), and a commit found by what it changed:
+  `text:retryCount` in the commits' search, beside `author:`, `path:` and `since:`.
 - A link to what is on screen copied without the browser (⌥⇧⌘C), or from a merge request's, a branch's or a
   commit's right click.
 - Images as 2-up, Swipe or Onion skin; an SVG as image or source; a changed Markdown file rendered, its Mermaid diagrams drawn before and now, with its
@@ -171,7 +174,8 @@ every repository with a remote, is what brings other people's pushes in. Version
 - The pipeline or checks, approvals, and the reviewers with where each stands.
 - What changed since the version you viewed; a comment written on an earlier version is drawn at its line now,
   with that line's history version by version.
-- Creating one (⇧⌘M): the target's template, reviewers from CODEOWNERS, labels, milestone, draft, squash.
+- Creating one (⇧⌘M): the target's template, reviewers from CODEOWNERS, labels, milestone, draft, squash. Reviewers,
+  labels, milestone and the target branch change later from its Overview; Close is in ⋯.
 
 **Tokens.** GitLab needs one with the `api` scope (`read_api` to only read); GitHub a classic token with the
 `repo` scope. With none for the host, Merge requests lists the ways in this computer offers, easiest first, each
@@ -238,10 +242,12 @@ be filed. Home paths, hosts, project names, tokens and e-mail addresses are take
 <details>
 <summary><b>🔒 What Artoo writes</b></summary>
 
-Artoo reads git state; it never checks out or creates worktrees. The exceptions:
+Artoo reads git state; it never checks out, merges, rebases or creates worktrees. What it does write:
 
 - in the working tree, a file's box stages or unstages it, Commit commits what is staged (your hooks run) and Stash
   stashes every change, its Undo popping that stash — each only when you press it; an agent can only draft a commit;
+- the last commit amended or, not pushed yet, undone with its changes kept; a file's changes discarded; a stash brought
+  back; Pull, fast-forward only — each only when you press it, never for an agent;
 - the background fetch (Settings → Repository turns it off for one) writes remote-tracking refs and objects;
 - a request whose branch is not here (merged and deleted, closed, a fork's) has its head fetched once to
   `refs/artoo/requests/<n>`;

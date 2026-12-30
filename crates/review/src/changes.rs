@@ -176,33 +176,30 @@ pub fn folder_of(key: &str) -> &str {
 
 /// The rows for `files`: a tree, a flat list, or — whatever `list` says — a flat list of the files
 /// whose path holds every word of `filter`. With `unstaged` they are in two groups, each under its
-/// header and folding on its own, a filter typed opening both; a group with no file is left out.
+/// header and folding on its own, a filter typed opening both; a group with no file is left out. The `hidden` files are in neither.
 pub fn file_items(
     files: &[FileDiff],
     list: bool,
     filter: &str,
     collapsed: &HashSet<String>,
     unstaged: Option<usize>,
+    hidden: Option<&HashSet<usize>>,
 ) -> Vec<FileItem> {
     let words: Vec<String> = filter.split_whitespace().map(str::to_lowercase).collect();
     let Some(unstaged) = unstaged else {
-        return file_rows(files, 0..files.len(), &[], list, &words, collapsed, "");
+        let ixs = left(0..files.len(), hidden);
+        return file_rows(files, &ixs, &[], list, &words, collapsed, "");
     };
     let mut out = Vec::new();
     for (group, ixs) in [
         (Group::NotStaged, 0..unstaged.min(files.len())),
         (Group::Staged, unstaged.min(files.len())..files.len()),
     ] {
-        let rows = file_rows(
-            files,
-            ixs.clone(),
-            &[],
-            list,
-            &words,
-            collapsed,
-            group.key(),
-        );
-        let count = ixs.filter(|&ix| matches(&files[ix], &words)).count();
+        let ixs = left(ixs, hidden);
+        let rows = file_rows(files, &ixs, &[], list, &words, collapsed, group.key());
+        let count = (ixs.iter())
+            .filter(|&&ix| matches(&files[ix], &words))
+            .count();
         if count == 0 {
             continue;
         }
@@ -227,11 +224,19 @@ pub fn since_items(
     list: bool,
     filter: &str,
     collapsed: &HashSet<String>,
+    hidden: Option<&HashSet<usize>>,
 ) -> Vec<FileItem> {
     let words: Vec<String> = filter.split_whitespace().map(str::to_lowercase).collect();
-    let mut rows = file_rows(files, 0..files.len(), still, list, &words, collapsed, "");
+    let ixs = left(0..files.len(), hidden);
+    let mut rows = file_rows(files, &ixs, still, list, &words, collapsed, "");
     by_name(&mut rows, files, still);
     rows
+}
+
+/// Files `ixs` without the `hidden` ones.
+fn left(ixs: std::ops::Range<usize>, hidden: Option<&HashSet<usize>>) -> Vec<usize> {
+    ixs.filter(|ix| !hidden.is_some_and(|h| h.contains(ix)))
+        .collect()
 }
 
 /// Whether `file`'s path holds every word typed.
@@ -247,7 +252,7 @@ fn holds(path: &str, words: &[String]) -> bool {
 /// The rows of files `ixs`, their folders keyed under `prefix` (a group's key, or none).
 fn file_rows(
     files: &[FileDiff],
-    ixs: std::ops::Range<usize>,
+    ixs: &[usize],
     still: &[FileStat],
     list: bool,
     words: &[String],
@@ -255,7 +260,7 @@ fn file_rows(
     prefix: &str,
 ) -> Vec<FileItem> {
     if !words.is_empty() {
-        return ixs
+        return (ixs.iter().copied())
             .filter(|&ix| matches(&files[ix], words))
             .map(|ix| FileItem::File { ix, depth: 0 })
             .chain(
@@ -266,13 +271,13 @@ fn file_rows(
             .collect();
     }
     if list {
-        return (ixs.map(|ix| FileItem::File { ix, depth: 0 }))
+        return (ixs.iter().map(|&ix| FileItem::File { ix, depth: 0 }))
             .chain((0..still.len()).map(|ix| FileItem::Still { ix, depth: 0 }))
             .collect();
     }
     let mut root = Node::default();
-    for (ix, file) in files.iter().enumerate().take(ixs.end).skip(ixs.start) {
-        root.folder_of(file.path()).files.push(ix);
+    for &ix in ixs {
+        root.folder_of(files[ix].path()).files.push(ix);
     }
     for (ix, file) in still.iter().enumerate() {
         root.folder_of(&file.path).still.push(ix);
@@ -305,6 +310,29 @@ mod tests {
     }
 
     #[test]
+    fn files_viewed_are_left_out_with_their_folder() {
+        let files = [file("app/a.rs"), file("app/b.rs"), file("lib/c.rs")];
+        let (none, hidden) = (HashSet::new(), HashSet::from([2]));
+        let shown = |unstaged| {
+            files_of(&file_items(
+                &files,
+                false,
+                "",
+                &none,
+                unstaged,
+                Some(&hidden),
+            ))
+        };
+        assert_eq!(shown(None), [0, 1]);
+        let rows = file_items(&files, false, "", &none, None, Some(&hidden));
+        assert_eq!(rows.len(), 3, "one folder and its two files");
+        // A group whose files are all viewed goes.
+        let rows = file_items(&files, true, "", &none, Some(2), Some(&hidden));
+        assert_eq!(rows.len(), 3);
+        assert_eq!(shown(Some(2)), [0, 1]);
+    }
+
+    #[test]
     fn the_files_as_they_were_stand_among_the_changed_ones_by_name() {
         let files = [file("app/login/ViewModel.kt")];
         let still = ["app/login/Strings.kt", "README.md"].map(|path| FileStat {
@@ -314,7 +342,7 @@ mod tests {
             removed: 0,
         });
         let rows = |list: bool, filter: &str| {
-            (since_items(&files, &still, list, filter, &HashSet::new()).iter())
+            (since_items(&files, &still, list, filter, &HashSet::new(), None).iter())
                 .map(|item| match item {
                     FileItem::Dir { name, .. } => name.clone(),
                     FileItem::File { ix, depth } => format!("{depth} changed {ix}"),
@@ -331,7 +359,14 @@ mod tests {
         assert_eq!(rows(false, "strings"), ["0 still 0"]);
         // ← and → walk the files of the diff alone.
         assert_eq!(
-            files_of(&since_items(&files, &still, false, "", &HashSet::new())),
+            files_of(&since_items(
+                &files,
+                &still,
+                false,
+                "",
+                &HashSet::new(),
+                None
+            )),
             [0]
         );
     }
@@ -345,11 +380,11 @@ mod tests {
         let collapsed = HashSet::from(["B".to_owned(), "src/ui".to_owned()]);
         // Folders come before files: A/a.kt, B/b.kt, C/d.kt, src/ui/f.rs, c.kt, e.kt.
         assert_eq!(
-            files_of(&file_items(&files, false, "", &HashSet::new(), None)),
+            files_of(&file_items(&files, false, "", &HashSet::new(), None, None)),
             [0, 1, 3, 5, 2, 4]
         );
         assert_eq!(
-            files_of(&file_items(&files, false, "", &collapsed, None)),
+            files_of(&file_items(&files, false, "", &collapsed, None, None)),
             [0, 3, 2, 4]
         );
         // What opens for a file: the folders it is under, a chain as one (#167).
@@ -379,7 +414,7 @@ mod tests {
             .collect();
         let none = HashSet::new();
         assert_eq!(
-            shown(&file_items(&files, false, "", &none, Some(2))),
+            shown(&file_items(&files, false, "", &none, Some(2), None)),
             [
                 "#Not staged 2",
                 "/not-staged/a/",
@@ -394,21 +429,21 @@ mod tests {
         // A folder folded in one group stays open in the other; a group folds whole.
         let folded = HashSet::from(["/staged/a".to_owned(), "/not-staged".to_owned()]);
         assert_eq!(
-            shown(&file_items(&files, false, "", &folded, Some(2))),
+            shown(&file_items(&files, false, "", &folded, Some(2), None)),
             ["#Not staged 2", "#Staged 2", "/staged/a/", "3"]
         );
         // Typed, both are open and count what matches; a group with nothing left goes.
         assert_eq!(
-            shown(&file_items(&files, false, "x", &folded, Some(2))),
+            shown(&file_items(&files, false, "x", &folded, Some(2), None)),
             ["#Not staged 1", "0", "#Staged 1", "2"]
         );
         assert_eq!(
-            shown(&file_items(&files, false, "b", &none, Some(2))),
+            shown(&file_items(&files, false, "b", &none, Some(2), None)),
             ["#Staged 1", "3"]
         );
         // Nothing staged: the one group still says what it is.
         assert_eq!(
-            shown(&file_items(&files[..2], true, "", &none, Some(2))),
+            shown(&file_items(&files[..2], true, "", &none, Some(2), None)),
             ["#Not staged 2", "0", "1"]
         );
         // A folder's key starts its files' keys, in their group only.

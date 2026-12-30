@@ -286,6 +286,16 @@ pub struct Edits {
     pub draft: Option<bool>,
     /// A closed one opened again.
     pub reopen: bool,
+    /// Closed without merging.
+    pub close: bool,
+    /// The branch it merges into.
+    pub target: Option<String>,
+    /// Everyone asked to review, by username and name: who is not among them is no longer asked.
+    pub reviewers: Option<Vec<(String, String)>>,
+    /// All its labels.
+    pub labels: Option<Vec<Label>>,
+    /// Its milestone, or none.
+    pub milestone: Option<Option<Milestone>>,
 }
 
 /// A milestone a new request can be put in.

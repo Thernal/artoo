@@ -29,8 +29,19 @@ pub struct CommitBox {
     pub going: bool,
     /// The agent that drafted the message and the files it picked.
     pub draft: Option<Drafted>,
+    /// The last commit is made again: Commit says Amend.
+    pub amends: Option<Amends>,
     /// What the panel was drawn with, for ⌘↵ in the field.
     pub host: RefCell<Option<Rc<dyn Host>>>,
+}
+
+/// The commit being amended.
+pub struct Amends {
+    pub id: git2::Oid,
+    /// Its message, as it is.
+    message: String,
+    /// What the field held before, back with Cancel.
+    before: String,
 }
 
 /// An agent's draft of the commit.
@@ -142,25 +153,30 @@ impl Review {
             }
             None => field,
         };
-        let why_not = match (staged, c.message.trim().is_empty(), c.going) {
-            (_, _, true) => Some("Committing…"),
-            (0, _, _) => Some("Stage a file first"),
-            (_, true, _) => Some("Say what changed first"),
-            _ => None,
+        let why_not = c.why_not(staged);
+        let label = if c.amends.is_some() {
+            "Amend"
+        } else {
+            "Commit"
         };
         let commit = match why_not {
             Some(why) => components::button_off("commit", Kind::Primary, Size::Row)
-                .child("Commit")
+                .child(label)
                 .tooltip_show_delay(LONG)
                 .tooltip(move |_, cx| cx.new(|_| Tip(why)).into())
                 .into_any_element(),
             None => {
                 let (host, message) = (host.clone(), c.message.trim().to_owned());
                 let this = cx.entity().downgrade();
+                let amends = c.amends.as_ref().map(|a| a.id);
+                let tip = match amends {
+                    Some(_) => "Make the last commit again with what is staged  ⌘↵",
+                    None => "Commit what is staged  ⌘↵",
+                };
                 components::button("commit", Kind::Primary, Size::Row)
-                    .child("Commit")
+                    .child(label)
                     .tooltip_show_delay(LONG)
-                    .tooltip(|_, cx| cx.new(|_| Tip("Commit what is staged  ⌘↵")).into())
+                    .tooltip(move |_, cx| cx.new(|_| Tip(tip)).into())
                     .on_click(move |_: &ClickEvent, _, cx| {
                         this.update(cx, |rv, cx| {
                             rv.commit.going = true;
@@ -168,7 +184,7 @@ impl Review {
                         })
                         .ok();
                         let message = message.clone();
-                        host.changes(ChangesEvent::Commit { message }, cx)
+                        host.changes(ChangesEvent::Commit { message, amends }, cx)
                     })
                     .into_any_element()
             }
@@ -186,14 +202,62 @@ impl Review {
                 .flex_col()
                 .gap(px(8.))
                 .children(self.render_drafted(host))
+                .children(self.render_amending(cx))
                 .child(field)
                 .child(
-                    div().flex().items_center().gap(px(8.)).child(commit).child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(theme::faint())
-                            .child(format!("{staged} of {all} staged")),
-                    ),
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(commit)
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(theme::faint())
+                                .child(format!("{staged} of {all} staged")),
+                        )
+                        .child(div().flex_1())
+                        .child({
+                            let host = host.clone();
+                            components::icon_button("commit-last", "ellipsis", Size::Row)
+                                .tooltip_show_delay(LONG)
+                                .tooltip(|_, cx| {
+                                    cx.new(|_| Tip("Amend or undo the last commit")).into()
+                                })
+                                .on_click(move |e: &ClickEvent, _, cx| {
+                                    host.changes(ChangesEvent::LastCommit { at: e.position() }, cx)
+                                })
+                        }),
+                )
+                .into_any_element(),
+        )
+    }
+
+    /// Over the field while the last commit is amended: which one, and Cancel.
+    fn render_amending(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let amends = self.commit.amends.as_ref()?;
+        let short = artoo_ui_kit::format::short(amends.id);
+        Some(
+            div()
+                .id("commit-amends")
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .min_w_0()
+                .text_size(px(11.))
+                .text_color(theme::muted())
+                .child(
+                    artoo_ui_kit::hover::cut("commit-amends-said", format!("Amending {short}"))
+                        .flex_1(),
+                )
+                .child(
+                    components::button("commit-amends-cancel", Kind::Quiet, Size::Inner)
+                        .child("Cancel")
+                        .on_click(cx.listener(|rv, _: &ClickEvent, _, cx| {
+                            if let Some(amends) = rv.commit.amends.take() {
+                                rv.set_commit_message(amends.before, None, cx);
+                            }
+                        })),
                 )
                 .into_any_element(),
         )
@@ -281,6 +345,26 @@ impl Review {
         cx.notify();
     }
 
+    /// `message` in the field; `amends`, Commit makes that commit again.
+    pub fn set_commit_message(
+        &mut self,
+        message: String,
+        amends: Option<git2::Oid>,
+        cx: &mut Context<Self>,
+    ) {
+        let c = &mut self.commit;
+        c.area = Area::new(message.clone());
+        let was = std::mem::replace(&mut c.message, message.clone());
+        // Amend pressed again keeps what was in the field before the first.
+        let before = c.amends.take().map_or(was, |a| a.before);
+        c.amends = amends.map(|id| Amends {
+            id,
+            message,
+            before,
+        });
+        cx.notify();
+    }
+
     /// The commit answered: gone, the field empties and the draft with it; else what was written stays.
     pub fn committed(&mut self, done: bool, cx: &mut Context<Self>) {
         self.commit.going = false;
@@ -288,21 +372,42 @@ impl Review {
             self.commit.message.clear();
             self.commit.area = Area::default();
             self.commit.draft = None;
+            if let Some(amends) = self.commit.amends.take() {
+                self.commit.area = Area::new(amends.before.clone());
+                self.commit.message = amends.before;
+            }
         }
         cx.notify();
     }
 
     /// ⌘↵ in the field: Commit, when it can.
     fn commit_key(&mut self, host: Option<Rc<dyn Host>>, cx: &mut Context<Self>) {
-        let ready = !self.commit.going
-            && !self.commit.message.trim().is_empty()
-            && self.staged_count().is_some_and(|(n, _)| n > 0);
+        let ready =
+            (self.staged_count()).is_some_and(|(staged, _)| self.commit.why_not(staged).is_none());
         if let (true, Some(host)) = (ready, host) {
             self.commit.going = true;
             let message = self.commit.message.trim().to_owned();
-            cx.defer(move |cx| host.changes(ChangesEvent::Commit { message }, cx));
+            let amends = self.commit.amends.as_ref().map(|a| a.id);
+            cx.defer(move |cx| host.changes(ChangesEvent::Commit { message, amends }, cx));
         }
         cx.notify();
+    }
+}
+
+impl CommitBox {
+    /// Why Commit cannot be pressed with `staged` files staged; `None` when it can. An amend needs none staged when its
+    /// words change.
+    fn why_not(&self, staged: usize) -> Option<&'static str> {
+        let message = self.message.trim();
+        match &self.amends {
+            _ if self.going => Some("Committing…"),
+            None if staged == 0 => Some("Stage a file first"),
+            _ if message.is_empty() => Some("Say what changed first"),
+            Some(a) if staged == 0 && a.message.trim() == message => {
+                Some("Stage a file or change the message first")
+            }
+            _ => None,
+        }
     }
 }
 

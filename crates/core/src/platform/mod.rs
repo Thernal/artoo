@@ -177,7 +177,8 @@ pub fn launcher(launcher: &Launcher) -> Option<PathBuf> {
 
 /// `text` as one word for a POSIX shell.
 #[cfg(unix)]
-fn shell_quote(text: &str) -> String {
+/// `text` as one word of a shell.
+pub fn shell_quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
 }
 

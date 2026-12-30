@@ -153,6 +153,12 @@ impl Workspace {
     /// After a repository opened for a link: go on to what the link points at, once what it needs
     /// is loaded (the requests, the commits, the branches).
     pub(super) fn follow_pending_link(&mut self, cx: &mut Context<Self>) {
+        // A comparison asked for in the terminal: on screen once the branches are read.
+        if !self.branch_list(cx).is_empty()
+            && let Some(page) = self.pending_page.take()
+        {
+            self.go_page(page, cx);
+        }
         let ready = match &self.pending_link {
             None => return,
             Some(Target::Request { .. }) => self.root.is_some() && !self.requests_listing(cx),

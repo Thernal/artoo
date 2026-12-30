@@ -633,6 +633,8 @@ pub struct ViewOptions {
     pub one_file: bool,
     /// With every file in one scroll, a file marked reviewed folds to its header.
     pub fold_reviewed: bool,
+    /// The Changes list leaves out the files viewed (the owner, 2026-12-30).
+    pub only_unviewed: bool,
     /// Runs of comment lines fold to a mark each, in every diff and in Code.
     pub fold_comments: bool,
 }
@@ -648,6 +650,7 @@ impl Default for ViewOptions {
             list_files: false,
             one_file: true,
             fold_reviewed: false,
+            only_unviewed: false,
             fold_comments: false,
         }
     }
@@ -676,6 +679,7 @@ impl ViewOptions {
                 "list_files" => options.list_files = value,
                 "file_by_file" => options.one_file = value,
                 "fold_reviewed" => options.fold_reviewed = value,
+                "only_unviewed" => options.only_unviewed = value,
                 "fold_comments" => options.fold_comments = value,
                 _ => {}
             }
@@ -693,6 +697,7 @@ impl std::fmt::Display for ViewOptions {
         writeln!(f, "list_files={}", self.list_files)?;
         writeln!(f, "file_by_file={}", self.one_file)?;
         writeln!(f, "fold_reviewed={}", self.fold_reviewed)?;
+        writeln!(f, "only_unviewed={}", self.only_unviewed)?;
         writeln!(f, "fold_comments={}", self.fold_comments)
     }
 }

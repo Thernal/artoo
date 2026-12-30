@@ -196,6 +196,13 @@ pub trait Review {
     /// user does it.
     fn draft_commit(&self, message: String, paths: Vec<String>, by: String, cx: &mut App);
 
+    /// `message` in the working tree's commit field, over what was there; `amends`, Commit makes that commit, the last
+    /// one, again until it went or Cancel puts the field back.
+    fn set_commit_message(&self, message: String, amends: Option<git2::Oid>, cx: &mut App);
+
+    /// What the working tree's commit field holds.
+    fn commit_message(&self, cx: &App) -> String;
+
     /// A commit went (`ChangesEvent::Commit`): its field empties; `Err` keeps what was written for another try.
     fn committed(&self, done: Result<(), ()>, cx: &mut App);
 
@@ -807,11 +814,19 @@ pub enum ChangesEvent {
     Pressed,
     /// Tree | List in the section's head: the files as a list (`true`) or as their folders' tree.
     ListFiles(bool),
+    /// The eye in the section's head: only the files not viewed yet (`true`), or all of them.
+    OnlyUnviewed(bool),
     /// A working tree file's box (the owner, 2026-12-13): the files at `paths` staged (`on`), or taken out of the
     /// index.
     Stage { paths: Vec<String>, on: bool },
-    /// Commit at the foot of the working tree's Changes: what is staged committed with `message`.
-    Commit { message: String },
+    /// Commit at the foot of the working tree's Changes: what is staged committed with `message`; `amends`, the last
+    /// commit made again with it.
+    Commit {
+        message: String,
+        amends: Option<git2::Oid>,
+    },
+    /// The button beside Commit pressed at `at`: the last commit's acts, Amend and Undo.
+    LastCommit { at: gpui::Point<gpui::Pixels> },
 }
 
 /// What the review's host gives it to draw its rows with (the tab, for now): the rows other features pin on
@@ -997,6 +1012,8 @@ pub enum Opt {
     Whitespace,
     OneFile,
     FoldReviewed,
+    /// The Changes list leaves out the files viewed.
+    OnlyUnviewed,
     /// Runs of comment lines folded to a mark each.
     Comments,
 }

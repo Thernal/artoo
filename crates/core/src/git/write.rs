@@ -146,30 +146,17 @@ pub fn edit_text(text: &str, edits: &[&Edit]) -> Result<String, u32> {
 }
 
 /// Every change of the working tree put away, new files too (`git stash push -u`); the tree is as HEAD has it after.
-/// The stash made, by its commit, for `unstash`; with nothing to put away, an error rather than a stash that is not.
-pub fn stash(root: &Path) -> Result<String, String> {
+/// The stash made, by its commit, for `rework::unstash`; with nothing to put away, an error rather than a stash that is not.
+pub fn stash(root: &Path) -> Result<git2::Oid, String> {
     let top = || git(root, &["rev-parse", "-q", "--verify", "refs/stash"], None).ok();
     let before = top();
     git(root, &["stash", "push", "--include-untracked", "-q"], None)?;
     match top() {
-        Some(made) if Some(&made) != before.as_ref() => Ok(made.trim().to_owned()),
+        Some(made) if Some(&made) != before.as_ref() => {
+            git2::Oid::from_str(made.trim()).map_err(|e| e.message().to_owned())
+        }
         _ => Err("Nothing to stash".to_owned()),
     }
-}
-
-/// Stash `made` put back as it was, what was staged staged again (`git stash pop --index`): Stash undone. That stash
-/// and no other, wherever newer ones put it in the list.
-pub fn unstash(root: &Path, made: &str) -> Result<(), String> {
-    let list = git(root, &["stash", "list", "--format=%H"], None)?;
-    let Some(at) = list.lines().position(|sha| sha.trim() == made) else {
-        return Err("That stash is no longer there".to_owned());
-    };
-    git(
-        root,
-        &["stash", "pop", "--index", "-q", &format!("stash@{{{at}}}")],
-        None,
-    )
-    .map(drop)
 }
 
 /// A local branch deleted, as `restore_branches` puts it back.
@@ -227,12 +214,14 @@ pub fn restore_branches(root: &Path, gone: &[Gone]) -> Result<(), String> {
 }
 
 /// `git -C root <args>`, `stdin` given it; its output, or why it failed.
-fn git(root: &Path, args: &[&str], stdin: Option<&str>) -> Result<String, String> {
+pub(super) fn git(root: &Path, args: &[&str], stdin: Option<&str>) -> Result<String, String> {
     let mut child = Command::new("git")
         .arg("-C")
         .arg(root)
         .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
+        // A path is a path: `[id].tsx` is not a pattern that finds `i.tsx`. Stash names none, and its own steps need them.
+        .envs((args.first() != Some(&"stash")).then_some(("GIT_LITERAL_PATHSPECS", "1")))
         .stdin(if stdin.is_some() {
             Stdio::piped()
         } else {
@@ -264,6 +253,9 @@ fn git(root: &Path, args: &[&str], stdin: Option<&str>) -> Result<String, String
 fn explain(said: &str) -> String {
     if said.contains("Please tell me who you are") || said.contains("Author identity unknown") {
         return "Git doesn't know who you are: set user.name and user.email".to_owned();
+    }
+    if said.contains("would be overwritten") || said.contains("already exists, no checkout") {
+        return "Files changed here are in the way: commit or stash them first".to_owned();
     }
     if [
         "nothing to commit",
@@ -328,6 +320,7 @@ mod tests {
         );
     }
 
+    use super::super::rework;
     use super::*;
     use tempfile::TempDir;
 
@@ -454,10 +447,10 @@ mod tests {
         std::fs::write(root.join("c.txt"), "later\n").unwrap();
         let later = stash(root).unwrap();
         assert_ne!(made, later);
-        unstash(root, &made).unwrap();
+        rework::unstash(root, made).unwrap();
         assert_eq!(status(root), "M  a.txt\n?? b.txt\n");
         assert_eq!(
-            unstash(root, &made).unwrap_err(),
+            rework::unstash(root, made).unwrap_err(),
             "That stash is no longer there"
         );
     }

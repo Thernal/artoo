@@ -1909,6 +1909,8 @@ pub(super) fn acts_of(this: WeakEntity<Workspace>) -> Acts {
             Act::ApplySuggestions(items) => this.apply_suggestions(items, cx),
             Act::StateMenu(at) => this.state_menu(at, cx),
             Act::MarkReady => this.mark_ready(cx),
+            Act::PickFact(of, at) => this.pick_fact(of, at, cx),
+            Act::ChangeTarget(under) => this.change_target(Some(under), cx),
             Act::ReviewersMenu { at, reviewers } => this.reviewers_menu(at, reviewers, cx),
             Act::OverviewReply(ix) => this.start_overview_reply(ix, cx),
             // The requests' own: answered before the tab is asked.

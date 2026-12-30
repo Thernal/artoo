@@ -4,7 +4,7 @@
 use crate::{github, gitlab};
 use artoo_core::git::WebRemote;
 use artoo_core::http::{self, Request};
-use artoo_core::mr::Edits;
+use artoo_core::mr::{Edits, Label, Milestone};
 use std::sync::{Arc, Mutex};
 
 /// Runs `f` with `remote`'s token saved in a home of its own and every request answered by `answer`; the
@@ -175,4 +175,102 @@ fn github_reverts_by_its_mutation_as_a_draft() {
     assert!(log[1].2.contains("revertPullRequest") && log[1].2.contains("draft: true"));
     assert!(log[1].2.contains("PR_1"));
     assert_eq!(log.len(), 2);
+}
+
+/// Bo and Cy asked, one label, no milestone, into `release`.
+fn moved() -> Edits {
+    Edits {
+        target: Some("release".into()),
+        reviewers: Some(vec![("bo".into(), "Bo".into()), ("cy".into(), "Cy".into())]),
+        labels: Some(vec![Label {
+            name: "auth".into(),
+            color: None,
+        }]),
+        milestone: Some(None),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn gitlab_takes_who_reviews_and_where_it_goes_in_one_put() {
+    let remote = WebRemote {
+        base: "https://gitlab.edit.test/group/app".into(),
+        github: false,
+    };
+    let log = sent(
+        &remote,
+        |r| match r.url.as_str() {
+            u if u.contains("username=bo") => r#"[{"id":4}]"#,
+            u if u.contains("username=cy") => r#"[{"id":5}]"#,
+            u if u.contains("username=") => "[]",
+            _ => "{}",
+        },
+        || {
+            gitlab::edit_request(&remote, 7, &moved()).unwrap();
+            let none = Edits {
+                close: true,
+                reviewers: Some(Vec::new()),
+                milestone: Some(Some(Milestone {
+                    id: 3,
+                    title: "v2".into(),
+                    due: None,
+                })),
+                ..Default::default()
+            };
+            gitlab::edit_request(&remote, 7, &none).unwrap();
+            // Someone GitLab does not know: nothing is changed.
+            let odd = Edits {
+                reviewers: Some(vec![
+                    ("bo".into(), String::new()),
+                    ("x".into(), String::new()),
+                ]),
+                ..Default::default()
+            };
+            assert!(gitlab::edit_request(&remote, 7, &odd).is_err());
+        },
+    );
+    let puts: Vec<&str> = (log.iter().filter(|(m, ..)| m == "PUT"))
+        .map(|(_, _, body)| body.as_str())
+        .collect();
+    assert_eq!(
+        puts,
+        [
+            "target_branch=release labels=auth milestone_id=0 reviewer_ids[]=4 reviewer_ids[]=5",
+            "state_event=close milestone_id=3 reviewer_ids=0",
+        ]
+    );
+}
+
+#[test]
+fn github_takes_them_where_it_keeps_each() {
+    let remote = WebRemote {
+        base: "https://github.com/group/app".into(),
+        github: true,
+    };
+    let log = sent(
+        &remote,
+        |_| r#"{"requested_reviewers":[{"login":"ann"},{"login":"bo"}]}"#,
+        || {
+            github::edit_request(&remote, 7, &moved()).unwrap();
+        },
+    );
+    let api = "https://api.github.com/repos/group/app";
+    let said: Vec<(&str, String, &str)> = (log.iter())
+        .map(|(m, u, b)| (m.as_str(), u.replace(api, ""), b.as_str()))
+        .collect();
+    let asks = || "/pulls/7/requested_reviewers".to_owned();
+    assert_eq!(
+        said,
+        [
+            ("PATCH", "/pulls/7".to_owned(), r#"{"base":"release"}"#),
+            (
+                "PATCH",
+                "/issues/7".to_owned(),
+                r#"{"labels":["auth"],"milestone":null}"#
+            ),
+            ("GET", "/pulls/7".to_owned(), ""),
+            ("POST", asks(), r#"{"reviewers":["cy"]}"#),
+            ("DELETE", asks(), r#"{"reviewers":["ann"]}"#),
+        ]
+    );
 }

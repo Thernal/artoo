@@ -55,6 +55,7 @@ impl Workspace {
         if let Some(branches) = self.branches() {
             branches.show_working_tree(keep, cx);
         }
+        self.read_own(cx, |_, _| {});
         cx.notify();
     }
 

@@ -376,7 +376,7 @@ pub fn title(diff: &Diff, compare_title: Option<String>) -> String {
         Header::Commit(c) => artoo_core::emoji::shown(&c.summary),
         Header::WorkingTree { .. } => "Working tree".to_owned(),
         Header::Compare { base, head, .. } => {
-            compare_title.unwrap_or_else(|| format!("{} … {}", base.0, head.0))
+            compare_title.unwrap_or_else(|| artoo_branches_api::compared(&base.0, &head.0))
         }
         Header::Interdiff { new, .. } => {
             format!("Interdiff · {}", artoo_core::emoji::shown(&new.summary))

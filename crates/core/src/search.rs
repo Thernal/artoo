@@ -1,6 +1,7 @@
 //! Commit search: free words plus `author:`, `path:` and `since:` qualifiers. Every word must match
 //! (AND), case-insensitively; a free word matches the message, the author, the short SHA and the
-//! paths the commit touched.
+//! paths the commit touched. `text:` is what a commit adds to a file or takes out of one, quoted when it holds spaces: git
+//! finds those (`git::rework::touching`), so `matches` leaves it to who asked.
 
 use crate::git::CommitInfo;
 
@@ -9,6 +10,7 @@ pub struct Query {
     words: Vec<String>,
     authors: Vec<String>,
     paths: Vec<String>,
+    texts: Vec<String>,
     /// Commits at or after this time (seconds since the epoch).
     since: Option<i64>,
 }
@@ -17,8 +19,15 @@ impl Query {
     /// `now` is the current time in seconds, for relative `since:` values.
     pub fn parse(text: &str, now: i64) -> Self {
         let mut query = Self::default();
-        for token in text.split_whitespace() {
+        for token in tokens(text) {
             let lower = token.to_lowercase();
+            if lower.starts_with("text:") {
+                let value = token["text:".len()..].trim_matches('"');
+                if !value.trim().is_empty() {
+                    query.texts.push(value.to_owned());
+                }
+                continue;
+            }
             match lower.split_once(':') {
                 Some(("author", value)) if !value.is_empty() => query.authors.push(value.into()),
                 Some(("path", value)) if !value.is_empty() => query.paths.push(value.into()),
@@ -39,6 +48,11 @@ impl Query {
     /// Whether the query needs the touched paths to be decided.
     pub fn needs_paths(&self) -> bool {
         !self.paths.is_empty()
+    }
+
+    /// What the commits looked for add or take out, as typed.
+    pub fn texts(&self) -> &[String] {
+        &self.texts
     }
 
     /// The free words, for highlighting a match.
@@ -64,6 +78,24 @@ impl Query {
             && self.paths.iter().all(|p| touched(p))
             && self.since.is_none_or(|t| commit.time >= t)
     }
+}
+
+/// The words of `text`; one of `text:"…"` goes on to its closing quote, or the end while it is typed.
+fn tokens(text: &str) -> Vec<&str> {
+    const QUOTED: &str = "text:\"";
+    let mut out = Vec::new();
+    let mut rest = text.trim_start();
+    while !rest.is_empty() {
+        let quoted = (rest.get(..QUOTED.len())).is_some_and(|q| q.eq_ignore_ascii_case(QUOTED));
+        let end = match quoted {
+            true => (rest[QUOTED.len()..].find('"')).map(|at| QUOTED.len() + at + 1),
+            false => rest.find(char::is_whitespace),
+        }
+        .unwrap_or(rest.len());
+        out.push(&rest[..end]);
+        rest = rest[end..].trim_start();
+    }
+    out
 }
 
 /// `2w`, `3d`, `12h` (relative to `now`) or `2026-09-01`.
@@ -250,6 +282,19 @@ mod tests {
             email: format!("{author}@example.com"),
             time,
         }
+    }
+
+    #[test]
+    fn a_text_looked_for_in_the_changes_keeps_its_spaces_and_case() {
+        let texts = |q: &str| Query::parse(q, 0).texts().to_vec();
+        assert_eq!(texts("fix text:retryCount"), ["retryCount"]);
+        assert_eq!(texts("text:\"let x = 1\" author:jun"), ["let x = 1"]);
+        assert_eq!(texts("text:\"still ty"), ["still ty"]);
+        assert!(texts("text: text:\"\"").is_empty());
+        assert_eq!(
+            Query::parse("Fix text:\"a b\" it", 0).words(),
+            ["fix", "it"]
+        );
     }
 
     #[test]

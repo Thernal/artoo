@@ -173,7 +173,10 @@ const TOOLS: &[(&str, &str, &str, Run)] = &[
 /// merges — or leaves what they work in.
 const THE_REVIEWERS: &[&str] = &[
     "agents.send",
+    "branches.amend",
     "requests.approve",
+    "requests.change-target",
+    "requests.close",
     "requests.delete-draft",
     "requests.leave",
     "requests.mark-ready",
@@ -185,6 +188,14 @@ const THE_REVIEWERS: &[&str] = &[
     "requests.submit",
     "requests.resolve",
     "shell.quit",
+];
+
+/// Commands an agent never runs: they write the branch, the files or the computer the moment they are run, which is the
+/// person's own press alone (the owner, 2026-12-25).
+const NEVER: &[&str] = &[
+    "branches.pull",
+    "branches.undo-commit",
+    "shell.install-command",
 ];
 
 /// The app's tools offered with the plugins' (before them: the `artoo` namespace is the app's).
@@ -204,7 +215,7 @@ pub(super) fn install(cx: &mut App) {
 
 /// A command an agent may run: offered in ⌘K, not the reviewer's.
 fn offered(action: &artoo_shell_api::Action) -> bool {
-    action.words.is_some()
+    action.words.is_some() && !NEVER.contains(&action.id)
 }
 
 fn call(run: Run, args: &str, cx: &mut App) -> Task<Result<String, String>> {

@@ -7,6 +7,7 @@
 // loads into too. Named here, the app links them from it rather than its own copy.
 extern crate artoo_plugin_sdk;
 
+mod cli;
 mod ui;
 
 /// The agents' models: the comments between the reviewer and an agent, what goes over their folder.
@@ -37,6 +38,11 @@ fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("mcp") => return artoo_agents::serve_mcp(artoo_hosts::hosts()),
         Some("agent-watch") => return artoo_agents::watch(),
+        // `artoo .`, `artoo main..feature` in a terminal, through the script on its PATH.
+        Some("open") => {
+            let args: Vec<String> = std::env::args().skip(2).collect();
+            std::process::exit(cli::open(&args));
+        }
         // The identity of the SDK file this app loaded, which a release's SDK asset names (#175).
         Some("sdk-build") => return artoo_plugins::print_sdk_build(),
         _ => {}

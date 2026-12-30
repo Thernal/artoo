@@ -904,6 +904,7 @@ impl Review {
             "",
             &HashSet::new(),
             diff.tags.unstaged,
+            None,
         )
         .into_iter()
         .filter_map(|item| match item {

@@ -8,6 +8,7 @@ pub mod fetch;
 pub mod file_log;
 #[cfg(any(test, feature = "sandbox"))]
 pub mod fixture;
+pub mod rework;
 mod versions;
 pub mod write;
 

@@ -126,6 +126,9 @@ pub struct Event {
 pub enum What {
     /// The project in a tab (`open_artoo`).
     Open,
+    /// The project on screen, its window in front, and `changes` (a `Compare`) on it when there are some: the person's
+    /// own `artoo` in a terminal, never an agent's.
+    Show { changes: Option<Box<What>> },
     /// Pending comments written on request `iid` (`add_pending_comment`, #150).
     Pending { iid: u64, ids: Vec<u64> },
     /// Requests put under Merge requests, in this order (`gather_requests`, #148).

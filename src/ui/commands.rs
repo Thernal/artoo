@@ -915,6 +915,40 @@ pub(super) fn own() -> Vec<Action> {
             .icon("commit")
             .here("Cherry-pick…")
             .order(at(55) + 4),
+        // An open one you may edit (the owner, 2026-12-30).
+        Action::new("requests.change-target", ChangeTarget)
+            .heading(Heading::Requests)
+            .words("Change the target branch\u{2026}")
+            .icon("branch")
+            .here("Change the target branch\u{2026}")
+            .order(at(57) + 1),
+        Action::new("requests.close", CloseRequest)
+            .heading(Heading::Requests)
+            .words("Close this merge request")
+            .icon("x")
+            .here("Close")
+            .order(at(57) + 2),
+        // The branch checked out (the owner, 2026-12-30).
+        Action::new("branches.amend", AmendCommit)
+            .words("Amend the last commit\u{2026}")
+            .icon("pencil")
+            .order(at(57) + 3),
+        Action::new("branches.undo-commit", UndoCommit)
+            .words("Undo the last commit, keep its changes")
+            .icon("rotate-ccw")
+            .order(at(57) + 4),
+        Action::new("branches.stashes", ShowStashes)
+            .words("Stashes\u{2026}")
+            .icon("archive")
+            .order(at(57) + 5),
+        Action::new("branches.pull", PullBranch)
+            .words("Pull, fast-forward only")
+            .icon("arrow-down")
+            .order(at(57) + 6),
+        Action::new("shell.install-command", InstallCommand)
+            .words("Install the artoo command for the terminal")
+            .icon("terminal")
+            .order(at(57) + 7),
         // GitLab's two rebases (#245), in Here while the request is behind.
         Action::new("requests.rebase", RebaseRequest)
             .heading(Heading::Requests)

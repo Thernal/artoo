@@ -163,9 +163,33 @@ impl Review {
                         host.changes(ChangesEvent::ListFiles(to), cx)
                     })
             };
-            artoo_ui_kit::controls::group()
+            let forms = artoo_ui_kit::controls::group()
                 .child(switch("changes-tree", "Tree", !list, false))
-                .child(switch("changes-list", "List", list, true))
+                .child(switch("changes-list", "List", list, true));
+            // Only what is left to view (the owner, 2026-12-30); View ▾ has it too.
+            let unviewed = self.review_progress().map(|_| {
+                let on = self.options.only_unviewed;
+                let host = host.clone();
+                let tip = match on {
+                    true => "Show every file",
+                    false => "Only files not viewed",
+                };
+                artoo_ui_kit::controls::group().child(
+                    artoo_ui_kit::components::segment_glyph("changes-unviewed", "eye", on)
+                        .tip(tip)
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(move |_, _, cx| {
+                            cx.stop_propagation();
+                            host.changes(ChangesEvent::OnlyUnviewed(!on), cx)
+                        }),
+                )
+            });
+            div()
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .children(unviewed)
+                .child(forms)
                 .into_any_element()
         });
         // A comparison's tab names and counts it already: its list has a line, not a head (the owner, 2026-12-24).
@@ -543,7 +567,10 @@ impl Review {
                     .justify_center()
                     .text_size(px(12.))
                     .text_color(theme::muted())
-                    .child("No changed file matches.")
+                    .child(match self.only_unviewed() && self.pfilter.is_empty() {
+                        true => "Every file is viewed.",
+                        false => "No changed file matches.",
+                    })
                     .into_any_element()
             } else {
                 // The files list proper: one uniform list, all rows of one height.

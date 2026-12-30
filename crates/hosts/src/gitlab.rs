@@ -687,6 +687,38 @@ pub fn edit_request(remote: &WebRemote, iid: u64, edits: &Edits) -> Result<Optio
     if edits.reopen {
         form.push(("state_event", "reopen".to_owned()));
     }
+    if edits.close {
+        form.push(("state_event", "close".to_owned()));
+    }
+    if let Some(target) = &edits.target {
+        form.push(("target_branch", target.clone()));
+    }
+    if let Some(labels) = &edits.labels {
+        let names: Vec<&str> = labels.iter().map(|l| l.name.as_str()).collect();
+        form.push(("labels", names.join(",")));
+    }
+    // 0 takes the milestone, or the last reviewer, off.
+    if let Some(milestone) = &edits.milestone {
+        let id = milestone.as_ref().map_or(0, |m| m.id);
+        form.push(("milestone_id", id.to_string()));
+    }
+    match &edits.reviewers {
+        Some(people) if people.is_empty() => form.push(("reviewer_ids", "0".to_owned())),
+        Some(people) if fixed.is_some() => {
+            form.extend((people.iter()).map(|(login, _)| ("reviewer_ids[]", login.clone())));
+        }
+        Some(people) => {
+            for (login, _) in people {
+                // One not found is said: leaving them out would take them off the request.
+                let ids = user_ids(remote, std::slice::from_ref(login));
+                let Some(id) = ids.into_iter().next() else {
+                    bail!("GitLab did not find @{login}");
+                };
+                form.push(("reviewer_ids[]", id));
+            }
+        }
+        None => {}
+    }
     if form.is_empty() {
         return Ok(None);
     }

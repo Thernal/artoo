@@ -639,11 +639,12 @@ impl<A: Clone + 'static> Menu<A> {
                 find.at = rows.get(to).copied();
             }
             "enter" => {
-                let act = find
-                    .at
-                    .and_then(|(g, i)| panel.groups.get(g)?.get(i)?.act.clone());
-                if let Some(act) = act {
-                    self.press(act, false, window, cx);
+                let entry = find.at.and_then(|(g, i)| panel.groups.get(g)?.get(i));
+                // A choice of a menu that stays leaves it open under ↵ too, the next one typed for anew.
+                let act = entry.and_then(|e| Some((e.act.clone()?, e.is_choice())));
+                if let Some((act, choice)) = act {
+                    find.typed.clear();
+                    self.press(act, choice, window, cx);
                 }
                 return true;
             }

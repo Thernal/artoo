@@ -4,7 +4,7 @@
 //! the working tree is read again after it. A failure says git's reason as the tab's error.
 
 use super::Workspace;
-use artoo_branches_api::Unpushed;
+use artoo_branches_api::{Selection, Unpushed};
 use artoo_core::git::{fetch, write};
 use artoo_ui_kit::px;
 use artoo_ui_kit::toast::Words;
@@ -22,7 +22,6 @@ impl Workspace {
                     true => write::stage(root, &paths),
                     false => write::unstage(root, &paths),
                 }
-                .map(|()| String::new())
             },
             |_, _, _| {},
             cx,
@@ -321,7 +320,6 @@ impl Workspace {
                 };
                 let tab = cx.weak_entity();
                 let undo = Rc::new(move |cx: &mut App| {
-                    let made = made.clone();
                     tab.update(cx, |this, cx| this.unstash(made, cx)).ok();
                 });
                 let said = match files {
@@ -373,9 +371,9 @@ impl Workspace {
     }
 
     /// Stash's Undo: the stash it made put back, what was staged staged again.
-    fn unstash(&mut self, made: String, cx: &mut Context<Self>) {
+    fn unstash(&mut self, made: git2::Oid, cx: &mut Context<Self>) {
         self.git_write(
-            move |root| write::unstash(root, &made).map(|()| String::new()),
+            move |root| artoo_core::git::rework::unstash(root, made),
             |_, _, _| {},
             cx,
         );
@@ -383,10 +381,10 @@ impl Workspace {
 
     /// `run` on the repository off the main thread, then `then` with what it gave, the error said and the working
     /// tree read again, the open file kept.
-    fn git_write(
+    pub(super) fn git_write<T: Send + 'static>(
         &mut self,
-        run: impl FnOnce(&std::path::Path) -> Result<String, String> + Send + 'static,
-        then: impl FnOnce(&mut Self, Result<String, String>, &mut Context<Self>) + 'static,
+        run: impl FnOnce(&std::path::Path) -> Result<T, String> + Send + 'static,
+        then: impl FnOnce(&mut Self, Result<T, String>, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) {
         let Some(root): Option<PathBuf> = self.root.clone() else {
@@ -398,12 +396,15 @@ impl Workspace {
                 .spawn(async move { run(&root) })
                 .await;
             this.update(cx, |this, cx| {
-                if let Err(why) = &done {
-                    this.error = Some(why.clone().into());
-                }
+                this.error = (done.as_ref().err())
+                    .map(|why| why.clone().into())
+                    .or(this.error.take());
                 then(this, done, cx);
-                let keep = this.current_path(cx);
-                this.load_working_tree(keep, cx);
+                // On its own page only: a branch's or a stash's keeps what it shows.
+                if this.branches().map(|b| b.selection(cx)) == Some(Selection::WorkingTree) {
+                    let keep = this.current_path(cx);
+                    this.load_working_tree(keep, cx);
+                }
             })
             .ok();
         })

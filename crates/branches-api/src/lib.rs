@@ -303,6 +303,27 @@ pub struct Unpushed {
     pub main: bool,
 }
 
+/// What a stash's comparison calls its head side: `Stash 1a2b3c4 · Half of it`, its commit's short id, by which the
+/// stash is known again, then its words.
+pub fn stash_side(short: &str, words: &str) -> String {
+    format!("Stash {short} \u{b7} {words}")
+}
+
+/// The stash `side` of a comparison is: its commit's short id and its words.
+pub fn stash_of(side: &str) -> Option<(&str, &str)> {
+    let (short, words) = side.strip_prefix("Stash ")?.split_once(" \u{b7} ")?;
+    let hex = short.len() >= 4 && short.chars().all(|c| c.is_ascii_hexdigit());
+    hex.then_some((short, words))
+}
+
+/// What a comparison of `base` and `head` is called: both, or a stash by its words.
+pub fn compared(base: &str, head: &str) -> String {
+    match stash_of(head) {
+        Some((_, words)) => format!("Stash \u{b7} {words}"),
+        None => format!("{base} \u{2026} {head}"),
+    }
+}
+
 /// How a view asks an `Act`.
 pub type Acts = std::rc::Rc<dyn Fn(Act, &mut App)>;
 
