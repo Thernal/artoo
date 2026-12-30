@@ -4,10 +4,10 @@ What is new in each release of Artoo. A release's notes on GitHub are its sectio
 (`.github/release-notes.sh`); a release tag whose version has no section here does not build. Write what changed
 for someone using the app, not for someone reading the code; the commits follow anyway.
 
-## Unreleased
+## 2.5.0 — 2026-12-30
 
 - **Your projects are a click and a name away.** The project's name lists the others; type and the one you mean is picked, ↵
-  opens it. ⌃ + scroll over the name, its box of neighbours and its tour are gone.
+  opens it. ⌃ + scroll over the name and its box of neighbours are gone.
 - **Change a merge request after it is made.** The pencil by Reviewers, Labels and Milestone on its Overview, a click on the
   branch it merges into, and Close in ⋯, each with Undo.
 - **Take the last commit back.** ⋯ beside Commit amends it — its message comes back to the field — or undoes it and keeps its
@@ -118,10 +118,9 @@ for someone using the app, not for someone reading the code; the commits follow 
   beside code on its line too. The first time, a short tour shows it as you press the keys; ⌘K has it as Try folding the
   comments.
 - **Short tours show what is easy to miss**, each done by you with the real keys: every key on screen (⌥ twice), a review
-  file by file (N, V), a comment to your agent, and changing project (⌃ and scroll over its name). At most one a day comes by
+  file by file (N, V), and a comment to your agent. At most one a day comes by
   itself, each only once; Esc leaves it, and ⌘K has them under Try.
 - **⌥ tapped twice shows every key**, as it says; it did nothing before.
-- **⌃ over the project's name shows only the projects round it.** The hint beside them is gone: the tour teaches it.
 - **Changes open one file at a time.** V marks it viewed and brings the next; View still has all files in one scroll.
 - **Every comment has its place.** Your pending reply to a discussion, a comment on a whole file, and one whose line moved or
   is gone show in the diff and on the Overview, in Since you viewed and in a comparison with the newest version too, and in
@@ -212,8 +211,7 @@ for someone using the app, not for someone reading the code; the commits follow 
   window over the page.
 - **Text reads clearer in every theme.** Graphite's and One Dark's words were dimmer than Linear's and their greys nearly
   one: what is said is brighter now, and each quieter step is told from the next.
-- **One way to show projects.** The project heads the menu, a click lists the others and ⌃ + scroll steps through
-  them; the project rail, the title bar's tabs and Settings' "Show projects as" are gone, and so is Panes: the window's
+- **One way to show projects.** The project heads the menu, a click lists the others; the project rail, the title bar's tabs and Settings' "Show projects as" are gone, and so is Panes: the window's
   panes are always islands.
 - **⌘B keeps its choice across projects.** The menu folded or open is the same in every tab, so switching to another
   project no longer folds it.
@@ -332,8 +330,7 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **A thread an agent works on says so with its mark:** "Claude Code ⟳ working" in place of "Claude is working on it".
 - **The Inbox keeps the right stripe,** with the Agents window in it; an agent's row in the Inbox has its box like
   every other row, and the sources menu opens over the list.
-- **Set up's Look:** the window's themes side by side across the row, no code colours (they are in Settings), and
-  panes Flat for someone new; the boxes on Set up's card are brighter than the card.
+- **Set up's Look:** the window's themes side by side across the row, no code colours (they are in Settings); the boxes on Set up's card are brighter than the card.
 - **Connecting a host, as The Design draws it:** the host in a tile with its name, each way in on one line (its
   account, scope and days as pills), "Open" to make a token on the host, "Copy" for the one an IDE keeps, and Paste
   a token on its own row.

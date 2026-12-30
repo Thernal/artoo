@@ -2,16 +2,15 @@
 # crates.io packages), its sources' fingerprint, and its surface — each item a plugin is compiled against or
 # calls, with the hash of its signature or fields. Written by a release whose SDK changed:
 # cargo run -p artoo-sdk-lock -- write
-version 6.0
+version 7.0
 abi 2eb5a7c04df5bf400349bd84aa87b2a1946669bb
-fingerprint 0dbb8c9ae2075724b61da524da431137b53c834b
+fingerprint d3f9159695bf72afc77bb8cb0b90ac4159b0f5bd
 item 8ab331509a77 alias artoo_agents_api::places::Opens
 item 3fcfb70def46 alias artoo_agents_api::places::Words
 item 7f27192e481f alias artoo_agents_api::tab::Make
 item c3c25f8ac5ff alias artoo_agents_api::tab::OnChange
 item d9cfa7208e28 alias artoo_agents_api::view::OnAnswer
 item 4fd2b8252e36 alias artoo_agents_api::view::OnForm
-item abbfce52b8e9 alias artoo_agents_api::view::OnNote
 item f8274465c1f1 alias artoo_branches_api::Acts
 item 82533df1de71 alias artoo_branches_api::Card
 item edcf058a348b alias artoo_branches_api::Hears
@@ -28,6 +27,7 @@ item a3b0e2689a45 alias artoo_core::rank::Placed
 item f37d11d8c962 alias artoo_core::symbols::Stamp
 item 8fbb9bf57926 alias artoo_core::worddiff::LineMarks
 item 301a1c1a3f0e alias artoo_hosts_api::connect::OnConnected
+item f541b0b6ff19 alias artoo_hosts_api::team::OnSignedIn
 item b6f22e45f564 alias artoo_plugin_api::tools::Call
 item 7abd716bbc7c alias artoo_requests_api::Acts
 item 78b7a4ca61ea alias artoo_requests_api::Answered
@@ -53,6 +53,7 @@ item 153e85b1303c alias artoo_shell_api::HereOf
 item d983224bd67e alias artoo_shell_api::Hook
 item eac6a8b4c992 alias artoo_shell_api::HoverCard
 item 1f7ec708ebd8 alias artoo_shell_api::LinkOf
+item dbb892904ea8 alias artoo_shell_api::LiveItems
 item a28e2057fea2 alias artoo_shell_api::Maker
 item 8da497cacdf3 alias artoo_shell_api::OnActions
 item 88a671c6ed4a alias artoo_shell_api::OnBadge
@@ -90,7 +91,7 @@ item 83f708ef5743 alias artoo_shell_api::shortcuts::OnPreset
 item 0aa6af568f13 alias artoo_shell_api::tabs::TabModel
 item dbcd58fbe8bc alias artoo_shell_api::tools::OnClose
 item 0e74e8a1fdd3 alias artoo_shell_api::tools::OnTool
-item 4929985e5524 alias artoo_shell_api::welcome::CardOf
+item 61f6db87496a alias artoo_shell_api::welcome::CardOf
 item 07dc47bd4407 alias artoo_shell_api::welcome::Press
 item 1f43449cdf5f alias artoo_ui_kit::composer::ComposeActs
 item ed398fcfeeb8 alias artoo_ui_kit::composer::OnFoot
@@ -98,12 +99,14 @@ item 71ded3d6dd53 alias artoo_ui_kit::controls::Reset
 item 9c3a486ad234 alias artoo_ui_kit::controls::SettingAct
 item 2ca611d421b3 alias artoo_ui_kit::discussion::Card
 item dcce19d1f130 alias artoo_ui_kit::discussion::Who
-item ac7bf3835db1 alias artoo_ui_kit::done::OnDone
 item 5c8086acc5d7 alias artoo_ui_kit::emoji_picker::Change
 item d8b206fad49f alias artoo_ui_kit::emoji_picker::Close
 item dc2098b20deb alias artoo_ui_kit::emoji_picker::Edit
 item f339102cc28f alias artoo_ui_kit::emoji_picker::Pick
 item e09216ca93b4 alias artoo_ui_kit::file_icons::Images
+item 506a9b7d212b alias artoo_ui_kit::fold::<Content as Element>::PrepaintState
+item 052072932ffe alias artoo_ui_kit::fold::<Content as Element>::RequestLayoutState
+item 00e9802e149a alias artoo_ui_kit::fold::<Content as IntoElement>::Element
 item 579421c7b99c alias artoo_ui_kit::input::Lines
 item 9530682058db alias artoo_ui_kit::input::Place
 item 4a801805deb5 alias artoo_ui_kit::markdown::CiteHover
@@ -125,6 +128,7 @@ item 052072932ffe alias artoo_ui_kit::motion::<Held < E > as Element>::RequestLa
 item 00e9802e149a alias artoo_ui_kit::motion::<Held < E > as IntoElement>::Element
 item 06ce82886650 alias artoo_ui_kit::pictures::Picture
 item a1c8515ef094 alias artoo_ui_kit::theme::Colors
+item 82ea4710a095 alias artoo_ui_kit::thread::DrawFold
 item c15115bc74c8 alias artoo_ui_kit::toast::More
 item 11e8f71abe29 alias artoo_ui_kit::toast::OnAct
 item defc20645672 alias artoo_ui_kit::toast::OnPress
@@ -151,6 +155,7 @@ item ff403ca94303 const artoo_branches_api::SEARCH_INPUT
 item baa5e9a928c6 const artoo_branches_api::SPACE
 item 294f974d1789 const artoo_code_api::<FileRoute as Place>::KIND
 item 294f974d1789 const artoo_code_api::<FolderRoute as Place>::KIND
+item 08ea4217cbc9 const artoo_code_api::HISTORY
 item 406ec719ea5f const artoo_code_api::SEARCH
 item baa5e9a928c6 const artoo_code_api::SPACE
 item 7e24bc6f1d44 const artoo_core::codeowners::PLACES_GITHUB
@@ -221,24 +226,25 @@ item e07d516b65bf const artoo_core::storage::MarkStyle::ALL
 item d59414ab7aa1 const artoo_core::storage::NAMES
 item 05efaf7c5ebd const artoo_core::storage::OpenIn::ALL
 item 316b170f7535 const artoo_core::storage::PANEL
-item e1b1aa93c11e const artoo_core::storage::Projects::ALL
 item e3426f9fd6b4 const artoo_core::storage::Settings::ZOOM_MAX
 item 2c6c1f3a7fa8 const artoo_core::storage::Settings::ZOOM_MIN
 item 541f0fceef87 const artoo_core::storage::Settings::ZOOM_STEP
 item 4bb01bbea0fd const artoo_core::themes::ANSI
 item 48c76f3653cd const artoo_core::themes::BASE
-item 0bd1ed19eab0 const artoo_core::themes::CODE_GROUNDS
+item 65a76375c726 const artoo_core::themes::CODE_GROUNDS
 item 12d65a64a3f6 const artoo_core::themes::ELEVATIONS
 item 87472a8cdfc8 const artoo_core::themes::GROUNDS
 item 47e5e15ed734 const artoo_core::themes::LIGHT
 item 6460bda2fba2 const artoo_core::themes::ROLES
 item 50c6eddb8336 const artoo_core::themes::SURFACES
 item e97f5b7383cb const artoo_core::themes::SYNTAX
+item e3d2212ef001 const artoo_core::themes::TERMINAL_GROUNDS
 item 068d5864eff9 const artoo_core::themes::TEXT
 item 3c93617c6c93 const artoo_core::themes::TOKENS
 item e2c93859350c const artoo_hosts_api::connect::INPUT
 item 7b3d99296d07 const artoo_hosts_api::connect::SETTINGS
 item 8519cf0a9425 const artoo_hosts_api::runs::NOT_HERE
+item 893f996a52e7 const artoo_hosts_api::team::GITHUB
 item a058d2a1c46c const artoo_plugin_api::ABI
 item 76a2ed2f2c00 const artoo_plugin_api::SDK
 item 70229a4670a9 const artoo_plugin_api::STAMP_SECTION
@@ -271,10 +277,12 @@ item 406ec719ea5f const artoo_review_api::SEARCH
 item d02a1e270d3a const artoo_review_api::SPLIT_WIDTH
 item 463b082bdb07 const artoo_shell_api::LATER
 item 2c24c2d3a8f9 const artoo_shell_api::Menu::ALL
+item ace83a98f6bf const artoo_shell_api::PAGE_GLYPH
 item 50811f006d0b const artoo_shell_api::issues::SCHEME
 item d1ede67992af const artoo_shell_api::notices::Channel::ALL
 item db60f929dfb2 const artoo_shell_api::notices::FILE
 item 231a2342fc52 const artoo_shell_api::notices::GUEST_KINDS
+item e4a849c6c36a const artoo_shell_api::openers::HEAD
 item 0f9dae4405d0 const artoo_shell_api::search::ACTIONS
 item 72b5e7343d75 const artoo_shell_api::search::ALL
 item 17a22f4c28cb const artoo_shell_api::search::RECENT
@@ -297,6 +305,7 @@ item fac93a115bf6 const artoo_ui_kit::components::FACT_KEY
 item 6b06d28a32f4 const artoo_ui_kit::components::LIST_ITEM_GAP
 item e27f3e1c39be const artoo_ui_kit::components::LIST_SIDE
 item 8b6e358d8e5b const artoo_ui_kit::controls::REVEAL
+item 60caacf4026f const artoo_ui_kit::discussion::WIDE
 item b0efed627adc const artoo_ui_kit::emoji_picker::ROW
 item e3b7fd29f10c const artoo_ui_kit::emoji_picker::USED
 item 161d0fe10310 const artoo_ui_kit::focus::COMMITS
@@ -304,10 +313,11 @@ item 100a57b3788c const artoo_ui_kit::focus::CONTROL
 item 830bdfb53af2 const artoo_ui_kit::focus::FILES
 item 71d7f9aedbda const artoo_ui_kit::focus::LIST
 item 95bd539321c8 const artoo_ui_kit::focus::TOOL
+item 062b1f4c9880 const artoo_ui_kit::fold::BAND
 item 9fc8b600c6fb const artoo_ui_kit::format::SHORT_TIME_WIDTH
 item f61516dcab91 const artoo_ui_kit::fresh::HAIRLINE_HEIGHT
 item d15a5b34a6d2 const artoo_ui_kit::fresh::HEAD_HEIGHT
-item f1ffa71740b5 const artoo_ui_kit::fresh::SLOT_MIN_WIDTH
+item 284c8a1eb4a8 const artoo_ui_kit::fresh::SLOT_BOX
 item 2712ee2d72c3 const artoo_ui_kit::height::FIELD
 item ca9772f16a1c const artoo_ui_kit::height::INNER
 item 7047bebfc03c const artoo_ui_kit::height::ROW
@@ -338,11 +348,12 @@ item ecd515438c96 const artoo_ui_kit::motion::SKELETON_AFTER
 item 03609ce03c10 const artoo_ui_kit::motion::SKELETON_FADE
 item 650cc150f665 const artoo_ui_kit::motion::SKELETON_HOLD
 item 461cbda4ec68 const artoo_ui_kit::motion::SLOT_FADE
-item a0c9a22c84a5 const artoo_ui_kit::panel::BAND
 item 3a9c808c4e7f const artoo_ui_kit::panel::HEADER
 item 06d052653e5b const artoo_ui_kit::theme::CODE_FONT
-item f11602476bb8 const artoo_ui_kit::theme::SYSTEM
 item 0c45f7fa1af3 const artoo_ui_kit::theme::UI_FONT
+item d3d8598554f9 const artoo_ui_kit::thread::EDGE
+item 7acc5b88793b const artoo_ui_kit::thread::LINE
+item 49669ad8e1cd const artoo_ui_kit::thread::NEXT
 item 7acc5b88793b const artoo_ui_kit::toast::LINE
 item 0daec4150ed2 const artoo_ui_kit::toast::MOST
 item 84865c85ebb8 const artoo_ui_kit::toast::SHORT
@@ -405,12 +416,18 @@ item a04142ffb9e9 const artoo_ui_kit::tokens::STATE_FILL_HOVER
 item 2f0924c6df51 const artoo_ui_kit::tokens::STATE_FILL_PRESS
 item aa78a67ef6d7 const artoo_ui_kit::tokens::STATE_OFF_OPACITY
 item afae70ce1cbb const artoo_ui_kit::tokens::STATE_SWITCH_HOVER
+item 31e882044262 const artoo_ui_kit::tour::APART
+item 613e3e1c727e const artoo_ui_kit::tour::EDGE
+item 88ea13d72a6f const artoo_ui_kit::tour::WIDTH
 item 60d2d4592c90 extern artoo_core::platform::macos::CFRelease
 item 261e07fe73d1 extern artoo_core::platform::macos::SecKeychainAddGenericPassword
 item 2f3478d701de extern artoo_core::platform::macos::SecKeychainFindGenericPassword
 item 40516d1b31a8 extern artoo_core::platform::macos::SecKeychainItemDelete
 item 7d08444eb98b extern artoo_core::platform::macos::SecKeychainItemFreeContent
 item 12e16964efe0 extern artoo_core::platform::macos::SecKeychainItemModifyAttributesAndData
+item b62bbbfafeaf fn artoo_agents_api::aim::Aim::bound
+item abbc740e9afa fn artoo_agents_api::aim::Aim::chat
+item e3157404a924 fn artoo_agents_api::aim::bind
 item d59ee2eb825f fn artoo_agents_api::bus::Chat::asleep
 item 9974543df7d7 fn artoo_agents_api::bus::Chat::limited
 item 419a72e0c77c fn artoo_agents_api::bus::Chat::listening
@@ -421,14 +438,21 @@ item d697c4e73388 fn artoo_agents_api::bus::provide
 item d30e010fc5f9 fn artoo_agents_api::comment::Answered::gist
 item 276241a1bb92 fn artoo_agents_api::comment::Answered::said
 item 00c999f12e74 fn artoo_agents_api::comment::Answered::words
+item 2fee61fd0485 fn artoo_agents_api::comment::Comment::answered
+item bb220f4cdfe9 fn artoo_agents_api::comment::Comment::answers
 item cf60d0ab1135 fn artoo_agents_api::comment::Comment::at_line
 item 07879cde36dd fn artoo_agents_api::comment::Comment::drawn_in
 item 7a13e51d85e4 fn artoo_agents_api::comment::Comment::is_folder
+item d394900a5970 fn artoo_agents_api::comment::Comment::is_general
 item 7c136ed327c0 fn artoo_agents_api::comment::Comment::kind
 item e7df34d1dfd0 fn artoo_agents_api::comment::Comment::open
+item 6fd44a0d18db fn artoo_agents_api::comment::Comment::opening
 item c06a02eb012d fn artoo_agents_api::comment::Comment::quoted
 item 728fc8b59b5e fn artoo_agents_api::comment::Comment::reads
 item 8333eb85fe75 fn artoo_agents_api::comment::Comment::reads_whole
+item 0b5639268354 fn artoo_agents_api::comment::Comment::say
+item b8aff3caed0e fn artoo_agents_api::comment::Comment::unsent
+item 6018da7d174a fn artoo_agents_api::comment::Comment::yours_after
 item abcc689ca9a3 fn artoo_agents_api::comment::Form::choices
 item 600d20bad56b fn artoo_agents_api::comment::FormKind::many
 item c7b9fe0aa01d fn artoo_agents_api::comment::drafts
@@ -445,12 +469,6 @@ item ee5ebed64da2 fn artoo_agents_api::conversation::Entry::at
 item e851d76c0a8a fn artoo_agents_api::conversation::conversation
 item 402a6e695b36 fn artoo_agents_api::conversation::working_on
 item 726e4aa09eae fn artoo_agents_api::get
-item b0f500ec7171 fn artoo_agents_api::notes::Notes::same_place
-item 1f41065277f8 fn artoo_agents_api::notes::hide
-item 57e12f9f734a fn artoo_agents_api::notes::hide_all
-item 51f1ccec5694 fn artoo_agents_api::notes::note
-item 836c165ecfa0 fn artoo_agents_api::notes::shown
-item 163cb79fa053 fn artoo_agents_api::notes::take
 item 3b7fea6fa5b5 fn artoo_agents_api::places::add
 item ca5956774632 fn artoo_agents_api::places::get
 item be30b1d7a6ae fn artoo_agents_api::places::named
@@ -464,14 +482,16 @@ item 7b753638c5a4 fn artoo_agents_api::provider::all
 item d0504bd74ddc fn artoo_agents_api::provider::named
 item f3c361b06dc4 fn artoo_agents_api::tab::provide
 item 4557d377dba1 fn artoo_agents_api::tab::tab
-item a984e041e370 fn artoo_agents_api::view::answer_preview
+item d824532f6718 fn artoo_agents_api::view::answer_preview
 item 270d677e828d fn artoo_agents_api::view::answer_row
 item 95b134dd4965 fn artoo_agents_api::view::chat_badge
 item 99eea3c88087 fn artoo_agents_api::view::form
-item acf638c20f31 fn artoo_agents_api::view::note_card
 item 4c713dc59d36 fn artoo_agents_api::view::provide
 item c1a28536ae91 fn artoo_agents_api::view::record
 item ce8a4f71305e fn artoo_agents_api::view::renderer
+item 27527629b709 fn artoo_branches_api::compared
+item fc4fb9756c8f fn artoo_branches_api::stash_of
+item 1638721a8cfc fn artoo_branches_api::stash_side
 item 5ab2e32f20ae fn artoo_core::anchor::find_line
 item b1d91135eb8e fn artoo_core::applog::catch_panics
 item 108c86d2efa3 fn artoo_core::applog::file
@@ -500,6 +520,7 @@ item 4722f238809b fn artoo_core::emoji::get
 item 9bd21ce7b8f5 fn artoo_core::emoji::github_name
 item c54920720ecf fn artoo_core::emoji::offered
 item c0436bc237eb fn artoo_core::emoji::shortcodes
+item 60e11e113dc2 fn artoo_core::emoji::shown
 item 21843988b2a3 fn artoo_core::files::Ignore::parse
 item aa5b58cd92a6 fn artoo_core::files::binary
 item 809e9579fe7c fn artoo_core::files::inside
@@ -523,6 +544,7 @@ item 580791b74f22 fn artoo_core::git::Repo::blame
 item 49fbdfe884c4 fn artoo_core::git::Repo::blame_working
 item d0f23f48e468 fn artoo_core::git::Repo::branches
 item 5b5965d269b6 fn artoo_core::git::Repo::bytes_at
+item 0c32d61d53dd fn artoo_core::git::Repo::changed_lately
 item af7edd284da4 fn artoo_core::git::Repo::changed_paths
 item 752e3b48e5f7 fn artoo_core::git::Repo::changed_since_head
 item fb06d63b5786 fn artoo_core::git::Repo::commit
@@ -544,12 +566,14 @@ item 4f7061b93b50 fn artoo_core::git::Repo::follow_line
 item f30d202388ed fn artoo_core::git::Repo::git_dir
 item abbe246898a5 fn artoo_core::git::Repo::has_commit
 item b6197a5ad55b fn artoo_core::git::Repo::head_branch
+item 1fb343edf421 fn artoo_core::git::Repo::head_tip
 item 63c6fdb5f65b fn artoo_core::git::Repo::index_files
 item f0feddafc1fe fn artoo_core::git::Repo::interdiff
 item 0071fea112ff fn artoo_core::git::Repo::last_change
 item 5eaaa59a91ca fn artoo_core::git::Repo::last_commit_of
 item 30c7d20b5a62 fn artoo_core::git::Repo::log
 item 18197adb7e59 fn artoo_core::git::Repo::main_root
+item c5d542a2b72f fn artoo_core::git::Repo::merged_into
 item 6f2efc171b3f fn artoo_core::git::Repo::open
 item a0992a02d864 fn artoo_core::git::Repo::parent_of
 item 7a19330e2236 fn artoo_core::git::Repo::range_log
@@ -562,6 +586,7 @@ item 274df804e0a3 fn artoo_core::git::Repo::stale
 item 9641234db513 fn artoo_core::git::Repo::start_of
 item d74bc38be5b7 fn artoo_core::git::Repo::tags
 item 5bad3a3d3e0d fn artoo_core::git::Repo::tracking
+item ee5441eab0db fn artoo_core::git::Repo::upstream_tip
 item b5f1591a006e fn artoo_core::git::Repo::user_name
 item fdf09a0af5d6 fn artoo_core::git::Repo::version_diff
 item 0b5cafef1c6e fn artoo_core::git::Repo::versions
@@ -598,29 +623,53 @@ item 1bdd35691a50 fn artoo_core::git::fetch::all
 item 494daa9cd6f8 fn artoo_core::git::fetch::fetch_branch
 item 11f83a32fe70 fn artoo_core::git::fetch::fetch_request
 item 203556ff6c34 fn artoo_core::git::fetch::identity
+item 81a132cb83e3 fn artoo_core::git::fetch::push
 item c07679b7d902 fn artoo_core::git::fetch::push_branch
+item a05fe29d1d55 fn artoo_core::git::fetch::push_over
 item bc97e1b9b568 fn artoo_core::git::fetch::set_tokens
+item 2567dd8c7ed6 fn artoo_core::git::file_log::file_log
+item ea14adb18f86 fn artoo_core::git::file_log::parse
 item a1771ce315e3 fn artoo_core::git::fingerprint
 item 365d0551f510 fn artoo_core::git::fixture::commit
 item 0f6d2e9756f2 fn artoo_core::git::fixture::init
 item a5e165af2bf9 fn artoo_core::git::follow
 item 272c5e1d8479 fn artoo_core::git::on_host
 item cab52c0b4847 fn artoo_core::git::request_ref
+item 997f4ccb9b3f fn artoo_core::git::rework::<Touching as Drop>::drop
+item b46720089430 fn artoo_core::git::rework::Last::no_amend
+item b6cb88b87a3a fn artoo_core::git::rework::Last::no_undo
+item 7e834091f51e fn artoo_core::git::rework::amend
+item 0e204666c6e7 fn artoo_core::git::rework::apart
+item 198cbfc567e1 fn artoo_core::git::rework::back_to
+item c9fb6cf9bfa6 fn artoo_core::git::rework::discard
+item 4224c8ff2a2f fn artoo_core::git::rework::last
+item de4025eb4a0d fn artoo_core::git::rework::link #[cfg (not (unix))]
+item de4025eb4a0d fn artoo_core::git::rework::link #[cfg (unix)]
+item 9fa4be9d998b fn artoo_core::git::rework::pull
+item ee3cdd8f82a9 fn artoo_core::git::rework::stash_sides
+item 82f530897677 fn artoo_core::git::rework::stashes
+item dff64dc56c48 fn artoo_core::git::rework::still
+item 5aac7777d6d3 fn artoo_core::git::rework::touching
+item 880e5aac5c17 fn artoo_core::git::rework::undiscard
+item 695be3a8435e fn artoo_core::git::rework::undo_commit
+item 468198d5c01c fn artoo_core::git::rework::unstash
 item f744aeffdb2b fn artoo_core::git::versions::plain
 item a0234fbfbef3 fn artoo_core::git::write::apply_edits
 item eee7163fd379 fn artoo_core::git::write::commit
 item 346144ef61fb fn artoo_core::git::write::commit_edits
+item 71759863a96f fn artoo_core::git::write::delete_branches
 item f0ca774e04fe fn artoo_core::git::write::edit_text
+item 9edcecfdf4e8 fn artoo_core::git::write::restore_branches
 item 8f954373fd9e fn artoo_core::git::write::stage
-item 65c6c0166e18 fn artoo_core::git::write::stash
+item 5fcd5f3dab9f fn artoo_core::git::write::stash
 item 4706efb64a6a fn artoo_core::git::write::unstage
-item b0b7d33ca77e fn artoo_core::git::write::unstash
 item 714bffdbd36b fn artoo_core::highlight::color
 item f1ebaafdba8a fn artoo_core::highlight::highlight
 item 1f34f5e5cf96 fn artoo_core::highlight::highlight_lang
 item 5596ca6e0f48 fn artoo_core::highlight::role::look
 item d8f16ba490fe fn artoo_core::highlight::role::named
 item a178fafa1cf1 fn artoo_core::highlight::theme
+item a461dd2878df fn artoo_core::highlight::tree::Lang::names
 item d2f13fc615f0 fn artoo_core::highlight::tree::Lang::parts
 item 274c726d8ed3 fn artoo_core::highlight::tree::by_name
 item e94a08e10fb9 fn artoo_core::highlight::tree::by_path
@@ -660,6 +709,7 @@ item 0ad60ff6c2c5 fn artoo_core::http::client::escape
 item f12e6c6c4f48 fn artoo_core::http::client::go
 item dff051f2c65e fn artoo_core::http::client::run
 item d51ba811bdba fn artoo_core::http::close
+item 0121b3a7fe02 fn artoo_core::http::limited_until
 item f7d47b6a12f8 fn artoo_core::http::lock
 item 97aad0aacc68 fn artoo_core::http::now
 item 2498e200b6be fn artoo_core::http::reply
@@ -687,15 +737,21 @@ item 85e8c4e6e09d fn artoo_core::links::numbers
 item 943bc37da190 fn artoo_core::links::page_title
 item a31003239853 fn artoo_core::links::parse
 item 2e00bdb9336d fn artoo_core::links::path_hash
+item f95aa535c260 fn artoo_core::links::split
 item 24e7bc7e2fab fn artoo_core::markdown::Builder::block
 item 10aa771dd5e3 fn artoo_core::markdown::Builder::close
 item aa431377f418 fn artoo_core::markdown::Builder::end
 item e1d838d14e83 fn artoo_core::markdown::Builder::event
 item a25e1a508fcc fn artoo_core::markdown::Builder::open
+item 3bb4d45b376e fn artoo_core::markdown::Builder::pop
 item 5894328baccb fn artoo_core::markdown::Builder::push
 item 8dab7660a7f4 fn artoo_core::markdown::Builder::start
 item 73fcc2ec98b1 fn artoo_core::markdown::Builder::text
+item 3b63d76a0fe7 fn artoo_core::markdown::Extent::read
+item fbae005f67d8 fn artoo_core::markdown::ImageSize::read
+item bd7d78d203bf fn artoo_core::markdown::Inline::line
 item 47fd7f14a0ff fn artoo_core::markdown::Inline::push
+item 69834826a661 fn artoo_core::markdown::Inline::without_images
 item d7c3f3de9b3d fn artoo_core::markdown::apply
 item 803d108f211e fn artoo_core::markdown::html_images
 item 7be52f8f6079 fn artoo_core::markdown::images
@@ -798,6 +854,7 @@ item b0e20a930789 fn artoo_core::platform::open_with
 item 40bfc0667e9d fn artoo_core::platform::pc_keys
 item aae1bacfd5b4 fn artoo_core::platform::preview
 item 2ac03127740c fn artoo_core::platform::sandboxed
+item 80d39c8c3cdf fn artoo_core::platform::shell_quote #[cfg (unix)]
 item f6fd2cc5e612 fn artoo_core::platform::thin_text
 item d2683e10cb13 fn artoo_core::platform::uid
 item 4a142b103c60 fn artoo_core::platform::window_picture
@@ -851,12 +908,19 @@ item 44cf4290e288 fn artoo_core::route::Route::parse
 item 22a0439964b8 fn artoo_core::route::Route::text
 item 728a341ce2c7 fn artoo_core::rows::Cell::changed
 item 377cc6e7de09 fn artoo_core::rows::Cell::same
+item 3e606bba5d24 fn artoo_core::rows::CommentRun::holds
 item 35beed9c2a4f fn artoo_core::rows::FileData::build
 item 13a935a51621 fn artoo_core::rows::FileData::side
 item d85109d8145a fn artoo_core::rows::Side::count
+item 3e12fdcf66a4 fn artoo_core::rows::Side::is_comment
 item 6b21a9f6c6d2 fn artoo_core::rows::Side::line
 item dd06be58fe19 fn artoo_core::rows::Side::new
+item ae17a0a9fa0a fn artoo_core::rows::apart
+item 48e3677b2b2b fn artoo_core::rows::cells
+item 0055902a792b fn artoo_core::rows::comment_lines
+item f3e9a486a8b4 fn artoo_core::rows::comment_row
 item 5f9c2576fa01 fn artoo_core::rows::expand_tabs
+item 55c901317a53 fn artoo_core::rows::fold_comments
 item b91cbfd9c954 fn artoo_core::rows::is_change
 item ac18d9b0ecba fn artoo_core::rows::layout
 item 741837fb803d fn artoo_core::rows::layout_showing
@@ -864,12 +928,14 @@ item 8faa7e0ec769 fn artoo_core::rows::line_of
 item 271d2fdca181 fn artoo_core::rows::matching_rows
 item 7bb0398c138e fn artoo_core::rows::pinned
 item 56e4e09f25ec fn artoo_core::rows::row_with
+item 2a65158237a1 fn artoo_core::rows::run_lines
 item 25c6071668dd fn artoo_core::rows::runs
 item a38a2f9d570a fn artoo_core::rows::tab_width_of
 item 918207e9e85c fn artoo_core::search::Query::is_empty
 item 38f49407fbc8 fn artoo_core::search::Query::matches
 item 12d61ca234ff fn artoo_core::search::Query::needs_paths
 item c2f12d27c6c4 fn artoo_core::search::Query::parse
+item dddce06c7adf fn artoo_core::search::Query::texts
 item ea4694dcc5a1 fn artoo_core::search::Query::words
 item e728232282c9 fn artoo_core::search::Terms::find
 item d24609407aea fn artoo_core::search::Terms::hits
@@ -883,6 +949,7 @@ item b1e98684cff8 fn artoo_core::search::days_from_civil
 item 9a07be0fb9b9 fn artoo_core::search::highlights
 item 68abf7b4c939 fn artoo_core::search::since
 item dcf569baafc9 fn artoo_core::search::stands_alone
+item 547394707780 fn artoo_core::search::tokens
 item 88291485279a fn artoo_core::select::Sel::ends
 item fcc39907c4c4 fn artoo_core::select::Sel::in_line
 item 918207e9e85c fn artoo_core::select::Sel::is_empty
@@ -894,6 +961,7 @@ item 1e1b71a478b2 fn artoo_core::storage::<Layout as Default>::default
 item 553de6a1a131 fn artoo_core::storage::<Layout as std :: fmt :: Display>::fmt
 item 1e1b71a478b2 fn artoo_core::storage::<Settings as Default>::default
 item 553de6a1a131 fn artoo_core::storage::<Settings as std :: fmt :: Display>::fmt
+item 1e1b71a478b2 fn artoo_core::storage::<ViewOptions as Default>::default
 item 553de6a1a131 fn artoo_core::storage::<ViewOptions as std :: fmt :: Display>::fmt
 item e5d2774c0cf4 fn artoo_core::storage::DiffMode::key
 item c9777bcf17be fn artoo_core::storage::DiffMode::label
@@ -906,8 +974,6 @@ item e5d2774c0cf4 fn artoo_core::storage::MarkStyle::key
 item c9777bcf17be fn artoo_core::storage::MarkStyle::label
 item e5d2774c0cf4 fn artoo_core::storage::OpenIn::key
 item c9777bcf17be fn artoo_core::storage::OpenIn::label
-item e5d2774c0cf4 fn artoo_core::storage::Projects::key
-item c9777bcf17be fn artoo_core::storage::Projects::label
 item 4a0f9666dd70 fn artoo_core::storage::Settings::load
 item 21843988b2a3 fn artoo_core::storage::Settings::parse
 item 8b0efa58c218 fn artoo_core::storage::Settings::save
@@ -975,6 +1041,7 @@ item dde7fa8a0439 fn artoo_core::textedit::TextEdit::text
 item a6082267d370 fn artoo_core::textedit::TextEdit::undo
 item 1e1b71a478b2 fn artoo_core::themes::<Identity as Default>::default
 item 276ba0ebefd8 fn artoo_core::themes::Ground::color
+item fd785c5681a6 fn artoo_core::themes::Ground::color_on
 item 43b795d23b8c fn artoo_core::themes::Ground::name
 item 3b4d35537e87 fn artoo_core::themes::Theme::get
 item 1ba7431b007a fn artoo_core::themes::Theme::light
@@ -1001,6 +1068,7 @@ item c947def73da3 fn artoo_core::themes::resolve_with
 item 354ebc281838 fn artoo_core::themes::syntax_token
 item 197f6c9f1972 fn artoo_core::themes::to_hsva
 item da43ae35815f fn artoo_core::version
+item 0276d6f9fbc6 fn artoo_core::worddiff::changed
 item 8d87d7ecfbc4 fn artoo_core::worddiff::marks
 item f65b21947ba8 fn artoo_core::worddiff::pieces
 item 6c1fc0a03af0 fn artoo_core::worddiff::words
@@ -1011,11 +1079,17 @@ item 801455386372 fn artoo_hosts_api::add_kind
 item 9435c7a5f331 fn artoo_hosts_api::get
 item f680591a05e6 fn artoo_hosts_api::provide
 item 860b98b53533 fn artoo_hosts_api::team::get
+item f2601d440550 fn artoo_hosts_api::team::github
+item a9ea468c195f fn artoo_hosts_api::team::github_request
+item 6a7c69d00f47 fn artoo_hosts_api::team::limit
+item d26843078355 fn artoo_hosts_api::team::on_signed_in
 item bf892f4298fb fn artoo_hosts_api::team::provide
+item b0f0d06492c4 fn artoo_hosts_api::team::signed_in
 item 492128a16385 fn artoo_images_api::Image::added
 item b28231f6257a fn artoo_images_api::Image::source
 item a4b00af016b9 fn artoo_images_api::Image::web
 item 9cc4bf790445 fn artoo_images_api::name_of
+item e2e2fa5e1806 fn artoo_plugin_api::holds
 item 719f45a0a40f fn artoo_plugin_api::lines
 item 8d321eb15d88 fn artoo_plugin_api::loaded
 item 5497fa74ef45 fn artoo_plugin_api::read_stamp
@@ -1169,6 +1243,7 @@ item 1523a9e3f68c fn artoo_shell_api::notices::elsewhere_key
 item 4a4aebb8554c fn artoo_shell_api::notices::guest
 item 4f18b4f5b981 fn artoo_shell_api::notices::is_on
 item e2b85cf74bd1 fn artoo_shell_api::notices::join
+item 0dc44d5df073 fn artoo_shell_api::notices::kept
 item f0adb136170b fn artoo_shell_api::notices::kind
 item 9c809f7b7b46 fn artoo_shell_api::notices::of_elsewhere
 item 31e404c8ed9a fn artoo_shell_api::notices::on
@@ -1177,6 +1252,9 @@ item be08b8563062 fn artoo_shell_api::notices::row_id
 item 1a21c6d578bf fn artoo_shell_api::notices::set
 item 0d9ac891d899 fn artoo_shell_api::notices::sources
 item b91394aa7a8c fn artoo_shell_api::open_in
+item 61a6a98c436d fn artoo_shell_api::openers::add
+item 47c1f0fc1c43 fn artoo_shell_api::openers::head_of
+item 7293136220cc fn artoo_shell_api::openers::of
 item f57010013194 fn artoo_shell_api::palette::palette
 item 5042343c6552 fn artoo_shell_api::refused
 item dec9dc1aadbb fn artoo_shell_api::render::provide
@@ -1224,7 +1302,7 @@ item 40c6da3c83c0 fn artoo_shell_api::settings::row_view
 item 4e1c6679f694 fn artoo_shell_api::settings_named
 item 0a2df7926328 fn artoo_shell_api::settings_sections
 item c2da33d44968 fn artoo_shell_api::short
-item 3c2164539cdf fn artoo_shell_api::shortcuts::card
+item f7cf611263d9 fn artoo_shell_api::shortcuts::card
 item dedd4af0b7dc fn artoo_shell_api::spaces::Space::id
 item ccf89ef16ec4 fn artoo_shell_api::spaces::Space::name
 item 2929c430af42 fn artoo_shell_api::spaces::add
@@ -1238,12 +1316,11 @@ item b38e378bf998 fn artoo_shell_api::spaces::menu
 item 4adda35fef30 fn artoo_shell_api::spaces::ordered
 item 20d59cd80474 fn artoo_shell_api::spaces::set_dragging
 item 58adbffa4636 fn artoo_shell_api::spaces::set_note
-item 7d59479bff38 fn artoo_shell_api::tabs::rail
-item 5a687339118f fn artoo_shell_api::tabs::title_tabs
 item 5f6190c040b0 fn artoo_shell_api::taken
 item cd30d0406dc9 fn artoo_shell_api::title::title_bar
 item 968a650ef1d5 fn artoo_shell_api::tools::stripe
 item 3a438eeb593d fn artoo_shell_api::tools::window
+item c5c71d5997e7 fn artoo_shell_api::welcome::menu
 item d67524491d25 fn artoo_shell_api::welcome::page
 item bfe1f01ce22b fn artoo_ui_kit::apply_ui_zoom
 item 0a41eeaf0713 fn artoo_ui_kit::complete::list_key
@@ -1252,6 +1329,7 @@ item d9bf06cbec2d fn artoo_ui_kit::complete::token
 item df3b0f6cc2d1 fn artoo_ui_kit::components::Kind::fill
 item c61ff796492e fn artoo_ui_kit::components::Kind::ink
 item b200dd75b003 fn artoo_ui_kit::components::Size::height
+item 35022fbaa7ac fn artoo_ui_kit::components::bin_button
 item dbcf8551f4dd fn artoo_ui_kit::components::brightness
 item 1a5b391df9d4 fn artoo_ui_kit::components::button
 item 1d925bfb7bc2 fn artoo_ui_kit::components::button_fill
@@ -1260,6 +1338,10 @@ item fb10eea96866 fn artoo_ui_kit::components::button_plain
 item 7d6f6fd86a9f fn artoo_ui_kit::components::button_with
 item 8bb5f824cd90 fn artoo_ui_kit::components::checkbox
 item d4a7a09cdfcf fn artoo_ui_kit::components::count
+item b699f628cf05 fn artoo_ui_kit::components::dialog_card
+item 68005b34c925 fn artoo_ui_kit::components::dialog_ground
+item 3ad51cac567c fn artoo_ui_kit::components::dialog_title
+item f9af3747725b fn artoo_ui_kit::components::done_button
 item 635b2d52bad4 fn artoo_ui_kit::components::dot
 item 859611a212af fn artoo_ui_kit::components::dot_in
 item 8bdbb27420b2 fn artoo_ui_kit::components::fact
@@ -1277,10 +1359,14 @@ item 3f72d08f1035 fn artoo_ui_kit::components::keycap
 item b161110ee762 fn artoo_ui_kit::components::keycap_large
 item 1050141f7908 fn artoo_ui_kit::components::list_item
 item 6ad6034fb967 fn artoo_ui_kit::components::look
+item 7b391aa1a416 fn artoo_ui_kit::components::many_picked
+item 89deec69b25b fn artoo_ui_kit::components::mistake
+item 19abadb2a37e fn artoo_ui_kit::components::news_band
 item 3cd84d204dd6 fn artoo_ui_kit::components::off
 item b56e6e99b802 fn artoo_ui_kit::components::pill
 item 5048b1744b0c fn artoo_ui_kit::components::pressed
 item 17d4892475f3 fn artoo_ui_kit::components::radio
+item a91656c33d06 fn artoo_ui_kit::components::raised_ground
 item 6afb2e80f345 fn artoo_ui_kit::components::rendered_source
 item 486f40ad4cea fn artoo_ui_kit::components::section_head
 item 46366d8b8223 fn artoo_ui_kit::components::segment
@@ -1316,9 +1402,10 @@ item cf245fbf1144 fn artoo_ui_kit::composer::Compose::open_emoji
 item 9406f1cadcf5 fn artoo_ui_kit::composer::Compose::overview
 item fd40d5500de3 fn artoo_ui_kit::composer::Compose::place
 item 7f90d5750a16 fn artoo_ui_kit::composer::Compose::put_emoji
+item 1901f1408050 fn artoo_ui_kit::composer::Compose::render_in_card
 item ce38de92e3c4 fn artoo_ui_kit::composer::Compose::render_input
 item d9e9286128bf fn artoo_ui_kit::composer::Compose::render_source
-item de8e8f2da086 fn artoo_ui_kit::composer::Compose::reply_foot
+item b532054f9458 fn artoo_ui_kit::composer::Compose::reply_foot
 item 10b035436944 fn artoo_ui_kit::composer::Compose::retry
 item bb4a4ee8e908 fn artoo_ui_kit::composer::Compose::set_thread
 item 9091457bed3b fn artoo_ui_kit::composer::Compose::shortcut
@@ -1340,7 +1427,9 @@ item 41160540d09b fn artoo_ui_kit::composer::tools_fold
 item 865aaf44059b fn artoo_ui_kit::controls::<DragLabel as Render>::render
 item c4edfbfc7eef fn artoo_ui_kit::controls::account_look
 item b4fd9f6f2e9c fn artoo_ui_kit::controls::account_tile
+item bb06dda161ac fn artoo_ui_kit::controls::back_at
 item 47c3004516ad fn artoo_ui_kit::controls::badge
+item 9af85b42f7fd fn artoo_ui_kit::controls::badge_frame
 item c0a8a9060294 fn artoo_ui_kit::controls::badge_look
 item 60aeb4272423 fn artoo_ui_kit::controls::band
 item 4457bf45c0e0 fn artoo_ui_kit::controls::band_link
@@ -1396,6 +1485,12 @@ item 0e7729b6ebe0 fn artoo_ui_kit::controls::tag
 item 05c03546b758 fn artoo_ui_kit::controls::tool_empty
 item 488d7dac7b18 fn artoo_ui_kit::controls::tool_foot
 item e2ddf0338a6b fn artoo_ui_kit::controls::words_marked
+item cefef57450de fn artoo_ui_kit::diagrams::<Ask as Hash>::hash
+item ddb69655ec73 fn artoo_ui_kit::diagrams::Ask::against
+item f4ce8036d510 fn artoo_ui_kit::diagrams::Ask::new
+item 5ce62761240a fn artoo_ui_kit::diagrams::get
+item a8a2b2b8f4ec fn artoo_ui_kit::diagrams::is_diagram
+item 38f86a32d864 fn artoo_ui_kit::diagrams::provide
 item d387bbcdcebc fn artoo_ui_kit::discussion::Source::color
 item 1dc5eaacb1ce fn artoo_ui_kit::discussion::Source::edge
 item d2dc15b66653 fn artoo_ui_kit::discussion::Source::label
@@ -1404,7 +1499,7 @@ item 647494dd81ca fn artoo_ui_kit::discussion::Source::tint
 item 17bf4eea2c78 fn artoo_ui_kit::discussion::agent_disc
 item 43f80166e334 fn artoo_ui_kit::discussion::agent_face
 item c0afb7504849 fn artoo_ui_kit::discussion::agent_face_in
-item 4f96959d3353 fn artoo_ui_kit::discussion::agent_note
+item 832dca939401 fn artoo_ui_kit::discussion::agent_message
 item 7b21bfe766c9 fn artoo_ui_kit::discussion::avatar
 item 0302f73eb15e fn artoo_ui_kit::discussion::badge
 item 0dcb69643552 fn artoo_ui_kit::discussion::bar
@@ -1418,6 +1513,7 @@ item 6c3aca725540 fn artoo_ui_kit::discussion::frame
 item 1f8ca1d737a3 fn artoo_ui_kit::discussion::icon_button
 item a5b3f9a35abc fn artoo_ui_kit::discussion::lite
 item 7d0cbe9e60a7 fn artoo_ui_kit::discussion::note
+item cf75e2471839 fn artoo_ui_kit::discussion::note_of
 item 8671dec25308 fn artoo_ui_kit::discussion::rich_switch
 item 3e4755f006eb fn artoo_ui_kit::discussion::role
 item 13d0cdcbf71a fn artoo_ui_kit::discussion::shell
@@ -1425,8 +1521,7 @@ item ebeea0d8468b fn artoo_ui_kit::discussion::source_pill
 item f25b3607d732 fn artoo_ui_kit::discussion::state
 item 80e368221d50 fn artoo_ui_kit::discussion::unread_title
 item 4404cdf063e0 fn artoo_ui_kit::discussion::waiting_on_you
-item a172ba72cb84 fn artoo_ui_kit::discussion::your_note
-item cced6095f809 fn artoo_ui_kit::done::render_done_card
+item 5c4adf930a7d fn artoo_ui_kit::discussion::your_message
 item 27ca256fb7a1 fn artoo_ui_kit::emoji_picker::Picker::key
 item 592e6ead5bc3 fn artoo_ui_kit::emoji_picker::Picker::render
 item f469e7387318 fn artoo_ui_kit::emoji_picker::frequent
@@ -1439,7 +1534,6 @@ item e3017cd867ba fn artoo_ui_kit::file_icons::folder_icon
 item 9d8d76ef7566 fn artoo_ui_kit::file_icons::problems
 item 9cca02eb6055 fn artoo_ui_kit::file_icons::reload_if_changed
 item 01ddd11beb52 fn artoo_ui_kit::file_icons::start_folder
-item 1f47f7ab644b fn artoo_ui_kit::flat
 item c7780b27e162 fn artoo_ui_kit::focus::full_keyboard
 item abb5f54666c4 fn artoo_ui_kit::focus::keys_moved
 item d2797dc5b505 fn artoo_ui_kit::focus::pointer_moved
@@ -1449,6 +1543,19 @@ item 5d0da366a36a fn artoo_ui_kit::focus::ringed
 item 785966165d6f fn artoo_ui_kit::focus::set_full_keyboard
 item 9006f6bdab7b fn artoo_ui_kit::focus::set_zone
 item 253e0c45bd1e fn artoo_ui_kit::focus::stop
+item d98717038d95 fn artoo_ui_kit::fold::<Content as Element>::id
+item 3fc253fcb4f3 fn artoo_ui_kit::fold::<Content as Element>::paint
+item b5733b9c5ba2 fn artoo_ui_kit::fold::<Content as Element>::prepaint
+item 36cd574a06f3 fn artoo_ui_kit::fold::<Content as Element>::request_layout
+item 23df6fb07cf7 fn artoo_ui_kit::fold::<Content as Element>::source_location
+item c101ac3e32a3 fn artoo_ui_kit::fold::<Content as IntoElement>::into_element
+item ac79910ac832 fn artoo_ui_kit::fold::Kept::moving
+item 45afb5158dc5 fn artoo_ui_kit::fold::Kept::new
+item 3542cbad9072 fn artoo_ui_kit::fold::band
+item ce870539bf30 fn artoo_ui_kit::fold::chevron
+item 8a2cfc127e4c fn artoo_ui_kit::fold::content
+item d4a7a09cdfcf fn artoo_ui_kit::fold::count
+item c97280b9aee1 fn artoo_ui_kit::fold::ground
 item 01c4278740ed fn artoo_ui_kit::format::ago
 item b13932b41e0c fn artoo_ui_kit::format::bytes
 item 6a175b7ddd4b fn artoo_ui_kit::format::clock
@@ -1465,13 +1572,16 @@ item 83d030988dba fn artoo_ui_kit::format::short
 item 3a32dfd2c76a fn artoo_ui_kit::format::short_ago
 item 9e778c898c7b fn artoo_ui_kit::format::time_cell
 item 777f2664a661 fn artoo_ui_kit::format::when_word
+item 1be543331708 fn artoo_ui_kit::fresh::<Busy as RenderOnce>::render
+item 1be543331708 fn artoo_ui_kit::fresh::<Ring as RenderOnce>::render
 item 27101cee72f0 fn artoo_ui_kit::fresh::HairlineClock::active
 item 89421f7797d0 fn artoo_ui_kit::fresh::HairlineClock::begin
 item e8ce55f6c1bb fn artoo_ui_kit::fresh::HairlineClock::end
 item fe1779976b6a fn artoo_ui_kit::fresh::HairlineClock::opacity
 item 6a83e4b8b5c1 fn artoo_ui_kit::fresh::Slot::action
 item 02dc402a6977 fn artoo_ui_kit::fresh::Slot::failed
-item 6fd932c5d95f fn artoo_ui_kit::fresh::Slot::parts
+item 0e93f7d52d18 fn artoo_ui_kit::fresh::Slot::glyph
+item e8530e20b6d9 fn artoo_ui_kit::fresh::Slot::ink
 item 22a0439964b8 fn artoo_ui_kit::fresh::Slot::text
 item d4e15b795151 fn artoo_ui_kit::fresh::SlotFade::arriving
 item a0a091078514 fn artoo_ui_kit::fresh::SlotFade::current
@@ -1479,8 +1589,10 @@ item 64fd81f1c3e2 fn artoo_ui_kit::fresh::SlotFade::generation
 item 083e0a2a9967 fn artoo_ui_kit::fresh::SlotFade::leaving
 item d33d6ad0797f fn artoo_ui_kit::fresh::SlotFade::new
 item 1d6786d55ca1 fn artoo_ui_kit::fresh::SlotFade::set
+item bf066b1516f3 fn artoo_ui_kit::fresh::busy
 item 4d99e4fc7980 fn artoo_ui_kit::fresh::hairline
 item 3a4c594941a6 fn artoo_ui_kit::fresh::ink_color
+item aac7a44cac57 fn artoo_ui_kit::fresh::ring
 item da326978baa7 fn artoo_ui_kit::fresh::skeleton_phase
 item 08ccf987e493 fn artoo_ui_kit::fresh::slot
 item d5982dba5d3d fn artoo_ui_kit::fresh::tint
@@ -1528,6 +1640,8 @@ item 87813f94f756 fn artoo_ui_kit::icons::folder_icon
 item 95cfad53e1f7 fn artoo_ui_kit::icons::icon
 item 0e52b174b905 fn artoo_ui_kit::icons::lit
 item cd9119318288 fn artoo_ui_kit::icons::lit_or
+item afc85c0fe49c fn artoo_ui_kit::icons::set_faces
+item 6489f978411d fn artoo_ui_kit::icons::typed
 item 1e1b71a478b2 fn artoo_ui_kit::input::<Area as Default>::default
 item c982f788e31b fn artoo_ui_kit::input::Area::caret
 item 57f39bcd8246 fn artoo_ui_kit::input::Area::field
@@ -1555,14 +1669,12 @@ item 09ac0567802a fn artoo_ui_kit::island_ring
 item 7c5e8e2322d9 fn artoo_ui_kit::keys::cap_one
 item b3c0bd510d4d fn artoo_ui_kit::keys::caps
 item 2ad4066cb802 fn artoo_ui_kit::keys::caps_shown
-item d073adb07f6b fn artoo_ui_kit::keys::control
 item e4577872c35c fn artoo_ui_kit::keys::field_cap
 item 9d26ad3ff396 fn artoo_ui_kit::keys::held
 item 641952f25799 fn artoo_ui_kit::keys::held_cap
 item 2b59a755f637 fn artoo_ui_kit::keys::hint
 item 651562e90174 fn artoo_ui_kit::keys::hint_row
 item c24e741f2aa9 fn artoo_ui_kit::keys::line
-item a701f5955ebe fn artoo_ui_kit::keys::set_control
 item 6764f0a63843 fn artoo_ui_kit::keys::set_held
 item dc01871d1777 fn artoo_ui_kit::keys::showing
 item 4c97dead047a fn artoo_ui_kit::keys::split
@@ -1575,8 +1687,12 @@ item 739ed99754ca fn artoo_ui_kit::markdown::block
 item 907d5b4cb8d2 fn artoo_ui_kit::markdown::blocks_of
 item 4bac8bde1584 fn artoo_ui_kit::markdown::body
 item 1a370a1a4c2f fn artoo_ui_kit::markdown::body_cited
+item 4a07d1b9f1e9 fn artoo_ui_kit::markdown::body_citing
 item 9d2ed90de84a fn artoo_ui_kit::markdown::body_suggesting
+item 1b6ebc73c2e8 fn artoo_ui_kit::markdown::changed_diagram
+item 444d4ea8608a fn artoo_ui_kit::markdown::diagram
 item ec660e0e28ad fn artoo_ui_kit::markdown::doc_block
+item 8568c9f4487c fn artoo_ui_kit::markdown::doc_ctx
 item a8aea66e1c08 fn artoo_ui_kit::markdown::drawn
 item c35130615a54 fn artoo_ui_kit::markdown::found
 item dd04dc48fd31 fn artoo_ui_kit::markdown::has_card
@@ -1589,6 +1705,7 @@ item 5d82f2a6d0ba fn artoo_ui_kit::markdown::paragraphs
 item 366aff47ecc2 fn artoo_ui_kit::markdown::pictures
 item 1636e76b0615 fn artoo_ui_kit::markdown::resolve
 item 81bd12bebc30 fn artoo_ui_kit::markdown::set_me
+item ac22bd7f6429 fn artoo_ui_kit::markdown::ticked
 item 3206fdbb202b fn artoo_ui_kit::marked::State::marked
 item 2f1072b974a3 fn artoo_ui_kit::marked::State::settle
 item 902349c0bb03 fn artoo_ui_kit::marked::address
@@ -1611,6 +1728,7 @@ item e2916411ded5 fn artoo_ui_kit::menu::Entry < A >::go
 item 4098be7e9da3 fn artoo_ui_kit::menu::Entry < A >::go_blank
 item efb6d7b1938c fn artoo_ui_kit::menu::Entry < A >::height
 item 8f0c093f8c48 fn artoo_ui_kit::menu::Entry < A >::icon
+item e24444329ccb fn artoo_ui_kit::menu::Entry < A >::is_choice
 item bbedb7a2a33b fn artoo_ui_kit::menu::Entry < A >::key
 item b3a9e51ea2da fn artoo_ui_kit::menu::Entry < A >::lead
 item a2436695f134 fn artoo_ui_kit::menu::Entry < A >::name
@@ -1632,21 +1750,29 @@ item d8722e1f43bb fn artoo_ui_kit::menu::Entry < A >::under_code
 item 101fea404afb fn artoo_ui_kit::menu::Entry < A >::value
 item e476ab1bb043 fn artoo_ui_kit::menu::Menu < A >::beside
 item 79403c0d9b9b fn artoo_ui_kit::menu::Menu < A >::close
+item fae7b73c5b52 fn artoo_ui_kit::menu::Menu < A >::finds
 item 5c1c61a67501 fn artoo_ui_kit::menu::Menu < A >::height
 item e5a1014f2a25 fn artoo_ui_kit::menu::Menu < A >::is_open
+item 85e8a63ee82d fn artoo_ui_kit::menu::Menu < A >::is_staying
+item b58df8bba993 fn artoo_ui_kit::menu::Menu < A >::key
 item 168893c872ae fn artoo_ui_kit::menu::Menu < A >::new
 item 04b9c07e0fa2 fn artoo_ui_kit::menu::Menu < A >::open
 item abe5a95ba8c2 fn artoo_ui_kit::menu::Menu < A >::open_headed
 item cbb72049ca2a fn artoo_ui_kit::menu::Menu < A >::open_plain
 item 87736c98459f fn artoo_ui_kit::menu::Menu < A >::opened_at
 item 6efd91f5d671 fn artoo_ui_kit::menu::Menu < A >::panel
-item 31a1844cd428 fn artoo_ui_kit::menu::Menu < A >::press
+item 97dacaba9a07 fn artoo_ui_kit::menu::Menu < A >::press
+item 64d945d77d91 fn artoo_ui_kit::menu::Menu < A >::refill
 item 52753b26a5ae fn artoo_ui_kit::menu::Menu < A >::row_top
 item f9c6cca6e29a fn artoo_ui_kit::menu::Menu < A >::show_subs #[cfg (feature = "snapshot")]
 item 23adaf6cfc0a fn artoo_ui_kit::menu::Menu < A >::shows
 item d5ea51dd6bbb fn artoo_ui_kit::menu::Menu < A >::shut
+item d194e07222bc fn artoo_ui_kit::menu::Menu < A >::stays
 item c2a55af3e4dc fn artoo_ui_kit::menu::Menu < A >::sub_at
 item 9ee8aa016a49 fn artoo_ui_kit::menu::end
+item 43b793be4dbf fn artoo_ui_kit::menu::meant
+item 073fa4b16741 fn artoo_ui_kit::menu::opened
+item b6adb63d8cac fn artoo_ui_kit::menu::pressed
 item 49c6df49faf3 fn artoo_ui_kit::monogram::hue
 item 4e3953de10fc fn artoo_ui_kit::monogram::hue_at
 item bd1ee0e8c4f1 fn artoo_ui_kit::monogram::initials
@@ -1666,6 +1792,8 @@ item 70b6d7f18092 fn artoo_ui_kit::motion::Folds::shutting
 item cfb6b0997827 fn artoo_ui_kit::motion::Held < E >::new
 item b3a7ddadd98b fn artoo_ui_kit::motion::Marks::mark
 item 3a33864f6c50 fn artoo_ui_kit::motion::Marks::recent
+item 22fe807ebbae fn artoo_ui_kit::motion::Turns::fade
+item ce23d67d62c6 fn artoo_ui_kit::motion::Turns::turned
 item 6da27013d995 fn artoo_ui_kit::motion::Way::next
 item 4c13f25b02a6 fn artoo_ui_kit::motion::Where::at
 item 11dd4a0ba67c fn artoo_ui_kit::motion::appear
@@ -1674,6 +1802,8 @@ item 4097a3915b7a fn artoo_ui_kit::motion::decelerate
 item a7900d519bd5 fn artoo_ui_kit::motion::ease
 item b4a65a9f12cc fn artoo_ui_kit::motion::ease_curve
 item 2da950fad869 fn artoo_ui_kit::motion::folding
+item 12635abaf7d8 fn artoo_ui_kit::motion::gone
+item fb1ea6899f6f fn artoo_ui_kit::motion::grow
 item de8b614b4aa8 fn artoo_ui_kit::motion::held
 item 85665951bfdd fn artoo_ui_kit::motion::hold
 item 6405d83b05dc fn artoo_ui_kit::motion::m3
@@ -1685,19 +1815,44 @@ item 35e659cf2302 fn artoo_ui_kit::motion::set
 item e71aea674b5e fn artoo_ui_kit::motion::settle
 item 9cd491c4064d fn artoo_ui_kit::motion::shimmer
 item 0f18c797e07c fn artoo_ui_kit::motion::spring
+item 478164981620 fn artoo_ui_kit::motion::still
+item d614f3d5b5e8 fn artoo_ui_kit::motion::swap
 item 41572d077a38 fn artoo_ui_kit::motion::toward
 item 3845cb199089 fn artoo_ui_kit::motion::toward_from
 item 91b7d12567da fn artoo_ui_kit::motion::toward_value
+item 921a7ccfba01 fn artoo_ui_kit::motion::turning
+item a9839b127f1d fn artoo_ui_kit::motion::under_way
+item 926ee70f3580 fn artoo_ui_kit::motion::way
 item c4d72793e29c fn artoo_ui_kit::pane_rule
 item 17ab22e15cc7 fn artoo_ui_kit::panel::foot_share
 item 5bb0a5e381af fn artoo_ui_kit::panel::gap
 item b688df18c83b fn artoo_ui_kit::panel::head
+item a3ce6ebc698c fn artoo_ui_kit::panel::line
 item 64a4d017d4c6 fn artoo_ui_kit::panel::open_share
 item d8677ac197ee fn artoo_ui_kit::panel::panel
 item a622e8d842d7 fn artoo_ui_kit::panel::split_key
 item 14b814caf1ea fn artoo_ui_kit::people::login_of
+item 6d37971b0145 fn artoo_ui_kit::people::me
 item 0876465b823f fn artoo_ui_kit::people::picture
 item afee0dc26403 fn artoo_ui_kit::people::provide
+item 81439e31a60d fn artoo_ui_kit::people::set_me
+item 1e1b71a478b2 fn artoo_ui_kit::picks::<Picks < K > as Default>::default
+item a74d7a636ae2 fn artoo_ui_kit::picks::Click::of
+item 603ec36e952c fn artoo_ui_kit::picks::Click::plain
+item 9bfa15695bdd fn artoo_ui_kit::picks::Picks < K >::all
+item d11eb7b66dea fn artoo_ui_kit::picks::Picks < K >::clear
+item 7976b4d57d09 fn artoo_ui_kit::picks::Picks < K >::click
+item fa27e828b624 fn artoo_ui_kit::picks::Picks < K >::contains
+item cab9c77b8dc4 fn artoo_ui_kit::picks::Picks < K >::head
+item 918207e9e85c fn artoo_ui_kit::picks::Picks < K >::is_empty
+item 0f8885458656 fn artoo_ui_kit::picks::Picks < K >::keep
+item 1df91db940e0 fn artoo_ui_kit::picks::Picks < K >::many
+item 1de4ea5d67a0 fn artoo_ui_kit::picks::Picks < K >::only
+item ec5db766724d fn artoo_ui_kit::picks::Picks < K >::retain
+item 20fefcdde286 fn artoo_ui_kit::picks::Picks < K >::run_to
+item 052bffd78d8b fn artoo_ui_kit::picks::Picks < K >::set
+item fe44858b8e14 fn artoo_ui_kit::picks::Picks < K >::step
+item 6ff5c8c0377a fn artoo_ui_kit::picks::Picks < K >::take
 item e9c07f95a096 fn artoo_ui_kit::pictures::get
 item 67e30fe75a33 fn artoo_ui_kit::pictures::provide
 item d2b53b79253b fn artoo_ui_kit::px
@@ -1711,7 +1866,6 @@ item 4e1a579364d9 fn artoo_ui_kit::room::Widths::room
 item d0d58693b005 fn artoo_ui_kit::room::Widths::width
 item eccd7de2a342 fn artoo_ui_kit::row
 item 3faa7840fa66 fn artoo_ui_kit::section_label
-item 074b16d0cf98 fn artoo_ui_kit::set_flat
 item f8d30a94037e fn artoo_ui_kit::swipe::claim
 item 148c693c24d0 fn artoo_ui_kit::swipe::take
 item 991e7bc2a9e6 fn artoo_ui_kit::theme::Choice::read
@@ -1754,6 +1908,7 @@ item e9687549e130 fn artoo_ui_kit::theme::editor
 item 8d3dd261eadc fn artoo_ui_kit::theme::faces
 item e8746217b281 fn artoo_ui_kit::theme::faint
 item bd4b60da3854 fn artoo_ui_kit::theme::find
+item 22ab79071ea9 fn artoo_ui_kit::theme::first
 item f5c06180ddee fn artoo_ui_kit::theme::float_ring
 item 77876e4206f4 fn artoo_ui_kit::theme::floating
 item db8a4f02f7e0 fn artoo_ui_kit::theme::focus
@@ -1772,7 +1927,7 @@ item c122450fb172 fn artoo_ui_kit::theme::info_bg
 item 545ca5bd0383 fn artoo_ui_kit::theme::island_border
 item 19331b057036 fn artoo_ui_kit::theme::light
 item 3684d094ae17 fn artoo_ui_kit::theme::link
-item cb997d6301ee fn artoo_ui_kit::theme::load
+item 12a325924cd2 fn artoo_ui_kit::theme::load
 item 362f1d1adf81 fn artoo_ui_kit::theme::muted
 item 2dc8e8e5248b fn artoo_ui_kit::theme::needs_you
 item ea9c3a3fae7a fn artoo_ui_kit::theme::on_accent
@@ -1795,18 +1950,25 @@ item f7038a08829c fn artoo_ui_kit::theme::secondary
 item cadd0c16ec6d fn artoo_ui_kit::theme::selected
 item a6b00b44bd69 fn artoo_ui_kit::theme::selection
 item 464faf41dd47 fn artoo_ui_kit::theme::set
-item 90df6e27993e fn artoo_ui_kit::theme::set_system_light
 item 147093645bfe fn artoo_ui_kit::theme::shadow
 item 678ec6864e72 fn artoo_ui_kit::theme::splitter
 item 5ea18b6a533a fn artoo_ui_kit::theme::success_text
-item f46b2b11ba9e fn artoo_ui_kit::theme::system_theme
 item a713c0355521 fn artoo_ui_kit::theme::text
+item d97b2934e463 fn artoo_ui_kit::theme::time_on
 item c59023e8ea60 fn artoo_ui_kit::theme::tint
 item ce11d514ad44 fn artoo_ui_kit::theme::ui_font
 item a2d37d4d658a fn artoo_ui_kit::theme::underlay
 item a93c71b7719b fn artoo_ui_kit::theme::warning
 item c0467de04f94 fn artoo_ui_kit::theme::warning_bg
 item 497e20277202 fn artoo_ui_kit::theme::with
+item 5790536135af fn artoo_ui_kit::thread::Folded < '_ >::rest
+item 09de565645cd fn artoo_ui_kit::thread::Folded < '_ >::shut
+item ac8611529213 fn artoo_ui_kit::thread::Folded < '_ >::words
+item eb786e038326 fn artoo_ui_kit::thread::Writing::map
+item 5813e855077c fn artoo_ui_kit::thread::becoming
+item 6b0ee4c6f316 fn artoo_ui_kit::thread::fold_button
+item bf60216f4056 fn artoo_ui_kit::thread::replies
+item f48ce0ce8686 fn artoo_ui_kit::thread::reply_foot
 item c066f8f2dc16 fn artoo_ui_kit::toast::<Toasts < A > as Render>::render
 item 9a8b3f918516 fn artoo_ui_kit::toast::<Words as From < & 'static str >>::from
 item 8d088413fea8 fn artoo_ui_kit::toast::<Words as From < SharedString >>::from
@@ -1865,12 +2027,27 @@ item 6f1d92c61484 fn artoo_ui_kit::toast::facts_row
 item c5325ec851b0 fn artoo_ui_kit::toast::mark_slot
 item c1d4792f5033 fn artoo_ui_kit::toast::placed
 item 93f0e42c28e6 fn artoo_ui_kit::toast::undoes
+item 0684e41c2e42 fn artoo_ui_kit::tour::Glide::now
+item fb054bc02af8 fn artoo_ui_kit::tour::Glide::toward
+item f01002bfae3e fn artoo_ui_kit::tour::arrow
+item 8a2efeb0d0f7 fn artoo_ui_kit::tour::came
+item 4ab458236718 fn artoo_ui_kit::tour::cap
+item bb34e993fbbf fn artoo_ui_kit::tour::dim
+item d47f14408cbd fn artoo_ui_kit::tour::dots
+item 955b23582fb0 fn artoo_ui_kit::tour::filled
+item 7443f0f18bb6 fn artoo_ui_kit::tour::lit
+item e5279fc68e58 fn artoo_ui_kit::tour::may_come
+item 97aad0aacc68 fn artoo_ui_kit::tour::now
+item bd1fe56d23ae fn artoo_ui_kit::tour::rows_of
+item f2101dddd8d9 fn artoo_ui_kit::tour::since
+item 808fd9d9a706 fn artoo_ui_kit::tour::view
 item d2d86b66a98b fn artoo_ui_kit::ui_zoom
 item 4e6b6e9823e7 fn artoo_ui_kit::words::github
 item 04de9be1e93d fn artoo_ui_kit::words::number
 item 60b202fe5548 fn artoo_ui_kit::words::say
 item 8b7a14dd52f6 fn artoo_ui_kit::words::set
 item 044630544260 impl Clone for artoo_agents_api::ReportDraft
+item 044630544260 impl Clone for artoo_agents_api::aim::Aim
 item 044630544260 impl Clone for artoo_agents_api::bus::Chat
 item 044630544260 impl Clone for artoo_agents_api::bus::Event
 item 044630544260 impl Clone for artoo_agents_api::bus::Life
@@ -1892,20 +2069,16 @@ item 044630544260 impl Clone for artoo_agents_api::comment::On
 item 044630544260 impl Clone for artoo_agents_api::comment::Reply
 item 044630544260 impl Clone for artoo_agents_api::comment::Sent
 item 044630544260 impl Clone for artoo_agents_api::comment::State
+item 044630544260 impl Clone for artoo_agents_api::comment::Yours
 item 044630544260 impl Clone for artoo_agents_api::conversation::Entry
 item 044630544260 impl Clone for artoo_agents_api::conversation::Message
 item 044630544260 impl Clone for artoo_agents_api::conversation::Ref
 item 044630544260 impl Clone for artoo_agents_api::conversation::Said
-item 044630544260 impl Clone for artoo_agents_api::notes::Note
-item 044630544260 impl Clone for artoo_agents_api::notes::Notes
-item 044630544260 impl Clone for artoo_agents_api::notes::On
-item 044630544260 impl Clone for artoo_agents_api::notes::Shown
 item 044630544260 impl Clone for artoo_agents_api::places::Kind
 item 044630544260 impl Clone for artoo_agents_api::provider::Me
 item 044630544260 impl Clone for artoo_agents_api::tab::Said
 item 044630544260 impl Clone for artoo_agents_api::view::Act
 item 044630544260 impl Clone for artoo_agents_api::view::FormEvent
-item 044630544260 impl Clone for artoo_agents_api::view::NoteEvent
 item 044630544260 impl Clone for artoo_branches_api::Act
 item 044630544260 impl Clone for artoo_branches_api::BranchRow
 item 044630544260 impl Clone for artoo_branches_api::BranchTab
@@ -1918,6 +2091,7 @@ item 044630544260 impl Clone for artoo_branches_api::RangeOn
 item 044630544260 impl Clone for artoo_branches_api::Reloaded
 item 044630544260 impl Clone for artoo_branches_api::Selection
 item 044630544260 impl Clone for artoo_branches_api::TabActs
+item 044630544260 impl Clone for artoo_branches_api::Unpushed
 item 044630544260 impl Clone for artoo_branches_api::VersionTab
 item 044630544260 impl Clone for artoo_core::anchor::Place
 item 044630544260 impl Clone for artoo_core::codeowners::Rule
@@ -1945,12 +2119,18 @@ item 044630544260 impl Clone for artoo_core::git::diff::ImageSide
 item 044630544260 impl Clone for artoo_core::git::diff::LineKind
 item 044630544260 impl Clone for artoo_core::git::diff::Picture
 item 044630544260 impl Clone for artoo_core::git::diff::Sides
+item 044630544260 impl Clone for artoo_core::git::file_log::FileCommit
+item 044630544260 impl Clone for artoo_core::git::rework::Discarded
+item 044630544260 impl Clone for artoo_core::git::rework::Last
+item 044630544260 impl Clone for artoo_core::git::rework::OnDisk
+item 044630544260 impl Clone for artoo_core::git::rework::Stash
 item 044630544260 impl Clone for artoo_core::git::versions::PairCommit
 item 044630544260 impl Clone for artoo_core::git::versions::PairKind
 item 044630544260 impl Clone for artoo_core::git::versions::RangePair
 item 044630544260 impl Clone for artoo_core::git::versions::Version
 item 044630544260 impl Clone for artoo_core::git::versions::VersionDiff
 item 044630544260 impl Clone for artoo_core::git::write::Edit
+item 044630544260 impl Clone for artoo_core::git::write::Gone
 item 044630544260 impl Clone for artoo_core::highlight::Span
 item 044630544260 impl Clone for artoo_core::highlight::tree::Lang
 item 044630544260 impl Clone for artoo_core::http::HttpError
@@ -1963,7 +2143,9 @@ item 044630544260 impl Clone for artoo_core::links::DiffLine
 item 044630544260 impl Clone for artoo_core::links::Link
 item 044630544260 impl Clone for artoo_core::links::Target
 item 044630544260 impl Clone for artoo_core::markdown::Block
+item 044630544260 impl Clone for artoo_core::markdown::Extent
 item 044630544260 impl Clone for artoo_core::markdown::Helper
+item 044630544260 impl Clone for artoo_core::markdown::ImageSize
 item 044630544260 impl Clone for artoo_core::markdown::Inline
 item 044630544260 impl Clone for artoo_core::markdown::Item
 item 044630544260 impl Clone for artoo_core::markdown::Mark
@@ -2003,6 +2185,7 @@ item 044630544260 impl Clone for artoo_core::request_edits::Mark
 item 044630544260 impl Clone for artoo_core::request_edits::Proposal
 item 044630544260 impl Clone for artoo_core::route::Route
 item 044630544260 impl Clone for artoo_core::rows::Cell
+item 044630544260 impl Clone for artoo_core::rows::CommentRun
 item 044630544260 impl Clone for artoo_core::rows::Pin
 item 044630544260 impl Clone for artoo_core::rows::Row
 item 044630544260 impl Clone for artoo_core::rows::Run
@@ -2015,7 +2198,6 @@ item 044630544260 impl Clone for artoo_core::storage::DiffMode
 item 044630544260 impl Clone for artoo_core::storage::Layout
 item 044630544260 impl Clone for artoo_core::storage::MarkStyle
 item 044630544260 impl Clone for artoo_core::storage::OpenIn
-item 044630544260 impl Clone for artoo_core::storage::Projects
 item 044630544260 impl Clone for artoo_core::storage::Settings
 item 044630544260 impl Clone for artoo_core::storage::ViewOptions
 item 044630544260 impl Clone for artoo_core::symbols::Declared
@@ -2038,6 +2220,7 @@ item 044630544260 impl Clone for artoo_hosts_api::runs::Job
 item 044630544260 impl Clone for artoo_hosts_api::runs::Run
 item 044630544260 impl Clone for artoo_hosts_api::runs::RunAct
 item 044630544260 impl Clone for artoo_hosts_api::runs::Starter
+item 044630544260 impl Clone for artoo_hosts_api::team::Limit
 item 044630544260 impl Clone for artoo_hosts_api::team::TeamAsset
 item 044630544260 impl Clone for artoo_hosts_api::team::TeamHost
 item 044630544260 impl Clone for artoo_hosts_api::team::TeamRelease
@@ -2060,6 +2243,7 @@ item 044630544260 impl Clone for artoo_requests_api::InboxRow
 item 044630544260 impl Clone for artoo_requests_api::OverviewComposers
 item 044630544260 impl Clone for artoo_requests_api::PastGroupBy
 item 044630544260 impl Clone for artoo_requests_api::PastSortBy
+item 044630544260 impl Clone for artoo_requests_api::PickOf
 item 044630544260 impl Clone for artoo_requests_api::ReviewerSeen
 item 044630544260 impl Clone for artoo_requests_api::Scope
 item 044630544260 impl Clone for artoo_requests_api::Since
@@ -2078,6 +2262,7 @@ item 044630544260 impl Clone for artoo_review_api::NoteTone
 item 044630544260 impl Clone for artoo_review_api::Opt
 item 044630544260 impl Clone for artoo_review_api::PageEvent
 item 044630544260 impl Clone for artoo_review_api::PaneEvent
+item 044630544260 impl Clone for artoo_review_api::ReviewOf
 item 044630544260 impl Clone for artoo_review_api::ReviewState
 item 044630544260 impl Clone for artoo_review_api::Seen
 item 044630544260 impl Clone for artoo_review_api::SinceRead
@@ -2154,13 +2339,15 @@ item 044630544260 impl Clone for artoo_ui_kit::composer::Upload
 item 044630544260 impl Clone for artoo_ui_kit::controls::SettingKey
 item 044630544260 impl Clone for artoo_ui_kit::controls::SettingsLook
 item 044630544260 impl Clone for artoo_ui_kit::controls::Tone
+item 044630544260 impl Clone for artoo_ui_kit::diagrams::Ask
+item 044630544260 impl Clone for artoo_ui_kit::diagrams::Drawn
 item 044630544260 impl Clone for artoo_ui_kit::discussion::Kind
 item 044630544260 impl Clone for artoo_ui_kit::discussion::Source
-item 044630544260 impl Clone for artoo_ui_kit::done::DoneEvent
 item 044630544260 impl Clone for artoo_ui_kit::emoji_picker::GridRow
 item 044630544260 impl Clone for artoo_ui_kit::excerpt::Excerpt
 item 044630544260 impl Clone for artoo_ui_kit::excerpt::ExcerptLine
 item 044630544260 impl Clone for artoo_ui_kit::file_icons::Source
+item 044630544260 impl Clone for artoo_ui_kit::fold::Kept
 item 044630544260 impl Clone for artoo_ui_kit::fresh::HairlineClock
 item 044630544260 impl Clone for artoo_ui_kit::fresh::Held
 item 044630544260 impl Clone for artoo_ui_kit::fresh::Ink
@@ -2179,6 +2366,7 @@ item 044630544260 impl Clone for artoo_ui_kit::markdown::Cites
 item 044630544260 impl Clone for artoo_ui_kit::markdown::LinkLook
 item 044630544260 impl Clone for artoo_ui_kit::markdown::LinkMark
 item 044630544260 impl Clone for artoo_ui_kit::markdown::Selecting
+item 044630544260 impl Clone for artoo_ui_kit::markdown::Side
 item 044630544260 impl Clone for artoo_ui_kit::markdown::TextSel
 item 044630544260 impl Clone for artoo_ui_kit::marked::Over
 item 044630544260 impl Clone for artoo_ui_kit::menu::Entry
@@ -2186,16 +2374,22 @@ item 044630544260 impl Clone for artoo_ui_kit::menu::Lead
 item 044630544260 impl Clone for artoo_ui_kit::menu::Value
 item 044630544260 impl Clone for artoo_ui_kit::motion::Way
 item 044630544260 impl Clone for artoo_ui_kit::motion::Where
+item 044630544260 impl Clone for artoo_ui_kit::picks::Click
+item 044630544260 impl Clone for artoo_ui_kit::picks::Picks
 item 044630544260 impl Clone for artoo_ui_kit::room::Heights
 item 044630544260 impl Clone for artoo_ui_kit::room::Room
 item 044630544260 impl Clone for artoo_ui_kit::room::Widths
 item 044630544260 impl Clone for artoo_ui_kit::theme::Area
 item 044630544260 impl Clone for artoo_ui_kit::theme::Choice
 item 044630544260 impl Clone for artoo_ui_kit::theme::Faces
+item 044630544260 impl Clone for artoo_ui_kit::thread::Folded
 item 044630544260 impl Clone for artoo_ui_kit::toast::Fact
 item 044630544260 impl Clone for artoo_ui_kit::toast::Flat
 item 044630544260 impl Clone for artoo_ui_kit::toast::Tone
 item 044630544260 impl Clone for artoo_ui_kit::toast::Words
+item 044630544260 impl Clone for artoo_ui_kit::tour::Drawn
+item 044630544260 impl Clone for artoo_ui_kit::tour::Glide
+item 044630544260 impl Clone for artoo_ui_kit::tour::Side
 item 044630544260 impl Copy for artoo_agents_api::bus::Life
 item 044630544260 impl Copy for artoo_agents_api::comment::FormKind
 item 044630544260 impl Copy for artoo_agents_api::comment::Kind
@@ -2223,7 +2417,9 @@ item 044630544260 impl Copy for artoo_core::git::diff::Sides
 item 044630544260 impl Copy for artoo_core::git::versions::PairKind
 item 044630544260 impl Copy for artoo_core::highlight::tree::Lang
 item 044630544260 impl Copy for artoo_core::http::Kind
+item 044630544260 impl Copy for artoo_core::markdown::Extent
 item 044630544260 impl Copy for artoo_core::markdown::Helper
+item 044630544260 impl Copy for artoo_core::markdown::ImageSize
 item 044630544260 impl Copy for artoo_core::markdown::Mark
 item 044630544260 impl Copy for artoo_core::markdown::Style
 item 044630544260 impl Copy for artoo_core::mddiff::Change
@@ -2236,6 +2432,7 @@ item 044630544260 impl Copy for artoo_core::notice::Why
 item 044630544260 impl Copy for artoo_core::platform::Launcher
 item 044630544260 impl Copy for artoo_core::request_edits::Mark
 item 044630544260 impl Copy for artoo_core::rows::Cell
+item 044630544260 impl Copy for artoo_core::rows::CommentRun
 item 044630544260 impl Copy for artoo_core::rows::Pin
 item 044630544260 impl Copy for artoo_core::rows::Row
 item 044630544260 impl Copy for artoo_core::select::Pos
@@ -2244,7 +2441,6 @@ item 044630544260 impl Copy for artoo_core::select::Unit
 item 044630544260 impl Copy for artoo_core::storage::DiffMode
 item 044630544260 impl Copy for artoo_core::storage::MarkStyle
 item 044630544260 impl Copy for artoo_core::storage::OpenIn
-item 044630544260 impl Copy for artoo_core::storage::Projects
 item 044630544260 impl Copy for artoo_core::storage::ViewOptions
 item 044630544260 impl Copy for artoo_core::textedit::Move
 item 044630544260 impl Copy for artoo_core::textedit::Unit
@@ -2253,12 +2449,14 @@ item 044630544260 impl Copy for artoo_core::themes::Identity
 item 044630544260 impl Copy for artoo_core::themes::Shadow
 item 044630544260 impl Copy for artoo_core::themes::T
 item 044630544260 impl Copy for artoo_hosts_api::runs::RunAct
+item 044630544260 impl Copy for artoo_hosts_api::team::Limit
 item 044630544260 impl Copy for artoo_requests_api::DraftEvent
 item 044630544260 impl Copy for artoo_requests_api::GroupBy
 item 044630544260 impl Copy for artoo_requests_api::InboxFilter
 item 044630544260 impl Copy for artoo_requests_api::InboxRow
 item 044630544260 impl Copy for artoo_requests_api::PastGroupBy
 item 044630544260 impl Copy for artoo_requests_api::PastSortBy
+item 044630544260 impl Copy for artoo_requests_api::PickOf
 item 044630544260 impl Copy for artoo_requests_api::Scope
 item 044630544260 impl Copy for artoo_requests_api::SortBy
 item 044630544260 impl Copy for artoo_requests_api::ThreadEvent
@@ -2308,7 +2506,6 @@ item 044630544260 impl Copy for artoo_ui_kit::controls::SettingKey
 item 044630544260 impl Copy for artoo_ui_kit::controls::Tone
 item 044630544260 impl Copy for artoo_ui_kit::discussion::Kind
 item 044630544260 impl Copy for artoo_ui_kit::discussion::Source
-item 044630544260 impl Copy for artoo_ui_kit::done::DoneEvent
 item 044630544260 impl Copy for artoo_ui_kit::fresh::HairlineClock
 item 044630544260 impl Copy for artoo_ui_kit::fresh::Held
 item 044630544260 impl Copy for artoo_ui_kit::fresh::Ink
@@ -2319,12 +2516,18 @@ item 044630544260 impl Copy for artoo_ui_kit::input::Drawn
 item 044630544260 impl Copy for artoo_ui_kit::keys::Held
 item 044630544260 impl Copy for artoo_ui_kit::keys::On
 item 044630544260 impl Copy for artoo_ui_kit::markdown::LinkLook
+item 044630544260 impl Copy for artoo_ui_kit::markdown::Side
 item 044630544260 impl Copy for artoo_ui_kit::motion::Way
 item 044630544260 impl Copy for artoo_ui_kit::motion::Where
+item 044630544260 impl Copy for artoo_ui_kit::picks::Click
 item 044630544260 impl Copy for artoo_ui_kit::room::Room
 item 044630544260 impl Copy for artoo_ui_kit::theme::Area
+item 044630544260 impl Copy for artoo_ui_kit::thread::Folded
 item 044630544260 impl Copy for artoo_ui_kit::toast::Tone
+item 044630544260 impl Copy for artoo_ui_kit::tour::Glide
+item 044630544260 impl Copy for artoo_ui_kit::tour::Side
 item 044630544260 impl Debug for artoo_agents_api::ReportDraft
+item 044630544260 impl Debug for artoo_agents_api::aim::Aim
 item 044630544260 impl Debug for artoo_agents_api::bus::Chat
 item 044630544260 impl Debug for artoo_agents_api::bus::Event
 item 044630544260 impl Debug for artoo_agents_api::bus::Life
@@ -2346,14 +2549,11 @@ item 044630544260 impl Debug for artoo_agents_api::comment::On
 item 044630544260 impl Debug for artoo_agents_api::comment::Reply
 item 044630544260 impl Debug for artoo_agents_api::comment::Sent
 item 044630544260 impl Debug for artoo_agents_api::comment::State
+item 044630544260 impl Debug for artoo_agents_api::comment::Yours
 item 044630544260 impl Debug for artoo_agents_api::conversation::Entry
 item 044630544260 impl Debug for artoo_agents_api::conversation::Message
 item 044630544260 impl Debug for artoo_agents_api::conversation::Ref
 item 044630544260 impl Debug for artoo_agents_api::conversation::Said
-item 044630544260 impl Debug for artoo_agents_api::notes::Note
-item 044630544260 impl Debug for artoo_agents_api::notes::Notes
-item 044630544260 impl Debug for artoo_agents_api::notes::On
-item 044630544260 impl Debug for artoo_agents_api::notes::Shown
 item 044630544260 impl Debug for artoo_agents_api::provider::Me
 item 044630544260 impl Debug for artoo_agents_api::tab::Said
 item 044630544260 impl Debug for artoo_agents_api::view::Act
@@ -2365,6 +2565,7 @@ item 044630544260 impl Debug for artoo_branches_api::PanelShows
 item 044630544260 impl Debug for artoo_branches_api::Range
 item 044630544260 impl Debug for artoo_branches_api::RangeOn
 item 044630544260 impl Debug for artoo_branches_api::Selection
+item 044630544260 impl Debug for artoo_branches_api::Unpushed
 item 044630544260 impl Debug for artoo_core::anchor::Place
 item 044630544260 impl Debug for artoo_core::codeowners::Rule
 item 044630544260 impl Debug for artoo_core::editor::Editor
@@ -2390,12 +2591,18 @@ item 044630544260 impl Debug for artoo_core::git::diff::ImageKind
 item 044630544260 impl Debug for artoo_core::git::diff::ImageSide
 item 044630544260 impl Debug for artoo_core::git::diff::LineKind
 item 044630544260 impl Debug for artoo_core::git::diff::Picture
+item 044630544260 impl Debug for artoo_core::git::file_log::FileCommit
+item 044630544260 impl Debug for artoo_core::git::rework::Discarded
+item 044630544260 impl Debug for artoo_core::git::rework::Last
+item 044630544260 impl Debug for artoo_core::git::rework::OnDisk
+item 044630544260 impl Debug for artoo_core::git::rework::Stash
 item 044630544260 impl Debug for artoo_core::git::versions::PairCommit
 item 044630544260 impl Debug for artoo_core::git::versions::PairKind
 item 044630544260 impl Debug for artoo_core::git::versions::RangePair
 item 044630544260 impl Debug for artoo_core::git::versions::Version
 item 044630544260 impl Debug for artoo_core::git::versions::VersionDiff
 item 044630544260 impl Debug for artoo_core::git::write::Edit
+item 044630544260 impl Debug for artoo_core::git::write::Gone
 item 044630544260 impl Debug for artoo_core::highlight::Span
 item 044630544260 impl Debug for artoo_core::highlight::tree::Lang
 item 044630544260 impl Debug for artoo_core::http::HttpError
@@ -2407,7 +2614,9 @@ item 044630544260 impl Debug for artoo_core::links::DiffLine
 item 044630544260 impl Debug for artoo_core::links::Link
 item 044630544260 impl Debug for artoo_core::links::Target
 item 044630544260 impl Debug for artoo_core::markdown::Block
+item 044630544260 impl Debug for artoo_core::markdown::Extent
 item 044630544260 impl Debug for artoo_core::markdown::Helper
+item 044630544260 impl Debug for artoo_core::markdown::ImageSize
 item 044630544260 impl Debug for artoo_core::markdown::Inline
 item 044630544260 impl Debug for artoo_core::markdown::Item
 item 044630544260 impl Debug for artoo_core::markdown::Mark
@@ -2450,6 +2659,7 @@ item 044630544260 impl Debug for artoo_core::request_edits::Mark
 item 044630544260 impl Debug for artoo_core::request_edits::Proposal
 item 044630544260 impl Debug for artoo_core::route::Route
 item 044630544260 impl Debug for artoo_core::rows::Cell
+item 044630544260 impl Debug for artoo_core::rows::CommentRun
 item 044630544260 impl Debug for artoo_core::rows::Pin
 item 044630544260 impl Debug for artoo_core::rows::Row
 item 044630544260 impl Debug for artoo_core::rows::Run
@@ -2463,7 +2673,6 @@ item 044630544260 impl Debug for artoo_core::storage::DiffMode
 item 044630544260 impl Debug for artoo_core::storage::Layout
 item 044630544260 impl Debug for artoo_core::storage::MarkStyle
 item 044630544260 impl Debug for artoo_core::storage::OpenIn
-item 044630544260 impl Debug for artoo_core::storage::Projects
 item 044630544260 impl Debug for artoo_core::storage::Settings
 item 044630544260 impl Debug for artoo_core::storage::ViewOptions
 item 044630544260 impl Debug for artoo_core::structural::Alignment
@@ -2486,6 +2695,7 @@ item 044630544260 impl Debug for artoo_hosts_api::runs::Job
 item 044630544260 impl Debug for artoo_hosts_api::runs::Run
 item 044630544260 impl Debug for artoo_hosts_api::runs::RunAct
 item 044630544260 impl Debug for artoo_hosts_api::runs::Starter
+item 044630544260 impl Debug for artoo_hosts_api::team::Limit
 item 044630544260 impl Debug for artoo_hosts_api::team::TeamAsset
 item 044630544260 impl Debug for artoo_hosts_api::team::TeamHost
 item 044630544260 impl Debug for artoo_hosts_api::team::TeamRelease
@@ -2502,6 +2712,7 @@ item 044630544260 impl Debug for artoo_requests_api::InboxFilter
 item 044630544260 impl Debug for artoo_requests_api::InboxRow
 item 044630544260 impl Debug for artoo_requests_api::PastGroupBy
 item 044630544260 impl Debug for artoo_requests_api::PastSortBy
+item 044630544260 impl Debug for artoo_requests_api::PickOf
 item 044630544260 impl Debug for artoo_requests_api::ReviewerSeen
 item 044630544260 impl Debug for artoo_requests_api::Scope
 item 044630544260 impl Debug for artoo_requests_api::Since
@@ -2514,6 +2725,7 @@ item 044630544260 impl Debug for artoo_review_api::ImageMode
 item 044630544260 impl Debug for artoo_review_api::LineNote
 item 044630544260 impl Debug for artoo_review_api::NoteTone
 item 044630544260 impl Debug for artoo_review_api::Opt
+item 044630544260 impl Debug for artoo_review_api::ReviewOf
 item 044630544260 impl Debug for artoo_review_api::ReviewState
 item 044630544260 impl Debug for artoo_review_api::Seen
 item 044630544260 impl Debug for artoo_review_api::SinceRead
@@ -2558,6 +2770,7 @@ item 044630544260 impl Debug for artoo_ui_kit::composer::Target
 item 044630544260 impl Debug for artoo_ui_kit::composer::Upload
 item 044630544260 impl Debug for artoo_ui_kit::controls::SettingKey
 item 044630544260 impl Debug for artoo_ui_kit::controls::Tone
+item 044630544260 impl Debug for artoo_ui_kit::diagrams::Ask
 item 044630544260 impl Debug for artoo_ui_kit::excerpt::Excerpt
 item 044630544260 impl Debug for artoo_ui_kit::excerpt::ExcerptLine
 item 044630544260 impl Debug for artoo_ui_kit::file_icons::Source
@@ -2572,12 +2785,15 @@ item 044630544260 impl Debug for artoo_ui_kit::hover::IssueCard
 item 044630544260 impl Debug for artoo_ui_kit::keys::Held
 item 044630544260 impl Debug for artoo_ui_kit::markdown::LinkMark
 item 044630544260 impl Debug for artoo_ui_kit::markdown::TextSel
+item 044630544260 impl Debug for artoo_ui_kit::picks::Click
+item 044630544260 impl Debug for artoo_ui_kit::picks::Picks
 item 044630544260 impl Debug for artoo_ui_kit::room::Room
 item 044630544260 impl Debug for artoo_ui_kit::theme::Area
 item 044630544260 impl Debug for artoo_ui_kit::theme::Choice
 item 044630544260 impl Debug for artoo_ui_kit::theme::Faces
 item 044630544260 impl Debug for artoo_ui_kit::toast::Fact
 item 044630544260 impl Debug for artoo_ui_kit::toast::Tone
+item 044630544260 impl Debug for artoo_ui_kit::tour::Side
 item 044630544260 impl Default for artoo_agents_api::bus::Chat
 item 044630544260 impl Default for artoo_agents_api::bus::Life
 item 044630544260 impl Default for artoo_agents_api::bus::PluginTool
@@ -2593,9 +2809,9 @@ item 044630544260 impl Default for artoo_agents_api::comment::On
 item 044630544260 impl Default for artoo_agents_api::comment::Reply
 item 044630544260 impl Default for artoo_agents_api::comment::Sent
 item 044630544260 impl Default for artoo_agents_api::comment::State
+item 044630544260 impl Default for artoo_agents_api::comment::Yours
 item 044630544260 impl Default for artoo_agents_api::conversation::Message
 item 044630544260 impl Default for artoo_agents_api::conversation::Said
-item 044630544260 impl Default for artoo_agents_api::notes::Note
 item 044630544260 impl Default for artoo_agents_api::places::Kinds
 item 044630544260 impl Default for artoo_agents_api::provider::Installed
 item 044630544260 impl Default for artoo_branches_api::BranchTab
@@ -2610,6 +2826,7 @@ item 044630544260 impl Default for artoo_core::http::Response
 item 044630544260 impl Default for artoo_core::labels::Labels
 item 044630544260 impl Default for artoo_core::labels::Project
 item 044630544260 impl Default for artoo_core::markdown::Builder
+item 044630544260 impl Default for artoo_core::markdown::ImageSize
 item 044630544260 impl Default for artoo_core::markdown::Inline
 item 044630544260 impl Default for artoo_core::markdown::Item
 item 044630544260 impl Default for artoo_core::markdown::Style
@@ -2633,8 +2850,6 @@ item 044630544260 impl Default for artoo_core::search::Terms
 item 044630544260 impl Default for artoo_core::storage::DiffMode
 item 044630544260 impl Default for artoo_core::storage::MarkStyle
 item 044630544260 impl Default for artoo_core::storage::OpenIn
-item 044630544260 impl Default for artoo_core::storage::Projects
-item 044630544260 impl Default for artoo_core::storage::ViewOptions
 item 044630544260 impl Default for artoo_core::structural::Alignment
 item 044630544260 impl Default for artoo_core::symbols::Names
 item 044630544260 impl Default for artoo_core::textedit::TextEdit
@@ -2645,6 +2860,7 @@ item 044630544260 impl Default for artoo_hosts_api::team::Provided
 item 044630544260 impl Default for artoo_hosts_api::team::TeamAsset
 item 044630544260 impl Default for artoo_hosts_api::team::TeamRelease
 item 044630544260 impl Default for artoo_hosts_api::team::TeamRepo
+item 044630544260 impl Default for artoo_hosts_api::team::Told
 item 044630544260 impl Default for artoo_plugin_api::services::Services
 item 044630544260 impl Default for artoo_plugin_api::tools::Tools
 item 044630544260 impl Default for artoo_requests_api::GroupBy
@@ -2680,12 +2896,14 @@ item 044630544260 impl Default for artoo_shell_api::notices::Listed
 item 044630544260 impl Default for artoo_shell_api::notices::Listers
 item 044630544260 impl Default for artoo_shell_api::notices::Peers
 item 044630544260 impl Default for artoo_shell_api::notices::Registry
+item 044630544260 impl Default for artoo_shell_api::openers::Openers
 item 044630544260 impl Default for artoo_shell_api::palette::Wear
 item 044630544260 impl Default for artoo_shell_api::spaces::Dragging
 item 044630544260 impl Default for artoo_shell_api::spaces::Drops
 item 044630544260 impl Default for artoo_shell_api::spaces::Notes
 item 044630544260 impl Default for artoo_shell_api::spaces::Places
 item 044630544260 impl Default for artoo_ui_kit::controls::SettingsLook
+item 044630544260 impl Default for artoo_ui_kit::diagrams::Sources
 item 044630544260 impl Default for artoo_ui_kit::emoji_picker::Picker
 item 044630544260 impl Default for artoo_ui_kit::file_icons::User
 item 044630544260 impl Default for artoo_ui_kit::fresh::HairlineClock
@@ -2695,14 +2913,19 @@ item 044630544260 impl Default for artoo_ui_kit::hover::Picked
 item 044630544260 impl Default for artoo_ui_kit::hover::WasCut
 item 044630544260 impl Default for artoo_ui_kit::input::Look
 item 044630544260 impl Default for artoo_ui_kit::marked::State
+item 044630544260 impl Default for artoo_ui_kit::menu::Find
 item 044630544260 impl Default for artoo_ui_kit::motion::Folds
 item 044630544260 impl Default for artoo_ui_kit::motion::Marks
+item 044630544260 impl Default for artoo_ui_kit::motion::Turns
+item 044630544260 impl Default for artoo_ui_kit::picks::Click
 item 044630544260 impl Default for artoo_ui_kit::room::Heights
 item 044630544260 impl Default for artoo_ui_kit::room::Widths
 item 044630544260 impl Default for artoo_ui_kit::theme::Choice
 item 044630544260 impl Default for artoo_ui_kit::theme::Faces
 item 044630544260 impl Default for artoo_ui_kit::toast::Tone
 item 044630544260 impl Default for artoo_ui_kit::toast::Words
+item 044630544260 impl Default for artoo_ui_kit::tour::Drawn
+item 044630544260 impl Default for artoo_ui_kit::tour::Kept
 item 044630544260 impl Deserialize for artoo_agents_api::bus::Chat
 item 044630544260 impl Deserialize for artoo_agents_api::bus::Event
 item 044630544260 impl Deserialize for artoo_agents_api::bus::Life
@@ -2723,11 +2946,9 @@ item 044630544260 impl Deserialize for artoo_agents_api::comment::On
 item 044630544260 impl Deserialize for artoo_agents_api::comment::Reply
 item 044630544260 impl Deserialize for artoo_agents_api::comment::Sent
 item 044630544260 impl Deserialize for artoo_agents_api::comment::State
+item 044630544260 impl Deserialize for artoo_agents_api::comment::Yours
 item 044630544260 impl Deserialize for artoo_agents_api::conversation::Message
 item 044630544260 impl Deserialize for artoo_agents_api::conversation::Said
-item 044630544260 impl Deserialize for artoo_agents_api::notes::Note
-item 044630544260 impl Deserialize for artoo_agents_api::notes::Notes
-item 044630544260 impl Deserialize for artoo_agents_api::notes::On
 item 044630544260 impl Deserialize for artoo_branches_api::BranchCommitRoute
 item 044630544260 impl Deserialize for artoo_branches_api::BranchCommitsRoute
 item 044630544260 impl Deserialize for artoo_branches_api::BranchRoute
@@ -2772,14 +2993,11 @@ item 044630544260 impl Eq for artoo_agents_api::comment::On
 item 044630544260 impl Eq for artoo_agents_api::comment::Reply
 item 044630544260 impl Eq for artoo_agents_api::comment::Sent
 item 044630544260 impl Eq for artoo_agents_api::comment::State
+item 044630544260 impl Eq for artoo_agents_api::comment::Yours
 item 044630544260 impl Eq for artoo_agents_api::conversation::Entry
 item 044630544260 impl Eq for artoo_agents_api::conversation::Message
 item 044630544260 impl Eq for artoo_agents_api::conversation::Ref
 item 044630544260 impl Eq for artoo_agents_api::conversation::Said
-item 044630544260 impl Eq for artoo_agents_api::notes::Note
-item 044630544260 impl Eq for artoo_agents_api::notes::Notes
-item 044630544260 impl Eq for artoo_agents_api::notes::On
-item 044630544260 impl Eq for artoo_agents_api::notes::Shown
 item 044630544260 impl Eq for artoo_agents_api::provider::Me
 item 044630544260 impl Eq for artoo_branches_api::BranchRow
 item 044630544260 impl Eq for artoo_branches_api::BranchTab
@@ -2788,6 +3006,7 @@ item 044630544260 impl Eq for artoo_branches_api::PanelShows
 item 044630544260 impl Eq for artoo_branches_api::Range
 item 044630544260 impl Eq for artoo_branches_api::RangeOn
 item 044630544260 impl Eq for artoo_branches_api::Selection
+item 044630544260 impl Eq for artoo_branches_api::Unpushed
 item 044630544260 impl Eq for artoo_branches_api::VersionTab
 item 044630544260 impl Eq for artoo_core::anchor::Place
 item 044630544260 impl Eq for artoo_core::codeowners::Rule
@@ -2804,9 +3023,15 @@ item 044630544260 impl Eq for artoo_core::git::diff::DiffSettings
 item 044630544260 impl Eq for artoo_core::git::diff::FileStat
 item 044630544260 impl Eq for artoo_core::git::diff::ImageKind
 item 044630544260 impl Eq for artoo_core::git::diff::LineKind
+item 044630544260 impl Eq for artoo_core::git::file_log::FileCommit
+item 044630544260 impl Eq for artoo_core::git::rework::Discarded
+item 044630544260 impl Eq for artoo_core::git::rework::Last
+item 044630544260 impl Eq for artoo_core::git::rework::OnDisk
+item 044630544260 impl Eq for artoo_core::git::rework::Stash
 item 044630544260 impl Eq for artoo_core::git::versions::PairKind
 item 044630544260 impl Eq for artoo_core::git::versions::Version
 item 044630544260 impl Eq for artoo_core::git::write::Edit
+item 044630544260 impl Eq for artoo_core::git::write::Gone
 item 044630544260 impl Eq for artoo_core::highlight::Span
 item 044630544260 impl Eq for artoo_core::highlight::tree::Lang
 item 044630544260 impl Eq for artoo_core::http::Kind
@@ -2848,6 +3073,7 @@ item 044630544260 impl Eq for artoo_core::request_edits::Mark
 item 044630544260 impl Eq for artoo_core::request_edits::Proposal
 item 044630544260 impl Eq for artoo_core::route::Route
 item 044630544260 impl Eq for artoo_core::rows::Cell
+item 044630544260 impl Eq for artoo_core::rows::CommentRun
 item 044630544260 impl Eq for artoo_core::rows::Pin
 item 044630544260 impl Eq for artoo_core::rows::Row
 item 044630544260 impl Eq for artoo_core::rows::Run
@@ -2859,7 +3085,6 @@ item 044630544260 impl Eq for artoo_core::select::Unit
 item 044630544260 impl Eq for artoo_core::storage::DiffMode
 item 044630544260 impl Eq for artoo_core::storage::MarkStyle
 item 044630544260 impl Eq for artoo_core::storage::OpenIn
-item 044630544260 impl Eq for artoo_core::storage::Projects
 item 044630544260 impl Eq for artoo_core::storage::Settings
 item 044630544260 impl Eq for artoo_core::storage::ViewOptions
 item 044630544260 impl Eq for artoo_core::symbols::Declared
@@ -2876,6 +3101,7 @@ item 044630544260 impl Eq for artoo_hosts_api::runs::Job
 item 044630544260 impl Eq for artoo_hosts_api::runs::Run
 item 044630544260 impl Eq for artoo_hosts_api::runs::RunAct
 item 044630544260 impl Eq for artoo_hosts_api::runs::Starter
+item 044630544260 impl Eq for artoo_hosts_api::team::Limit
 item 044630544260 impl Eq for artoo_hosts_api::team::TeamAsset
 item 044630544260 impl Eq for artoo_hosts_api::team::TeamHost
 item 044630544260 impl Eq for artoo_hosts_api::team::TeamRelease
@@ -2892,6 +3118,7 @@ item 044630544260 impl Eq for artoo_requests_api::InboxFilter
 item 044630544260 impl Eq for artoo_requests_api::InboxRow
 item 044630544260 impl Eq for artoo_requests_api::PastGroupBy
 item 044630544260 impl Eq for artoo_requests_api::PastSortBy
+item 044630544260 impl Eq for artoo_requests_api::PickOf
 item 044630544260 impl Eq for artoo_requests_api::Scope
 item 044630544260 impl Eq for artoo_requests_api::SortBy
 item 044630544260 impl Eq for artoo_requests_api::Stand
@@ -2900,6 +3127,7 @@ item 044630544260 impl Eq for artoo_review_api::GoLineKey
 item 044630544260 impl Eq for artoo_review_api::ImageMode
 item 044630544260 impl Eq for artoo_review_api::NoteTone
 item 044630544260 impl Eq for artoo_review_api::Opt
+item 044630544260 impl Eq for artoo_review_api::ReviewOf
 item 044630544260 impl Eq for artoo_review_api::ReviewState
 item 044630544260 impl Eq for artoo_review_api::Seen
 item 044630544260 impl Eq for artoo_review_api::SinceRead
@@ -2938,6 +3166,7 @@ item 044630544260 impl Eq for artoo_ui_kit::composer::Room
 item 044630544260 impl Eq for artoo_ui_kit::composer::Target
 item 044630544260 impl Eq for artoo_ui_kit::controls::SettingKey
 item 044630544260 impl Eq for artoo_ui_kit::controls::Tone
+item 044630544260 impl Eq for artoo_ui_kit::diagrams::Ask
 item 044630544260 impl Eq for artoo_ui_kit::discussion::Source
 item 044630544260 impl Eq for artoo_ui_kit::excerpt::Excerpt
 item 044630544260 impl Eq for artoo_ui_kit::excerpt::ExcerptLine
@@ -2950,11 +3179,14 @@ item 044630544260 impl Eq for artoo_ui_kit::hover::CutAt
 item 044630544260 impl Eq for artoo_ui_kit::input::Drawn
 item 044630544260 impl Eq for artoo_ui_kit::keys::Held
 item 044630544260 impl Eq for artoo_ui_kit::keys::On
+item 044630544260 impl Eq for artoo_ui_kit::markdown::Side
+item 044630544260 impl Eq for artoo_ui_kit::picks::Click
 item 044630544260 impl Eq for artoo_ui_kit::room::Room
 item 044630544260 impl Eq for artoo_ui_kit::theme::Area
 item 044630544260 impl Eq for artoo_ui_kit::theme::Choice
 item 044630544260 impl Eq for artoo_ui_kit::theme::Faces
 item 044630544260 impl Eq for artoo_ui_kit::toast::Tone
+item 044630544260 impl Eq for artoo_ui_kit::tour::Side
 item 044630544260 impl Hash for artoo_core::mr::MrState
 item 044630544260 impl Hash for artoo_core::notice::Why
 item 044630544260 impl Hash for artoo_core::route::Route
@@ -2963,6 +3195,8 @@ item 044630544260 impl Hash for artoo_shell_api::Heading
 item 044630544260 impl Hash for artoo_shell_api::notices::Channel
 item 044630544260 impl Hash for artoo_shell_api::spaces::Space
 item 044630544260 impl Hash for artoo_ui_kit::file_icons::Source
+item 044630544260 impl IntoElement for artoo_ui_kit::fresh::Busy
+item 044630544260 impl IntoElement for artoo_ui_kit::fresh::Ring
 item 044630544260 impl Ord for artoo_core::git::RefKind
 item 044630544260 impl Ord for artoo_core::select::Pos
 item 044630544260 impl Ord for artoo_requests_api::Group
@@ -2970,6 +3204,7 @@ item 044630544260 impl Ord for artoo_review_api::ToolbarFold
 item 044630544260 impl Ord for artoo_shell_api::Heading
 item 044630544260 impl Ord for artoo_ui_kit::room::Room
 item 044630544260 impl PartialEq for artoo_agents_api::ReportDraft
+item 044630544260 impl PartialEq for artoo_agents_api::aim::Aim
 item 044630544260 impl PartialEq for artoo_agents_api::bus::Chat
 item 044630544260 impl PartialEq for artoo_agents_api::bus::Event
 item 044630544260 impl PartialEq for artoo_agents_api::bus::Life
@@ -2991,14 +3226,11 @@ item 044630544260 impl PartialEq for artoo_agents_api::comment::On
 item 044630544260 impl PartialEq for artoo_agents_api::comment::Reply
 item 044630544260 impl PartialEq for artoo_agents_api::comment::Sent
 item 044630544260 impl PartialEq for artoo_agents_api::comment::State
+item 044630544260 impl PartialEq for artoo_agents_api::comment::Yours
 item 044630544260 impl PartialEq for artoo_agents_api::conversation::Entry
 item 044630544260 impl PartialEq for artoo_agents_api::conversation::Message
 item 044630544260 impl PartialEq for artoo_agents_api::conversation::Ref
 item 044630544260 impl PartialEq for artoo_agents_api::conversation::Said
-item 044630544260 impl PartialEq for artoo_agents_api::notes::Note
-item 044630544260 impl PartialEq for artoo_agents_api::notes::Notes
-item 044630544260 impl PartialEq for artoo_agents_api::notes::On
-item 044630544260 impl PartialEq for artoo_agents_api::notes::Shown
 item 044630544260 impl PartialEq for artoo_agents_api::provider::Me
 item 044630544260 impl PartialEq for artoo_agents_api::tab::Said
 item 044630544260 impl PartialEq for artoo_branches_api::BranchRow
@@ -3008,6 +3240,7 @@ item 044630544260 impl PartialEq for artoo_branches_api::PanelShows
 item 044630544260 impl PartialEq for artoo_branches_api::Range
 item 044630544260 impl PartialEq for artoo_branches_api::RangeOn
 item 044630544260 impl PartialEq for artoo_branches_api::Selection
+item 044630544260 impl PartialEq for artoo_branches_api::Unpushed
 item 044630544260 impl PartialEq for artoo_branches_api::VersionTab
 item 044630544260 impl PartialEq for artoo_core::anchor::Place
 item 044630544260 impl PartialEq for artoo_core::codeowners::Rule
@@ -3024,9 +3257,15 @@ item 044630544260 impl PartialEq for artoo_core::git::diff::DiffSettings
 item 044630544260 impl PartialEq for artoo_core::git::diff::FileStat
 item 044630544260 impl PartialEq for artoo_core::git::diff::ImageKind
 item 044630544260 impl PartialEq for artoo_core::git::diff::LineKind
+item 044630544260 impl PartialEq for artoo_core::git::file_log::FileCommit
+item 044630544260 impl PartialEq for artoo_core::git::rework::Discarded
+item 044630544260 impl PartialEq for artoo_core::git::rework::Last
+item 044630544260 impl PartialEq for artoo_core::git::rework::OnDisk
+item 044630544260 impl PartialEq for artoo_core::git::rework::Stash
 item 044630544260 impl PartialEq for artoo_core::git::versions::PairKind
 item 044630544260 impl PartialEq for artoo_core::git::versions::Version
 item 044630544260 impl PartialEq for artoo_core::git::write::Edit
+item 044630544260 impl PartialEq for artoo_core::git::write::Gone
 item 044630544260 impl PartialEq for artoo_core::highlight::Span
 item 044630544260 impl PartialEq for artoo_core::highlight::tree::Lang
 item 044630544260 impl PartialEq for artoo_core::http::Kind
@@ -3036,7 +3275,9 @@ item 044630544260 impl PartialEq for artoo_core::links::DiffLine
 item 044630544260 impl PartialEq for artoo_core::links::Link
 item 044630544260 impl PartialEq for artoo_core::links::Target
 item 044630544260 impl PartialEq for artoo_core::markdown::Block
+item 044630544260 impl PartialEq for artoo_core::markdown::Extent
 item 044630544260 impl PartialEq for artoo_core::markdown::Helper
+item 044630544260 impl PartialEq for artoo_core::markdown::ImageSize
 item 044630544260 impl PartialEq for artoo_core::markdown::Inline
 item 044630544260 impl PartialEq for artoo_core::markdown::Item
 item 044630544260 impl PartialEq for artoo_core::markdown::Mark
@@ -3076,6 +3317,7 @@ item 044630544260 impl PartialEq for artoo_core::request_edits::Mark
 item 044630544260 impl PartialEq for artoo_core::request_edits::Proposal
 item 044630544260 impl PartialEq for artoo_core::route::Route
 item 044630544260 impl PartialEq for artoo_core::rows::Cell
+item 044630544260 impl PartialEq for artoo_core::rows::CommentRun
 item 044630544260 impl PartialEq for artoo_core::rows::Pin
 item 044630544260 impl PartialEq for artoo_core::rows::Row
 item 044630544260 impl PartialEq for artoo_core::rows::Run
@@ -3088,7 +3330,6 @@ item 044630544260 impl PartialEq for artoo_core::storage::DiffMode
 item 044630544260 impl PartialEq for artoo_core::storage::Layout
 item 044630544260 impl PartialEq for artoo_core::storage::MarkStyle
 item 044630544260 impl PartialEq for artoo_core::storage::OpenIn
-item 044630544260 impl PartialEq for artoo_core::storage::Projects
 item 044630544260 impl PartialEq for artoo_core::storage::Settings
 item 044630544260 impl PartialEq for artoo_core::storage::ViewOptions
 item 044630544260 impl PartialEq for artoo_core::structural::Alignment
@@ -3109,6 +3350,7 @@ item 044630544260 impl PartialEq for artoo_hosts_api::runs::Job
 item 044630544260 impl PartialEq for artoo_hosts_api::runs::Run
 item 044630544260 impl PartialEq for artoo_hosts_api::runs::RunAct
 item 044630544260 impl PartialEq for artoo_hosts_api::runs::Starter
+item 044630544260 impl PartialEq for artoo_hosts_api::team::Limit
 item 044630544260 impl PartialEq for artoo_hosts_api::team::TeamAsset
 item 044630544260 impl PartialEq for artoo_hosts_api::team::TeamHost
 item 044630544260 impl PartialEq for artoo_hosts_api::team::TeamRelease
@@ -3125,6 +3367,7 @@ item 044630544260 impl PartialEq for artoo_requests_api::InboxFilter
 item 044630544260 impl PartialEq for artoo_requests_api::InboxRow
 item 044630544260 impl PartialEq for artoo_requests_api::PastGroupBy
 item 044630544260 impl PartialEq for artoo_requests_api::PastSortBy
+item 044630544260 impl PartialEq for artoo_requests_api::PickOf
 item 044630544260 impl PartialEq for artoo_requests_api::ReviewerSeen
 item 044630544260 impl PartialEq for artoo_requests_api::Scope
 item 044630544260 impl PartialEq for artoo_requests_api::SortBy
@@ -3134,6 +3377,7 @@ item 044630544260 impl PartialEq for artoo_review_api::GoLineKey
 item 044630544260 impl PartialEq for artoo_review_api::ImageMode
 item 044630544260 impl PartialEq for artoo_review_api::NoteTone
 item 044630544260 impl PartialEq for artoo_review_api::Opt
+item 044630544260 impl PartialEq for artoo_review_api::ReviewOf
 item 044630544260 impl PartialEq for artoo_review_api::ReviewState
 item 044630544260 impl PartialEq for artoo_review_api::Seen
 item 044630544260 impl PartialEq for artoo_review_api::SinceRead
@@ -3178,6 +3422,7 @@ item 044630544260 impl PartialEq for artoo_ui_kit::composer::Target
 item 044630544260 impl PartialEq for artoo_ui_kit::composer::Upload
 item 044630544260 impl PartialEq for artoo_ui_kit::controls::SettingKey
 item 044630544260 impl PartialEq for artoo_ui_kit::controls::Tone
+item 044630544260 impl PartialEq for artoo_ui_kit::diagrams::Ask
 item 044630544260 impl PartialEq for artoo_ui_kit::discussion::Kind
 item 044630544260 impl PartialEq for artoo_ui_kit::discussion::Source
 item 044630544260 impl PartialEq for artoo_ui_kit::excerpt::Excerpt
@@ -3195,13 +3440,17 @@ item 044630544260 impl PartialEq for artoo_ui_kit::keys::Held
 item 044630544260 impl PartialEq for artoo_ui_kit::keys::On
 item 044630544260 impl PartialEq for artoo_ui_kit::markdown::LinkLook
 item 044630544260 impl PartialEq for artoo_ui_kit::markdown::LinkMark
+item 044630544260 impl PartialEq for artoo_ui_kit::markdown::Side
 item 044630544260 impl PartialEq for artoo_ui_kit::marked::Over
+item 044630544260 impl PartialEq for artoo_ui_kit::picks::Click
+item 044630544260 impl PartialEq for artoo_ui_kit::picks::Picks
 item 044630544260 impl PartialEq for artoo_ui_kit::room::Room
 item 044630544260 impl PartialEq for artoo_ui_kit::theme::Area
 item 044630544260 impl PartialEq for artoo_ui_kit::theme::Choice
 item 044630544260 impl PartialEq for artoo_ui_kit::theme::Faces
 item 044630544260 impl PartialEq for artoo_ui_kit::toast::Fact
 item 044630544260 impl PartialEq for artoo_ui_kit::toast::Tone
+item 044630544260 impl PartialEq for artoo_ui_kit::tour::Side
 item 044630544260 impl PartialOrd for artoo_core::git::RefKind
 item 044630544260 impl PartialOrd for artoo_core::select::Pos
 item 044630544260 impl PartialOrd for artoo_requests_api::Group
@@ -3228,11 +3477,9 @@ item 044630544260 impl Serialize for artoo_agents_api::comment::On
 item 044630544260 impl Serialize for artoo_agents_api::comment::Reply
 item 044630544260 impl Serialize for artoo_agents_api::comment::Sent
 item 044630544260 impl Serialize for artoo_agents_api::comment::State
+item 044630544260 impl Serialize for artoo_agents_api::comment::Yours
 item 044630544260 impl Serialize for artoo_agents_api::conversation::Message
 item 044630544260 impl Serialize for artoo_agents_api::conversation::Said
-item 044630544260 impl Serialize for artoo_agents_api::notes::Note
-item 044630544260 impl Serialize for artoo_agents_api::notes::Notes
-item 044630544260 impl Serialize for artoo_agents_api::notes::On
 item 044630544260 impl Serialize for artoo_branches_api::BranchCommitRoute
 item 044630544260 impl Serialize for artoo_branches_api::BranchCommitsRoute
 item 044630544260 impl Serialize for artoo_branches_api::BranchRoute
@@ -3268,6 +3515,7 @@ item da39a3ee5e6b impl artoo_code_api: impl Place for FolderRoute
 item da39a3ee5e6b impl artoo_core::editor: impl Eq for Editor
 item da39a3ee5e6b impl artoo_core::editor: impl PartialEq for Editor
 item da39a3ee5e6b impl artoo_core::fswatch: impl EventHandler for Handler
+item da39a3ee5e6b impl artoo_core::git::rework: impl Drop for Touching
 item da39a3ee5e6b impl artoo_core::http: impl Drop for TransportGuard
 item da39a3ee5e6b impl artoo_core::http: impl std :: error :: Error for HttpError
 item da39a3ee5e6b impl artoo_core::http: impl std :: fmt :: Display for HttpError
@@ -3275,6 +3523,7 @@ item da39a3ee5e6b impl artoo_core::http::client: impl Drop for Slot
 item da39a3ee5e6b impl artoo_core::http::client: impl Read for Counting < '_ >
 item da39a3ee5e6b impl artoo_core::storage: impl Default for Layout
 item da39a3ee5e6b impl artoo_core::storage: impl Default for Settings
+item da39a3ee5e6b impl artoo_core::storage: impl Default for ViewOptions
 item da39a3ee5e6b impl artoo_core::storage: impl std :: fmt :: Display for Layout
 item da39a3ee5e6b impl artoo_core::storage: impl std :: fmt :: Display for Settings
 item da39a3ee5e6b impl artoo_core::storage: impl std :: fmt :: Display for ViewOptions
@@ -3283,6 +3532,7 @@ item da39a3ee5e6b impl artoo_core::themes: impl Default for Identity
 item da39a3ee5e6b impl artoo_hosts_api: impl Global for Installed
 item da39a3ee5e6b impl artoo_hosts_api: impl Hosts for Kinds
 item da39a3ee5e6b impl artoo_hosts_api::team: impl Global for Provided
+item da39a3ee5e6b impl artoo_hosts_api::team: impl Global for Told
 item da39a3ee5e6b impl artoo_plugin_api: impl gpui :: Global for Installed
 item da39a3ee5e6b impl artoo_plugin_api::services: impl Global for Services
 item da39a3ee5e6b impl artoo_plugin_api::tools: impl Global for Tools
@@ -3299,6 +3549,7 @@ item da39a3ee5e6b impl artoo_shell_api::issues: impl Global for Trackers
 item da39a3ee5e6b impl artoo_shell_api::links: impl Global for Kinds
 item da39a3ee5e6b impl artoo_shell_api::notices: impl Global for Peers
 item da39a3ee5e6b impl artoo_shell_api::notices: impl Global for Registry
+item da39a3ee5e6b impl artoo_shell_api::openers: impl Global for Openers
 item da39a3ee5e6b impl artoo_shell_api::render: impl < R : ? Sized + 'static > Global for Installed < R >
 item da39a3ee5e6b impl artoo_shell_api::settings: impl < T : 'static > Render for OneRow < T >
 item da39a3ee5e6b impl artoo_shell_api::settings: impl Eq for Named
@@ -3307,6 +3558,13 @@ item da39a3ee5e6b impl artoo_shell_api::settings: impl std :: fmt :: Debug for N
 item da39a3ee5e6b impl artoo_shell_api::spaces: impl gpui :: Global for Dragging
 item da39a3ee5e6b impl artoo_shell_api::spaces: impl gpui :: Global for Notes
 item da39a3ee5e6b impl artoo_ui_kit::controls: impl Render for DragLabel
+item da39a3ee5e6b impl artoo_ui_kit::diagrams: impl Global for Installed
+item da39a3ee5e6b impl artoo_ui_kit::diagrams: impl Global for Sources
+item da39a3ee5e6b impl artoo_ui_kit::diagrams: impl Hash for Ask
+item da39a3ee5e6b impl artoo_ui_kit::fold: impl Element for Content
+item da39a3ee5e6b impl artoo_ui_kit::fold: impl IntoElement for Content
+item da39a3ee5e6b impl artoo_ui_kit::fresh: impl RenderOnce for Busy
+item da39a3ee5e6b impl artoo_ui_kit::fresh: impl RenderOnce for Ring
 item da39a3ee5e6b impl artoo_ui_kit::hover: impl < E : Hover + ParentElement > RowTip for E
 item da39a3ee5e6b impl artoo_ui_kit::hover: impl < E : StatefulInteractiveElement > Hover for E
 item da39a3ee5e6b impl artoo_ui_kit::hover: impl < E : Styled > CutInTip for E
@@ -3320,8 +3578,10 @@ item da39a3ee5e6b impl artoo_ui_kit::icons: impl AssetSource for Icons
 item da39a3ee5e6b impl artoo_ui_kit::input: impl Default for Area
 item da39a3ee5e6b impl artoo_ui_kit::marked: impl < E : InteractiveElement + Styled > Marked for E
 item da39a3ee5e6b impl artoo_ui_kit::menu: impl < A : Clone + 'static > Render for Menu < A >
+item da39a3ee5e6b impl artoo_ui_kit::menu: impl < E : gpui :: InteractiveElement > OwnMenu for E
 item da39a3ee5e6b impl artoo_ui_kit::motion: impl < E : IntoElement + 'static > Element for Held < E >
 item da39a3ee5e6b impl artoo_ui_kit::motion: impl < E : IntoElement + 'static > IntoElement for Held < E >
+item da39a3ee5e6b impl artoo_ui_kit::picks: impl < K > Default for Picks < K >
 item da39a3ee5e6b impl artoo_ui_kit::pictures: impl Global for Installed
 item da39a3ee5e6b impl artoo_ui_kit::toast: impl < A : Clone + PartialEq + 'static > Render for Toasts < A >
 item da39a3ee5e6b impl artoo_ui_kit::toast: impl From < & 'static str > for Words
@@ -3368,32 +3628,33 @@ item 76c8c3d0f8bc static artoo_core::labels::READ
 item 47b4807fc4a6 static artoo_core::platform::faults::ON_FAULT
 item f9b13b354bad static artoo_core::platform::faults::os::BEFORE
 item 990cb49518db static artoo_core::platform::faults::os::IN
-item 0d330cee69e5 static artoo_ui_kit::FLAT
 item 349107962b54 static artoo_ui_kit::UI_ZOOM
 item 11a02f8eb4b9 static artoo_ui_kit::file_icons::FOUND
 item fbc692e13636 static artoo_ui_kit::file_icons::IMAGES
 item 1ce9a36b7261 static artoo_ui_kit::file_icons::USER
 item 8581c034568e static artoo_ui_kit::icons::ADDED
+item b6649494834c static artoo_ui_kit::icons::FACES
 item e0543b6e0349 static artoo_ui_kit::markdown::ME
 item 046aef9b26db static artoo_ui_kit::motion::HOLD
 item f59039b12a86 static artoo_ui_kit::motion::ON
+item 4d17d07e65b0 static artoo_ui_kit::motion::STILL
+item 60005d45f955 static artoo_ui_kit::people::ME
 item 15f688e2a619 static artoo_ui_kit::people::PEOPLE
 item e626023141fd static artoo_ui_kit::theme::CURRENT
 item ca7810f7c491 static artoo_ui_kit::theme::FACES
 item 64e86c6704f9 static artoo_ui_kit::theme::PLUGIN_THEMES
 item f718a3978efe static artoo_ui_kit::theme::REGISTRY
 item 25b169b5e7e7 static artoo_ui_kit::theme::ROLE_COLORS
-item 7e8d686f15cc static artoo_ui_kit::theme::SYSTEM_LIGHT
+item 1a9a2f7db7ed static artoo_ui_kit::theme::STARTED_LIGHT
 item 04ef4e062f57 trait artoo_agents_api::ReportDrafts
 item 3f0766ac5074 trait artoo_agents_api::bus::Folder
-item b3aa256f00a3 trait artoo_agents_api::provider::Provider
-item b2d50c8bc6eb trait artoo_agents_api::tab::Agents
-item e0227c00a398 trait artoo_agents_api::view::AgentsHost
-item 3c85a1637160 trait artoo_agents_api::view::NotesHost
-item c497464127a4 trait artoo_agents_api::view::Renderer
-item 4af470974cc5 trait artoo_branches_api::Branches
+item 3d49aecb3bd1 trait artoo_agents_api::provider::Provider
+item 11679e097f90 trait artoo_agents_api::tab::Agents
+item 4b0afd82610c trait artoo_agents_api::view::AgentsHost
+item 27dd4182a348 trait artoo_agents_api::view::Renderer
+item 9460d08a34cf trait artoo_branches_api::Branches
 item cc93b7ad13db trait artoo_code_api::Code
-item 41c92e44f16f trait artoo_code_api::Host
+item 1f716a7cf030 trait artoo_code_api::Host
 item 037c21ec5d2a trait artoo_core::route::Place
 item 92d5cae1401b trait artoo_hosts_api::Account
 item 263718172b83 trait artoo_hosts_api::Discussions
@@ -3402,50 +3663,52 @@ item 69b2c28ca17f trait artoo_hosts_api::Hosts
 item 260cfd98a983 trait artoo_hosts_api::Kind
 item 34ad13f502ec trait artoo_hosts_api::Merging
 item 3d4fe2271dfd trait artoo_hosts_api::Requests
-item c7f00d137021 trait artoo_hosts_api::Reviews
-item 37ecdedebbbc trait artoo_hosts_api::connect::Connect
-item 35d63764ac55 trait artoo_hosts_api::runs::Pipelines
-item 7da2096e6108 trait artoo_hosts_api::team::Team
+item a9b6f3fc3b9e trait artoo_hosts_api::Reviews
+item b2af455c4aa0 trait artoo_hosts_api::connect::Connect
+item 7e63087ee9fa trait artoo_hosts_api::runs::Pipelines
+item 5254efccaf3c trait artoo_hosts_api::team::Team
 item b933dbe1271e trait artoo_images_api::Viewer
-item 146905bf76d1 trait artoo_requests_api::DiscussionsHost
-item d50cf5c1f4d7 trait artoo_requests_api::InboxHost
-item 51dc620d8b04 trait artoo_requests_api::Requests
+item c94e5a1692b4 trait artoo_requests_api::DiscussionsHost
+item fbbf2707ada9 trait artoo_requests_api::InboxHost
+item 0827b15bfc0c trait artoo_requests_api::Requests
 item e1c456260171 trait artoo_requests_api::RootHost
 item 7b8a8e5f3cbf trait artoo_requests_api::RunsHost
 item e21888731e61 trait artoo_review_api::FileView
 item 69c8afe26b84 trait artoo_review_api::Host
-item 76485f73fbb0 trait artoo_review_api::Review
-item e9cdc89edc40 trait artoo_shell_api::Frame
-item b81cec4bf0d3 trait artoo_shell_api::bar::BarHost
+item e2ee03a4738a trait artoo_review_api::Review
+item bd23071228c4 trait artoo_shell_api::Frame
+item 4f7d071db7e7 trait artoo_shell_api::bar::BarHost
 item 94a7d6f921ec trait artoo_shell_api::bar::BarRenderer
 item 6a98bd887688 trait artoo_shell_api::frame::FrameRenderer
 item 84f34cb0c886 trait artoo_shell_api::issues::Tracker
 item 4bd8715a173c trait artoo_shell_api::keys::Keys
 item ed191a48afbf trait artoo_shell_api::links::Kind
+item e9de8cb9dc2c trait artoo_shell_api::openers::Opener
 item d11c9c0e47af trait artoo_shell_api::palette::PaletteHost
 item 09fc956c1b36 trait artoo_shell_api::palette::PaletteRenderer
-item d824eee1d233 trait artoo_shell_api::search::SearchWindow
+item 0bb6412caf42 trait artoo_shell_api::search::SearchWindow
 item b5f3bb35615a trait artoo_shell_api::settings::SettingsHost
 item c522d7db75df trait artoo_shell_api::settings::SettingsRenderer
 item ec2bcc75823d trait artoo_shell_api::setup::SetUp
-item e718173780bf trait artoo_shell_api::shortcuts::ShortcutsRenderer
-item 5f214c4c55b1 trait artoo_shell_api::spaces::SpacesHost
+item 04ce76ce645f trait artoo_shell_api::shortcuts::ShortcutsRenderer
+item 5992433de259 trait artoo_shell_api::spaces::SpacesHost
 item 4db670682913 trait artoo_shell_api::spaces::SpacesRenderer
-item d0ddf13240b2 trait artoo_shell_api::tabs::TabsHost
-item ef97cc79f591 trait artoo_shell_api::tabs::TabsRenderer
-item d60ba4574b21 trait artoo_shell_api::title::TitleHost
+item 7c73638211b2 trait artoo_shell_api::title::TitleHost
 item 8d9e45bade04 trait artoo_shell_api::title::TitleRenderer
 item 9d8c421f473a trait artoo_shell_api::tools::ToolsRenderer
 item 60453acbca68 trait artoo_shell_api::welcome::WelcomeHost
-item a87e998d8bf8 trait artoo_shell_api::welcome::WelcomeRenderer
+item 6bbfeaeb00af trait artoo_shell_api::welcome::WelcomeRenderer
+item eba0c96f482e trait artoo_ui_kit::diagrams::Diagrams
 item 41b7ea864e0c trait artoo_ui_kit::hover::CutInTip
 item 8908d078e693 trait artoo_ui_kit::hover::Hover
 item 360caae7faf8 trait artoo_ui_kit::hover::RowTip
 item 9a660f23b8dc trait artoo_ui_kit::marked::Marked
+item db8a117ad54f trait artoo_ui_kit::menu::OwnMenu
 item e24747b033cb trait artoo_ui_kit::people::People
 item 96c78f21cad8 trait artoo_ui_kit::pictures::Pictures
 item fe8d037356c2 type artoo_agents_api::Installed
 item fea44090c971 type artoo_agents_api::ReportDraft
+item c494400c3537 type artoo_agents_api::aim::Aim
 item 822fad9fdea1 type artoo_agents_api::bus::Chat
 item 22511676acc9 type artoo_agents_api::bus::Event
 item fb57d1f8e290 type artoo_agents_api::bus::Installed
@@ -3457,9 +3720,9 @@ item 3ef0d13499cc type artoo_agents_api::bus::Presence
 item d51274b61495 type artoo_agents_api::bus::RequestDraft
 item 3e48a3cf3458 type artoo_agents_api::bus::ToolAnswer
 item 98fcfb012680 type artoo_agents_api::bus::ToolCall
-item 07fb23ee416d type artoo_agents_api::bus::What
+item d4c5b4660380 type artoo_agents_api::bus::What
 item c94f5871fed3 type artoo_agents_api::comment::Answered
-item 0f556188624c type artoo_agents_api::comment::Comment
+item 7910648f99a1 type artoo_agents_api::comment::Comment
 item 993068300715 type artoo_agents_api::comment::Form
 item 61466d410a33 type artoo_agents_api::comment::FormKind
 item 7636454dd370 type artoo_agents_api::comment::FormOption
@@ -3468,14 +3731,11 @@ item 791994aa8178 type artoo_agents_api::comment::On
 item fae072bc7c17 type artoo_agents_api::comment::Reply
 item 41a3a6222a8c type artoo_agents_api::comment::Sent
 item 3d4e4ee9543c type artoo_agents_api::comment::State
+item df9bc9b2c57a type artoo_agents_api::comment::Yours
 item 04ee3798fe12 type artoo_agents_api::conversation::Entry
 item 5a741e717ba3 type artoo_agents_api::conversation::Message
 item a653e248ddb5 type artoo_agents_api::conversation::Ref
 item 0c29ba9b7a0b type artoo_agents_api::conversation::Said
-item 1bd22adc1572 type artoo_agents_api::notes::Note
-item bd4d56743609 type artoo_agents_api::notes::Notes
-item b825e8614238 type artoo_agents_api::notes::On
-item 644f38062418 type artoo_agents_api::notes::Shown
 item a7d4ab4efe4e type artoo_agents_api::places::Kind
 item 266092be0e66 type artoo_agents_api::places::Kinds
 item 265115fa1bd2 type artoo_agents_api::provider::Installed
@@ -3484,14 +3744,12 @@ item 4869528a6022 type artoo_agents_api::tab::Installed
 item 874a12ecf39c type artoo_agents_api::tab::Said
 item 7a5ba53d5f38 type artoo_agents_api::view::About
 item c237e94451fc type artoo_agents_api::view::Act
-item 4a5ff095a030 type artoo_agents_api::view::AnswerEvent
-item 3e48d5a338c3 type artoo_agents_api::view::AnswerLook
+item ba3dd9b54fe3 type artoo_agents_api::view::AnswerEvent
+item 8db4f81fcb32 type artoo_agents_api::view::AnswerLook
 item b37cf4005d78 type artoo_agents_api::view::FormEvent
 item b98aff47ee1b type artoo_agents_api::view::From
 item e44c57b760f0 type artoo_agents_api::view::Installed
-item 83f66fe8f9f5 type artoo_agents_api::view::NoteEvent
-item 0b9e5111b130 type artoo_agents_api::view::NoteLook
-item 37d9f279da71 type artoo_branches_api::Act
+item 7d9710829bcb type artoo_branches_api::Act
 item beae4d6175ae type artoo_branches_api::Applied
 item d6faf83f7e76 type artoo_branches_api::BranchCommitRoute
 item 6279bf5a93eb type artoo_branches_api::BranchCommitsRoute
@@ -3512,6 +3770,7 @@ item 956542250a35 type artoo_branches_api::Selection
 item 2ddf29cd9e52 type artoo_branches_api::Settled
 item 80a8ecedc62b type artoo_branches_api::Shows
 item ccea2f258711 type artoo_branches_api::TabActs
+item e74a7acc76ff type artoo_branches_api::Unpushed
 item 65ba3f727061 type artoo_branches_api::VersionTab
 item e05ec9a250d3 type artoo_branches_api::VersionsRoute
 item d9d63478630e type artoo_branches_api::WorkingTreeRoute
@@ -3529,7 +3788,7 @@ item 6064089da735 type artoo_core::fswatch::Handler
 item b7303decd20e type artoo_core::generated::Attributes
 item 50f5fd4fcee2 type artoo_core::generated::Read
 item ac2fc0406bef type artoo_core::git::BlameLine
-item f8c8163da8d0 type artoo_core::git::BranchRef
+item 9ca31bae2b9a type artoo_core::git::BranchRef
 item ddadc6d02d51 type artoo_core::git::CommitInfo
 item 1ff60ceb8071 type artoo_core::git::Comparison
 item dcf70b7dc5db type artoo_core::git::Deco
@@ -3556,6 +3815,12 @@ item 9b2eb71b0760 type artoo_core::git::diff::Picture
 item 08b2f96caa1d type artoo_core::git::diff::Pictured
 item 675a4709bdff type artoo_core::git::diff::Sides
 item 05804af7ebaf type artoo_core::git::fetch::Token
+item bafd39bcade6 type artoo_core::git::file_log::FileCommit
+item 194af8351f22 type artoo_core::git::rework::Discarded
+item e3cf57dd0bcf type artoo_core::git::rework::Last
+item 3e04ab2ff082 type artoo_core::git::rework::OnDisk
+item 596553aef131 type artoo_core::git::rework::Stash
+item 7ce675f3d205 type artoo_core::git::rework::Touching
 item ba0c15156974 type artoo_core::git::versions::PairCommit
 item 1ef87b471939 type artoo_core::git::versions::PairKind
 item 9cd32c547d92 type artoo_core::git::versions::RangePair
@@ -3563,6 +3828,7 @@ item 26423f832a77 type artoo_core::git::versions::Version
 item ad1bd997687d type artoo_core::git::versions::VersionDiff
 item 6fe82445b7af type artoo_core::git::versions::Walked
 item c2f46a74c768 type artoo_core::git::write::Edit
+item f370b657ba5d type artoo_core::git::write::Gone
 item 70ff85e399c6 type artoo_core::highlight::Span
 item fbe55f27ea18 type artoo_core::highlight::role::Look
 item ab74733439e5 type artoo_core::highlight::tree::Lang
@@ -3582,22 +3848,24 @@ item 1c8ce8d16380 type artoo_core::links::DiffLine
 item 5deea5f67614 type artoo_core::links::Link
 item e8474e186a9f type artoo_core::links::Target
 item 80fcd5ac1ccd type artoo_core::markdown::Block
-item 0a7cbf02b72a type artoo_core::markdown::Builder
-item 4bcdec90d1a5 type artoo_core::markdown::Frame
+item 1ec27d310073 type artoo_core::markdown::Builder
+item a105854ae91e type artoo_core::markdown::Extent
+item 9c4bc76a32ba type artoo_core::markdown::Frame
 item 3b4c50aabf4a type artoo_core::markdown::Helper
+item f67ff3942580 type artoo_core::markdown::ImageSize
 item b07266da04d6 type artoo_core::markdown::Inline
 item 22d3140955fb type artoo_core::markdown::Item
 item c2c4146db910 type artoo_core::markdown::Mark
-item da1071b77ddd type artoo_core::markdown::Span
+item 6116881298b0 type artoo_core::markdown::Span
 item 81231254a60c type artoo_core::markdown::Style
 item 10cae84c5b6b type artoo_core::mddiff::Change
 item 0675fef8a8a1 type artoo_core::mddiff::Row
 item 34dfaf4dad2c type artoo_core::mdhtml::Tok
-item b126776df81c type artoo_core::mr::Approvals
-item bf99475c6ec4 type artoo_core::mr::Award
+item e8dee803bf4b type artoo_core::mr::Approvals
+item 6148283914bc type artoo_core::mr::Award
 item 599db6afc2ca type artoo_core::mr::Details
 item 2e574d13b098 type artoo_core::mr::Draft
-item fbd8926c0616 type artoo_core::mr::Edits
+item b90ca4834867 type artoo_core::mr::Edits
 item a05178c48537 type artoo_core::mr::Label
 item a47543568253 type artoo_core::mr::Merge
 item 2555ae673fa2 type artoo_core::mr::MergeChoice
@@ -3631,13 +3899,14 @@ item 43fbf37ba7da type artoo_core::request_edits::Mark
 item 5a4065637c4a type artoo_core::request_edits::Proposal
 item b4646727fbd8 type artoo_core::route::Route
 item f9b68743b433 type artoo_core::rows::Cell
+item bfd772052c82 type artoo_core::rows::CommentRun
 item fdc9d915623e type artoo_core::rows::FileData
 item 5107e7d6f6a2 type artoo_core::rows::Pin
-item da9022398dd8 type artoo_core::rows::Row
+item 4811747a7c49 type artoo_core::rows::Row
 item 4a284080978b type artoo_core::rows::Run
 item e29681d80eaf type artoo_core::rows::Segment
-item 6089f115fb4a type artoo_core::rows::Side
-item b3d83b0c802f type artoo_core::search::Query
+item d797f47a1b71 type artoo_core::rows::Side
+item b1f5906f8b4f type artoo_core::search::Query
 item dc57d6939b1e type artoo_core::search::Terms
 item d90c154e8f86 type artoo_core::select::Pos
 item feb78af69103 type artoo_core::select::Sel
@@ -3646,9 +3915,8 @@ item d1f9e6d38cc8 type artoo_core::storage::DiffMode
 item 25f6b116b71f type artoo_core::storage::Layout
 item 92bf110e1864 type artoo_core::storage::MarkStyle
 item 0c19a4f9fb0d type artoo_core::storage::OpenIn
-item a49f30091751 type artoo_core::storage::Projects
-item b81c77776020 type artoo_core::storage::Settings
-item 5121d71577b4 type artoo_core::storage::ViewOptions
+item 3e9eb6f29037 type artoo_core::storage::Settings
+item 43c06e2bd0b8 type artoo_core::storage::ViewOptions
 item a6f67efc2c42 type artoo_core::structural::Alignment
 item 13d02c7f7ad5 type artoo_core::structural::Change
 item 2215031445e0 type artoo_core::structural::Entry
@@ -3662,7 +3930,7 @@ item cc8da610be7f type artoo_core::symbols::Symbol
 item 6d296e5a2639 type artoo_core::textedit::Move
 item dcddd771c195 type artoo_core::textedit::TextEdit
 item ac6845365691 type artoo_core::textedit::Unit
-item 7afecec1cabe type artoo_core::themes::Ground
+item 687092034f6c type artoo_core::themes::Ground
 item 48476994daf8 type artoo_core::themes::Identity
 item ed3e3a84499e type artoo_core::themes::Raw
 item 3fad0789a034 type artoo_core::themes::Shadow
@@ -3677,11 +3945,13 @@ item 016571fab9b8 type artoo_hosts_api::runs::Job
 item 3a2a3c916084 type artoo_hosts_api::runs::Run
 item 999716a2b316 type artoo_hosts_api::runs::RunAct
 item b3face723b5b type artoo_hosts_api::runs::Starter
+item c4af2666f276 type artoo_hosts_api::team::Limit
 item 3e97cd54c1e6 type artoo_hosts_api::team::Provided
 item aa454acaf14d type artoo_hosts_api::team::TeamAsset
 item 8707a53a7b4b type artoo_hosts_api::team::TeamHost
 item 3a1fd68d8caf type artoo_hosts_api::team::TeamRelease
 item 1bca54b83fe5 type artoo_hosts_api::team::TeamRepo
+item b882443f046e type artoo_hosts_api::team::Told
 item ff78210233e9 type artoo_images_api::Image
 item 3041523ea06d type artoo_images_api::Picture
 item c722ea2a340a type artoo_images_api::Source
@@ -3693,38 +3963,39 @@ item 328e8bb9c940 type artoo_plugin_api::tools::Entry
 item 0503130826d9 type artoo_plugin_api::tools::Listed
 item a7e523a145bb type artoo_plugin_api::tools::Tool
 item cdbe3bec595c type artoo_plugin_api::tools::Tools
-item 85e2c5b0214d type artoo_requests_api::Act
+item 158f634a232c type artoo_requests_api::Act
 item a0c84e60a3a3 type artoo_requests_api::Block
 item 7a7ae11dc966 type artoo_requests_api::CardLook
-item c08e6e9bbb0e type artoo_requests_api::Change
-item 2cfa271487ba type artoo_requests_api::CreateBar
+item e4a7c90b35fa type artoo_requests_api::Change
+item 2592585fdc31 type artoo_requests_api::CreateBar
 item 78dd99bf9b11 type artoo_requests_api::CreateKey
 item a6585aac7486 type artoo_requests_api::Dismissed
-item f7654aac8098 type artoo_requests_api::DraftEvent
+item 70d89cf203c5 type artoo_requests_api::DraftEvent
 item 4b8b722abcba type artoo_requests_api::DraftLook
 item 72c757e6aecf type artoo_requests_api::Drafted
-item f37cf254a60b type artoo_requests_api::Editable
+item d798d47d4c5d type artoo_requests_api::Editable
 item 6f9a82a8975e type artoo_requests_api::Event
 item 395397edf320 type artoo_requests_api::Fix
 item a925d9d816f4 type artoo_requests_api::GridKey
 item 24cb9a175d11 type artoo_requests_api::Group
 item 414effe04ee8 type artoo_requests_api::GroupBy
-item bd96330b5c94 type artoo_requests_api::InboxEvent
+item ed1bcad9283c type artoo_requests_api::InboxEvent
 item 69f56cf3e6fd type artoo_requests_api::InboxFilter
 item 1e687522f9ec type artoo_requests_api::InboxRow
 item ba8b89f339e3 type artoo_requests_api::Listing
 item 03703fbfbcfd type artoo_requests_api::Moved
 item 3ed9e1888355 type artoo_requests_api::News
-item e037f67d15f8 type artoo_requests_api::OverviewComposer
+item e8b454435d5b type artoo_requests_api::OverviewComposer
 item 1a8b1895d8b0 type artoo_requests_api::OverviewComposers
 item d45709ced869 type artoo_requests_api::PastGroupBy
 item db7ebfc335be type artoo_requests_api::PastSortBy
+item a769a13c40e9 type artoo_requests_api::PickOf
 item 7e660b328fff type artoo_requests_api::RequestCommitRoute
 item 5e507cf0832e type artoo_requests_api::RequestCommitsRoute
 item 496ba85f04a8 type artoo_requests_api::RequestRoute
 item 323164b49773 type artoo_requests_api::RequestVersionsRoute
 item 3eac58bc4e3f type artoo_requests_api::ReviewerSeen
-item b69694afede9 type artoo_requests_api::RowLook
+item b1d5887f601b type artoo_requests_api::RowLook
 item d530f78f7fd9 type artoo_requests_api::Scope
 item 37b1321fd413 type artoo_requests_api::Since
 item 96abef3cdb48 type artoo_requests_api::SortBy
@@ -3732,16 +4003,16 @@ item b361831c1427 type artoo_requests_api::Stand
 item 5a2c12b0acfe type artoo_requests_api::SubmitLook
 item f3f2534155ab type artoo_requests_api::Suggestion
 item ccea2f258711 type artoo_requests_api::TabActs
-item 38bd1aded856 type artoo_requests_api::ThreadEvent
-item 4b3dae7c2f20 type artoo_requests_api::ThreadLook
+item ee9c3fba4af5 type artoo_requests_api::ThreadEvent
+item ae9ae15b71c1 type artoo_requests_api::ThreadLook
 item 03a1da22ec4b type artoo_review_api::Anchored
 item f94046f2c24a type artoo_review_api::ChangesAsk
-item 967745cd8f0f type artoo_review_api::ChangesEvent
+item cb7a6f042cce type artoo_review_api::ChangesEvent
 item 8eb9eb8d99a8 type artoo_review_api::ColumnLook
-item e80648159336 type artoo_review_api::Event
+item 683d3638015c type artoo_review_api::Event
 item a47fd9236a3d type artoo_review_api::FileEvent
 item 561084a122cc type artoo_review_api::FileNotes
-item bff9f4432af1 type artoo_review_api::FilePins
+item 0a13216417c6 type artoo_review_api::FilePins
 item 2dbad7e1214c type artoo_review_api::FileRead
 item e04cc27f5dac type artoo_review_api::FoundInFiles
 item a10c7cf83a66 type artoo_review_api::GoLineKey
@@ -3751,12 +4022,13 @@ item 6295145c99c4 type artoo_review_api::ItemView
 item 5c3097107683 type artoo_review_api::LineEvent
 item bab3ead95a57 type artoo_review_api::LineNote
 item a3d18c203b8f type artoo_review_api::NoteTone
-item 0ad8f86d4c22 type artoo_review_api::Notice
-item d9d60b192a21 type artoo_review_api::Opt
+item a8de2d25bfcf type artoo_review_api::Notice
+item 698cf788a911 type artoo_review_api::Opt
 item 98d900ff9f1d type artoo_review_api::PageEvent
 item 45843bdeef7e type artoo_review_api::PageLook
 item 35f5c63c2890 type artoo_review_api::PaneEvent
-item d0987ac88134 type artoo_review_api::ReviewState
+item 4307e0637b72 type artoo_review_api::ReviewOf
+item f5a3a2f5debe type artoo_review_api::ReviewState
 item 488e4896b363 type artoo_review_api::Seen
 item 2f302634aed3 type artoo_review_api::SinceRead
 item 9cb88365b9eb type artoo_review_api::Source
@@ -3797,7 +4069,7 @@ item 6d4d59caf3ef type artoo_shell_api::OpenIn
 item 189ac82a7ff5 type artoo_shell_api::Overlay
 item 6c78f19e16b1 type artoo_shell_api::PagePath
 item e5cd3ab410c8 type artoo_shell_api::Pages
-item f62c8c961ef9 type artoo_shell_api::Parts
+item e0d8da69c54a type artoo_shell_api::Parts
 item c371cbad81b3 type artoo_shell_api::PathUp
 item f0e858171a1e type artoo_shell_api::Piece
 item dd61deca8111 type artoo_shell_api::Places
@@ -3812,10 +4084,10 @@ item 6727940a0a4b type artoo_shell_api::Tool
 item dd0d7fd106bc type artoo_shell_api::Typed
 item a6646db22413 type artoo_shell_api::bar::BarAction
 item e6e0456a3142 type artoo_shell_api::bar::BarPath
-item 7890151ac9c7 type artoo_shell_api::bar::BarRoom
-item 1141c507e641 type artoo_shell_api::bar::Crumb
-item 1bad2cbbf1d8 type artoo_shell_api::bar::PageBar
-item c2ecbd5952a0 type artoo_shell_api::frame::Body
+item 3b805c8b7e60 type artoo_shell_api::bar::BarRoom
+item 7bfba6295a27 type artoo_shell_api::bar::Crumb
+item a9047f4e25ae type artoo_shell_api::bar::PageBar
+item 538e580ed572 type artoo_shell_api::frame::Body
 item 6ad007724868 type artoo_shell_api::frame::Drag
 item 8230f8a66989 type artoo_shell_api::frame::Split
 item 50dee5cf4ff0 type artoo_shell_api::issues::Trackers
@@ -3836,6 +4108,7 @@ item a1deaa152a61 type artoo_shell_api::notices::Peer
 item 28aebe9f8885 type artoo_shell_api::notices::Peers
 item 9f14deb7d022 type artoo_shell_api::notices::Registry
 item 24632feffc3a type artoo_shell_api::notices::Source
+item 30903a94c122 type artoo_shell_api::openers::Openers
 item d625d0b55c5d type artoo_shell_api::palette::Badge
 item 194e00c78564 type artoo_shell_api::palette::Dot
 item a8d7df3cf34c type artoo_shell_api::palette::PaletteView
@@ -3868,15 +4141,17 @@ item e521e258fcc3 type artoo_shell_api::spaces::Places
 item 9c2d3b2d5756 type artoo_shell_api::spaces::Space
 item dea820bd25b5 type artoo_shell_api::spaces::SpaceInfo
 item 5c6ab96b11a9 type artoo_shell_api::spaces::SpaceRow
-item 4edc831a50ba type artoo_shell_api::spaces::SpacesMenu
+item feb4dbbd6270 type artoo_shell_api::spaces::SpacesMenu
 item 3ac0b2045c6e type artoo_shell_api::tabs::TabInfo
-item 3c3691cabce0 type artoo_shell_api::title::TitleBar
+item a88b052a91bb type artoo_shell_api::title::TitleBar
 item d53026d274c5 type artoo_shell_api::tools::Button
 item 3e522cf5cc72 type artoo_shell_api::tools::Place
 item d9f1981551ac type artoo_shell_api::tools::ToolView
 item 0c7e6d97f771 type artoo_shell_api::welcome::Card
-item 8144ec28c88a type artoo_shell_api::welcome::Field
-item 95ccb87a5633 type artoo_shell_api::welcome::Page
+item d5becc15ebc1 type artoo_shell_api::welcome::Field
+item 6181e24320e3 type artoo_shell_api::welcome::Foot
+item c87022db5ed7 type artoo_shell_api::welcome::Page
+item 607746e0b053 type artoo_shell_api::welcome::Shown
 item 9204e59fcdd1 type artoo_shell_api::welcome::Tone
 item d87fb93db504 type artoo_shell_api::welcome::Way
 item a67b8f22ab71 type artoo_ui_kit::complete::Choice
@@ -3885,11 +4160,11 @@ item 73b0ed8b8058 type artoo_ui_kit::components::Cap
 item eefabc6382c7 type artoo_ui_kit::components::Kind
 item b78175215013 type artoo_ui_kit::components::Size
 item 749fb55e61cb type artoo_ui_kit::composer::Attachment
-item 3b9cd2ec8c1e type artoo_ui_kit::composer::Audience
-item e9ca771ae860 type artoo_ui_kit::composer::Change
-item 30e503d8b99a type artoo_ui_kit::composer::Compose
+item ef5a0deab37d type artoo_ui_kit::composer::Audience
+item 9868a4e81767 type artoo_ui_kit::composer::Change
+item 99d5315a112d type artoo_ui_kit::composer::Compose
 item 0bb700111a60 type artoo_ui_kit::composer::ComposeAct
-item bb808e73841c type artoo_ui_kit::composer::FootEvent
+item e6a068122003 type artoo_ui_kit::composer::FootEvent
 item 40c5087b23f9 type artoo_ui_kit::composer::FootLook
 item a0ecb11b9ced type artoo_ui_kit::composer::Look
 item ef5fd3740ae3 type artoo_ui_kit::composer::Room
@@ -3901,10 +4176,12 @@ item 06b929a36b1d type artoo_ui_kit::controls::DragLabel
 item e9c603200ebe type artoo_ui_kit::controls::SettingKey
 item 7a357f983df3 type artoo_ui_kit::controls::SettingsLook
 item 8f2d654b07f3 type artoo_ui_kit::controls::Tone
+item fe87c7ba4e64 type artoo_ui_kit::diagrams::Ask
+item 2720eee9f966 type artoo_ui_kit::diagrams::Drawn
+item 7871fd9ba35a type artoo_ui_kit::diagrams::Installed
+item 4b112fa5c8ef type artoo_ui_kit::diagrams::Sources
 item 4906a0787cd4 type artoo_ui_kit::discussion::Kind
 item f55d58e56a8b type artoo_ui_kit::discussion::Source
-item be03ea8b03f2 type artoo_ui_kit::done::DoneEvent
-item 655107af1f89 type artoo_ui_kit::done::DoneLook
 item 65de9651f80c type artoo_ui_kit::emoji_picker::Draw
 item 2725d9f078a7 type artoo_ui_kit::emoji_picker::GridRow
 item 9ecae577d337 type artoo_ui_kit::emoji_picker::Picker
@@ -3913,11 +4190,15 @@ item 7a16f608e890 type artoo_ui_kit::excerpt::Excerpt
 item 7f10df85d3bf type artoo_ui_kit::excerpt::ExcerptLine
 item 8965ecdbef66 type artoo_ui_kit::file_icons::Source
 item 0ae23deed38e type artoo_ui_kit::file_icons::User
+item feeed0781828 type artoo_ui_kit::fold::Content
+item 80d8b81ca03e type artoo_ui_kit::fold::Kept
+item e23856686354 type artoo_ui_kit::fresh::Busy
 item ea317b50ae12 type artoo_ui_kit::fresh::HairlineClock
 item a9f1161c5b12 type artoo_ui_kit::fresh::Held
 item da3963918537 type artoo_ui_kit::fresh::Ink
+item 8ca43e07e912 type artoo_ui_kit::fresh::Ring
 item f127f07133ad type artoo_ui_kit::fresh::SkeletonPhase
-item efd0ef90a8dc type artoo_ui_kit::fresh::Slot
+item b93b84e98069 type artoo_ui_kit::fresh::Slot
 item bf0d72c408e0 type artoo_ui_kit::fresh::SlotAction
 item 522f3cc7497a type artoo_ui_kit::fresh::SlotFade
 item cac48997f516 type artoo_ui_kit::hover::CutAt
@@ -3945,21 +4226,28 @@ item b66887dd2bdd type artoo_ui_kit::markdown::Ctx
 item c0687f7fb35e type artoo_ui_kit::markdown::LinkLook
 item 022e793430f7 type artoo_ui_kit::markdown::LinkMark
 item 805c74e2a05e type artoo_ui_kit::markdown::Press
-item cd7be61b579d type artoo_ui_kit::markdown::Selecting
+item fbf6e6ed81ed type artoo_ui_kit::markdown::Selecting
+item bfd3305ee852 type artoo_ui_kit::markdown::Side
 item 2c11477d7940 type artoo_ui_kit::markdown::TextSel
+item 27ad106ad8ab type artoo_ui_kit::markdown::Written
 item 8ce465c7ddf1 type artoo_ui_kit::marked::Over
 item 168d0c5819c8 type artoo_ui_kit::marked::State
 item 3289b59f2f5a type artoo_ui_kit::menu::Entry
+item c9e666c5bf59 type artoo_ui_kit::menu::Find
 item 4432fbe85262 type artoo_ui_kit::menu::Lead
 item e37f9cf4d203 type artoo_ui_kit::menu::Menu
-item d51780701f44 type artoo_ui_kit::menu::Panel
+item efa0b4352488 type artoo_ui_kit::menu::Panel
 item d53bdefa5e34 type artoo_ui_kit::menu::Value
 item e90484b505f0 type artoo_ui_kit::motion::Folds
 item a3ce68fdc2d0 type artoo_ui_kit::motion::Held
 item dcbd1aeda2a9 type artoo_ui_kit::motion::Marks
+item a775d9a90a68 type artoo_ui_kit::motion::Turn
+item 1f1fbb8abb16 type artoo_ui_kit::motion::Turns
 item 7497f9e14246 type artoo_ui_kit::motion::Way
 item 969679dafb9f type artoo_ui_kit::motion::Where
 item e606745f498a type artoo_ui_kit::panel::Head
+item 5d920dcd7fd4 type artoo_ui_kit::picks::Click
+item 01da529ab898 type artoo_ui_kit::picks::Picks
 item 760fdd75e5a5 type artoo_ui_kit::pictures::Installed
 item 2820d52d054a type artoo_ui_kit::room::Heights
 item d7c01d5f39b8 type artoo_ui_kit::room::Room
@@ -3969,6 +4257,8 @@ item f6dee23f71bd type artoo_ui_kit::theme::Choice
 item fe59e518025e type artoo_ui_kit::theme::Drawn
 item 95042f8624c3 type artoo_ui_kit::theme::Faces
 item b6fa1032c2b1 type artoo_ui_kit::theme::Registry
+item 19ab3e395625 type artoo_ui_kit::thread::Folded
+item 78319a2e1a68 type artoo_ui_kit::thread::Writing
 item 242fe0b9e68d type artoo_ui_kit::toast::Button
 item f0c13d80019a type artoo_ui_kit::toast::Fact
 item c569e7713f5c type artoo_ui_kit::toast::Flat
@@ -3976,6 +4266,11 @@ item b0766875e297 type artoo_ui_kit::toast::Toast
 item e58f3cd8e7ea type artoo_ui_kit::toast::Toasts
 item 50df31977a2d type artoo_ui_kit::toast::Tone
 item 719720b8d8bc type artoo_ui_kit::toast::Words
+item 19339369838e type artoo_ui_kit::tour::Drawn
+item 00ea1a9effae type artoo_ui_kit::tour::Glide
+item 5122fbca52a7 type artoo_ui_kit::tour::Kept
+item fb68888aba39 type artoo_ui_kit::tour::Side
+item b20d79e46e41 type artoo_ui_kit::tour::Step
 item 76f00a4918a0 use artoo_agents_api::comment::Place
 item 994474ea8846 use artoo_agents_api::comment::find_line
 item 7ab645cdf008 use artoo_core::git::ChangeKind
