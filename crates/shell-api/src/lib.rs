@@ -1140,8 +1140,8 @@ impl Link {
     }
 }
 
-/// A page's glyph in the menu, as its place's (the owner, 2026-12-29).
-pub const PAGE_GLYPH: f32 = 24.;
+/// A page's glyph in the menu, as its place's (the owner, 2026-12-30).
+pub const PAGE_GLYPH: f32 = 20.;
 
 /// What a row under a space says of what is open there: its icon, its words (in code's font when `mono`), its long
 /// hover and whether something of it is not read yet. Whether it is on screen, the agents' marks on it and the

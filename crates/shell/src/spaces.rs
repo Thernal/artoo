@@ -25,12 +25,13 @@ const EDGE: f32 = 2.;
 const EDGE_END: f32 = 8.;
 /// A folded row's width, The Design's 32: its glyph centred in it, folded and open.
 const FOLDED_ROW: f32 = 32.;
-/// A row's height and the gap under it, folded and open: room for its 24 px glyph, so ⌘B moves no row up or
+/// A row's height and the gap under it, folded and open: The Design's open pitch, 29 (28 + 1), so ⌘B moves no row up or
 /// down (the owner, 2026-12-22: the folded gap open too) and the peek is as tight as The Design's.
-const ROW_H: f32 = 32.;
+const ROW_H: f32 = 28.;
 const ROW_GAP: f32 = 1.;
-/// A row's glyph, folded and open; the slot a page's sits in. 24, not The Design's 16 (the owner, 2026-12-29).
-const GLYPH: f32 = 24.;
+/// A row's glyph, folded and open; the slot a page's sits in. 20, as the stripe's at the right, not The Design's 16 (the owner,
+/// 2026-12-30: 24 was too big).
+const GLYPH: f32 = 20.;
 /// An open row's glyph, a place's or a page's, 10 before its words: the folded row's, so ⌘B sizes nothing again (the
 /// owner, 2026-12-22; The Design's open one is 15).
 const ROW_GLYPH: f32 = GLYPH;
@@ -796,7 +797,7 @@ fn sections(
                     .child(
                         icons::icon(d.icon)
                             .flex_none()
-                            .size(px(18.))
+                            .size(px(16.))
                             .text_color(space_hue(space.name())),
                     )
                     .child(
@@ -1146,7 +1147,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                         // The Design's `.rb`: a 14 px chip on the glyph's corner, white on the chip's grey.
                         .absolute()
                         .top(px(3.))
-                        .left(px(CENTRED + 14.))
+                        .left(px(CENTRED + 11.))
                         .min_w(px(14.))
                         .h(px(14.))
                         .px(px(3.))
@@ -1401,7 +1402,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                             div()
                                 .absolute()
                                 .top(px(6.))
-                                .left(px(CENTRED + 17.))
+                                .left(px(CENTRED + 14.))
                                 .size(px(10.))
                                 .rounded_full()
                                 .border_2()
