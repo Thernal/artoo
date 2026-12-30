@@ -250,21 +250,7 @@ impl Review {
                         div()
                             .size(px(14.))
                             .flex_none()
-                            // The chevron turns as the card folds or opens (#56, 9).
-                            .child(artoo_ui_kit::motion::toward(
-                                artoo_ui_kit::icons::icon("chevron")
-                                    .size(px(14.))
-                                    .text_color(theme::muted()),
-                                "card-chevron",
-                                !folded,
-                                false,
-                                artoo_ui_kit::motion::FAST,
-                                |chevron, v| {
-                                    chevron.with_transformation(gpui::Transformation::rotate(
-                                        gpui::radians(-std::f32::consts::FRAC_PI_2 * (1. - v)),
-                                    ))
-                                },
-                            )),
+                            .child(artoo_ui_kit::fold::chevron("card-chevron", !folded)),
                     )
                     // Its kind of file as its glyph, as Design's card head (`KT`) and the files' list draw it.
                     .child(artoo_ui_kit::icons::file_icon(file.path(), 14.))

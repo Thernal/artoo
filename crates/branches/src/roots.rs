@@ -275,7 +275,11 @@ impl History {
 
     /// A remote's branches listed, or folded to its name; they move as they fold (#110).
     pub fn toggle_remote(&mut self, remote: String, cx: &mut Context<Self>) {
-        self.roots.remote_motion.mark(remote_key(&remote));
+        let key = remote_key(&remote);
+        // Open and still, its rows are lines of their own: the fold learns it was open, to move as it shuts.
+        let open = !self.roots.shut_remotes.contains(&remote);
+        self.roots.remote_folds.shutting(&key, open);
+        self.roots.remote_motion.mark(key);
         motion::redraw_after(cx);
         if !self.roots.shut_remotes.remove(&remote) {
             self.roots.shut_remotes.insert(remote);

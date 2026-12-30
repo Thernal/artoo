@@ -43,7 +43,7 @@ const SECTION_H: f32 = 28.;
 /// The same row folded: its rule, 8 over it and under it.
 const FOLDED_RULE: f32 = 17.;
 /// A place's head under Open, open; folded it takes no room.
-const PLACE_HEAD: f32 = 24.;
+const PLACE_HEAD: f32 = 28.;
 
 thread_local! {
     /// Where Open's ⋯ was drawn, for its menu to open beside it.
@@ -672,25 +672,15 @@ fn sections(
          shut: Option<(bool, Rc<dyn SpacesHost>, artoo_shell_api::spaces::Space)>| {
             let words = named.then(|| {
                 motion::toward(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(4.))
-                        .whitespace_nowrap()
-                        .child(title)
-                        .when_some(shut.as_ref(), |s, (shut, _, _)| {
-                            // Its chevron while it is folded, or under the pointer.
-                            s.child(
-                                icons::icon(if *shut {
-                                    "chevron-right"
-                                } else {
-                                    "chevron-down"
-                                })
-                                .size(px(12.))
-                                .text_color(theme::faint())
-                                .when(!shut, |s| s.opacity(0.).group_hover(id, |s| s.opacity(1.))),
-                            )
-                        }),
+                    // A section that folds has the head every fold has; Open's title is words alone.
+                    match shut.as_ref() {
+                        Some((shut, _, _)) => {
+                            artoo_ui_kit::fold::band((id, 5usize), Some(*shut)).flex_1()
+                        }
+                        None => div().pl(px(INSET)),
+                    }
+                    .whitespace_nowrap()
+                    .child(title),
                     (id, 1usize),
                     !folded,
                     moving,
@@ -723,11 +713,8 @@ fn sections(
                 .id(id)
                 .relative()
                 .flex_none()
-                .pl(px(INSET))
-                .pr(px(8.))
                 .flex()
                 .items_center()
-                .gap(px(4.))
                 .rounded(px(ROW_RADIUS))
                 .text_size(px(12.))
                 .font_weight(FontWeight::MEDIUM)
@@ -736,8 +723,6 @@ fn sections(
                 .children(rule)
                 .when_some(shut.filter(|_| !folded), |s, (_, host, space)| {
                     s.cursor_pointer()
-                        .group(id)
-                        .hover(|s| s.text_color(theme::muted()))
                         .on_click(move |_: &ClickEvent, window, cx| host.toggle(space, window, cx))
                 })
         };
@@ -804,12 +789,8 @@ fn sections(
         // with no gap where the head was (the owner, 2026-12-22). The room grows and goes with the menu's own motion.
         let words = (named && !peek).then(|| {
             motion::toward(
-                div()
+                artoo_ui_kit::fold::band((id.clone(), 43usize), Some(d.shut))
                     .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
                     .whitespace_nowrap()
                     .overflow_hidden() // clip: the menu's edge, while it folds; it fits open
                     .child(
@@ -843,8 +824,6 @@ fn sections(
             .flex_none()
             // The Design: the place's glyph in its colour and its name, quiet, over its pages.
             .overflow_hidden()
-            .pl(px(INSET))
-            .pr(px(8.))
             .flex()
             .items_center()
             .rounded(px(ROW_RADIUS))
@@ -853,7 +832,7 @@ fn sections(
             .children(words)
             .when(!folded, |s| {
                 s.cursor_pointer()
-                    .hover(|s| s.bg(theme::hover()).text_color(theme::muted()))
+                    .hover(|s| s.text_color(theme::muted()))
                     .tooltip_show_delay(hover::LONG)
                     .tooltip(move |_, cx| cx.new(|_| Tip("Show or hide what is open here")).into())
                     .on_click(move |_: &ClickEvent, window, cx| toggle.toggle(space, window, cx))
@@ -1058,21 +1037,7 @@ fn menu(menu: SpacesMenu, host: Rc<dyn SpacesHost>) -> AnyElement {
                 .justify_center()
                 .rounded(px(4.))
                 .hover(|s| s.bg(theme::hover()))
-                // Folded it points right, open down (#56).
-                .child(motion::toward(
-                    icons::icon("chevron")
-                        .size(px(13.))
-                        .text_color(theme::faint()),
-                    (id.clone(), 6usize),
-                    !shut,
-                    false,
-                    motion::FAST,
-                    |chevron, v| {
-                        chevron.with_transformation(gpui::Transformation::rotate(gpui::radians(
-                            -std::f32::consts::FRAC_PI_2 * (1. - v),
-                        )))
-                    },
-                ))
+                .child(artoo_ui_kit::fold::chevron((id.clone(), 6usize), !shut))
                 .tooltip_show_delay(hover::LONG)
                 .tooltip(|_, cx| cx.new(|_| Tip("Show or hide what is open here")).into())
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())

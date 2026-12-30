@@ -564,8 +564,11 @@ pub fn peek_card(look: &PeekLook, left: f32, this: WeakEntity<Review>) -> AnyEle
             })
     });
     let empty = match &look.found {
-        None => Some("Reading the repository's names…"),
-        Some(found) if found.is_empty() => Some("No declaration by this name"),
+        None => Some(
+            artoo_ui_kit::fresh::busy("peek-reading", "Reading the repository's names…")
+                .into_any_element(),
+        ),
+        Some(found) if found.is_empty() => Some("No declaration by this name".into_any_element()),
         Some(_) => None,
     };
     let foot = div()

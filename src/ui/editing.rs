@@ -424,11 +424,7 @@ impl Workspace {
         if self.saving_edit.is_some() {
             tail.insert(
                 0,
-                div()
-                    .text_size(px(12.))
-                    .text_color(theme::muted())
-                    .child("Saving\u{2026}")
-                    .into_any_element(),
+                artoo_ui_kit::fresh::busy("edit-saving", "Saving\u{2026}").into_any_element(),
             );
         }
         self.open_source(compose, tail, this, cx).into_any_element()

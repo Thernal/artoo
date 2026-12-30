@@ -44,6 +44,7 @@ pub(crate) fn tool(
         services,
         log: None,
         unfolded: None,
+        leaving: None,
         said: None,
         doing: None,
         reading: None,
@@ -107,6 +108,8 @@ struct Pipelines {
     log: Option<(u64, Read<Log>)>,
     /// The run open to its jobs: the newest, until another is clicked.
     unfolded: Option<u64>,
+    /// The run last folded: its jobs are drawn while they go.
+    leaving: Option<u64>,
     /// What was last asked, and whether it went wrong.
     said: Option<(String, bool)>,
     /// What is being asked of the host now.
@@ -241,6 +244,8 @@ impl Pipelines {
 
     /// Run `id` opened to its jobs, or folded when it was open.
     fn unfold(&mut self, id: u64, cx: &mut Context<Self>) {
+        // The one folded, or shut by another's opening, goes with its jobs still drawn.
+        self.leaving = self.unfolded;
         if self.unfolded == Some(id) {
             self.unfolded = Some(FOLDED);
             return cx.notify();
@@ -308,7 +313,15 @@ impl Pipelines {
         let (end, file) = match end {
             None => {
                 return card
-                    .child(note("Reading its log…".into()))
+                    .child(
+                        div()
+                            .px(px(12.))
+                            .py(px(10.))
+                            .child(artoo_ui_kit::fresh::busy(
+                                "pipelines-log-read",
+                                "Reading its log…",
+                            )),
+                    )
                     .into_any_element();
             }
             Some(Err(e)) => return card.child(note(e.clone())).into_any_element(),
@@ -651,15 +664,7 @@ impl Pipelines {
             .h(px(artoo_ui_kit::height::ROW))
             .gap(px(8.))
             .text_size(px(12.))
-            .child(
-                icons::icon(if open {
-                    "chevron-down"
-                } else {
-                    "chevron-right"
-                })
-                .size(px(12.))
-                .text_color(theme::faint()),
-            )
+            .child(artoo_ui_kit::fold::chevron(("pipelines-fold", id), open))
             .child(icons::icon(glyph).size(px(14.)).text_color(color))
             .child(div().flex_none().child(name))
             .child(
@@ -693,7 +698,18 @@ impl Pipelines {
                 .into_any_element()
         };
         let jobs = match self.jobs.get(&run) {
-            None => return vec![note("Reading its jobs…".into())],
+            None => {
+                return vec![
+                    div()
+                        .pl(px(34.))
+                        .py(px(4.))
+                        .child(artoo_ui_kit::fresh::busy(
+                            ("pipelines-jobs-read", run),
+                            "Reading its jobs…",
+                        ))
+                        .into_any_element(),
+                ];
+            }
             Some(Err(e)) => return vec![note(e.clone())],
             Some(Ok(jobs)) if jobs.is_empty() => return vec![note("No job.".into())],
             Some(Ok(jobs)) => jobs.clone(),
@@ -847,17 +863,28 @@ impl Render for Pipelines {
             return body.child(self.no_runs(&branch, cx));
         }
         let body = body.child(self.header(cx));
-        let runs = match &self.runs {
-            None => return body.child(note("Reading the pipelines…".into())),
-            Some(Err(e)) => return body.child(note(e.clone().into())),
-            Some(Ok(runs)) => runs.clone(),
-        };
+        let runs =
+            match &self.runs {
+                None => {
+                    return body.child(div().px(px(12.)).py(px(6.)).child(
+                        artoo_ui_kit::fresh::busy("pipelines-read", "Reading the pipelines…"),
+                    ));
+                }
+                Some(Err(e)) => return body.child(note(e.clone().into())),
+                Some(Ok(runs)) => runs.clone(),
+            };
         let mut rows = Vec::new();
         for run in &runs {
             rows.push(self.run_row(run, cx));
-            if self.unfolded == Some(run.id) {
-                rows.extend(self.job_rows(run.id, cx));
-            }
+            let open = self.unfolded == Some(run.id);
+            // Read while it is open or on its way shut: what the fold draws then.
+            let jobs = (open || self.leaving == Some(run.id)).then(|| self.job_rows(run.id, cx));
+            rows.push(
+                artoo_ui_kit::fold::content(("pipelines-jobs", run.id), open, move || {
+                    div().flex().flex_col().children(jobs.into_iter().flatten())
+                })
+                .into_any_element(),
+            );
         }
         body.children(rows)
     }

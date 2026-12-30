@@ -987,9 +987,7 @@ impl Panel {
     fn suggested_card(&self, remote: &WebRemote, cx: &mut Context<Self>) -> AnyElement {
         let why = self.reason(remote).map(card::why);
         let Some(way) = self.suggested() else {
-            return card::card()
-                .child(card::waits("Looking on this computer…".to_owned()))
-                .into_any_element();
+            return card::card().child(card::looking()).into_any_element();
         };
         let press = |way: Way| {
             cx.listener(move |this: &mut Self, _: &ClickEvent, _, cx| {
@@ -1321,7 +1319,7 @@ impl Panel {
         let why = self.reason(&remote).map(card::why);
         let body = match &way {
             _ if open => self.list(&remote, true, cx),
-            None => Some(card::waits("Looking on this computer…".to_owned()).into_any_element()),
+            None => Some(card::looking().into_any_element()),
             Some(way) => match way.via {
                 Via::Web => None,
                 Via::Hand => Some(self.labelled_field(cx).into_any_element()),
@@ -1856,11 +1854,7 @@ impl Panel {
     fn token_said(&self) -> Option<AnyElement> {
         if self.testing {
             return Some(
-                div()
-                    .text_size(px(tokens::FONT_SIZE_SMALL))
-                    .text_color(theme::muted())
-                    .child("Checking…")
-                    .into_any_element(),
+                artoo_ui_kit::fresh::busy("token-checking", "Checking…").into_any_element(),
             );
         }
         match &self.check {

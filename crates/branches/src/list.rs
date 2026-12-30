@@ -78,9 +78,11 @@ pub enum Item {
         count: usize,
         open: bool,
     },
-    /// A remote's branches while they fold in or out (#110): one line, drawn as the fold moves.
+    /// A group's rows, a remote's or the Local tab's (`key`, what keeps it shut), while they fold in or out (#110): one
+    /// line, drawn as the fold moves.
     Fold {
-        remote: String,
+        key: String,
+        rows: Vec<BranchRow>,
         open: bool,
     },
     NoMatch(String),
@@ -128,7 +130,11 @@ pub fn items(h: &History, rows: &[BranchRow], filter: &str) -> Vec<Item> {
             });
             // Its branches fold under it as one, in size and alpha (#110); shut and still, none is drawn.
             if moving {
-                list.push(Item::Fold { remote, open });
+                list.push(Item::Fold {
+                    key: remote,
+                    rows: ixs.into_iter().map(BranchRow::Branch).collect(),
+                    open,
+                });
             } else if open {
                 list.extend(ixs.into_iter().map(|ix| row(BranchRow::Branch(ix), false)));
             }
@@ -137,41 +143,59 @@ pub fn items(h: &History, rows: &[BranchRow], filter: &str) -> Vec<Item> {
         return list;
     }
     // Each group under its fold head, its rows while it is open (Design round 72 A1).
-    let group =
-        |list: &mut Vec<Item>, key: &'static str, name: &'static str, count: Option<usize>| {
-            let open = !h.roots.shut_remotes.contains(key);
-            list.push(Item::Group {
-                key,
-                name,
-                count,
+    let group = |list: &mut Vec<Item>,
+                 key: &'static str,
+                 name: &'static str,
+                 count: Option<usize>,
+                 rows: Vec<BranchRow>| {
+        let open = !h.roots.shut_remotes.contains(key);
+        list.push(Item::Group {
+            key,
+            name,
+            count,
+            open,
+        });
+        if h.roots.remote_motion.recent(&remote_key(key)) {
+            list.push(Item::Fold {
+                key: key.to_owned(),
+                rows,
                 open,
             });
-            open
-        };
-    if group(&mut list, TREE, "Working tree", None) {
-        list.push(row(BranchRow::WorkingTree, false));
-    }
+        } else if open {
+            list.extend(rows.into_iter().map(|r| row(r, false)));
+        }
+        open
+    };
+    group(
+        &mut list,
+        TREE,
+        "Working tree",
+        None,
+        vec![BranchRow::WorkingTree],
+    );
     // The new requests kept as drafts: a group of their own between the working tree and the branches (#222).
-    if !h.roots.drafts.is_empty()
-        && group(
+    let drafts = h.roots.drafts.len();
+    if drafts > 0 {
+        group(
             &mut list,
             DRAFTS,
             "Request drafts",
-            Some(h.roots.drafts.len()),
-        )
-    {
-        list.extend((0..h.roots.drafts.len()).map(|ix| row(BranchRow::Draft(ix), false)));
+            Some(drafts),
+            (0..drafts).map(BranchRow::Draft).collect(),
+        );
     }
     let (going, merged) = h.local_groups();
-    if group(&mut list, LOCAL, "Local", Some(going.len())) {
-        list.extend((going.iter()).map(|ix| row(BranchRow::Branch(*ix), false)));
-        if let ([only], []) = (&going[..], &merged[..]) {
-            list.push(Item::OnlyOne(h.branches[*only].name.clone()));
-        }
+    let rows = (going.iter()).map(|ix| BranchRow::Branch(*ix)).collect();
+    if group(&mut list, LOCAL, "Local", Some(going.len()), rows)
+        && let ([only], []) = (&going[..], &merged[..])
+    {
+        list.push(Item::OnlyOne(h.branches[*only].name.clone()));
     }
     // Those a merge or a merged request is done with, deleted together (Design round 96, B2).
-    if !merged.is_empty() && group(&mut list, MERGED, "Merged", Some(merged.len())) {
-        list.extend((merged.into_iter()).map(|ix| row(BranchRow::Branch(ix), false)));
+    if !merged.is_empty() {
+        let count = Some(merged.len());
+        let rows = merged.into_iter().map(BranchRow::Branch).collect();
+        group(&mut list, MERGED, "Merged", count, rows);
     }
     list.push(Item::Tail);
     list
@@ -225,6 +249,7 @@ pub fn draw(h: &History, item: &Item, look: &ListLook, acts: &Acts) -> AnyElemen
             });
             div()
                 .px(px(components::LIST_SIDE))
+                .py(px(3.))
                 // Its button stands off the first row under it.
                 .when(delete.is_some(), |s| s.pt(px(6.)).pb(px(8.)))
                 .child(
@@ -310,34 +335,25 @@ pub fn draw(h: &History, item: &Item, look: &ListLook, acts: &Acts) -> AnyElemen
         } => {
             let (key, open) = (remote_key(remote), *open);
             let (name, acts) = (remote.clone(), acts.clone());
-            // The chevron turns as its branches fold (#56, 1).
-            let chevron = motion::toward(
-                icons::icon("chevron")
-                    .size(px(12.))
-                    .text_color(theme::muted()),
-                SharedString::from(format!("{key}-chevron")),
-                open,
-                false,
-                motion::FAST,
-                |chevron, v| {
-                    chevron.with_transformation(gpui::Transformation::rotate(gpui::radians(
-                        -std::f32::consts::FRAC_PI_2 * (1. - v),
-                    )))
-                },
-            );
-            group_band(chevron, remote.clone(), Some(count.to_string()))
+            div()
+                .px(px(components::LIST_SIDE))
+                .py(px(3.))
+                .child(components::fold_head(
+                    remote.clone(),
+                    Some(count.to_string()),
+                    Some(!open),
+                ))
                 .id(SharedString::from(key.clone()))
                 .cursor_pointer()
                 .on_click(move |_: &ClickEvent, _, cx| acts(Act::ToggleRemote(name.clone()), cx))
                 .into_any_element()
         }
-        Item::Fold { remote, open } => {
-            let ixs = h.remote_branches().remove(remote).unwrap_or_default();
-            let key = remote_key(remote);
+        Item::Fold { key, rows, open } => {
+            let key = remote_key(key);
             let rows = div()
                 .flex()
                 .flex_col()
-                .children(ixs.into_iter().map(|ix| row(BranchRow::Branch(ix), false)));
+                .children(rows.iter().map(|r| row(*r, false)));
             motion::folding(
                 &h.roots.remote_folds,
                 &h.roots.remote_heights,
@@ -1473,33 +1489,6 @@ fn draft_preview(h: &History, ix: usize, acts: &Acts) -> AnyElement {
         })
         .child(actions)
         .into_any_element()
-}
-
-/// A remote's fold head, the kit's `fold_head` with a chevron of its own that turns (`lead`).
-fn group_band(lead: impl IntoElement, name: String, count: Option<String>) -> Div {
-    div().px(px(components::LIST_SIDE)).child(
-        div()
-            .h(px(34.))
-            .px(px(6.))
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .child(lead)
-            .child(
-                hover::cut(SharedString::from(format!("group-{name}")), name)
-                    .min_w_0()
-                    .text_size(px(tokens::FONT_SIZE_BODY))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(theme::body()),
-            )
-            .children(count.map(|n| {
-                div()
-                    .flex_none()
-                    .text_size(px(tokens::FONT_SIZE_SMALL))
-                    .text_color(theme::faint())
-                    .child(n)
-            })),
-    )
 }
 
 fn change_letter(change: ChangeKind) -> (&'static str, Rgba) {

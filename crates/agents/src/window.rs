@@ -807,44 +807,25 @@ impl AgentsWindow {
                 })
         });
         // A fold header with its count; why they wait, in its tooltip (Design round 75 C1).
-        let head = div()
-            .id("agents-unsent-head")
-            .h(px(32.))
-            .px(px(12.))
-            .flex()
-            .items_center()
-            .gap(px(6.))
-            .cursor_pointer()
-            .child(
-                icons::icon(if folded {
-                    "chevron-right"
-                } else {
-                    "chevron-down"
-                })
-                .size(px(14.))
-                .text_color(theme::muted()),
-            )
-            .child(
-                div()
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .child("Drafts"),
-            )
-            .child(artoo_ui_kit::components::count(count.to_string()))
-            .child(
-                div()
-                    .id("agents-unsent-why")
-                    .flex()
-                    .items_center()
-                    .child(icons::icon("info").size(px(13.)).text_color(theme::faint()))
-                    .tip("Drafts: the next agent session takes them"),
-            )
-            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                if !this.flipped.remove(&Group::Drafts) {
-                    this.flipped.insert(Group::Drafts);
-                }
-                cx.notify();
-            }));
+        let head =
+            artoo_ui_kit::components::fold_head("Drafts", Some(count.to_string()), Some(folded))
+                .id("agents-unsent-head")
+                .mx(px(8.))
+                .my(px(2.))
+                .child(
+                    div()
+                        .id("agents-unsent-why")
+                        .flex()
+                        .items_center()
+                        .child(icons::icon("info").size(px(13.)).text_color(theme::faint()))
+                        .tip("Drafts: the next agent session takes them"),
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    if !this.flipped.remove(&Group::Drafts) {
+                        this.flipped.insert(Group::Drafts);
+                    }
+                    cx.notify();
+                }));
         Some(
             div()
                 .flex_none()

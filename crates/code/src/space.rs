@@ -1095,70 +1095,64 @@ impl CodeSpace {
                 div()
                     .flex_none()
                     .h(px(36.))
-                    .px(px(12.))
+                    .pl(px(8.))
+                    .pr(px(12.))
                     .flex()
                     .items_center()
                     .gap(px(6.))
                     .text_size(px(12.))
                     .child(
-                        div()
-                            .id("code-files-head")
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .cursor_pointer()
-                            .child(
-                                icons::icon(if shut { "chevron-right" } else { "chevron" })
-                                    .size(px(12.))
-                                    .text_color(theme::faint()),
-                            )
-                            .child(div().text_color(theme::muted()).child(if own {
-                                "Artoo's settings"
-                            } else {
-                                "Files"
-                            }))
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        artoo_ui_kit::components::fold_head(
+                            if own { "Artoo's settings" } else { "Files" },
+                            None,
+                            Some(shut),
+                        )
+                        .id("code-files-head")
+                        .flex_1()
+                        .on_click(cx.listener(
+                            |this, _: &ClickEvent, _, cx| {
                                 this.files_shut = !this.files_shut;
                                 cx.notify();
-                            })),
+                            },
+                        )),
                     )
                     .when(!own, |d| d.child(self.render_revision_chip(chip, cx))),
             )
-            .when(!shut, |d| {
-                d.child(
-                    div().flex_none().px(px(8.)).pb(px(6.)).child(
-                        div()
-                            .id("code-go-to-file")
-                            .h(px(28.))
-                            .px(px(8.))
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .rounded(px(artoo_ui_kit::ROW_RADIUS))
-                            // A field's own outline (The Design's 109).
-                            .bg(theme::overlay(2))
-                            .border_1()
-                            .border_color(theme::overlay(12))
-                            .text_color(theme::faint())
-                            .cursor_pointer()
-                            .child(
-                                icons::icon("search")
-                                    .size(px(13.))
-                                    .text_color(theme::faint()),
-                            )
-                            .child(div().flex_1().child("Go to file"))
-                            .child(keys::caps("⌘P", keys::On::Plain))
-                            .on_click(
-                                cx.listener(|this, _: &ClickEvent, _, cx| this.host.go_to_file(cx)),
-                            ),
-                    ),
-                )
-                .child(list)
-            })
-            // Folded, the room stays and Recent keeps its place at the foot.
-            .when(shut, |d| d.child(div().flex_1()))
+            // The tree gives its room as it folds, the empty one under it growing by as much: Recent keeps its place at
+            // the foot.
+            .child(share("code-files-share", !shut, {
+                div()
+                    .child(
+                        div().flex_none().px(px(8.)).pb(px(6.)).child(
+                            div()
+                                .id("code-go-to-file")
+                                .h(px(28.))
+                                .px(px(8.))
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .rounded(px(artoo_ui_kit::ROW_RADIUS))
+                                // A field's own outline (The Design's 109).
+                                .bg(theme::overlay(2))
+                                .border_1()
+                                .border_color(theme::overlay(12))
+                                .text_color(theme::faint())
+                                .cursor_pointer()
+                                .child(
+                                    icons::icon("search")
+                                        .size(px(13.))
+                                        .text_color(theme::faint()),
+                                )
+                                .child(div().flex_1().child("Go to file"))
+                                .child(keys::caps("⌘P", keys::On::Plain))
+                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                    this.host.go_to_file(cx)
+                                })),
+                        ),
+                    )
+                    .child(list)
+            }))
+            .child(share("code-files-gone", shut, div()))
             .child(recent)
     }
 
@@ -1226,11 +1220,7 @@ impl CodeSpace {
                 div()
                     .id(SharedString::from(format!("tree-fold-{}", row.path)))
                     .flex_none()
-                    .child(
-                        icons::icon(if open { "chevron" } else { "chevron-right" })
-                            .size(px(12.))
-                            .text_color(theme::faint()),
-                    )
+                    .child(artoo_ui_kit::fold::chevron("turn", open))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         cx.stop_propagation();
                         let open = !this.code.open.remove(&fold);
@@ -1244,7 +1234,7 @@ impl CodeSpace {
                     }))
                     .into_any_element()
             }
-            None => div().flex_none().w(px(12.)).into_any_element(),
+            None => div().flex_none().w(px(14.)).into_any_element(),
         };
         artoo_ui_kit::row(SharedString::from(format!("tree-{}", row.path)), selected)
             // Its whole path, whatever the depth (#79).
@@ -2101,57 +2091,51 @@ impl Render for RecentFiles {
             return div().into_any_element();
         }
         let shut = self.shut;
-        let head = div()
-            .id("code-recent-head")
-            .h(px(28.))
-            .px(px(12.))
-            .flex()
-            .items_center()
-            .gap(px(6.))
-            .text_size(px(12.))
-            .cursor_pointer()
-            .child(
-                icons::icon(if shut { "chevron-right" } else { "chevron" })
-                    .size(px(12.))
-                    .text_color(theme::faint()),
-            )
-            .child(div().text_color(theme::muted()).child("Recent"))
-            .child(
-                div()
-                    .text_color(theme::faint())
-                    .child(recent.len().to_string()),
-            )
-            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                this.shut = !this.shut;
-                cx.notify();
-            }));
-        let rows = recent.into_iter().enumerate().map(|(ix, path)| {
-            let open = path.clone();
-            let (folder, name) = path.rsplit_once('/').unwrap_or(("", &path));
-            artoo_ui_kit::row(("code-recent-side", ix), false)
-                .h(px(28.))
-                .mx(px(6.))
-                .px(px(6.))
-                .gap(px(6.))
-                .child(icons::file_icon(&path, 14.))
-                .child(
-                    artoo_ui_kit::hover::name(("code-recent-name", ix), name.to_owned())
-                        .flex_shrink(0.)
-                        .max_w_full(),
-                )
-                .children(folder_tail(("code-recent-folder", ix), folder, 1))
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.frame
-                        .open(FileRoute { path: open.clone() }.route(), cx)
-                }))
-        });
+        let head = artoo_ui_kit::components::fold_head(
+            "Recent",
+            Some(recent.len().to_string()),
+            Some(shut),
+        )
+        .id("code-recent-head")
+        .mx(px(8.))
+        .my(px(4.))
+        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.shut = !this.shut;
+            cx.notify();
+        }));
+        let rows = (recent.into_iter().enumerate())
+            .map(|(ix, path)| {
+                let open = path.clone();
+                let (folder, name) = path.rsplit_once('/').unwrap_or(("", &path));
+                artoo_ui_kit::row(("code-recent-side", ix), false)
+                    .h(px(28.))
+                    .mx(px(6.))
+                    .px(px(6.))
+                    .gap(px(6.))
+                    .child(icons::file_icon(&path, 14.))
+                    .child(
+                        artoo_ui_kit::hover::name(("code-recent-name", ix), name.to_owned())
+                            .flex_shrink(0.)
+                            .max_w_full(),
+                    )
+                    .children(folder_tail(("code-recent-folder", ix), folder, 1))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.frame
+                            .open(FileRoute { path: open.clone() }.route(), cx)
+                    }))
+            })
+            .collect::<Vec<_>>();
         div()
             .flex_none()
             .pb(px(6.))
             .border_t_1()
             .border_color(theme::island_border())
             .child(head)
-            .when(!shut, |d| d.children(rows))
+            .child(artoo_ui_kit::fold::content(
+                "code-recent-rows",
+                !shut,
+                move || div().flex().flex_col().children(rows),
+            ))
             .into_any_element()
     }
 }
@@ -2182,6 +2166,23 @@ impl Render for CodeSpace {
             _ => self.render_folder_page(shown.as_ref(), cx),
         }
     }
+}
+
+/// `part` of a column's room, all of it while `on`, none else, moving between the two as every fold does.
+fn share(id: &'static str, on: bool, part: Div) -> impl IntoElement {
+    artoo_ui_kit::motion::toward(
+        part.flex().flex_col().min_h_0().overflow_hidden(),
+        id,
+        on,
+        false,
+        artoo_ui_kit::motion::BASE,
+        |part, v| {
+            part.flex_grow(v)
+                .flex_shrink(1.)
+                .flex_basis(px(0.))
+                .opacity(v)
+        },
+    )
 }
 
 /// An item copying `text`.

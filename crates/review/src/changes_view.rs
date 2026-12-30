@@ -794,32 +794,15 @@ impl Review {
                     self.fcursor.as_deref() == Some(key),
                 )
                 .when(self.keyed(Some(key)), artoo_ui_kit::components::focus_ring)
-                .h(px(artoo_ui_kit::height::ROW))
-                .gap(px(6.))
-                .pl(px(2.))
-                .pr(px(4.))
-                // The chevron turns as it folds (#56).
-                .child(motion::toward(
-                    icons::icon("chevron")
-                        .size(px(14.))
-                        .text_color(theme::faint()),
-                    ("group-fold", group as usize),
-                    !folded,
-                    false,
-                    motion::FAST,
-                    |chevron, v| {
-                        chevron.with_transformation(gpui::Transformation::rotate(gpui::radians(
-                            -std::f32::consts::FRAC_PI_2 * (1. - v),
-                        )))
-                    },
-                ))
-                .child(artoo_ui_kit::components::group_head(group.name()).flex_1())
+                .h(px(artoo_ui_kit::fold::BAND))
+                .p(px(0.))
                 .child(
-                    div()
-                        .flex_none()
-                        .text_size(px(11.))
-                        .text_color(theme::faint())
-                        .child(count.to_string()),
+                    artoo_ui_kit::components::fold_head(
+                        group.name(),
+                        Some(count.to_string()),
+                        Some(folded),
+                    )
+                    .flex_1(),
                 )
                 .on_click(move |_: &ClickEvent, _, cx| {
                     host.changes(ChangesEvent::Fold(key.to_owned()), cx)

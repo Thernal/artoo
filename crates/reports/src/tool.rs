@@ -699,26 +699,8 @@ impl Report {
             body.push_str("\n\n+ the window's picture");
         }
         let open = self.preview_open;
-        let head = div()
+        let head = artoo_ui_kit::components::fold_head("Preview what is sent", None, Some(!open))
             .id("report-preview-head")
-            .h(px(28.))
-            .flex()
-            .items_center()
-            .gap(px(6.))
-            .cursor_pointer()
-            .text_size(px(tokens::FONT_SIZE_SMALL))
-            .text_color(theme::muted())
-            .hover(|s| s.text_color(theme::text()))
-            .child(
-                icons::icon(if open {
-                    "chevron-down"
-                } else {
-                    "chevron-right"
-                })
-                .size(px(13.))
-                .text_color(theme::muted()),
-            )
-            .child("Preview what is sent")
             .tip("Paths, hosts and projects are taken out")
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 this.preview_open = !this.preview_open;
@@ -1072,9 +1054,7 @@ impl Report {
                         .h(px(28.))
                         .flex()
                         .items_center()
-                        .text_size(px(tokens::FONT_SIZE_SMALL))
-                        .text_color(theme::faint())
-                        .child("Sending…"),
+                        .child(artoo_ui_kit::fresh::busy("report-sending", "Sending…")),
                 )
             })
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.set_focus(Focus::Answer, cx)));

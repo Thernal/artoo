@@ -161,7 +161,7 @@ impl Connecting {
             why = panel.read(cx).failed().map(card::why);
         }
         let Some(found) = self.found.clone() else {
-            let waits = card::waits("Looking on this computer…".to_owned());
+            let waits = card::looking();
             return self.around(card::card().child(waits), None, cx);
         };
         if let Some((remote, way)) = found.first().filter(|_| !self.all).cloned() {

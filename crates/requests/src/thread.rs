@@ -121,7 +121,7 @@ pub fn render_thread(
             .children(
                 waits
                     .filter(|_| !sending)
-                    .map(|word| div().flex_none().text_color(theme::muted()).child(word)),
+                    .map(|word| artoo_ui_kit::fresh::busy(("thread-waits-facts", ix), word)),
             )
     };
     // Its first line of words; a long hover reads its start (X59).
@@ -389,7 +389,7 @@ pub fn render_thread(
                 .children(
                     waits
                         .filter(|_| !sending)
-                        .map(|word| div().flex_none().text_color(theme::muted()).child(word)),
+                        .map(|word| artoo_ui_kit::fresh::busy(("thread-waits-foot", ix), word)),
                 )
                 .into_any_element();
             let end = t.resolvable.then(|| {

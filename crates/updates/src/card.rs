@@ -359,33 +359,14 @@ impl Render for Card {
                             .flex()
                             .flex_col()
                             .child(
-                                div()
-                                    .id(SharedString::from(key.clone()))
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(4.))
-                                    .text_size(px(12.))
-                                    .text_color(theme::muted())
-                                    .cursor_pointer()
-                                    .hover(|s| s.text_color(theme::text()))
-                                    .child(motion::toward(
-                                        icons::icon("chevron")
-                                            .size(px(14.))
-                                            .text_color(theme::muted()),
-                                        SharedString::from(format!("{key}-chevron")),
-                                        open,
-                                        false,
-                                        motion::FAST,
-                                        |chevron, v| {
-                                            chevron.with_transformation(
-                                                gpui::Transformation::rotate(gpui::radians(
-                                                    -std::f32::consts::FRAC_PI_2 * (1. - v),
-                                                )),
-                                            )
-                                        },
-                                    ))
-                                    .child(format::plural(r.count, "commit"))
-                                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                artoo_ui_kit::components::fold_head(
+                                    format::plural(r.count, "commit"),
+                                    None,
+                                    Some(!open),
+                                )
+                                .id(SharedString::from(key.clone()))
+                                .on_click(cx.listener(
+                                    move |this, _: &ClickEvent, _, cx| {
                                         if let Some(ix) =
                                             this.unfolded.iter().position(|v| *v == version)
                                         {
@@ -396,7 +377,8 @@ impl Render for Card {
                                         this.motion.mark(mark.clone());
                                         motion::redraw_after(cx);
                                         cx.notify();
-                                    })),
+                                    },
+                                )),
                             )
                             .children(commits.flatten()),
                     )

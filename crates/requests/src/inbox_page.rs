@@ -413,8 +413,12 @@ impl InboxPage {
                     inbox_view::earlier_band(earlier, shut, fold.clone())
                 });
             }
-            if new || !shut {
+            if new {
                 list.push(row);
+            } else {
+                // Each folds with Earlier, as a requests' group does: every row a child of its own.
+                let id = ("inbox-earlier-row", list.len());
+                list.push(artoo_ui_kit::fold::content(id, !shut, move || row).into_any_element());
             }
         };
         for &row in rows {

@@ -4,14 +4,11 @@
 //! sections with these; the tab puts them in the panel.
 
 use crate::hover::cut;
-use crate::{icons, island, motion, px, theme, tokens};
-use gpui::{AnyElement, App, ClickEvent, Div, SharedString, Stateful, div, prelude::*};
+use crate::{island, motion, px, theme, tokens};
+use gpui::{AnyElement, App, ClickEvent, Div, Stateful, div, prelude::*};
 
 /// The height of a section's header, folded or open.
 pub const HEADER: f32 = 33.;
-
-/// The height of the band inside it.
-const BAND: f32 = 28.;
 
 /// A section's header: its words, folded or open.
 pub struct Head {
@@ -37,17 +34,7 @@ pub struct Head {
 pub fn head(id: &'static str, h: Head, fold: impl Fn(&mut App) + 'static) -> Stateful<Div> {
     let folded = h.folded;
     let (title, key) = split_key(&h.title);
-    let band = div()
-        .flex_1()
-        .min_w_0()
-        .h(px(BAND))
-        .pl(px(6.))
-        .pr(px(4.))
-        .flex()
-        .items_center()
-        .gap(px(6.))
-        .rounded(px(tokens::RADIUS_SM))
-        .when(h.band.unwrap_or(folded), |s| s.bg(theme::overlay(3)));
+    let band = crate::fold::ground((id, 2usize), h.band.unwrap_or(folded)).flex_1();
     let inside = div()
         .id(id)
         .flex_none()
@@ -62,31 +49,12 @@ pub fn head(id: &'static str, h: Head, fold: impl Fn(&mut App) + 'static) -> Sta
             )
         });
     let band = band
-        // The chevron turns as it folds (#56, 1).
-        .child(motion::toward(
-            icons::icon("chevron").size(px(14.)).text_color(if h.opens {
-                theme::faint()
-            } else {
-                theme::panel()
-            }),
-            (id, 1usize),
-            !folded,
-            false,
-            motion::FAST,
-            |chevron, v| {
-                chevron.with_transformation(gpui::Transformation::rotate(gpui::radians(
-                    -std::f32::consts::FRAC_PI_2 * (1. - v),
-                )))
-            },
-        ))
-        .child(crate::components::section_head(title).flex_none())
-        .children(h.count.map(|n| {
-            div()
-                .flex_none()
-                .text_size(px(tokens::FONT_SIZE_SMALL))
-                .text_color(theme::faint())
-                .child(SharedString::from(n))
+        // One that does not open keeps the chevron's room.
+        .child(div().flex_none().size(px(14.)).when(h.opens, |s| {
+            s.child(crate::fold::chevron((id, 1usize), !folded))
         }))
+        .child(crate::components::section_head(title).flex_none())
+        .children(h.count.map(crate::fold::count))
         // The key that gives its list the keyboard, while it has it: a keycap, not words (#208).
         .children(key.map(|key| crate::keys::caps(&key, crate::keys::On::Plain)))
         // What it holds, at the right while it is folded.

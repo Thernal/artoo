@@ -184,35 +184,8 @@ fn where_of(t: &Thread) -> String {
 
 /// A group's head (The Design's `.dz-gh`): its chevron, its word, how many.
 fn heading(word: &'static str, count: usize, shut: bool) -> gpui::Stateful<Div> {
-    div()
+    artoo_ui_kit::components::fold_head(word, Some(count.to_string()), Some(shut))
         .id(SharedString::from(format!("discussions-group-{word}")))
-        .h(px(32.))
-        .pt(px(2.))
-        .px(px(12.))
-        .flex()
-        .items_center()
-        .gap(px(6.))
-        .text_size(px(12.5))
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(theme::text())
-        .cursor_pointer()
-        .child(
-            icons::icon(if shut {
-                "chevron-right"
-            } else {
-                "chevron-down"
-            })
-            .flex_none()
-            .size(px(13.))
-            .text_color(theme::muted()),
-        )
-        .child(word)
-        .child(
-            div()
-                .text_size(px(tokens::FONT_SIZE_SMALL))
-                .text_color(theme::muted())
-                .child(count.to_string()),
-        )
 }
 
 /// What a card in the window's list says.

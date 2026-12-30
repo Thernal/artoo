@@ -102,7 +102,7 @@ pub fn hold() {
 
 /// Whether what began moving at `at` is still on its way: for its motion's time, or for good once it began after
 /// `hold`.
-fn on_its_way(at: Instant) -> bool {
+pub(crate) fn on_its_way(at: Instant) -> bool {
     match held() {
         Some(_) => HOLD.get().is_some_and(|from| at >= *from),
         None => at.elapsed() < BASE + Duration::from_millis(80),

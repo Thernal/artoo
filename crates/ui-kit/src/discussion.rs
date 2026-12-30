@@ -314,6 +314,11 @@ pub fn note_of(
     use crate::hover::Hover;
     // None for a pending comment: its pill says so.
     let stamp = (!time.is_empty()).then(|| {
+        // On its way to the host (`Sending…`): a ring, the word its tooltip.
+        if time.ends_with('…') {
+            let id = SharedString::from(format!("who-sends-{time}"));
+            return crate::fresh::busy(id, time).into_any_element();
+        }
         div()
             .id(SharedString::from(format!("who-time-{time}")))
             .flex_none()
@@ -321,6 +326,7 @@ pub fn note_of(
             .text_color(theme::faint())
             .child(time)
             .when_some(when, |s, t| s.tip(crate::hover::full_date(t)))
+            .into_any_element()
     });
     div()
         .relative()

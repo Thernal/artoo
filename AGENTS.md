@@ -418,7 +418,7 @@ formed from the app; when the owner asks for a change the design does not draw, 
   outlined, quiet, go, agent, destroys; `Size` 28 · 24 · 22; `button_with`, `icon_button`, `split_end`, `button_off`),
   checkbox, radio, switch, keycap, tag (a label: its dot in its name's hue), dot (`dot_in` a colour: a state's, a
   call's), count, `fact` (a labelled row, Design's `h.fact`), `wave` (a wavy line of progress, a running pipeline's jobs), `pill` (a fact under a title, Design's `h.pill`: a request's Overview), tabs and tab, segments and
-  segment (`segment_glyph`: a view switch's words are its glyph, named in the tooltip, round 76 B), select, `field_frame`, `focused_row`, `group_head` (a list's group: body type, medium), `fold_head` and `list_item` (the approved list's group head, no band, and its row as an item: hairline, md corner, the card's fill — every list's) and `section_head`
+  segment (`segment_glyph`: a view switch's words are its glyph, named in the tooltip, round 76 B), select, `field_frame`, `focused_row`, `group_head` (a list's group: body type, medium), `fold_head` and `list_item` (a list's group head, every fold's, and its row as an item: hairline, md corner, the card's fill — every list's) and `section_head`
   (a pane's or a form's part: small, secondary; neither in capitals), `tooltip_box` and `floating_card` (a toast);
   `controls`' `badge` (a word on a head, tinted in its colour or quiet; `tag` is its look), `band` (a warning's or a
   note's line over a list, `Tone`, its link `band_link`) and `tool_empty` (a tool window with nothing yet);
@@ -478,6 +478,12 @@ formed from the app; when the owner asks for a change the design does not draw, 
   there, Every state and New merge request). A line under it only where it changes what you do
   next: a filter's reach, what failed. A read that failed is never "none". A feature's `Set up…` opens its Settings
   section with `Frame::open_settings`.
+- **What folds is one component** (the owner, 2026-12-30; `artoo_ui_kit::fold`): its head `components::fold_head` (or
+  `fold::band`, `fold::ground` for words of its own) — the chevron turning, a rounded ground while folded —, what is under
+  it `fold::content`, which keeps its own motion (`motion::folding` where rows are a list's own lines). No page draws a
+  chevron, a ground or a motion of its own for a fold.
+- **A status is a glyph, its words the tooltip** (the owner, 2026-12-30): `fresh::slot` for how current a page is,
+  `fresh::busy` for what is read, looked for or sent; never `Reading…` in words. A button's own label may say it.
 - **The open requests list loads without a jump** (round 41, `crates/requests/src/freshness.rs`): no banner and no
   `From HH:MM` line; the head says how current the list is (`Requests::fresh_slot`, the kit's `fresh`) and draws the
   hairline (`PageBar::hairline`); a first read draws the real rows and preview as tints; nothing kept and a failed

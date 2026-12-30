@@ -10,7 +10,7 @@ use artoo_ui_kit::hover::Hover;
 use artoo_ui_kit::{format, hover, icons, px, theme, ui_zoom};
 use gpui::{
     App, AppContext, Bounds, ClickEvent, Context, Entity, FontWeight, IntoElement, KeyDownEvent,
-    MouseButton, Pixels, Point, Render, Rgba, SharedString, Window, div, img, point, prelude::*,
+    MouseButton, Pixels, Point, Render, Rgba, Window, div, img, point, prelude::*,
 };
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
@@ -686,9 +686,7 @@ impl Render for State {
                     .rounded(px(4.))
                     .border_1()
                     .border_color(theme::island_border())
-                    .text_size(px(13.))
-                    .text_color(theme::muted())
-                    .child(SharedString::from("Loading…"))
+                    .child(artoo_ui_kit::fresh::busy("image-loading", "Loading…"))
                     .into_any_element();
                 (waits, (480., 270.))
             }

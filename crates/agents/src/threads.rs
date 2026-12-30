@@ -142,9 +142,17 @@ pub fn view(groups: &[(Group, Vec<&Comment>)], look: &Rc<Look>, cx: &App) -> Vec
         // 2026-12-03: Done's heading changed size as it folded and opened).
         let whole = |e: AnyElement| div().flex_none().child(e).into_any_element();
         out.push(whole(heading(*group, list, open, look)));
-        if open {
-            out.extend(list.iter().map(|c| whole(card(c, *group, look, cx))));
-        }
+        let cards: Vec<AnyElement> = (list.iter())
+            .map(|c| whole(card(c, *group, look, cx)))
+            .collect();
+        out.push(whole(
+            artoo_ui_kit::fold::content(
+                SharedString::from(format!("agents-group-{}-cards", group.word())),
+                open,
+                move || div().flex().flex_col().children(cards),
+            )
+            .into_any_element(),
+        ));
     }
     out
 }
@@ -160,36 +168,11 @@ fn heading(group: Group, list: &[&Comment], open: bool, look: &Rc<Look>) -> AnyE
         .map(|c| c.id)
         .collect();
     let own = look.own.clone();
-    div()
+    artoo_ui_kit::components::fold_head(group.word(), Some(list.len().to_string()), Some(!open))
         .id(SharedString::from(format!("agents-group-{}", group.word())))
         .mx(px(8.))
         .mt(px(6.))
         .mb(px(4.))
-        .h(px(28.))
-        .px(px(4.))
-        .flex()
-        .items_center()
-        .gap(px(6.))
-        .rounded(px(ROW_RADIUS))
-        .cursor_pointer()
-        .hover(|d| d.bg(theme::hover()))
-        .child(
-            icons::icon(if open {
-                "chevron-down"
-            } else {
-                "chevron-right"
-            })
-            .size(px(14.))
-            .text_color(theme::muted()),
-        )
-        .child(
-            div()
-                .text_size(px(13.))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(theme::text())
-                .child(group.word()),
-        )
-        .child(artoo_ui_kit::components::count(list.len().to_string()))
         .child(div().flex_1())
         .children((group == Group::NeedsYou && !did.is_empty()).then(|| {
             artoo_ui_kit::components::button_with(

@@ -5,16 +5,16 @@
 //! an argument, and the elements that draw them. Nothing here waits for a read: the screen sets the state,
 //! these draw it.
 
-use crate::{motion, px, theme};
+use crate::{hover::Hover as _, icons, motion, px, theme};
 use gpui::{
     Animation, AnimationExt, App, ElementId, InteractiveElement, IntoElement, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
+    RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder,
 };
 use std::time::{Duration, Instant};
 
-/// The slot's least width: its widest text (`Can't reach · from 09:43 ↻`) fits, so a state change never
-/// moves what is beside it.
-pub const SLOT_MIN_WIDTH: f32 = 176.;
+/// The slot's box, a bar's glyph in it (the owner, 2026-12-30: its words took room everywhere).
+pub const SLOT_BOX: f32 = 24.;
 /// The hairline's height, reserved under a head always (the head is 42 px with it).
 pub const HAIRLINE_HEIGHT: f32 = 2.;
 /// The head's height with the hairline's room.
@@ -62,45 +62,60 @@ pub enum SlotAction {
     Reconnect,
 }
 
-/// How a piece of the slot's text is inked.
+/// How the slot is inked.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Ink {
     Grey,
-    /// The count of held changes: blue, the action.
+    /// Held changes: blue, the action.
     Blue,
     /// A failure: amber (`--attention`).
     Amber,
 }
 
 impl Slot {
-    /// The text in pieces, each with its ink; joined they are the slot's line.
-    pub fn parts(&self) -> Vec<(String, Ink)> {
+    /// The slot's line, its glyph's tooltip.
+    pub fn text(&self) -> String {
         match self {
-            Slot::Kept(at) => vec![(format!("from {at}"), Ink::Grey)],
-            Slot::Reading => vec![("Reading…".into(), Ink::Grey)],
-            Slot::Refreshing => vec![("Refreshing…".into(), Ink::Grey)],
-            Slot::Updated(at) => vec![(format!("Updated {at}"), Ink::Grey)],
+            Slot::Kept(at) => format!("From {at}"),
+            Slot::Reading => "Reading…".into(),
+            Slot::Refreshing => "Refreshing…".into(),
+            Slot::Updated(at) => format!("Updated {at}"),
             Slot::Waiting(at, n, held) => {
-                let (what, arrow) = match held {
-                    Held::NewAbove => ("new", "↑"),
-                    Held::MovedAbove => ("moved", "↑"),
-                    Held::NewBelow => ("new", "↓"),
+                let what = match held {
+                    Held::NewAbove => "new above",
+                    Held::MovedAbove => "moved above",
+                    Held::NewBelow => "new below",
                 };
-                vec![
-                    (format!("Updated {at} · "), Ink::Grey),
-                    (format!("{n} {what} {arrow}"), Ink::Blue),
-                ]
+                format!("{n} {what} · Show · Updated {at}")
             }
-            Slot::CantReach(at) => vec![(format!("Can't reach · from {at} ↻"), Ink::Amber)],
-            Slot::TokenExpired => vec![("Token expired · Reconnect".into(), Ink::Amber)],
-            Slot::CantRead => vec![("Can't read the list ↻".into(), Ink::Amber)],
-            Slot::MergedBy(who) => vec![(format!("Merged by {who}"), Ink::Grey)],
+            Slot::CantReach(at) => format!("Can't reach · from {at} · Try again"),
+            Slot::TokenExpired => "Token expired · Reconnect".into(),
+            Slot::CantRead => "Can't read the list · Try again".into(),
+            Slot::MergedBy(who) => format!("Merged by {who}"),
         }
     }
 
-    /// The slot's line.
-    pub fn text(&self) -> String {
-        self.parts().into_iter().map(|(text, _)| text).collect()
+    /// The glyph that says it; none while something is read, a turning ring then.
+    pub fn glyph(&self) -> Option<&'static str> {
+        Some(match self {
+            Slot::Reading | Slot::Refreshing => return None,
+            Slot::Kept(_) => "clock",
+            Slot::Updated(_) => "circle-check",
+            Slot::Waiting(_, _, Held::NewAbove | Held::MovedAbove) => "arrow-up",
+            Slot::Waiting(_, _, Held::NewBelow) => "arrow-down",
+            Slot::CantReach(_) => "cloud-off",
+            Slot::TokenExpired => "key",
+            Slot::CantRead => "triangle-alert",
+            Slot::MergedBy(_) => "merge",
+        })
+    }
+
+    pub fn ink(&self) -> Ink {
+        match self {
+            Slot::Waiting(..) => Ink::Blue,
+            _ if self.failed() => Ink::Amber,
+            _ => Ink::Grey,
+        }
     }
 
     /// What a click returns, if the state has an action.
@@ -123,6 +138,54 @@ impl Slot {
             self,
             Slot::CantReach(_) | Slot::TokenExpired | Slot::CantRead
         )
+    }
+}
+
+/// Something under way — read, looked for, sent: a turning ring, `words` its tooltip (the owner, 2026-12-30: a status
+/// is a glyph, never words in a page). Still where motion is reduced.
+pub fn busy(id: impl Into<ElementId>, words: impl Into<SharedString>) -> impl IntoElement {
+    Busy {
+        id: id.into(),
+        words: words.into(),
+    }
+}
+
+#[derive(IntoElement)]
+struct Busy {
+    id: ElementId,
+    words: SharedString,
+}
+
+impl RenderOnce for Busy {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        div()
+            .id(self.id.clone())
+            .flex_none()
+            .size(px(16.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(ring(self.id, cx))
+            .tip(self.words)
+    }
+}
+
+fn ring(id: ElementId, cx: &App) -> gpui::AnyElement {
+    motion::turning(
+        (id, "ring"),
+        icons::icon("loader")
+            .size(px(14.))
+            .text_color(theme::muted()),
+        cx.reduce_motion(),
+    )
+}
+
+#[derive(IntoElement)]
+struct Ring(ElementId);
+
+impl RenderOnce for Ring {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        ring(self.0, cx)
     }
 }
 
@@ -275,8 +338,8 @@ pub fn skeleton_phase(started: Instant, ready: Option<Instant>, at: Instant) -> 
     }
 }
 
-/// The freshness slot: one box of at least `SLOT_MIN_WIDTH`, caption size, one line, in the head. A click
-/// hands the state's action to `on_action`; a state with none is only text.
+/// The freshness slot: one glyph in a box of `SLOT_BOX` in the head, what it says in its tooltip, how many wait beside
+/// it. A click hands the state's action to `on_action`; a state with none is only said.
 pub fn slot(
     id: impl Into<ElementId>,
     fade: &SlotFade,
@@ -286,59 +349,73 @@ pub fn slot(
     let at = Instant::now();
     let action = fade.current().action();
     let key = fade.generation();
-    let line = |slot: &Slot| {
+    let drawn = |slot: &Slot, on: &'static str| {
+        let ink = ink_color(slot.ink());
         div()
-            .absolute()
-            .top_0()
-            .left_0()
-            .right_0()
-            .bottom_0()
+            .size_full()
             .flex()
             .items_center()
-            .justify_end()
-            .whitespace_nowrap()
-            .children(slot.parts().into_iter().map(|(text, ink)| {
-                div()
-                    .text_color(ink_color(ink))
-                    .child(SharedString::from(text))
-            }))
+            .justify_center()
+            .gap(px(2.))
+            .text_size(px(11.))
+            .text_color(ink)
+            .child(match slot.glyph() {
+                Some(glyph) => icons::icon(glyph)
+                    .flex_none()
+                    .size(px(14.))
+                    .text_color(ink)
+                    .into_any_element(),
+                None => Ring((id.clone(), on).into()).into_any_element(),
+            })
+            .children(match slot {
+                Slot::Waiting(_, n, _) => Some(SharedString::from(n.to_string())),
+                _ => None,
+            })
     };
-    let mut layers = div()
-        .relative()
-        .min_w(px(SLOT_MIN_WIDTH))
-        .h(px(18.))
-        .flex_none()
-        .text_size(px(11.));
-    if let Some(leaving) = fade.leaving(at) {
-        layers = layers.child(motion::appear(
-            line(leaving),
-            (id.clone(), format!("out-{key}")),
-            motion::SLOT_FADE,
-            |el, t| el.opacity(1. - t),
-        ));
-    }
-    let incoming = line(fade.current());
-    let incoming = if fade.leaving(at).is_some() {
-        motion::appear(
+    let leaving = fade.leaving(at);
+    let incoming = drawn(fade.current(), "now");
+    let incoming = match leaving {
+        Some(_) => motion::appear(
             incoming,
             (id.clone(), format!("in-{key}")),
             motion::SLOT_FADE,
             |el, t| el.opacity(t),
         )
-        .into_any_element()
-    } else {
-        incoming.into_any_element()
+        .into_any_element(),
+        None => incoming.into_any_element(),
     };
-    layers = layers.child(incoming);
-    let clickable = div()
-        .id(id)
+    let leaving = leaving.map(|slot| {
+        motion::appear(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .child(drawn(slot, "was")),
+            (id.clone(), format!("out-{key}")),
+            motion::SLOT_FADE,
+            |el, t| el.opacity(1. - t),
+        )
+    });
+    div()
+        .id(id.clone())
+        .relative()
         .flex_none()
-        .child(layers)
+        .h(px(SLOT_BOX))
+        .min_w(px(SLOT_BOX))
+        .when(matches!(fade.current(), Slot::Waiting(..)), |el| {
+            el.px(px(4.))
+        })
+        .rounded(px(crate::ROW_RADIUS))
+        .children(leaving)
+        .child(incoming)
+        .tip(fade.current().text())
         .when_some(action, |el, action| {
             el.cursor_pointer()
+                .hover(|s| s.bg(theme::hover()))
                 .on_click(move |_, window, cx| on_action(action, window, cx))
-        });
-    clickable.into_any_element()
+        })
+        .into_any_element()
 }
 
 fn ink_color(ink: Ink) -> gpui::Rgba {
@@ -401,47 +478,54 @@ mod tests {
     const MS: fn(u64) -> Duration = Duration::from_millis;
 
     #[test]
-    fn the_slot_says_each_state_in_one_line() {
+    fn the_slot_says_each_state_in_one_line_and_draws_a_glyph() {
         let at = || "09:43".to_string();
         let said = [
-            (Slot::Kept("09:41".into()), "from 09:41"),
+            (Slot::Kept("09:41".into()), "From 09:41"),
             (Slot::Reading, "Reading…"),
             (Slot::Refreshing, "Refreshing…"),
             (Slot::Updated(at()), "Updated 09:43"),
             (
                 Slot::Waiting(at(), 1, Held::NewAbove),
-                "Updated 09:43 · 1 new ↑",
+                "1 new above · Show · Updated 09:43",
             ),
             (
                 Slot::Waiting(at(), 2, Held::MovedAbove),
-                "Updated 09:43 · 2 moved ↑",
+                "2 moved above · Show · Updated 09:43",
             ),
             (
                 Slot::Waiting(at(), 1, Held::NewBelow),
-                "Updated 09:43 · 1 new ↓",
+                "1 new below · Show · Updated 09:43",
             ),
-            (Slot::CantReach(at()), "Can't reach · from 09:43 ↻"),
+            (
+                Slot::CantReach(at()),
+                "Can't reach · from 09:43 · Try again",
+            ),
             (Slot::TokenExpired, "Token expired · Reconnect"),
-            (Slot::CantRead, "Can't read the list ↻"),
+            (Slot::CantRead, "Can't read the list · Try again"),
+            (Slot::MergedBy("Ember Lind".into()), "Merged by Ember Lind"),
         ];
         for (slot, text) in said {
             assert_eq!(slot.text(), text);
-            assert!(!slot.text().contains('\n'));
+            // A ring while it reads, else a glyph the set has.
+            let reads = matches!(slot, Slot::Reading | Slot::Refreshing);
+            assert_eq!(slot.glyph().is_none(), reads);
         }
     }
 
     #[test]
-    fn the_count_is_blue_the_failures_amber_the_rest_grey() {
-        let waiting = Slot::Waiting("09:43".into(), 3, Held::NewAbove).parts();
-        assert_eq!(waiting[0].1, Ink::Grey);
-        assert_eq!(waiting[1], ("3 new ↑".to_string(), Ink::Blue));
+    fn what_waits_is_blue_the_failures_amber_the_rest_grey() {
+        assert_eq!(
+            Slot::Waiting("09:43".into(), 3, Held::NewAbove).ink(),
+            Ink::Blue
+        );
         for slot in [
             Slot::CantReach("09:43".into()),
             Slot::TokenExpired,
             Slot::CantRead,
         ] {
             assert!(slot.failed());
-            assert!(slot.parts().iter().all(|(_, ink)| *ink == Ink::Amber));
+            assert_eq!(slot.ink(), Ink::Amber);
         }
         for slot in [
             Slot::Reading,
@@ -449,6 +533,7 @@ mod tests {
             Slot::Updated("09:43".into()),
         ] {
             assert!(!slot.failed());
+            assert_eq!(slot.ink(), Ink::Grey);
         }
     }
 
@@ -466,25 +551,6 @@ mod tests {
             Some(SlotAction::Retry)
         );
         assert_eq!(Slot::TokenExpired.action(), Some(SlotAction::Reconnect));
-    }
-
-    /// The box is fixed: the widest variant must fit it. At the caption size a character is about 6 px
-    /// wide, a pessimistic estimate for the arrows included.
-    #[test]
-    fn the_widest_variant_fits_the_box() {
-        let widest = [
-            Slot::Kept("09:41".into()),
-            Slot::Updated("09:43".into()),
-            Slot::Waiting("09:43".into(), 12, Held::MovedAbove),
-            Slot::CantReach("09:43".into()),
-            Slot::TokenExpired,
-            Slot::CantRead,
-        ]
-        .iter()
-        .map(|slot| slot.text().chars().count())
-        .max()
-        .unwrap();
-        assert!(widest as f32 * 6. <= SLOT_MIN_WIDTH, "{widest} characters");
     }
 
     #[test]

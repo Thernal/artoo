@@ -579,24 +579,21 @@ impl History {
                 _ => "Came",
             };
             out.push(
-                div()
+                artoo_ui_kit::fold::ground(("commits-version-ground", v.number), folds && !open)
                     .id(("commits-version", v.number))
-                    .h(px(34.))
-                    .flex()
-                    .items_center()
+                    .my(px(3.))
                     .gap(px(8.))
-                    .px(px(6.))
                     .line_height(px(20.))
                     // A version that does not fold keeps the chevron's room, its badge in line with the others.
-                    .child(
-                        artoo_ui_kit::icons::icon(if open { "chevron" } else { "chevron-right" })
-                            .size(px(12.))
-                            .flex_none()
-                            .text_color(theme::muted())
-                            .when(!folds, |i| i.invisible()),
-                    )
+                    .child(div().flex_none().size(px(14.)).when(folds, |d| {
+                        d.child(artoo_ui_kit::fold::chevron(
+                            ("commits-version-fold", v.number as u64),
+                            open,
+                        ))
+                    }))
                     .when(folds, |d| {
                         d.cursor_pointer()
+                            .hover(|s| s.bg(theme::hover()))
                             .on_click(move |_, _, cx| unfold(Act::UnfoldVersion(tip), cx))
                     })
                     .child(
@@ -647,13 +644,24 @@ impl History {
                     }))
                     .into_any_element(),
             );
-            if open && !here {
-                out.extend(self.replaced_rows(v.tip, acts));
-            }
+            let was = (!here && folds).then(|| self.replaced_rows(v.tip, acts));
             // Taken either way: a folded version's commits are not left to the ones no version brought.
             let mine: Vec<_> = mine.into_iter().filter_map(|i| rows[i].take()).collect();
-            if open {
-                out.extend(mine.into_iter().map(IntoElement::into_any_element));
+            if folds {
+                out.push(
+                    artoo_ui_kit::fold::content(
+                        ("commits-version-rows", v.number as u64),
+                        open,
+                        move || {
+                            div()
+                                .flex()
+                                .flex_col()
+                                .children(was.into_iter().flatten())
+                                .children(mine)
+                        },
+                    )
+                    .into_any_element(),
+                );
             }
         }
         // A commit no version brought: after them, or before them listed oldest first.
@@ -678,9 +686,10 @@ impl History {
                 div()
                     .px(px(10.))
                     .py(px(4.))
-                    .text_size(px(12.))
-                    .text_color(theme::faint())
-                    .child("Reading its commits…")
+                    .child(artoo_ui_kit::fresh::busy(
+                        "replaced-read",
+                        "Reading its commits…",
+                    ))
                     .into_any_element(),
             ];
         };

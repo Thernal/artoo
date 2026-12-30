@@ -196,37 +196,22 @@ impl Render for AgentsSettings {
             div()
                 .flex()
                 .flex_col()
-                .gap(px(6.))
-                .pl(px(32.))
+                .pl(px(26.))
                 .pr(px(16.))
                 .py(px(if folded { 4. } else { 10. }))
                 .child(
-                    div()
-                        .id(SharedString::from(format!("agents-by-hand-{word}")))
-                        .flex()
-                        .items_center()
-                        .gap(px(6.))
-                        .h(px(24.))
-                        .text_size(px(12.))
-                        .text_color(theme::muted())
-                        .cursor_pointer()
-                        .hover(|s| s.text_color(theme::text()))
-                        .child(
-                            icons::icon(if folded {
-                                "chevron-right"
-                            } else {
-                                "chevron-down"
-                            })
-                            .flex_none()
-                            .size(px(13.))
-                            .text_color(theme::faint()),
-                        )
-                        .child(if commands.len() == 1 {
-                            "The command, by hand".to_owned()
+                    artoo_ui_kit::components::fold_head(
+                        if commands.len() == 1 {
+                            "The command, by hand"
                         } else {
-                            format!("The commands, by hand · {}", commands.len())
-                        })
-                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            "The commands, by hand"
+                        },
+                        (commands.len() > 1).then(|| commands.len().to_string()),
+                        Some(folded),
+                    )
+                    .id(SharedString::from(format!("agents-by-hand-{word}")))
+                    .on_click(cx.listener(
+                        move |this, _: &ClickEvent, _, cx| {
                             match this.folded.iter().position(|w| *w == fold_word) {
                                 Some(at) => {
                                     this.folded.remove(at);
@@ -234,11 +219,21 @@ impl Render for AgentsSettings {
                                 None => this.folded.push(fold_word.clone()),
                             }
                             cx.notify();
-                        })),
+                        },
+                    )),
                 )
-                .when(!folded, |s| {
-                    s.children(commands.into_iter().map(|(id, text)| command(id, text)))
-                })
+                .child(artoo_ui_kit::fold::content(
+                    SharedString::from(format!("agents-by-hand-{word}-rows")),
+                    !folded,
+                    move || {
+                        div()
+                            .pt(px(6.))
+                            .flex()
+                            .flex_col()
+                            .gap(px(6.))
+                            .children(commands.into_iter().map(|(id, text)| command(id, text)))
+                    },
+                ))
         };
         // One row an agent (#201), on one line: its name, then its state as a glyph with its sentence as tooltip, and
         // what can be done — Connect all while one is not (the developer, 2026-11-14: the way to connect stays in

@@ -712,8 +712,8 @@ pub(crate) fn option(
 }
 
 /// What it found, over the lines: where it looked, the working tree with its branch glyph, and the files and the
-/// matches in words, `5 files · 14 matches` (Design round 89, C2; the whole sentence the tip). While it looks it says
-/// `Searching…`.
+/// matches in words, `5 files · 14 matches` (Design round 89, C2; the whole sentence the tip). While it looks, a
+/// turning ring.
 fn summary(f: &FindFiles) -> impl IntoElement + use<> {
     let matches: usize = f.hits.iter().map(|h| h.marks.len()).sum();
     let looked = || {
@@ -742,7 +742,7 @@ fn summary(f: &FindFiles) -> impl IntoElement + use<> {
         )
     } else if f.listing && f.hits.is_empty() {
         (
-            div().child("Listing the files…").into_any_element(),
+            artoo_ui_kit::fresh::busy("ffind-listing", "Listing the files…").into_any_element(),
             looked().into_any_element(),
         )
     } else if f.query.is_empty() {
@@ -751,11 +751,11 @@ fn summary(f: &FindFiles) -> impl IntoElement + use<> {
         && let Some((done, total)) = f.searching
     {
         (
-            div()
-                .id("ffind-searching")
-                .child("Searching…")
-                .tip(format!("{done} of {total} files"))
-                .into_any_element(),
+            artoo_ui_kit::fresh::busy(
+                "ffind-searching",
+                format!("Searching… {done} of {total} files"),
+            )
+            .into_any_element(),
             looked().into_any_element(),
         )
     } else {
@@ -829,6 +829,8 @@ fn rows_of(f: &FindFiles, this: WeakEntity<Review>) -> Vec<AnyElement> {
                 .items_center()
                 .gap(px(6.))
                 .rounded(px(ROW_RADIUS))
+                // Folded, on the ground every folded head has.
+                .when(folded, |s| s.bg(theme::overlay(3)))
                 .text_size(px(12.))
                 .cursor_pointer()
                 .hover(|s| s.bg(theme::hover()))
@@ -853,19 +855,9 @@ fn rows_of(f: &FindFiles, this: WeakEntity<Review>) -> Vec<AnyElement> {
                             cx.stop_propagation();
                             fold.update(cx, |rv, cx| rv.fold_found(file, cx)).ok();
                         })
-                        .child(motion::toward(
-                            icons::icon("chevron")
-                                .size(px(13.))
-                                .text_color(theme::faint()),
+                        .child(artoo_ui_kit::fold::chevron(
                             ("ffind-chevron", file),
                             !folded,
-                            false,
-                            motion::FAST,
-                            |chevron, v| {
-                                chevron.with_transformation(gpui::Transformation::rotate(
-                                    gpui::radians(-std::f32::consts::FRAC_PI_2 * (1. - v)),
-                                ))
-                            },
                         )),
                 )
                 // Its type's glyph before its name, as in the tree (The Design's 112).

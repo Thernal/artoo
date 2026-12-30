@@ -805,42 +805,11 @@ pub fn earlier_band(count: usize, shut: bool, fold: Rc<dyn Fn(&mut App)>) -> Any
     div()
         .flex_none()
         .px(px(10.))
-        .pt(px(6.))
+        .pt(px(8.))
+        .pb(px(2.))
         .child(
-            div()
+            components::fold_head("Earlier", Some(count.to_string()), Some(shut))
                 .id("inbox-earlier")
-                .h(px(34.))
-                .px(px(6.))
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .rounded(px(ROW_RADIUS))
-                .hover(|s| s.bg(theme::hover()))
-                .cursor_pointer()
-                .child(
-                    icons::icon(if shut {
-                        "chevron-right"
-                    } else {
-                        "chevron-down"
-                    })
-                    .flex_none()
-                    .size(px(12.))
-                    .text_color(theme::faint()),
-                )
-                .child(
-                    div()
-                        .text_size(px(tokens::FONT_SIZE_BODY))
-                        .font_weight(gpui::FontWeight::MEDIUM)
-                        .text_color(theme::body())
-                        .child("Earlier"),
-                )
-                .child(
-                    div()
-                        .flex_none()
-                        .text_size(px(tokens::FONT_SIZE_SMALL))
-                        .text_color(theme::faint())
-                        .child(count.to_string()),
-                )
                 .tip(if shut { "Unfold" } else { "Fold" })
                 .on_click(move |_: &ClickEvent, _, cx| fold(cx)),
         )

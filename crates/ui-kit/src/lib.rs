@@ -13,6 +13,7 @@ pub mod emoji_picker;
 pub mod excerpt;
 pub mod file_icons;
 pub mod focus;
+pub mod fold;
 pub mod format;
 pub mod fresh;
 pub mod hover;

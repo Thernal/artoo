@@ -256,7 +256,18 @@ pub(crate) fn why(text: String) -> Div {
         .child(div().min_w_0().child(text))
 }
 
-/// Something waited for: a turning ring and what it waits for.
+/// The ways are looked for on this computer: a turning ring, no words.
+pub(crate) fn looking() -> Div {
+    div()
+        .flex()
+        .justify_center()
+        .child(artoo_ui_kit::fresh::busy(
+            "connect-looks",
+            "Looking on this computer…",
+        ))
+}
+
+/// Something waited for of you: a turning ring and what it waits for.
 pub(crate) fn waits(text: String) -> Div {
     div()
         .flex()

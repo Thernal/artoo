@@ -276,20 +276,9 @@ impl Appearance {
             .gap(px(8.))
             .cursor_pointer()
             .child(
-                icons::icon("chevron-right")
-                    .size(px(14.))
-                    .text_color(theme::secondary())
-                    .when(open, |s| {
-                        s.with_transformation(gpui::Transformation::rotate(gpui::radians(
-                            std::f32::consts::FRAC_PI_2,
-                        )))
-                    }),
-            )
-            .child(
-                div()
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .child("Your own"),
+                artoo_ui_kit::components::fold_head("Your own", None, Some(!open))
+                    .flex_1()
+                    .ml(px(-6.)),
             )
             // What is in the folders: a glyph and its number each, the sentence its tooltip.
             .child(own_count(
@@ -311,10 +300,16 @@ impl Appearance {
                 this.own_open = !this.own_open;
                 cx.notify();
             }));
-        artoo_ui_kit::controls::settings_card(
-            std::iter::once(head.into_any_element()).chain(open.then(|| self.render_own(cx))),
-        )
-        .into_any_element()
+        // Drawn while it goes too: the fold draws it only then.
+        let own = self.render_own(cx);
+        let own = artoo_ui_kit::fold::content("your-own-rows", open, move || {
+            div()
+                .border_t_1()
+                .border_color(theme::island_border())
+                .child(own)
+        });
+        artoo_ui_kit::controls::settings_card([div().child(head).child(own).into_any_element()])
+            .into_any_element()
     }
 
     /// Your themes' row and the file icons', with what is wrong in them (the section's Your own open, and Settings'

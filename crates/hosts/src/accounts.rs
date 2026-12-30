@@ -789,13 +789,10 @@ impl Accounts {
                 area_of,
                 cx.entity().downgrade(),
             ))
-            .children((t.busy && !host).then(|| {
-                div()
-                    .flex_none()
-                    .text_size(px(12.))
-                    .text_color(theme::muted())
-                    .child("Checking…")
-            }));
+            .children(
+                (t.busy && !host)
+                    .then(|| artoo_ui_kit::fresh::busy("account-checking", "Checking…")),
+            );
         Some(field)
     }
 
