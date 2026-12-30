@@ -921,6 +921,9 @@ fn install_from(id: String, url: String, host: &str, cx: &mut App) {
             applog::line(&format!("plugin {id}: not installed: {why}"));
         }
         cx.update(|cx| {
+            if result.is_ok() {
+                crate::state::put_in(&id, cx);
+            }
             let done = result.map_or_else(Done::Failed, |()| Done::Installed);
             cx.global_mut::<Market>().done.insert(id, done);
         });

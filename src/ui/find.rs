@@ -74,6 +74,10 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.sync_keyboard(cx);
+        // Esc ends a tour first, whatever has the keyboard: what is being written stays (the owner, 2026-12-30).
+        if event.keystroke.key == "escape" && super::tours::leave() {
+            return cx.notify();
+        }
         match self.typing(cx) {
             Some(Input::Palette) => return self.palette_key(event, window, cx),
             Some(Input::OpenAsk) => return self.open_ask_key(event, cx),
@@ -102,9 +106,7 @@ impl Workspace {
         // Esc closes the innermost thing — a card, menu or popover, the find bar, a filter, the
         // tool window with the keyboard — then goes one page up (#71).
         if key.key == "escape" {
-            if super::tours::leave() {
-                cx.notify();
-            } else if self.dismiss_toast(cx) {
+            if self.dismiss_toast(cx) {
                 // The toast on top goes first, then what was open (round 40).
             } else if self.pushing_over.take().is_some() {
                 cx.notify();

@@ -20,6 +20,14 @@ pub(super) struct Taps {
     tapped: Option<Instant>,
 }
 
+impl Taps {
+    /// How many of the two taps are made at `now`, the one under way with them: the tour's keys go down one by one.
+    pub(super) fn made(&self, now: Instant) -> usize {
+        let first = self.tapped.is_some_and(|at| now - at < TWICE);
+        usize::from(first) + usize::from(self.down.is_some())
+    }
+}
+
 /// GPUI tells a modifier pressed and let go alone as a keystroke of its own (`alt`), before the change of modifiers
 /// itself: a tap, not a key that ends one.
 pub(super) fn is_modifier(key: &gpui::Keystroke) -> bool {
@@ -75,7 +83,22 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::is_modifier;
+    use super::{TWICE, Taps, is_modifier};
+    use std::time::Instant;
+
+    #[test]
+    fn the_taps_are_counted_one_by_one_and_a_late_second_starts_again() {
+        let now = Instant::now();
+        let taps = |down: bool, tapped: bool| Taps {
+            down: down.then_some(now),
+            tapped: tapped.then_some(now),
+        };
+        assert_eq!(taps(false, false).made(now), 0);
+        assert_eq!(taps(true, false).made(now), 1);
+        assert_eq!(taps(false, true).made(now), 1);
+        assert_eq!(taps(true, true).made(now), 2);
+        assert_eq!(taps(true, true).made(now + TWICE), 1);
+    }
 
     #[test]
     fn a_modifier_let_go_alone_ends_no_tap_and_a_key_does() {

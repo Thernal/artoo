@@ -949,15 +949,17 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
                 font_weight: Some(gpui::FontWeight::SEMIBOLD),
                 ..Default::default()
             };
-            let title = hover::cut_with(
-                ("toast-title", id as usize),
-                said.clone(),
-                gpui::StyledText::new(said)
-                    .with_highlights((!named.is_empty()).then_some((named, bold))),
-            )
-            .flex_1()
-            .line_height(px(LINE))
-            .text_color(theme::text());
+            // The whole of it, on as many lines as it takes (the owner, 2026-12-30): a toast goes, and nothing else
+            // says what was cut.
+            let title = div()
+                .child(
+                    gpui::StyledText::new(said)
+                        .with_highlights((!named.is_empty()).then_some((named, bold))),
+                )
+                .flex_1()
+                .min_w_0()
+                .line_height(px(LINE))
+                .text_color(theme::text());
             // Its key: ⌘Z on the newest Undo (#191), else ⌥↵ on the newest button.
             let key = if undo == Some(id) {
                 Some("⌘Z")
@@ -979,17 +981,19 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
             });
             let (on_row, under) = placed(primary, secondary, long);
             let more_tip = words.more_tip.clone().unwrap_or_else(|| "More".into());
-            // The words' own line, 20 high: its buttons stand over the room around it, so a toast of one line is 42.
+            // The words' first line, 20 high, has the buttons: they stand over the room around it, so a toast of one
+            // line is 42.
             let head =
                 div()
                     .flex()
-                    .items_center()
+                    .items_start()
                     .gap(px(8.))
-                    .h(px(LINE))
+                    .min_h(px(LINE))
                     .child(title)
                     .child(
                         div()
                             .flex_none()
+                            .h(px(LINE))
                             .flex()
                             .items_center()
                             .children(on_row.map(|b| b.mr(px(8.))))
@@ -1044,10 +1048,10 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
                                     .mt(px(4.))
                                     .into_any_element();
                             }
-                            // A path or a key alone is cut in its middle, so its end stays; prose at its end.
+                            // A path or a key alone is cut in its middle, so its end stays; prose is whole.
                             match body.split_whitespace().count() {
                                 1 => hover::name(("toast-body", id as usize), body),
-                                _ => hover::cut_to(("toast-body", id as usize), body, 2),
+                                _ => div().id(("toast-body", id as usize)).child(body),
                             }
                             .mt(px(1.))
                             .text_size(px(crate::tokens::FONT_SIZE_SMALL))

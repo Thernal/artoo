@@ -367,10 +367,10 @@ impl Accounts {
     /// The host of `key` refused its token: the row says so, and the open project's own opens on the ways to another.
     fn now_refused(&mut self, key: &str, cx: &mut Context<Self>) {
         self.users.remove(key);
-        let new = self.refused.insert(key.to_owned());
+        self.refused.insert(key.to_owned());
         let own =
             (self.here.as_ref()).is_some_and(|(_, web)| crate::hosts::of(web).api_host() == key);
-        if new && own && self.open.is_none() && self.typing.is_none() {
+        if own && self.open.is_none() && self.typing.is_none() {
             self.toggle(key, cx);
         }
     }
@@ -457,8 +457,8 @@ impl Accounts {
         })
     }
 
-    /// An account's ⋯ (Design round 74 A2): Change the token (its ways in, open under it), Sign out; Disable or Enable,
-    /// Remove… (asks first).
+    /// An account's ⋯ (Design round 74 A2): Change the token (its ways in, open under it; not while they are: it did
+    /// nothing there, the owner, 2026-12-30), Sign out; Disable or Enable, Remove… (asks first).
     fn account_menu(&mut self, key: &str, at: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
         let this = cx.entity().downgrade();
         let (change, out, off, remove) = (this.clone(), this.clone(), this.clone(), this);
@@ -469,22 +469,24 @@ impl Accounts {
             key.to_owned(),
         );
         let disabled = crate::connect::note(key).disabled;
+        let refused = self.refused.contains(key);
+        let words = if refused {
+            "Sign in again"
+        } else {
+            "Change the token"
+        };
+        let change = (self.open.as_deref() != Some(key)).then(|| {
+            MenuItem::new(words, move |_, cx| {
+                change.update(cx, |a, cx| a.toggle(&k1, cx)).ok();
+            })
+            .icon("key")
+        });
+        let sign_out = MenuItem::new("Sign out", move |_, cx| {
+            out.update(cx, |a, cx| a.sign_out(&k2, cx)).ok();
+        })
+        .icon("log-out");
         let items = vec![
-            vec![
-                MenuItem::new("Change the token", move |_, cx| {
-                    change
-                        .update(cx, |a, cx| {
-                            a.open = None;
-                            a.toggle(&k1, cx);
-                        })
-                        .ok();
-                })
-                .icon("key"),
-                MenuItem::new("Sign out", move |_, cx| {
-                    out.update(cx, |a, cx| a.sign_out(&k2, cx)).ok();
-                })
-                .icon("log-out"),
-            ],
+            change.into_iter().chain([sign_out]).collect(),
             vec![
                 MenuItem::new(if disabled { "Enable" } else { "Disable" }, move |_, cx| {
                     off.update(cx, |a, cx| a.set_disabled(&k3, !disabled, cx))

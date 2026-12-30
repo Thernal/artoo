@@ -66,6 +66,14 @@ fn keep(path: &Path, folder: &Path) -> std::io::Result<PathBuf> {
     Ok(kept)
 }
 
+/// The image on the clipboard, by what tells it from another.
+fn copied_image(cx: &gpui::App) -> Option<u64> {
+    (cx.read_from_clipboard()?.entries().iter()).find_map(|e| match e {
+        gpui::ClipboardEntry::Image(image) => Some(image.id()),
+        _ => None,
+    })
+}
+
 impl Workspace {
     /// Whether `compose` takes files: a note for the agent always; on a request, when its host uploads them.
     pub(super) fn compose_clip(&self, compose: &Compose) -> bool {
@@ -86,14 +94,22 @@ impl Workspace {
         self.compose.as_ref().is_some_and(|c| self.compose_clip(c))
     }
 
-    /// A comment was begun: with a screenshot copied, the tour of ⌘V comes, once.
+    /// The window is left with a comment begun: the image on the clipboard now is not for it, and brings no tour.
+    pub(super) fn paste_before(&mut self, cx: &mut Context<Self>) {
+        if self.compose_takes_files() && super::tours::never(super::tours::Kind::Paste) {
+            self.copied_before = copied_image(cx);
+        }
+    }
+
+    /// Back in the window with a comment begun: an image copied meanwhile is for it, and the tour of ⌘V comes,
+    /// once (the owner, 2026-12-30: one copied before may have been on its way to another app).
     pub(super) fn offer_paste(&mut self, cx: &mut Context<Self>) {
-        let image = |e: &gpui::ClipboardEntry| matches!(e, gpui::ClipboardEntry::Image(_));
-        if self.compose_takes_files()
-            && super::tours::never(super::tours::Kind::Paste)
-            && (cx.read_from_clipboard()).is_some_and(|c| c.entries().iter().any(image))
-        {
-            self.tour_due(super::tours::Kind::Paste);
+        if self.compose_takes_files() && super::tours::never(super::tours::Kind::Paste) {
+            let now = copied_image(cx);
+            if now.is_some() && now != self.copied_before {
+                self.tour_due(super::tours::Kind::Paste);
+                cx.notify();
+            }
         }
     }
 
@@ -112,6 +128,8 @@ impl Workspace {
             return false;
         }
         self.attach_files(files, cx);
+        // Who pastes one needs no tour of it.
+        super::tours::known(super::tours::Kind::Paste);
         true
     }
 

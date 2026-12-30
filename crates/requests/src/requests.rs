@@ -889,6 +889,7 @@ impl artoo_requests_api::Requests for Handle {
             artoo_ui_kit::fresh::Slot::Updated(_)
                 | artoo_ui_kit::fresh::Slot::Kept(_)
                 | artoo_ui_kit::fresh::Slot::CantReach(_)
+                | artoo_ui_kit::fresh::Slot::TokenExpired
                 | artoo_ui_kit::fresh::Slot::CantRead
         ) {
             return None;
@@ -935,6 +936,7 @@ impl artoo_requests_api::Requests for Handle {
             rq.page_slot(),
             artoo_ui_kit::fresh::Slot::Updated(_)
                 | artoo_ui_kit::fresh::Slot::CantReach(_)
+                | artoo_ui_kit::fresh::Slot::TokenExpired
                 | artoo_ui_kit::fresh::Slot::CantRead
         ) {
             return None;
@@ -992,6 +994,7 @@ impl artoo_requests_api::Requests for Handle {
             artoo_ui_kit::fresh::Slot::Updated(_)
                 | artoo_ui_kit::fresh::Slot::Kept(_)
                 | artoo_ui_kit::fresh::Slot::CantReach(_)
+                | artoo_ui_kit::fresh::Slot::TokenExpired
                 | artoo_ui_kit::fresh::Slot::CantRead
         ) {
             return None;

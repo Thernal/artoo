@@ -155,6 +155,16 @@ pub(crate) fn turn_off(id: &str, cx: &mut App) {
     artoo_plugin_api::tools::set_off(cx, id, true);
 }
 
+/// `id` was put in: turned off some time before, it is on from the next start. One in the plugins' folder already was
+/// updated, and stays off.
+pub(crate) fn put_in(id: &str, cx: &mut App) {
+    let loaded = cx.global::<Loaded>();
+    let had = (loaded.plugins.iter()).any(|p| p.origin == Origin::Installed && p.id() == id);
+    if !had && loaded.off.contains(id) {
+        flip(id, cx);
+    }
+}
+
 /// Asks for a plugin's project folder or library and adds it to the local list, for the next start.
 pub(crate) fn add_local(cx: &mut App) {
     let picked = cx.prompt_for_paths(PathPromptOptions {

@@ -84,7 +84,7 @@ formed from the app; when the owner asks for a change the design does not draw, 
   A partly staged file's two changes keep two marks (`Review::mark_key`: the staged one under its row's key).
   A review done — its last file marked — is a notification, never a card of buttons over the diff (the owner,
   2026-12-29; `Workspace::say_done` in `src/ui/tours.rs`): comments not sent keep Submit review on it, and the first
-  time the tour of ⌥↓ (`Kind::Next`) comes instead. `Kind::Paste` shows ⌘V as a comment begins with an image copied,
+  time the tour of ⌥↓ (`Kind::Next`) comes instead. `Kind::Paste` shows ⌘V back in the window with a comment begun and an image copied meanwhile (`offer_paste`),
   `Kind::Search` ⌘K and ⇥. Mark as unviewed in a request's or a branch's menu is `Review::unview`: its marks go under every
   scope that keeps them, open or not (the owner, 2026-12-29).
   A request that arrives with files already read records its head (`Review::record_read`: no notice), and ⌥↓
@@ -100,7 +100,7 @@ formed from the app; when the owner asks for a change the design does not draw, 
   fingers or a drag, nothing under it scrolled. What moves with ⌘B alone in the menu is `turning`, never `moving`: a
   peek's rows are drawn anew and would come from the open menu's room. A tour's light is on what its step is about,
   never on an empty part of the window (`tour::rows_of`); a step about no one place has none (`Step::place`) and dims all
-  of it. A Reply… line and the reply it opens share their words, place and colour, so they never cross-fade
+  of it. Esc ends a tour before anything else hears it (`find_key`), what is being written kept. A Reply… line and the reply it opens share their words, place and colour, so they never cross-fade
   (`motion::grow`, not `swap`); a composer let go is drawn until its place has closed (`Workspace::compose_shown`,
   `thread::Writing::leaving`).
 - **An element id in a list is a thing's own key** (`changes_view::dir_row_id`), never a number made of its length or
@@ -500,7 +500,8 @@ formed from the app; when the owner asks for a change the design does not draw, 
 - **A host that does not answer is said once, the same way everywhere** (Design rounds 95 and 96,
   `crates/requests/src/reach.rs`): over what was kept, one amber band under the bar (`band`: the host, the clock and when it was
   read, Try again) on the requests list, the Inbox and a request's page, nothing of it in the bar; with nothing kept, the middle of
-  the empty list (`not_read`: what, why, Try again). News that needs nothing — a version that arrived, new commits — is quiet
+  the empty list (`not_read`: what, why, Try again). A token the host no longer takes is the same band with Sign in
+  (`expired`; the owner, 2026-12-30: a glyph in the bar went unseen). News that needs nothing — a version that arrived, new commits — is quiet
   (`components::news_band`), its button saying where it goes (`Back to v2`, `Show`); amber is what failed or waits, and its words
   take `theme::attention_text`, only glyphs `theme::warning`. A field's mistake stands right under it (`components::mistake`).
   Several rows picked are in the accent (`components::many_picked`), with buttons for what is done to them. What acts is a
@@ -611,9 +612,11 @@ formed from the app; when the owner asks for a change the design does not draw, 
   one longer than twelve letters under them too (Design round 68, C1, C2 and C4), every other one outlined (the owner,
   2026-12-20), its keys in their tooltips: its button, `⌥↵` on the newest (`OpenToast`, a field with a caret keeps the
   key), `⌘Z` on the newest Undo instead (`UndoToast`, #191), `⋯` on a notice: `Turn off banners for <kind>`, answered `… are off` with Undo, and Notification settings… —;
-  ✕ in the corner; its time runs unseen, held while the pointer is on it. What it is about is bold (`Words::lead`,
+  ✕ in the corner; its words are never cut, on as many lines as they take (the owner, 2026-12-30); its time runs unseen, held while the pointer is on it. What it is about is bold (`Words::lead`,
   `Words::naming`). At the window's bottom right, clear of the right stripe; several are a deck, their count at its
   corner; the tab's menu draws over it.
+- **The first window comes back as it was left** (the owner, 2026-12-30; `src/ui/window_state.rs`): size, place, display,
+  full screen, in `window.txt`, written once a change rests; another window opens at the usual size in the middle.
 - **Links** (#162; what a page is on the host, or why none, its owner's — `Pages::link`, `Pages::called`: a request's
   the requests', a branch's, a commit's and a comparison's the branches', a file's and a folder's Code's, the Inbox's
   its notice picked, #171 phase 8 —; the menus and ⌥⇧⌘C the tab's, `ui/share.rs`): what has a page on the host

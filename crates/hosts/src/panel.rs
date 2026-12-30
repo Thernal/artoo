@@ -386,7 +386,9 @@ impl Panel {
     /// Whether every way is listed: as it was opened or closed, else while a token is in use in Settings.
     fn is_open(&self) -> bool {
         self.connecting.open.unwrap_or_else(|| {
+            // A token that ended is none: the one way suggested, the others under Other ways.
             self.in_settings
+                && !self.refused
                 && self
                     .host
                     .as_ref()
@@ -443,7 +445,15 @@ impl Panel {
         match way.via {
             Via::Cli | Via::Git(_) => self.use_borrowed(way, cx),
             Via::Ssh => {
-                let scope = scope.unwrap_or(if way.write { "api" } else { "read_api" });
+                // One in place of a token that ended may do what that one might, no more.
+                let read_only = self.refused
+                    && (self.host.as_ref())
+                        .and_then(|h| connect::note(&h.api_host()).made)
+                        .is_some_and(|made| made.scope == "read_api");
+                let scope = scope.unwrap_or(match way.write && !read_only {
+                    true => "api",
+                    false => "read_api",
+                });
                 self.make_ssh_token(scope, cx)
             }
             Via::Web => self.sign_in(cx),
@@ -895,7 +905,7 @@ impl Panel {
             Via::Ssh => (
                 "key",
                 key(),
-                read("Makes a token, renews it itself".to_owned()),
+                read("Artoo makes the token and renews it itself".to_owned()),
             ),
             Via::Web => (
                 "globe",
@@ -909,8 +919,8 @@ impl Panel {
             ),
             Via::Hand => (
                 "external",
-                "Make a token".to_owned(),
-                "Name and scope filled in".to_owned(),
+                format!("On {}'s page", host_word(remote)),
+                "Make a token there, then paste it below".to_owned(),
             ),
         }
     }
@@ -940,16 +950,22 @@ impl Panel {
                 .into_any_element();
         }
         let (glyph, label) = match way.via {
-            Via::Hand => (Some("external"), "Open"),
+            Via::Hand => (Some("external"), "Open the page"),
             Via::Web => (None, "Sign in"),
+            Via::Ssh => (None, "Make a token"),
             _ => (None, "Continue"),
         };
         let way = way.clone();
         button_with(id, kind, Size::Row, glyph, label)
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 cx.stop_propagation();
-                // Settings asks what the SSH key's token may do before it is made.
-                if this.in_settings && way.via == Via::Ssh && this.scopes().len() > 1 {
+                // Settings asks what the SSH key's token may do before it is made; one in place of a token that ended is
+                // made at once, as the panel's is.
+                if this.in_settings
+                    && !this.refused
+                    && way.via == Via::Ssh
+                    && this.scopes().len() > 1
+                {
                     this.connecting.pick = Some(row_key(&way));
                     this.connecting.pick_scope = None;
                     return cx.notify();
@@ -1781,12 +1797,12 @@ impl Panel {
         }
     }
 
-    /// A row opened again starts clean: nothing picked, pasted or said.
     /// Whether the host refused the token in use, as its row in Settings knows it.
     pub(crate) fn set_refused(&mut self, refused: bool) {
         self.refused = refused;
     }
 
+    /// A row opened again starts clean: nothing picked, pasted or said.
     pub(crate) fn reopen(&mut self) {
         self.connecting.pick = None;
         self.connecting.pick_scope = None;

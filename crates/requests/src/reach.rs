@@ -19,7 +19,35 @@ pub(crate) fn band(
     at: Option<i64>,
     retry: impl Fn(&mut App) + 'static,
 ) -> Stateful<Div> {
-    let (lead, host, whole) = words(error);
+    band_of(id, "cloud-off", words(error), at, "Try again", retry)
+}
+
+/// The same where the host no longer takes the token (the owner, 2026-12-30: a glyph in the bar went unseen): reading
+/// again would be refused again, so its button is another sign-in.
+pub(crate) fn expired(
+    id: &'static str,
+    host: &str,
+    at: Option<i64>,
+    sign_in: impl Fn(&mut App) + 'static,
+) -> Stateful<Div> {
+    let whole = format!("{host} no longer takes the token in use: it ended, or was revoked");
+    let said = (
+        "Token expired for ".to_owned(),
+        host.to_owned(),
+        whole.into(),
+    );
+    band_of(id, "key", said, at, "Sign in", sign_in)
+}
+
+/// A band: `glyph`, what is said (`words`), when what is shown was read, its button `word`.
+fn band_of(
+    id: &'static str,
+    glyph: &'static str,
+    (lead, host, whole): (String, String, SharedString),
+    at: Option<i64>,
+    word: &'static str,
+    act: impl Fn(&mut App) + 'static,
+) -> Stateful<Div> {
     div()
         .id(id)
         .flex_none()
@@ -36,7 +64,7 @@ pub(crate) fn band(
         .text_size(px(12.5))
         .text_color(theme::attention_text())
         .child(
-            icons::icon("cloud-off")
+            icons::icon(glyph)
                 .flex_none()
                 .size(px(14.))
                 .text_color(theme::attention_text()),
@@ -78,10 +106,10 @@ pub(crate) fn band(
                 .tooltip(move |_, cx| cx.new(|_| hover::TipOwned(read.clone())).into())
         }))
         .child(
-            outline_button("Try again")
+            outline_button(word)
                 .flex_none()
                 .id("try-again")
-                .on_click(move |_: &ClickEvent, _, cx| retry(cx)),
+                .on_click(move |_: &ClickEvent, _, cx| act(cx)),
         )
 }
 
@@ -103,28 +131,43 @@ fn words(error: &str) -> (String, String, SharedString) {
 pub(crate) fn over_list(rq: &Requests, acts: &Acts) -> Option<AnyElement> {
     let error = rq.error.as_deref()?;
     let acts = acts.clone();
-    Some(
-        band("requests-offline", error, rq.listed_at, move |cx| {
+    let band = match rq.refused {
+        true => expired("requests-expired", &host_of(rq), rq.listed_at, move |cx| {
+            acts(Act::RenewToken, cx)
+        }),
+        false => band("requests-offline", error, rq.listed_at, move |cx| {
             acts(Act::Relist, cx)
-        })
+        }),
+    };
+    Some(
         // Design's `.mq-off`, 12 from the bar's rule too (the owner, 2026-12-20).
-        .m(px(12.))
-        .into_any_element(),
+        band.m(px(12.)).into_any_element(),
     )
+}
+
+/// The host the requests are on, as its band names it.
+pub(crate) fn host_of(rq: &Requests) -> String {
+    (rq.web.as_ref()).map_or_else(|| "the host".to_owned(), |web| web.host().to_owned())
 }
 
 /// The band over the open request's page kept, while its host does not answer: over its Overview and Commits.
 pub(crate) fn over_page(rq: &Requests, acts: &Acts) -> Option<AnyElement> {
-    let error = rq.page_offline()?;
     let acts = acts.clone();
-    Some(
-        band("request-offline", error, rq.page_read_at(), move |cx| {
-            acts(Act::Relist, cx)
-        })
-        .mx(px(24.))
-        .mt(px(12.))
-        .into_any_element(),
-    )
+    let band = match rq.page_refused() {
+        true => expired(
+            "request-expired",
+            &host_of(rq),
+            rq.page_read_at(),
+            move |cx| acts(Act::RenewToken, cx),
+        ),
+        false => {
+            let error = rq.page_offline()?;
+            band("request-offline", error, rq.page_read_at(), move |cx| {
+                acts(Act::Relist, cx)
+            })
+        }
+    };
+    Some(band.mx(px(24.)).mt(px(12.)).into_any_element())
 }
 
 /// The same band over the request's diffs (`Slot::OverDiff`).

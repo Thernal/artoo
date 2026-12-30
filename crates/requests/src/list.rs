@@ -870,10 +870,9 @@ pub fn list(rq: &Requests, look: &ListLook, acts: &Acts) -> Body {
     // Each group a band, its rows under it unless it is folded (#81).
     let mut rows: Vec<AnyElement> = Vec::new();
     let mut reach = false;
-    // The open list kept while its host does not answer: one amber band over it says so, how old it is and Try again
-    // (`reach`, Design round 95).
-    if past.is_none() && rq.error.is_some() && !rq.refused && !rq.loading && rq.listed_at.is_some()
-    {
+    // The open list kept while its host does not answer: one amber band over it says so, how old it is and Try again;
+    // its token ended, Sign in (`reach`, Design round 95).
+    if past.is_none() && rq.error.is_some() && !rq.loading && rq.listed_at.is_some() {
         reach = true;
         rows.extend(crate::reach::over_list(rq, acts));
     }

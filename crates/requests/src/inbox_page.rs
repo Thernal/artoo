@@ -186,30 +186,35 @@ impl InboxPage {
             None
         };
         // What was kept stays under one band that says its host is away, how old it is and Try again (`reach`).
-        let list_head =
-            match failed.filter(|_| alone.is_none() && !requests.refused && !notices.reading()) {
-                None => list_head,
-                Some(why) => {
-                    let on = on.clone();
-                    Some(
-                        div()
-                            .flex_none()
-                            .flex()
-                            .flex_col()
-                            .children(list_head)
-                            .child(
-                                crate::reach::band(
-                                    "inbox-offline",
-                                    &why,
-                                    notices.current.read_at,
-                                    move |cx| on(artoo_requests_api::InboxEvent::Retry, cx),
-                                )
-                                .m(px(12.)),
-                            )
-                            .into_any_element(),
-                    )
-                }
-            };
+        let list_head = match failed.filter(|_| alone.is_none() && !notices.reading()) {
+            None => list_head,
+            Some(why) => {
+                let on = on.clone();
+                let at = notices.current.read_at;
+                let acts = (services.get::<crate::requests::Acts>())
+                    .filter(|_| requests.refused || crate::reach::is_refused(&why));
+                let band = match acts {
+                    Some(acts) => {
+                        let host = crate::reach::host_of(requests);
+                        crate::reach::expired("inbox-expired", &host, at, move |cx| {
+                            acts(artoo_requests_api::Act::RenewToken, cx)
+                        })
+                    }
+                    None => crate::reach::band("inbox-offline", &why, at, move |cx| {
+                        on(artoo_requests_api::InboxEvent::Retry, cx)
+                    }),
+                };
+                Some(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .flex_col()
+                        .children(list_head)
+                        .child(band.m(px(12.)))
+                        .into_any_element(),
+                )
+            }
+        };
         let body = match alone {
             Some(alone) => self.beside(list_head, alone, handle, cx),
             None => self.panes(&rows, &answers, &parts, &host, &on, handle, list_head, cx),

@@ -269,7 +269,6 @@ impl Workspace {
         });
         self.take_keyboard(Input::Compose, cx);
         self.refresh_rows(cx);
-        self.offer_paste(cx);
         cx.notify();
     }
 

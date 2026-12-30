@@ -97,6 +97,7 @@ mod undo_request;
 mod waiting;
 mod watch;
 mod welcome;
+mod window_state;
 mod working;
 mod worktree;
 mod zones;
@@ -374,7 +375,15 @@ pub fn run(path: Option<PathBuf>, install: impl FnOnce(&mut App) + 'static) {
             // A snapshot renders offscreen: no window shown, no focus taken.
             let offscreen =
                 cfg!(feature = "snapshot") && std::env::var_os("ARTOO_SNAPSHOT").is_some();
-            let options = window_options(offscreen, cx);
+            let mut options = window_options(offscreen, cx);
+            // As it was left: its size and place, full screen or not.
+            if !offscreen
+                && let Some(least) = options.window_min_size
+                && let Some((bounds, display)) = window_state::kept(least, cx)
+            {
+                options.window_bounds = Some(bounds);
+                options.display_id = display;
+            }
             let window = cx
                 .open_window(options, |window, cx| {
                     cx.new(|cx| shell::new(path, true, window, cx))
@@ -420,7 +429,7 @@ fn open_new_window(path: PathBuf, cx: &mut App) {
     }
 }
 
-/// The window's size: 1480 × 920, or `ARTOO_SNAPSHOT_SIZE=WxH` in a snapshot (to check the
+/// The window's size when none is kept (`window_state`): 1480 × 920, or `ARTOO_SNAPSHOT_SIZE=WxH` in a snapshot (to check the
 /// layout of a small window).
 fn window_size() -> (f32, f32) {
     #[cfg(feature = "snapshot")]
@@ -1434,6 +1443,21 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
             });
             wait(1000).await;
         }
+        // Words longer than its width (`toast-long`): all of them, on as many lines as they take.
+        if std::env::var("ARTOO_SNAPSHOT_VIEW").is_ok_and(|v| v.contains("toast-long")) {
+            ws.update(cx, |this, cx| {
+                let toast = artoo_shell_api::Toast::new(
+                    "Mira Oduya asked for your review again after pushing 4 commits",
+                )
+                .about(
+                    "!398 Refactor payment retry backoff so a partial capture is tried again with its own \
+                     limit, and the ledger's entry waits for the last of them",
+                )
+                .button("Open", ToggleWrap);
+                this.show_toast(toast, cx);
+            });
+            wait(1000).await;
+        }
         // The type's other shapes: a success with a body and Undo (`toast-success`).
         if std::env::var("ARTOO_SNAPSHOT_VIEW").is_ok_and(|v| v.contains("toast-success")) {
             ws.update(cx, |this, cx| {
@@ -1864,6 +1888,8 @@ pub struct Workspace {
     page_more: PageMore,
     /// The tour that comes at the next frame (`tours`).
     tour_due: Option<tours::Kind>,
+    /// The image on the clipboard as the window was left with a comment begun (`paste_before`).
+    copied_before: Option<u64>,
     answer_in: agent_comments::Shown,
     /// The agent's comment whose reply ⇥ made a comment for everyone, and the line it is on (path, old, line).
     switched_from: Option<(u64, (String, bool, u32))>,
@@ -2164,6 +2190,7 @@ impl Workspace {
             hover_agent: None,
             page_more: PageMore::default(),
             tour_due: None,
+            copied_before: None,
             answer_in: Default::default(),
             switched_from: None,
             comment_wanted: None,
@@ -2445,6 +2472,7 @@ impl Workspace {
             }
             if window.is_window_active() {
                 this.window_activated(cx);
+                this.offer_paste(cx);
                 Self::read_keyboard_navigation(window, cx);
                 // Back from System Settings: what macOS now says of Artoo's notifications, so its warning goes once
                 // they are allowed there (the owner, 2026-12-22).
@@ -2453,6 +2481,7 @@ impl Workspace {
                 }
             } else {
                 this.window_deactivated();
+                this.paste_before(cx);
             }
         })
         .detach();

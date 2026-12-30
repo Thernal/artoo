@@ -95,6 +95,7 @@ pub(super) fn new(
     // when asked.
     let snapshot = cfg!(feature = "snapshot") && std::env::var_os("ARTOO_SNAPSHOT").is_some();
     if primary && !snapshot {
+        super::window_state::keep(window, cx);
         shell.active().update(cx, |w, cx| w.open_setup_due(cx));
     }
     shell

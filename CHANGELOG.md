@@ -4,6 +4,21 @@ What is new in each release of Artoo. A release's notes on GitHub are its sectio
 (`.github/release-notes.sh`); a release tag whose version has no section here does not build. Write what changed
 for someone using the app, not for someone reading the code; the commits follow anyway.
 
+## Unreleased
+
+- **A token that ended says so where you look.** An amber band over the merge requests, the Inbox and a request's page names
+  the host and has Sign in; it was a small glyph in the bar.
+- **Signing in again is one step.** The account opens on the one way that works here, with one button; the rest stay under
+  Other ways. With your SSH key Artoo makes the new token at once. ⋯ no longer offers Change the token where its ways are
+  open already and it did nothing.
+- **The window comes back as you left it**: its size, its place, its display, full screen too.
+- **A notification shows all its words**, on as many lines as they take.
+- **Esc ends a tour first, at any step.** The tour of writing to your agent no longer waits for you to send anything, and
+  the comment you began stays.
+- **The tour of ⌥ ⌥ shows one key down at the first tap, both at the second.**
+- **The tour of ⌘V comes only for a screenshot copied while you write a comment**, never for one on its way elsewhere.
+- **A plugin you install runs**, though an older build of it is on the Local list or it was turned off before.
+
 ## 2.5.0 — 2026-12-30
 
 - **Your projects are a click and a name away.** The project's name lists the others; type and the one you mean is picked, ↵

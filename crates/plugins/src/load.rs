@@ -237,8 +237,28 @@ fn minor(version: &str) -> Option<u64> {
     version.split_once('.')?.1.parse().ok()
 }
 
+/// What becomes of a plugin with `stamp`, those `before` it checked already: refused where one of its id has the place
+/// or it is not for this SDK, else off or on. One refused keeps its id from none: a developer's build for another Artoo
+/// leaves the installed one its place (the owner, 2026-12-30).
+fn state_of(stamp: &Stamp, theme: bool, before: &[Plugin], off: &BTreeSet<String>) -> State {
+    let first =
+        (before.iter()).find(|p| p.id() == stamp.id && !matches!(p.state, State::Refused(_)));
+    if let Some(first) = first {
+        return State::Refused(format!(
+            "{} is loaded from {} already",
+            stamp.id,
+            first.path.display()
+        ));
+    }
+    match (!theme).then(|| foreign(stamp)).flatten() {
+        Some(why) => State::Refused(why),
+        None if off.contains(&stamp.id) => State::Off,
+        None => State::On,
+    }
+}
+
 /// The plugins as found and checked: each stamp read and compared with this SDK (`foreign`), the second of an id
-/// refused, the ones in `off` off. Nothing is loaded.
+/// refused, the ones in `off` off (`state_of`). Nothing is loaded.
 fn checked(files: Vec<(PathBuf, Origin)>, off: &BTreeSet<String>) -> Vec<Plugin> {
     let mut out: Vec<Plugin> = Vec::new();
     for (path, origin) in files {
@@ -258,19 +278,7 @@ fn checked(files: Vec<(PathBuf, Origin)>, off: &BTreeSet<String>) -> Vec<Plugin>
             Err(why) if theme => (None, State::Refused(why)),
             Err(why) => (None, State::Refused(format!("this file {why}"))),
             Ok(stamp) => {
-                let state = if let Some(first) = out.iter().find(|p| p.id() == stamp.id) {
-                    State::Refused(format!(
-                        "{} is loaded from {} already",
-                        stamp.id,
-                        first.path.display()
-                    ))
-                } else if let Some(why) = (!theme).then(|| foreign(&stamp)).flatten() {
-                    State::Refused(why)
-                } else if off.contains(&stamp.id) {
-                    State::Off
-                } else {
-                    State::On
-                };
+                let state = state_of(&stamp, theme, &out, off);
                 (Some(stamp), state)
             }
         };
@@ -559,6 +567,25 @@ mod tests {
                 .unwrap()
                 .starts_with("built against an SDK this Artoo cannot read")
         );
+    }
+
+    #[test]
+    fn a_build_for_another_artoo_leaves_the_installed_one_its_place() {
+        let (ours, none) = (stamp("terminal", &[], &[]), BTreeSet::new());
+        let mut old = on(ours.clone());
+        old.stamp.as_mut().unwrap().abi = "artoo-plugin-sdk/1.2.0 rustc 1.90.0".to_owned();
+        old.state = state_of(old.stamp.as_ref().unwrap(), false, &[], &none);
+        assert!(matches!(old.state, State::Refused(_)));
+        assert_eq!(state_of(&ours, false, &[old], &none), State::On);
+        // One that loads has the place, on or off.
+        let off = BTreeSet::from(["terminal".to_owned()]);
+        let mut first = on(ours.clone());
+        first.state = state_of(&ours, false, &[], &off);
+        assert_eq!(first.state, State::Off);
+        assert!(matches!(
+            state_of(&ours, false, &[first], &off),
+            State::Refused(_)
+        ));
     }
 
     #[test]

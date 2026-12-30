@@ -32,7 +32,7 @@ pub(super) enum Kind {
     Agent,
     /// ⌥↓ to the next request: the first one viewed to its last file (the owner, 2026-12-29).
     Next,
-    /// ⌘V with a screenshot copied: the first comment begun while one is (the owner, 2026-12-29).
+    /// ⌘V with a screenshot copied: the first one copied while a comment is written (the owner, 2026-12-30).
     Paste,
     /// ⌘K, then ⇥ through what it found (the owner, 2026-12-29): from the second day on.
     Search,
@@ -79,7 +79,7 @@ impl Kind {
             (Kind::Keys, _) => (
                 "See every key",
                 Some("Tap it twice."),
-                vec![(alt, Hold::Alt), (alt, Hold::Alt)],
+                vec![(alt, Hold::Tap(1)), (alt, Hold::Tap(2))],
                 Side::In,
             ),
             (Kind::Review, 0) => (
@@ -107,8 +107,8 @@ impl Kind {
                 Side::Beside,
             ),
             (Kind::Agent, 2) => (
-                "Say what to do, and send it",
-                None,
+                "Say what to do",
+                Some("This sends it, when you want to. Esc ends the tour and sends nothing."),
                 vec![(cmd, Hold::Secondary), (enter, Hold::None)],
                 Side::Beside,
             ),
@@ -179,6 +179,8 @@ enum Hold {
     None,
     Alt,
     Secondary,
+    /// ⌥'s tap of this number (`held::Taps`): down from its press until the taps are over.
+    Tap(usize),
 }
 
 /// What was so as a step came.
@@ -273,6 +275,13 @@ fn seen(kind: Kind) -> bool {
 /// `kind` was never shown.
 pub(super) fn never(kind: Kind) -> bool {
     !seen(kind)
+}
+
+/// The person did what `kind` shows by themselves: it never comes on its own.
+pub(super) fn known(kind: Kind) {
+    if !seen(kind) && !cfg!(test) {
+        storage::set_value(storage::PANEL, kind.seen_key(), "seen");
+    }
 }
 
 impl Workspace {
@@ -580,10 +589,12 @@ impl Workspace {
         let view = r.place.or(r.from).map(|place| {
             let says = r.kind.says(r.step);
             let m = window.modifiers();
+            let taps = self.taps.made(Instant::now());
             let down = |hold: Hold| match hold {
                 Hold::None => r.done.is_some(),
                 Hold::Alt => m.alt,
                 Hold::Secondary => m.secondary(),
+                Hold::Tap(n) => r.done.is_some() || taps >= n,
             };
             let step = tour::Step {
                 at: r.step,

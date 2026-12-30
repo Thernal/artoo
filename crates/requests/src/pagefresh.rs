@@ -226,6 +226,11 @@ impl Requests {
         matches!(self.page_slot(), Slot::CantReach(_)).then_some(self.page.error.as_str())
     }
 
+    /// The page is kept while its host no longer takes the token.
+    pub(crate) fn page_refused(&self) -> bool {
+        matches!(self.page_slot(), Slot::TokenExpired)
+    }
+
     /// When what the page shows was read.
     pub(crate) fn page_read_at(&self) -> Option<i64> {
         self.page.read_at
@@ -390,6 +395,10 @@ impl Requests {
             "error" => {
                 self.page.failed = Some(false);
                 self.page.error = "Can't reach gitlab.example.com — is the VPN on?".to_owned();
+            }
+            "expired" => {
+                self.page.failed = Some(true);
+                self.page.error = "GitLab refused the token".to_owned();
             }
             // `loaded`, and anything else.
             _ => {}
