@@ -4,8 +4,8 @@
 
 # Artoo
 
-**Review commits, branches, merge requests and what your coding agent changed — in one desktop app.**<br>
-No IDE to open, no worktrees to create.
+**Review what your coding agent changed, and what your team did, in one desktop app.**<br>
+Commits, branches, GitLab merge requests and GitHub pull requests.
 
 [![Latest release](https://img.shields.io/github/v/release/Thernal/artoo?display_name=release&label=latest&color=4c8bf5)](https://github.com/Thernal/artoo/releases/latest)
 [![CI](https://github.com/Thernal/artoo/actions/workflows/ci.yml/badge.svg)](https://github.com/Thernal/artoo/actions/workflows/ci.yml)
@@ -21,22 +21,81 @@ No IDE to open, no worktrees to create.
 
 </div>
 
-![A commit of a branch in Artoo: its versions, commits and changed files on the left, the split diff with the changed words marked on the right](.github/readme/review.png)
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset=".github/readme/review-light.png">
+  <img src=".github/readme/review-dark.png" alt="A merge request's changes in Artoo: its versions and files on the left, the split diff with a discussion under the line it is about">
+</picture>
 
-## At a glance
+Coding agents write more code than anyone wants to read in an IDE. Artoo is the place to read it: what changed, what you
+have seen already, and your comments going back to the agent that wrote it, or to the merge request.
 
-| | | What you can do |
-|:-:|---|---|
-| 🔍 | **Review any diff** | a commit, a branch, the working tree or any two revisions — every file in one scroll, each marked reviewed as you go |
-| 🔀 | **Merge and pull requests** | GitLab's and GitHub's, grouped by what each needs from you; discuss on the lines, approve, submit a review, merge, create one |
-| 🕘 | **Versions of a branch** | after an amend, a rebase or a force push: what changed between two versions, without the rebase's noise |
-| 🤖 | **Comments for your agent** | write them on lines, files or folders; Claude Code, Codex or Antigravity changes the code and answers each one |
-| 📥 | **Inbox** | mentions, review requests, replies and your agents' answers in one list, answered in place |
-| 🗂️ | **Code** | the project's tree at the working tree, a branch or a commit; files open as tabs, Markdown rendered, Mermaid drawn |
-| 🎨 | **Made yours** | five themes and your own, any installed face for the interface and the code, every key rebindable (Artoo, Android Studio or VS Code keys), zoom |
+- **Any diff, one place**: a commit, a branch, the working tree, a merge request, any two revisions
+- **Comments your agent answers**: on lines, files or folders, to Claude Code, Codex or Antigravity
+- **GitLab and GitHub**: discuss, approve, submit a review, merge and create requests
+- **What changed since you looked**: between two pushes, after a rebase or a force push too
+- **Local and open source**: a native app in Rust, no account, no telemetry
 
-Artoo reads your repository and writes to it only when you press: a file staged, a commit, a stash in the working
-tree; it never checks out ([what it writes](#in-detail)).
+## Review what your agent changed
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset=".github/readme/agent-light.png">
+  <img src=".github/readme/agent-dark.png" alt="A comment for Claude on a line of a branch's changes, its question answered and its plan waiting for a choice">
+</picture>
+
+Write a comment on a line and it goes to the chat working on that branch. The agent changes the code and answers under
+your comment, or asks back with choices you click. You resolve it, or say what is still wrong. Several chats can work at
+once, each in its own worktree. These comments stay on your computer.
+
+```mermaid
+flowchart LR
+    A["You comment<br/>on a line, file or folder"] --> B["The agent<br/>changes the code"]
+    B --> C["It answers each comment<br/>or asks you to choose"]
+    C --> D["You resolve<br/>or reopen it"]
+    D -.-> A
+```
+
+## Merge requests, by whose turn it is
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset=".github/readme/requests-light.png">
+  <img src=".github/readme/requests-dark.png" alt="Merge requests grouped by what each needs: your review, updated since your review, yours; the one picked previewed beside the list">
+</picture>
+
+Yours to review comes first, then what changed since your review, then your own. A row shows the pipeline, conflicts and
+open discussions, and the one you pick is previewed beside the list. ⌥↓ opens the next one that waits for you.
+
+## Only what is new since you looked
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset=".github/readme/versions-light.png">
+  <img src=".github/readme/versions-dark.png" alt="Version 1 and version 2 of a merge request compared: the one line that changed between the two pushes">
+</picture>
+
+Every push is a version, and any two can be compared. After a rebase Artoo compares the two patches, so what came from
+the main branch is not in your way. It works for a branch on your computer as well, from its reflog.
+
+## One Inbox
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset=".github/readme/inbox-light.png">
+  <img src=".github/readme/inbox-dark.png" alt="The Inbox: a mention picked, its discussion beside the list with Reply and Resolve">
+</picture>
+
+Mentions, review requests, replies and your agents' answers in one list. Reply, resolve and mark done without opening
+the request.
+
+## And also
+
+| | |
+|---|---|
+| **Code** | the project's files at the working tree, a branch or a commit; Markdown rendered, Mermaid drawn |
+| **Commit** | stage files, commit, amend and stash from the working tree's page |
+| **⌘K** | files, commits, branches, requests and actions in one search |
+| **Links** | a GitLab or GitHub link pasted in ⌘K opens in the app; an `artoo://` link leads to any page and line |
+| **Yours** | Linear, Graphite and One Dark, dark and light, or a theme of your own; every key can be changed |
+
+Artoo reads your repository and writes to it only when you press: a file staged, a commit, a stash. It never checks out,
+merges or rebases on its own ([what it writes](#in-detail)).
 
 ## Works with
 
@@ -45,6 +104,20 @@ tree; it never checks out ([what it writes](#in-detail)).
 | **Code hosts** | GitLab (gitlab.com and self-managed) · GitHub (github.com and Enterprise) |
 | **Coding agents** | Claude Code · Antigravity CLI · Codex (limited) |
 | **Systems** | macOS 12+ (Apple silicon and Intel) · Windows x64 · Linux x86_64 (X11 and Wayland) |
+
+## Plugins
+
+In Artoo: Plugins → Discover → Install.
+
+| Plugin | What it adds |
+|---|---|
+| [**Tasks**](https://github.com/Thernal/artoo-tasks) | Jira and Trello: boards, sprints and issues beside the code, for you and your agent |
+| [**Terminal**](https://github.com/Thernal/artoo-terminal) | your shell in each project; a failed command's output goes to your agent with a comment |
+| [**XML preview**](https://github.com/Thernal/artoo-xml-preview) | Android vector drawables as pictures, before and after in a diff |
+
+They are used on macOS every day; on Windows and Linux they are not tried yet. A plugin is Rust, built against Artoo's
+SDK. Start one from the
+[plugin template](https://github.com/Thernal/artoo-plugin-template).
 
 ## Install
 
@@ -77,32 +150,6 @@ page. Nothing is downloaded before you press.
 **Coming from GitLance?** Artoo is its new name. The first start brings over what GitLance remembered — tokens,
 marks, settings, keys — and leaves GitLance's own as it was; Set up → Agents connects your agents again under
 the new name.
-
-## Your agent in the loop
-
-```mermaid
-flowchart LR
-    A["💬 You comment<br/>on a line, file or folder"] --> B["📤 Send to a chat<br/>⌥⌘A"]
-    B --> C["🤖 The agent<br/>changes the code"]
-    C --> D["↩️ It answers each comment<br/>or asks back with a form"]
-    D --> E["✅ You resolve<br/>or reopen it"]
-    E -.-> A
-```
-
-Comments for your agent are purple and stay on your machine; comments on a merge request are orange and go to
-GitLab or GitHub. Several chats can work at once, each in its own worktree — a note goes to the chat working on
-its branch.
-
-## Merge requests, by whose turn it is
-
-| 🔵 Waiting on you | ⏳ Waiting on others | 👤 Yours | 🟢 Done |
-|---|---|---|---|
-| asked of you, or pushed or answered since you wrote | you commented, or someone else is still to review | opened by you: who it waits on | you approved it |
-
-Each row says why in one line — the pipeline, approvals, size, open threads, conflicts — and whose turn it is.
-Display ▾ groups by author instead, or not at all, and sorts by size.
-
-⌥↓ opens the next one waiting for you. Merged and closed requests are a click away.
 
 ## In detail
 
@@ -149,6 +196,9 @@ replaces.
   `text:retryCount` in the commits' search, beside `author:`, `path:` and `since:`.
 - A link to what is on screen copied without the browser (⌥⇧⌘C), or from a merge request's, a branch's or a
   commit's right click.
+- An `artoo://` link to any page, one with no page on the web too (a comparison, the working tree, a file, a plugin's
+  page), and to a line of it: ⌘K → Copy Artoo link, or a line's right click. It opens in Artoo from anywhere on the
+  computer, from `artoo <link>` in the terminal and from your agent, for everyone who has the repository.
 - Images as 2-up, Swipe or Onion skin; an SVG as image or source; a changed Markdown file rendered, its Mermaid diagrams drawn before and now, with its
   changed blocks marked.
 - **Zen** (⌘.): the diff alone; ⌥⌘. shows one file at a time at a reading width.
@@ -270,11 +320,6 @@ Settings, the session, themes and comments for agents are kept in `~/Library/App
 
 </details>
 
-## Why another app
-
-Fork, Sublime Merge and Zed's git panel show diffs, but none compares the versions of a force-pushed branch,
-tracks what was reviewed, or sends comments back to an agent.
-
 ## Built with
 
 | | |
@@ -308,6 +353,12 @@ files to a GitHub release. A release's notes are its section of `CHANGELOG.md`, 
 `release-notes.yml` (run by hand) writes the notes of releases already made again from `CHANGELOG.md`.
 
 </details>
+
+## Contributing
+
+A problem or an idea is welcome as an [issue](https://github.com/Thernal/artoo/issues/new). For a change of some size,
+open the issue first. `cargo fmt`, `cargo clippy` and `cargo test --workspace` are what CI asks for; how the code is laid
+out is in [AGENTS.md](AGENTS.md).
 
 ## License
 
