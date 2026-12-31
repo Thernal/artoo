@@ -35,8 +35,10 @@ main() {
     trap 'rm -rf "$tmp"' EXIT
     trap 'exit 1' HUP INT TERM
     echo "Downloading Artoo $version"
-    curl -fsSL -o "$tmp/zip.sig" "$from.sig" || fail "the signature of Artoo $version was not downloaded"
-    curl -fL --progress-bar -o "$tmp/zip" "$from" || fail "Artoo $version was not downloaded"
+    # A connection that drops on the way is tried again.
+    again='--retry 4 --retry-delay 1 --retry-all-errors --connect-timeout 15 --speed-limit 1000 --speed-time 30'
+    curl -fsSL $again -o "$tmp/zip.sig" "$from.sig" || fail "the signature of Artoo $version was not downloaded"
+    curl -fL $again --progress-bar -o "$tmp/zip" "$from" || fail "Artoo $version was not downloaded"
     printf '%s\n' "$key" > "$tmp/key.pub"
     /usr/bin/openssl dgst -sha256 -verify "$tmp/key.pub" -signature "$tmp/zip.sig" "$tmp/zip" > /dev/null 2>&1 ||
         fail "the download's signature is not Artoo's"
