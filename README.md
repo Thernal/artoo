@@ -48,7 +48,15 @@ tree; it never checks out ([what it writes](#in-detail)).
 
 ## Install
 
-Download the file for your system from the [latest release](https://github.com/Thernal/artoo/releases/latest):
+On **macOS**, in Terminal:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Thernal/artoo/main/install.sh | sh
+```
+
+It puts the newest Artoo in Applications, its signature checked, and macOS opens it without asking.
+
+Or download the file for your system from the [latest release](https://github.com/Thernal/artoo/releases/latest):
 
 | System | File | |
 |---|---|---|
@@ -57,12 +65,14 @@ Download the file for your system from the [latest release](https://github.com/T
 | Linux | `Artoo-<v>-x86_64.AppImage` | `chmod +x`, then run it — or the `.tar.gz` with a desktop file |
 
 > [!NOTE]
-> The builds are not signed yet. **macOS** refuses the first open: right-click the app → Open, or System
-> Settings → Privacy & Security → Open Anyway (or `xattr -dr com.apple.quarantine /Applications/Artoo.app`).
-> **Windows** SmartScreen asks: More info → Run anyway.
+> The builds are not signed with Apple's or Microsoft's certificates. A build downloaded in a browser is refused by
+> **macOS** at its first open: System Settings → Privacy & Security → Open Anyway (or
+> `xattr -dr com.apple.quarantine /Applications/Artoo.app`); one from the command above is not. **Windows**
+> SmartScreen asks: More info → Run anyway.
 
-Artoo tells you when a newer release is out, with what is new in it; it downloads nothing by itself
-(Settings → General → Check for updates).
+Artoo tells you when a newer release is out, with what is new in it (Settings → About → Check for updates). On macOS
+**Update** downloads it, checks its signature and puts it in place at the next restart; on Windows and Linux Download
+opens its page. Nothing is downloaded before you press.
 
 **Coming from GitLance?** Artoo is its new name. The first start brings over what GitLance remembered — tokens,
 marks, settings, keys — and leaves GitLance's own as it was; Set up → Agents connects your agents again under
