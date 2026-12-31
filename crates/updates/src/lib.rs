@@ -1,7 +1,7 @@
 //! Whether a newer Artoo is out (#135): its releases on GitHub, asked when the app starts and every 6
 //! hours (`install`), the newer ones kept here for the window to announce — a card once per version, then a
-//! mark in the title bar (`card`). On macOS Update downloads one and puts it in this one's place (`own`), only
-//! when pressed; elsewhere the card opens its download page. Settings → About turns the asking off.
+//! mark in the title bar (`card`). Update downloads one and puts it in this one's place (`own`), only when
+//! pressed; where that cannot be, the card opens its download page. Settings → About turns the asking off.
 
 use anyhow::anyhow;
 use artoo_core::{applog, storage};
@@ -91,7 +91,7 @@ pub(crate) struct Release {
     pub url: String,
     /// When it came out (Unix seconds), when GitHub says.
     pub published: Option<i64>,
-    /// Its app for macOS, when the release has it signed.
+    /// Its file for this Artoo, when that can be replaced and the release has it signed.
     pub build: Option<own::Build>,
 }
 
@@ -149,15 +149,16 @@ struct Asset {
     size: u64,
 }
 
-/// The signed macOS app among a release's files: `Artoo-<v>-macos.zip` and its `.sig` (the release workflow's names).
-fn build_of(version: &Version, assets: &[Asset]) -> Option<own::Build> {
-    let name = format!("Artoo-{version}-macos.zip");
+/// The signed file of this Artoo's kind among a release's (`own::file_of`), and its `.sig`.
+fn build_of(name: Option<String>, assets: &[Asset]) -> Option<own::Build> {
+    let name = name?;
     let named = |name: &str| assets.iter().find(|a| a.name == name);
-    let zip = named(&name)?;
+    let file = named(&name)?;
     Some(own::Build {
-        zip: zip.browser_download_url.clone(),
+        file: file.browser_download_url.clone(),
         signature: named(&format!("{name}.sig"))?.browser_download_url.clone(),
-        size: zip.size,
+        size: file.size,
+        name,
     })
 }
 
@@ -322,7 +323,7 @@ fn parse(text: &str, current: &Version) -> anyhow::Result<Vec<Release>> {
             let body = r.body.unwrap_or_default().replace("\r\n", "\n");
             let (notes, commits) = split(&body);
             Some(Release {
-                build: build_of(&version, &r.assets),
+                build: build_of(own::file_of(&version), &r.assets),
                 version,
                 count: commits.lines().filter(|l| l.starts_with("- ")).count(),
                 notes,
@@ -405,21 +406,19 @@ mod tests {
 
     #[test]
     fn a_release_is_updated_to_only_with_its_app_and_its_signature() {
-        let v = Version::new(2, 7, 0);
         let asset = |name: &str| Asset {
             name: name.to_owned(),
             browser_download_url: format!("https://example.com/{name}"),
             size: 7,
         };
-        let zip = || asset("Artoo-2.7.0-macos.zip");
-        assert_eq!(build_of(&v, &[zip(), asset("Artoo-2.7.0-macos.dmg")]), None);
-        let build = build_of(&v, &[zip(), asset("Artoo-2.7.0-macos.zip.sig")]).unwrap();
-        assert_eq!(build.zip, "https://example.com/Artoo-2.7.0-macos.zip");
-        assert_eq!(
-            build.signature,
-            "https://example.com/Artoo-2.7.0-macos.zip.sig"
-        );
-        assert_eq!(build.size, 7);
+        let of = |assets: &[Asset]| build_of(Some("a.zip".to_owned()), assets);
+        assert_eq!(of(&[asset("a.zip"), asset("b.zip.sig")]), None);
+        let build = of(&[asset("a.zip"), asset("a.zip.sig")]).unwrap();
+        assert_eq!(build.file, "https://example.com/a.zip");
+        assert_eq!(build.signature, "https://example.com/a.zip.sig");
+        assert_eq!((build.size, build.name.as_str()), (7, "a.zip"));
+        // An Artoo that cannot be replaced.
+        assert_eq!(build_of(None, &[asset("a.zip"), asset("a.zip.sig")]), None);
     }
 
     #[test]

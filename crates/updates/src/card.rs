@@ -144,7 +144,7 @@ fn under_way(card: Entity<Card>, at: Under) -> impl Fn(&str, &mut App) + use<> {
             Under::Getting => State::Getting { version, size: 0 },
             Under::Ready => State::Ready {
                 version,
-                app: Default::default(),
+                new: Default::default(),
             },
             Under::Failed => State::Failed {
                 version,
@@ -361,16 +361,12 @@ impl Card {
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
         let url = newest.url.clone();
-        let ink = match primary {
-            true => theme::on_accent(),
-            false => theme::muted(),
-        };
-        button("update-download", "Download", primary)
-            .child(icons::icon("external").size(px(13.)).text_color(ink))
-            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+        button("update-download", "Download", primary).on_click(cx.listener(
+            move |this, _: &ClickEvent, _, cx| {
                 cx.open_url(&url);
                 this.hide_here(cx);
-            }))
+            },
+        ))
     }
 
     fn update_button(

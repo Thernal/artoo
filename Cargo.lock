@@ -631,12 +631,15 @@ dependencies = [
  "artoo-hosts-api",
  "artoo-shell-api",
  "artoo-ui-kit",
+ "base64 0.22.1",
  "chrono",
  "gpui-pre",
+ "ring",
  "semver",
  "serde",
  "serde_json",
  "tempfile",
+ "zip",
 ]
 
 [[package]]

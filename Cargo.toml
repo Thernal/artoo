@@ -28,6 +28,9 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 # A report's picture goes to the relay as base64 (#118; already in the dependency graph).
 base64 = "0.22"
 getrandom = "0.3"
+# A release's signature, checked before Artoo puts it in its own place (crates/updates; already in the dependency graph:
+# a crate that turned on a feature of one the plugin SDK holds would change the SDK's symbols under every plugin).
+ring = { version = "0.17", default-features = false }
 serde = { version = "1", features = ["derive"] }
 # Which release is newer than this build (#135; already in the dependency graph).
 semver = "1"
