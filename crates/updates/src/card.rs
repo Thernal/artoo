@@ -1,10 +1,11 @@
 //! A newer Artoo, said in the window (#135): a card over the window the first time a check finds a version —
-//! what is new in it and in every release in between, each one's commits folded under it, Download (its page),
+//! what is new in it and in every release in between, each one's commits folded under it, Download (its page) or Update,
 //! Skip this version, Later —, then a mark in the title bar that opens it again. The releases scroll between the
 //! card's head and its buttons, a fade at their foot while more is below; ↑ ↓ (j k), space, ⇧space, Home and End
-//! scroll them. Artoo → Check for Updates…, ⌘K and Settings → General ask at once. Nothing is downloaded or
-//! installed. Each tab has its own card, mark and Settings line (`parts`), drawn by the shell (#165).
+//! scroll them. Artoo → Check for Updates…, ⌘K and Settings → General ask at once. Where Artoo can replace itself
+//! (`own`) Download is Update: the download's progress, then Restart to update. Each tab has its own card, mark and Settings line (`parts`), drawn by the shell (#165).
 
+use crate::own::{self, State};
 use crate::{CheckForUpdates, Release};
 use artoo_hosts_api::connect::Connect;
 use artoo_shell_api::{Frame, Overlay, Parts, TitleItem};
@@ -43,6 +44,12 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
     let on = |card: &Entity<Card>| card.clone();
     let (key, close, poll, check) = (on(&card), on(&card), on(&card), on(&card));
     let (shot, shot_commits) = (on(&card), on(&card));
+    let under = |at| under_way(card.clone(), at);
+    let (getting, ready, failed) = (
+        under(Under::Getting),
+        under(Under::Ready),
+        under(Under::Failed),
+    );
     Parts {
         title: Some(TitleItem {
             id: "updates",
@@ -88,6 +95,9 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
                 "update-limit",
                 Rc::new(|_, _| crate::sample_limit(format::now() + 25 * 60)),
             ),
+            ("update-getting", Rc::new(getting)),
+            ("update-ready", Rc::new(ready)),
+            ("update-failed", Rc::new(failed)),
             (
                 "update-commits",
                 Rc::new(move |_, cx| {
@@ -113,6 +123,35 @@ pub(crate) fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts
         every_key: Vec::new(),
         closing: None,
         row_mark: None,
+    }
+}
+
+/// Where a picture's update is.
+#[derive(Clone, Copy)]
+enum Under {
+    Getting,
+    Ready,
+    Failed,
+}
+
+/// The card with its newest release's update under way, for a snapshot.
+fn under_way(card: Entity<Card>, at: Under) -> impl Fn(&str, &mut App) + use<> {
+    move |_, cx| {
+        let Some(version) = crate::check(None).newer.first().map(|r| r.version.clone()) else {
+            return;
+        };
+        own::sample(match at {
+            Under::Getting => State::Getting { version, size: 0 },
+            Under::Ready => State::Ready {
+                version,
+                app: Default::default(),
+            },
+            Under::Failed => State::Failed {
+                version,
+                why: "the download failed: offline".to_owned(),
+            },
+        });
+        card.update(cx, |card, cx| card.show(cx));
     }
 }
 
@@ -232,27 +271,76 @@ impl Card {
         }
     }
 
-    /// Skip this version on the left; Later and Download on the right.
+    /// Skip this version on the left; Later and what gets it on the right; why the last try failed over them.
     fn render_buttons(&self, newest: &Release, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let url = newest.url.clone();
         let skipped = newest.version.clone();
+        let state = match own::can(newest) {
+            true => own::state(&newest.version),
+            false => State::Idle,
+        };
+        let under_way = matches!(state, State::Getting { .. } | State::Ready { .. });
+        let failed = match &state {
+            State::Failed { why, .. } => Some(why.clone()),
+            _ => None,
+        };
+        let acts: Vec<gpui::AnyElement> = match &state {
+            _ if !own::can(newest) => vec![self.download(newest, true, cx).into_any_element()],
+            State::Idle => vec![self.update_button("Update", newest, cx).into_any_element()],
+            State::Failed { .. } => vec![
+                self.download(newest, false, cx).into_any_element(),
+                self.update_button("Try again", newest, cx)
+                    .into_any_element(),
+            ],
+            State::Getting { version, size } => {
+                vec![getting(own::share(version, *size)).into_any_element()]
+            }
+            State::Ready { .. } => vec![
+                button("update-restart", "Restart to update", true)
+                    .on_click(|_: &ClickEvent, _, cx| own::restart(cx))
+                    .into_any_element(),
+            ],
+        };
         div()
             .pt(px(10.))
             .border_t_1()
             .border_color(theme::island_border())
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .children(failed.map(|why| {
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(6.))
+                    .text_size(px(12.))
+                    .text_color(theme::attention_text())
+                    .child(
+                        icons::icon("triangle-alert")
+                            .mt(px(2.))
+                            .flex_none()
+                            .size(px(12.))
+                            .text_color(theme::attention_text()),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(format!("Not updated — {why}.")),
+                    )
+            }))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap(px(6.))
-                    .child(
-                        button("update-skip", "Skip this version", false).on_click(cx.listener(
-                            move |this, _: &ClickEvent, _, cx| {
+                    .when(!under_way, |s| {
+                        s.child(button("update-skip", "Skip this version", false).on_click(
+                            cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 crate::skip(&skipped);
                                 this.hide_here(cx);
-                            },
-                        )),
-                    )
+                            }),
+                        ))
+                    })
                     .child(div().flex_1())
                     .child(
                         button("update-later", "Later", false)
@@ -261,20 +349,59 @@ impl Card {
                                 cx.listener(|this, _: &ClickEvent, _, cx| this.hide_here(cx)),
                             ),
                     )
-                    .child(
-                        button("update-download", "Download", true)
-                            .child(
-                                icons::icon("external")
-                                    .size(px(13.))
-                                    .text_color(theme::on_accent()),
-                            )
-                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                cx.open_url(&url);
-                                this.hide_here(cx);
-                            })),
-                    ),
+                    .children(acts),
             )
     }
+
+    /// Its page on GitHub.
+    fn download(
+        &self,
+        newest: &Release,
+        primary: bool,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let url = newest.url.clone();
+        let ink = match primary {
+            true => theme::on_accent(),
+            false => theme::muted(),
+        };
+        button("update-download", "Download", primary)
+            .child(icons::icon("external").size(px(13.)).text_color(ink))
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                cx.open_url(&url);
+                this.hide_here(cx);
+            }))
+    }
+
+    fn update_button(
+        &self,
+        label: &'static str,
+        newest: &Release,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let release = newest.clone();
+        button("update-now", label, true).on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
+            own::start(&release, cx);
+            cx.notify();
+        }))
+    }
+}
+
+/// The download on its way; all of it here, its signature is checked and it is unpacked.
+fn getting(share: f32) -> impl IntoElement {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .px(px(6.))
+        .text_size(px(12.))
+        .text_color(theme::muted())
+        .child(if share < 1. {
+            format!("Downloading {:.0}%", (share * 100.).floor())
+        } else {
+            "Checking…".to_owned()
+        })
+        .child(components::wave(120., share, theme::accent()))
 }
 
 impl Render for Card {
@@ -453,11 +580,23 @@ impl Render for Mark {
         let Some(release) = crate::newest() else {
             return div().into_any_element();
         };
-        let tip: SharedString = format!(
-            "Artoo {} is out — what is new, and the download",
-            release.version
-        )
-        .into();
+        // Closed while it came: the mark says it is here.
+        let ready = matches!(own::state(&release.version), State::Ready { .. });
+        let (tip, label): (SharedString, String) = if ready {
+            (
+                format!("Artoo {} is ready — restart to update", release.version).into(),
+                format!("Restart for {}", release.version),
+            )
+        } else {
+            (
+                format!(
+                    "Artoo {} is out — what is new, and the update",
+                    release.version
+                )
+                .into(),
+                release.version.to_string(),
+            )
+        };
         div()
             .id("update-mark")
             .flex_none()
@@ -478,7 +617,7 @@ impl Render for Mark {
                     .size(px(14.))
                     .text_color(theme::accent_text()),
             )
-            .child(release.version.to_string())
+            .child(label)
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 this.card.update(cx, |card, cx| card.show_here(cx));

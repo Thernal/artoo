@@ -1,7 +1,8 @@
 name: Release
 
 # A `release/v*` tag (its version must be Cargo.toml's) builds Artoo for macOS, Windows and Linux and
-# attaches the files to a GitHub release. Unsigned: README → Releases says how to open them.
+# attaches the files to a GitHub release. Not signed for the systems: README → Install says how to open them. The macOS
+# zip has a signature of Artoo's own (`.sig`), which the app's Update and install.sh check.
 # Run by hand (Actions → Release → Run workflow) it only builds: the files stay on the run.
 on:
   push:
@@ -258,6 +259,22 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dist
+      # Artoo's own signature on the macOS zip: the key is the `release` environment's secret, its public half in the
+      # app and install.sh. Checked here with that half, so a release no Artoo would take is not made.
+      - name: Sign the update
+        env:
+          KEY: ${{ secrets.ARTOO_UPDATE_KEY }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::the release environment has no ARTOO_UPDATE_KEY"
+            exit 1
+          fi
+          zip=dist/macos/Artoo-$VERSION-macos.zip
+          (umask 077; printf '%s\n' "$KEY" > "$RUNNER_TEMP/update-key.pem")
+          openssl dgst -sha256 -sign "$RUNNER_TEMP/update-key.pem" -out "$zip.sig" "$zip"
+          rm "$RUNNER_TEMP/update-key.pem"
+          openssl dgst -sha256 -verify crates/updates/update-key.pub -signature "$zip.sig" "$zip"
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}

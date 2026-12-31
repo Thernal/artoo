@@ -1,7 +1,7 @@
 //! Whether a newer Artoo is out (#135): its releases on GitHub, asked when the app starts and every 6
 //! hours (`install`), the newer ones kept here for the window to announce — a card once per version, then a
-//! mark in the title bar (`card`). Nothing is downloaded or installed: the builds are not signed,
-//! so updating stays the user's (README → Releases). Settings → General turns the asking off.
+//! mark in the title bar (`card`). On macOS Update downloads one and puts it in this one's place (`own`), only
+//! when pressed; elsewhere the card opens its download page. Settings → About turns the asking off.
 
 use anyhow::anyhow;
 use artoo_core::{applog, storage};
@@ -14,6 +14,7 @@ use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
 mod card;
+mod own;
 
 gpui::actions!(
     artoo,
@@ -34,6 +35,7 @@ pub fn install(cx: &mut App) {
             .menu(Menu::App, "Check for Updates…"),
     );
     artoo_shell_api::add_parts(cx, card::parts);
+    own::install(cx);
     // GitHub's limit kept the last check from it, and an account just signed in there: it is asked again.
     team::on_signed_in(
         cx,
@@ -89,6 +91,8 @@ pub(crate) struct Release {
     pub url: String,
     /// When it came out (Unix seconds), when GitHub says.
     pub published: Option<i64>,
+    /// Its app for macOS, when the release has it signed.
+    pub build: Option<own::Build>,
 }
 
 /// What the last check found.
@@ -132,6 +136,29 @@ struct Raw {
     prerelease: bool,
     #[serde(default)]
     published_at: Option<String>,
+    #[serde(default)]
+    assets: Vec<Asset>,
+}
+
+/// A file of a release.
+#[derive(Deserialize)]
+struct Asset {
+    name: String,
+    browser_download_url: String,
+    #[serde(default)]
+    size: u64,
+}
+
+/// The signed macOS app among a release's files: `Artoo-<v>-macos.zip` and its `.sig` (the release workflow's names).
+fn build_of(version: &Version, assets: &[Asset]) -> Option<own::Build> {
+    let name = format!("Artoo-{version}-macos.zip");
+    let named = |name: &str| assets.iter().find(|a| a.name == name);
+    let zip = named(&name)?;
+    Some(own::Build {
+        zip: zip.browser_download_url.clone(),
+        signature: named(&format!("{name}.sig"))?.browser_download_url.clone(),
+        size: zip.size,
+    })
 }
 
 /// Which version's card was shown by itself, and which one the user skipped.
@@ -295,6 +322,7 @@ fn parse(text: &str, current: &Version) -> anyhow::Result<Vec<Release>> {
             let body = r.body.unwrap_or_default().replace("\r\n", "\n");
             let (notes, commits) = split(&body);
             Some(Release {
+                build: build_of(&version, &r.assets),
                 version,
                 count: commits.lines().filter(|l| l.starts_with("- ")).count(),
                 notes,
@@ -373,6 +401,25 @@ mod tests {
         let found = parse(&text, &rc).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].version.to_string(), "1.1.0-rc1");
+    }
+
+    #[test]
+    fn a_release_is_updated_to_only_with_its_app_and_its_signature() {
+        let v = Version::new(2, 7, 0);
+        let asset = |name: &str| Asset {
+            name: name.to_owned(),
+            browser_download_url: format!("https://example.com/{name}"),
+            size: 7,
+        };
+        let zip = || asset("Artoo-2.7.0-macos.zip");
+        assert_eq!(build_of(&v, &[zip(), asset("Artoo-2.7.0-macos.dmg")]), None);
+        let build = build_of(&v, &[zip(), asset("Artoo-2.7.0-macos.zip.sig")]).unwrap();
+        assert_eq!(build.zip, "https://example.com/Artoo-2.7.0-macos.zip");
+        assert_eq!(
+            build.signature,
+            "https://example.com/Artoo-2.7.0-macos.zip.sig"
+        );
+        assert_eq!(build.size, 7);
     }
 
     #[test]
