@@ -8,6 +8,7 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 - **The discussions of a GitHub pull request are back.** GitHub refused what Artoo asked for them, on every pull request,
   since 2.1.0; they load now, with their reactions.
+- **On GitHub, 👍 and 👎 are shown** as the other reactions are, and a pending comment's text can be changed.
 
 ## 2.9.0 — 2026-12-31
 

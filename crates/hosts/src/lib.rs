@@ -11,6 +11,8 @@ mod connect;
 mod editing_tests;
 mod fixture;
 mod github;
+#[cfg(test)]
+mod github_live;
 mod gitlab;
 mod hosts;
 mod ide;

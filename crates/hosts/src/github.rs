@@ -566,6 +566,15 @@ pub fn one(remote: &WebRemote, number: u64) -> Result<Mr> {
     parse_pull(&value).ok_or_else(|| anyhow!("no pull request {number}"))
 }
 
+/// The name of reaction `content`: REST's word, or GraphQL's, which has its own for the two thumbs.
+fn reaction_name(content: &str) -> Option<&'static str> {
+    crate::emoji::from_github(match content {
+        "THUMBS_UP" => "+1",
+        "THUMBS_DOWN" => "-1",
+        other => other,
+    })
+}
+
 /// The reactions on comments (review comments, or the conversation's when `issue`), by id, under
 /// GitLab's emoji names.
 pub fn awards(
@@ -583,7 +592,7 @@ pub fn awards(
                         .as_u64()
                         .or_else(|| r["databaseId"].as_u64())
                         .unwrap_or(0),
-                    name: crate::emoji::from_github(r["content"].as_str()?)?.to_owned(),
+                    name: reaction_name(r["content"].as_str()?)?.to_owned(),
                     user: s(&r["user"]["login"]),
                     who: String::new(),
                 })
@@ -1734,11 +1743,14 @@ pub fn edit_draft(remote: &WebRemote, number: u64, id: u64, body: &str) -> Resul
     if crate::fixture::record(format!("edit-draft {number} {id} {body}"))? {
         return Ok(());
     }
-    rest(
+    // REST does not know a comment that is not sent yet; GraphQL does, by its node id.
+    let data = review_threads(remote, number)?;
+    let node = (comment_ids(&data, &[(id, false)]).into_iter().next())
+        .ok_or_else(|| anyhow!("This pending comment is no longer on GitHub"))?;
+    graphql(
         remote,
-        "PATCH",
-        &format!("pulls/comments/{id}"),
-        Some(&json!({ "body": body })),
+        "mutation($id: ID!, $body: String!) { updatePullRequestReviewComment(input: { pullRequestReviewCommentId: $id, body: $body }) { pullRequestReviewComment { id } } }",
+        json!({ "id": node, "body": body }),
     )?;
     Ok(())
 }
@@ -2150,6 +2162,23 @@ mod tests {
             // The ids given are a hundred at most.
             let given = if query.contains("$ids") { 100 } else { 1 };
             assert!(most * given < 250_000, "{most} nodes: {query}");
+        }
+    }
+
+    #[test]
+    fn every_reaction_has_its_name_in_both_apis() {
+        for (rest, graphql) in [
+            ("+1", "THUMBS_UP"),
+            ("-1", "THUMBS_DOWN"),
+            ("laugh", "LAUGH"),
+            ("hooray", "HOORAY"),
+            ("confused", "CONFUSED"),
+            ("heart", "HEART"),
+            ("rocket", "ROCKET"),
+            ("eyes", "EYES"),
+        ] {
+            assert!(reaction_name(rest).is_some(), "{rest}");
+            assert_eq!(reaction_name(rest), reaction_name(graphql));
         }
     }
 

@@ -331,7 +331,9 @@ formed from the app; when the owner asks for a change the design does not draw, 
   `Hosts::link(url)`), the kinds of host (`Kind`: which remotes it owns, the host for one, the links it reads; `Kinds`
   the first that owns a remote, offered with `add_kind` and an order, #171 phase 5) and the handle (`get`, `provide` a
   test's override); a tab's connect panel (`connect::Connect`, told where the tab is as `Here`).
-  `crates/hosts` (`artoo-hosts`): GitLab and GitHub behind it (`hosts.rs`: GitHub's kind at 10, GitLab's last for any
+  `crates/hosts` (`artoo-hosts`; GitHub's calls are tried on a real repository by the ignored tests of
+  `github_live.rs`, `ARTOO_LIVE_REPO=…`: run them after a change to `github.rs`, the fixtures answer what is refused there):
+  GitLab and GitHub behind it (`hosts.rs`: GitHub's kind at 10, GitLab's last for any
   other remote), connecting a host and its panel (`panel.rs`, a part of every tab), Settings → Accounts' row a host (`accounts.rs`), merging, pictures — one crate while
   they share helpers (#165 stage 3); `install` offers the two kinds, `hosts()` gives them to a mode without a window — both give `git::fetch::set_tokens` the
   host's token, so a fetch whose own way in is refused is made again over HTTPS with it, passed to that one command and never written to the repository; refused still,
