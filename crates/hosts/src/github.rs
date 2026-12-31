@@ -597,17 +597,14 @@ pub fn awards(
             .filter_map(|(id, _)| Some((*id, parse(map.get(id.to_string())?))))
             .collect());
     }
-    // Reactions come inside the threads query (shared with the page's threads) and, for the conversation's
-    // comments, one more query: two requests at most however many notes there are, not one per note.
+    // The comments' node ids come with the threads (shared with the page's); their reactions a hundred comments a
+    // request, the conversation's in one more, never a request per note.
     let mut out = std::collections::HashMap::new();
     if notes.iter().any(|(_, issue)| !issue) {
         let data = review_threads(remote, number)?;
-        for t in data["repository"]["pullRequest"]["reviewThreads"]["nodes"]
-            .as_array()
-            .into_iter()
-            .flatten()
-        {
-            for c in t["comments"]["nodes"].as_array().into_iter().flatten() {
+        for ids in comment_ids(&data, notes).chunks(100) {
+            let data = graphql(remote, REACTIONS, json!({ "ids": ids }))?;
+            for c in data["nodes"].as_array().into_iter().flatten() {
                 if let Some(id) = c["databaseId"].as_u64() {
                     out.insert(id, parse(&c["reactions"]["nodes"]));
                 }
@@ -932,21 +929,45 @@ const THREADS: &str = "query($owner: String!, $name: String!, $number: Int!) {
       id isResolved isOutdated path line originalLine diffSide
       resolvedBy { login ... on User { name } }
       comments(first: 100) { nodes {
-        databaseId body createdAt lastEditedAt originalCommit { oid }
+        id databaseId body createdAt lastEditedAt originalCommit { oid }
         author { login ... on User { name } }
         pullRequestReview { state }
-        reactions(first: 100) { nodes { databaseId content user { login } } }
       } }
     } }
   } }
 }";
 
-/// The conversation's comments with their reactions (the review comments' come with `THREADS`).
+/// The reactions of review comments, at most 100 by their node ids. Not within `THREADS`: 100 threads of 100 comments
+/// of 100 reactions are more than GitHub lets one query ask for, and it refuses the whole of it.
+const REACTIONS: &str = "query($ids: [ID!]!) {
+  nodes(ids: $ids) { ... on PullRequestReviewComment {
+    databaseId reactions(first: 100) { nodes { databaseId content user { login } } }
+  } }
+}";
+
+/// The conversation's comments with their reactions (the review comments' are `REACTIONS`).
 const ISSUE_REACTIONS: &str = "query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
     comments(first: 100) { nodes { databaseId reactions(first: 100) { nodes { databaseId content user { login } } } } }
   } }
 }";
+
+/// The node ids of those of `notes` that are comments on lines, as `review_threads` answered them.
+fn comment_ids(threads: &Value, notes: &[(u64, bool)]) -> Vec<String> {
+    threads["repository"]["pullRequest"]["reviewThreads"]["nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|t| t["comments"]["nodes"].as_array().into_iter().flatten())
+        .filter(|c| {
+            c["databaseId"]
+                .as_u64()
+                .is_some_and(|id| notes.contains(&(id, false)))
+        })
+        .map(|c| s(&c["id"]))
+        .filter(|id| !id.is_empty())
+        .collect()
+}
 
 /// The review threads (published and pending comments apart) of pull request `number`.
 fn review_threads(remote: &WebRemote, number: u64) -> Result<Value> {
@@ -2103,6 +2124,47 @@ mod tests {
         assert_eq!((p.state, p.comments), (artoo_hosts_api::MrState::Opened, 2));
     }
 
+    /// GitHub refuses a query that could answer more than 500 000 nodes, whatever there is to answer.
+    #[test]
+    fn no_query_asks_for_more_nodes_than_github_gives() {
+        for query in [THREADS, REACTIONS, ISSUE_REACTIONS, APPROVALS, PENDING] {
+            let (mut most, mut open, mut asked) = (0u64, vec![1u64], None);
+            for (i, c) in query.char_indices() {
+                if query[i..].starts_with("first: ") {
+                    let n: String = query[i + 7..]
+                        .chars()
+                        .take_while(char::is_ascii_digit)
+                        .collect();
+                    asked = n.parse::<u64>().ok();
+                }
+                match c {
+                    '{' => {
+                        let here = open.last().unwrap() * asked.take().unwrap_or(1);
+                        most = most.max(here);
+                        open.push(here);
+                    }
+                    '}' => drop(open.pop()),
+                    _ => {}
+                }
+            }
+            // The ids given are a hundred at most.
+            let given = if query.contains("$ids") { 100 } else { 1 };
+            assert!(most * given < 250_000, "{most} nodes: {query}");
+        }
+    }
+
+    #[test]
+    fn reactions_are_asked_for_by_the_comments_shown() {
+        let data = json!({"repository": {"pullRequest": {"reviewThreads": {"nodes": [
+            {"comments": {"nodes": [{"id": "A", "databaseId": 1}, {"id": "B", "databaseId": 2}]}},
+            {"comments": {"nodes": [{"id": "C", "databaseId": 3}]}}
+        ]}}}});
+        assert_eq!(
+            comment_ids(&data, &[(1, false), (2, true), (3, false)]),
+            ["A", "C"]
+        );
+    }
+
     fn threads_data() -> Value {
         json!({"repository": {"pullRequest": {"reviewThreads": {"nodes": [
             {"id": "T1", "isResolved": true, "path": "src/a.rs", "line": 7, "diffSide": "RIGHT",
@@ -2254,6 +2316,18 @@ mod tests {
             let lines = threads.iter().filter(|t| t.path.is_some()).count();
             let versions = versions(&r, p.iid).unwrap();
             let checks = pipeline(&r, p.iid).unwrap();
+            let notes: Vec<(u64, bool)> = threads
+                .iter()
+                .flat_map(|t| t.notes.iter().map(|n| (n.id, t.path.is_none())))
+                .collect();
+            let awards = awards(&r, p.iid, &notes).unwrap();
+            println!(
+                "  {} notes, {} with reactions",
+                notes.len(),
+                awards.values().filter(|a| !a.is_empty()).count()
+            );
+            details(&r, p.iid).unwrap();
+            size(&r, p.iid).unwrap();
             let approvals = approvals(&r, p.iid).unwrap();
             println!(
                 "#{}: {} threads ({lines} on lines), {} versions, checks {:?}, approved by {:?}",
