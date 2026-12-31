@@ -4,6 +4,14 @@ What is new in each release of Artoo. A release's notes on GitHub are its sectio
 (`.github/release-notes.sh`); a release tag whose version has no section here does not build. Write what changed
 for someone using the app, not for someone reading the code; the commits follow anyway.
 
+## 2.8.0 — 2026-12-31
+
+- **Artoo updates itself on Windows and Linux too.** Update downloads the newer version, checks that it is Artoo's own and
+  puts it in place when you press Restart to update, or when you quit: the folder you unpacked it to, where your own files
+  stay as they are, or the AppImage. Where Artoo may not write, Download is there as before. Coming to this version is the
+  last time by hand.
+- **Download on the card of a newer version has no icon.**
+
 ## 2.7.0 — 2026-12-31
 
 - **Artoo updates itself on macOS.** Update on the card of a newer version downloads it, checks that it is Artoo's own and

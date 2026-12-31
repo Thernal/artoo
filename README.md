@@ -70,9 +70,9 @@ Or download the file for your system from the [latest release](https://github.co
 > `xattr -dr com.apple.quarantine /Applications/Artoo.app`); one from the command above is not. **Windows**
 > SmartScreen asks: More info → Run anyway.
 
-Artoo tells you when a newer release is out, with what is new in it (Settings → About → Check for updates). On macOS
-**Update** downloads it, checks its signature and puts it in place at the next restart; on Windows and Linux Download
-opens its page. Nothing is downloaded before you press.
+Artoo tells you when a newer release is out, with what is new in it (Settings → About → Check for updates). **Update**
+downloads it, checks its signature and puts it in place at the next restart; where Artoo may not write, Download opens its
+page. Nothing is downloaded before you press.
 
 **Coming from GitLance?** Artoo is its new name. The first start brings over what GitLance remembered — tokens,
 marks, settings, keys — and leaves GitLance's own as it was; Set up → Agents connects your agents again under

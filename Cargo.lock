@@ -201,7 +201,7 @@ checksum = "d3fb67a6e08acf24fdeccbac2cb6ac4305825bd1f117462e0e6f2f193345ad56"
 
 [[package]]
 name = "artoo"
-version = "2.7.0"
+version = "2.8.0"
 dependencies = [
  "anyhow",
  "artoo-agents",
@@ -268,7 +268,7 @@ dependencies = [
 
 [[package]]
 name = "artoo-agents"
-version = "2.7.0"
+version = "2.8.0"
 dependencies = [
  "artoo-agents-api",
  "artoo-core",
@@ -297,7 +297,7 @@ dependencies = [
 
 [[package]]
 name = "artoo-appearance"
-version = "2.7.0"
+version = "2.8.0"
 dependencies = [
  "artoo-core",
  "artoo-shell-api",
@@ -307,7 +307,7 @@ dependencies = [
 
 [[package]]
 name = "artoo-branches"
-version = "2.7.0"
+version = "2.8.0"
 dependencies = [
  "anyhow",
  "artoo-branches-api",
@@ -333,7 +333,7 @@ dependencies = [
 
 [[package]]
 name = "artoo-code"
-version = "2.7.0"
+version = "2.8.0"
 dependencies = [
  "artoo-agents-api",
  "artoo-branches-api",
@@ -405,7 +405,7 @@ dependencies = [
 
 [[package]]
 name = "artoo-hosts"
-version = "2.7.0"
+version = "2.8.0"
 dependencies = [
  "anyhow",
  "artoo-core",
@@ -434,7 +434,7 @@ dependencies = [
 
 [[package]]
 name = "artoo-images"
-version = "2.7.0"
+version = "2.8.0"
 dependencies = [
  "artoo-core",
  "artoo-images-api",
@@ -484,7 +484,7 @@ dependencies = [
 
 [[package]]
 name = "artoo-plugins"
-version = "2.7.0"
+version = "2.8.0"
 dependencies = [
  "anyhow",
  "artoo-core",
@@ -505,7 +505,7 @@ dependencies = [
 
 [[package]]
 name = "artoo-reports"
-version = "2.7.0"
+version = "2.8.0"
 dependencies = [
  "anyhow",
  "artoo-agents-api",
@@ -523,7 +523,7 @@ dependencies = [
 
 [[package]]
 name = "artoo-requests"
-version = "2.7.0"
+version = "2.8.0"
 dependencies = [
  "anyhow",
  "artoo-agents-api",
@@ -557,7 +557,7 @@ dependencies = [
 
 [[package]]
 name = "artoo-review"
-version = "2.7.0"
+version = "2.8.0"
 dependencies = [
  "anyhow",
  "artoo-code-api",
@@ -584,7 +584,7 @@ dependencies = [
 
 [[package]]
 name = "artoo-sdk-lock"
-version = "2.7.0"
+version = "2.8.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -594,7 +594,7 @@ dependencies = [
 
 [[package]]
 name = "artoo-shell"
-version = "2.7.0"
+version = "2.8.0"
 dependencies = [
  "artoo-core",
  "artoo-shell-api",
@@ -624,7 +624,7 @@ dependencies = [
 
 [[package]]
 name = "artoo-updates"
-version = "2.7.0"
+version = "2.8.0"
 dependencies = [
  "anyhow",
  "artoo-core",
