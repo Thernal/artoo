@@ -1,8 +1,8 @@
 //! Toasts stacked at the window's top right (the owner, 2026-12-31), 56 from the right and under the page bar, whose
 //! actions they leave free; the newest on top, the older under and behind it (#198): who raised it and what happened
-//! (`Jira · Assigned to you`), the item it is about under it, then its actions — one on the words' row, two under the
-//! words with the main one first and filled (Design round 68, C1 and C2), `⌥↵` on the newest one with a button, and
-//! `⋯` for what its kind offers —; ✕ in the corner. Its time runs unseen, as Linear's, held while the pointer is on
+//! (`Jira · Assigned to you`), the item it is about under it, then its actions on a row of their own, always the last
+//! (the owner, 2026-12-31) — the main one first, filled beside a second (Design round 68, C2), `⌥↵` on the newest one
+//! with a button, and at the row's end `⋯` where its maker gives a menu, which no toast of Artoo's does —; ✕ alone in the corner. Its time runs unseen, as Linear's, held while the pointer is on
 //! the toast. Errors, news, and news with a button; and work under way — a spinner and Cancel, its end then said in
 //! the same toast (`show_working`, `settle`; Design round 68, C4). What a button does is the tab's: an act of its own
 //! kind `A` (what an agent left offers to go and see it, #150), handed back to the runner the tab gave, or a closure
@@ -28,7 +28,10 @@ const MARK: f32 = 20.;
 const TOP: f32 = 92.;
 /// A line of a toast, its words' and its body's.
 const LINE: f32 = 20.;
-/// The longest action that stands on the words' row, in letters (`Undo`, `Settings`).
+
+/// Not used since a toast's actions have their own row (the owner, 2026-12-31). Kept, with `placed`, because `sdk.lock`
+/// counts both: gone, every plugin would have to be built again. To go with the SDK's next major.
+#[allow(dead_code)]
 const SHORT: usize = 12;
 
 /// What a toast's mark says: the tone is the glyph, never a stripe (round 40).
@@ -856,8 +859,8 @@ fn branch_chip(id: (&'static str, usize), name: SharedString) -> gpui::Div {
     )
 }
 
-/// Where a toast's actions stand (Design round 68): one alone on the words' row, under them where it is `long`; two under
-/// the words, the main one first.
+/// Not used, kept as `SHORT` is: to go with the SDK's next major.
+#[allow(dead_code)]
 fn placed<T>(primary: Option<T>, secondary: Option<T>, long: bool) -> (Option<T>, Vec<T>) {
     match (primary, secondary) {
         (Some(main), Some(other)) => (None, vec![main, other]),
@@ -968,10 +971,9 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
             } else {
                 (newest == Some(id)).then_some("⌥↵")
             };
-            // One action stands on the words' row, before ⋯ and ✕ (Design round 68, C1); two go under the words, the main
-            // one first and filled (C2), and one that says more than a word or two goes there too (C4).
+            // Every action is on the last row, one or two, short words or long: one place to look for them, and the words
+            // have the width (the owner, 2026-12-31). The main one first, filled beside a second (Design round 68, C2).
             let two = button.is_some() && second.is_some();
-            let long = button.is_some_and(|label| label.len() > SHORT);
             let primary = button.map(|label| {
                 action_button(("toast-button", id as usize).into(), label, key, two)
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.press(id, cx)))
@@ -981,42 +983,27 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
                     cx.listener(move |this, _: &ClickEvent, _, cx| this.press_second(id, cx)),
                 )
             });
-            let (on_row, under) = placed(primary, secondary, long);
+            let acts = primary.is_some() || secondary.is_some() || more.is_some();
             let more_tip = words.more_tip.clone().unwrap_or_else(|| "More".into());
-            // The words' first line, 20 high, has the buttons: they stand over the room around it, so a toast of one
-            // line is 42.
-            let head =
-                div()
-                    .flex()
-                    .items_start()
-                    .gap(px(8.))
-                    .min_h(px(LINE))
-                    .child(title)
-                    .child(
-                        div()
-                            .flex_none()
-                            .h(px(LINE))
-                            .flex()
-                            .items_center()
-                            .children(on_row.map(|b| b.mr(px(8.))))
-                            .children(more.map(|more| {
-                                control(("toast-more", id as usize).into(), "ellipsis", more_tip)
-                                    .mr(px(2.))
-                                    .on_click(move |event: &ClickEvent, window, cx| {
-                                        more(event.position(), window, cx)
-                                    })
-                            }))
-                            .child(
-                                control(
-                                    ("toast-close", id as usize).into(),
-                                    "x",
-                                    "Dismiss  esc".into(),
-                                )
-                                .on_click(cx.listener(
-                                    move |this, _: &ClickEvent, _, cx| this.dismiss(id, cx),
-                                )),
-                            ),
-                    );
+            // The words' first line, 20 high, has ✕ alone: it stands over the room around it, so a toast of one line is 42.
+            let head = div()
+                .flex()
+                .items_start()
+                .gap(px(8.))
+                .min_h(px(LINE))
+                .child(title)
+                .child(
+                    div().flex_none().h(px(LINE)).flex().items_center().child(
+                        control(
+                            ("toast-close", id as usize).into(),
+                            "x",
+                            "Dismiss  esc".into(),
+                        )
+                        .on_click(
+                            cx.listener(move |this, _: &ClickEvent, _, cx| this.dismiss(id, cx)),
+                        ),
+                    ),
+                );
             let toast = crate::components::floating_card()
                 .id(("toast", id as usize))
                 .occlude()
@@ -1061,8 +1048,30 @@ impl<A: Clone + PartialEq + 'static> Render for Toasts<A> {
                             .text_color(theme::muted())
                             .into_any_element()
                         }))
-                        .when(!under.is_empty(), |d| {
-                            d.child(div().flex().gap(px(6.)).mt(px(8.)).children(under))
+                        .when(acts, |d| {
+                            d.child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(6.))
+                                    .mt(px(8.))
+                                    .children(primary)
+                                    .children(secondary)
+                                    // Under ✕, at the row's end.
+                                    .children(more.map(|more| {
+                                        control(
+                                            ("toast-more", id as usize).into(),
+                                            "ellipsis",
+                                            more_tip,
+                                        )
+                                        .ml_auto()
+                                        .on_click(
+                                            move |event: &ClickEvent, window, cx| {
+                                                more(event.position(), window, cx)
+                                            },
+                                        )
+                                    })),
+                            )
                         }),
                 );
             (leaving, arriving(toast, id, t.leaving))
@@ -1152,18 +1161,8 @@ mod tests {
     }
 
     #[test]
-    fn every_toast_is_one_width_and_one_action_stands_on_its_words_row() {
+    fn every_toast_is_one_width_and_names_what_it_is_about() {
         assert_eq!(WIDTH, 360.);
-        assert_eq!(placed(Some("Undo"), None, false), (Some("Undo"), vec![]));
-        assert_eq!(
-            placed(Some("Show"), Some("Stop listening"), false),
-            (None, vec!["Show", "Stop listening"])
-        );
-        // One that says more goes under them too.
-        assert_eq!(
-            placed(Some("Open a merge request"), None, true),
-            (None, vec!["Open a merge request"])
-        );
         let words = Words::new("Pushing feature/login…").naming("feature/login");
         assert_eq!(&words.text[words.bold], "feature/login");
     }

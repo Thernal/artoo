@@ -999,7 +999,7 @@ impl Render for Workspace {
             })
             // The pointer's every move, before the links drawn hear it.
             .child(artoo_ui_kit::marked::watch())
-            // Over everything, the toasts too: a toast's `⋯` opens it (#198).
+            // Over everything, the toasts too.
             .children(
                 self.ctx_menu
                     .read(cx)

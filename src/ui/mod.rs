@@ -1504,7 +1504,7 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
             });
             wait(1000).await;
         }
-        // News with one action and no body (`toast-info`): the action on the title's line. The last of those asked for, so
+        // News with one action and no body (`toast-info`): the action under the title. The last of those asked for, so
         // it is in front where several make the deck.
         if std::env::var("ARTOO_SNAPSHOT_VIEW").is_ok_and(|v| v.contains("toast-info")) {
             ws.update(cx, |this, cx| {

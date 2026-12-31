@@ -610,10 +610,9 @@ formed from the app; when the owner asks for a change the design does not draw, 
   before its time (`GitLab · 6 min ago`); new rows first, then `Read`; Filter ⌘F in the bar, as a list's.
 - **A toast reads top to bottom** (#198, `artoo_ui_kit::toast`): who raised it and what happened (`Jira · Assigned to
   you`, `Words::source` — a notice's source by its kind, the requests' named by their host), the item under it
-  (`Toast::about`), then its actions — one on the words' row, two under the words with the main one first and filled,
-  one longer than twelve letters under them too (Design round 68, C1, C2 and C4), every other one outlined (the owner,
-  2026-12-20), its keys in their tooltips: its button, `⌥↵` on the newest (`OpenToast`, a field with a caret keeps the
-  key), `⌘Z` on the newest Undo instead (`UndoToast`, #191), `⋯` on a notice: `Turn off banners for <kind>`, answered `… are off` with Undo, and Notification settings… —;
+  (`Toast::about`), then its actions, always on the last row (the owner, 2026-12-31) — the main one first, filled beside a second
+  (Design round 68, C2), every other one outlined (the owner, 2026-12-20), its keys in their tooltips: its button, `⌥↵` on the newest (`OpenToast`, a field with a caret keeps the
+  key), `⌘Z` on the newest Undo instead (`UndoToast`, #191), no `⋯`: a kind's banners are turned off in Settings → Notifications alone (the owner, 2026-12-31) —;
   ✕ in the corner; its words are never cut, on as many lines as they take (the owner, 2026-12-30); its time runs unseen, held while the pointer is on it. What it is about is bold (`Words::lead`,
   `Words::naming`). At the window's top right (the owner, 2026-12-31), under the page bar and clear of the right
   stripe; several are a deck, the newest in front and the older under and behind it, their count at its corner; the tab's menu draws over it.

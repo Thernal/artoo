@@ -10,6 +10,8 @@ for someone using the app, not for someone reading the code; the commits follow 
   or Set up, and a chat gets your comments, shows you its changes and answers. Antigravity asks you before it runs Artoo's
   watcher and tools, unless its rules allow them.
 - **Notifications come at the top right.** The newest is on top and whole; the older ones go under and behind it.
+  Their buttons are always at the bottom, and the words have the whole width. ⋯ is gone from
+  them: what notifies you is changed in Settings → Notifications.
 - **A token that ended says so where you look.** An amber band over the merge requests, the Inbox and a request's page names
   the host and has Sign in; it was a small glyph in the bar.
 - **Signing in again is one step.** The account opens on the one way that works here, with one button; the rest stay under
