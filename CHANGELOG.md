@@ -4,6 +4,15 @@ What is new in each release of Artoo. A release's notes on GitHub are its sectio
 (`.github/release-notes.sh`); a release tag whose version has no section here does not build. Write what changed
 for someone using the app, not for someone reading the code; the commits follow anyway.
 
+## 2.7.0 — 2026-12-31
+
+- **Artoo updates itself on macOS.** Update on the card of a newer version downloads it, checks that it is Artoo's own and
+  puts it in place when you press Restart to update, or when you quit. If it cannot, the card says why and still has Download.
+  Nothing is downloaded before you press. Windows and Linux go on with Download.
+- **Install on macOS with one line in Terminal**, and macOS opens Artoo without asking:
+  `curl -fsSL https://raw.githubusercontent.com/Thernal/artoo/main/install.sh | sh`. The same line brings an older Artoo up to
+  date: Update is there from this version on, so coming to it is the last time by hand.
+
 ## 2.6.0 — 2026-12-31
 
 - **Antigravity, Google's agent in the terminal (`agy`), works with Artoo** as Claude Code does: Connect in Settings → Agents
