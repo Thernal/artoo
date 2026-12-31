@@ -2,9 +2,9 @@
 # crates.io packages), its sources' fingerprint, and its surface — each item a plugin is compiled against or
 # calls, with the hash of its signature or fields. Written by a release whose SDK changed:
 # cargo run -p artoo-sdk-lock -- write
-version 7.0
+version 7.1
 abi 2eb5a7c04df5bf400349bd84aa87b2a1946669bb
-fingerprint d3f9159695bf72afc77bb8cb0b90ac4159b0f5bd
+fingerprint 3958ebd2be8cd51889484da3d21aedd24a0b0b67
 item 8ab331509a77 alias artoo_agents_api::places::Opens
 item 3fcfb70def46 alias artoo_agents_api::places::Words
 item 7f27192e481f alias artoo_agents_api::tab::Make
@@ -356,8 +356,8 @@ item 7acc5b88793b const artoo_ui_kit::thread::LINE
 item 49669ad8e1cd const artoo_ui_kit::thread::NEXT
 item 7acc5b88793b const artoo_ui_kit::toast::LINE
 item 0daec4150ed2 const artoo_ui_kit::toast::MOST
-item 84865c85ebb8 const artoo_ui_kit::toast::SHORT
 item a9a0faf79004 const artoo_ui_kit::toast::SHOWN
+item feb27fa3f7e5 const artoo_ui_kit::toast::TOP
 item 88ea13d72a6f const artoo_ui_kit::toast::WIDTH
 item de9694733bb4 const artoo_ui_kit::tokens::BORDER_WIDTH_FOCUS
 item ec24d54511a9 const artoo_ui_kit::tokens::BORDER_WIDTH_HAIRLINE
@@ -2025,7 +2025,6 @@ item b44be6065172 fn artoo_ui_kit::toast::branch_chip
 item 0b19f3b969ef fn artoo_ui_kit::toast::control
 item 6f1d92c61484 fn artoo_ui_kit::toast::facts_row
 item c5325ec851b0 fn artoo_ui_kit::toast::mark_slot
-item c1d4792f5033 fn artoo_ui_kit::toast::placed
 item 93f0e42c28e6 fn artoo_ui_kit::toast::undoes
 item 0684e41c2e42 fn artoo_ui_kit::tour::Glide::now
 item fb054bc02af8 fn artoo_ui_kit::tour::Glide::toward

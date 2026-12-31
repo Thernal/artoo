@@ -4,7 +4,7 @@ What is new in each release of Artoo. A release's notes on GitHub are its sectio
 (`.github/release-notes.sh`); a release tag whose version has no section here does not build. Write what changed
 for someone using the app, not for someone reading the code; the commits follow anyway.
 
-## Unreleased
+## 2.6.0 — 2026-12-31
 
 - **Antigravity, Google's agent in the terminal (`agy`), works with Artoo** as Claude Code does: Connect in Settings → Agents
   or Set up, and a chat gets your comments, shows you its changes and answers. Antigravity asks you before it runs Artoo's
