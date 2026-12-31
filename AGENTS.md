@@ -126,6 +126,14 @@ formed from the app; when the owner asks for a change the design does not draw, 
   `places::add`: `jira.issue`). The plugin's words — how it reads, its digest, its tool — are kept on the note when it
   is written (`places::on`, `places::note`), so the MCP server, which loads no plugin, and a plugin turned off still
   read it; `Comment::reads` is what every list says of a place; a click opens `places::route` (`jump_to`).
+- **Where a place leads** (artoo-reports #35; `src/address.rs`, `src/ui/address.rs`): an address is a project, a route and
+  a spot, `artoo://github.com/o/r/-/requests.request?number=398#file=a.rs&line=12` (`&old`, `#note=`); a project with no
+  host is its folder. `Workspace::open_address` is the way in for whoever hands one — a text, ⌘K, `artoo_open_page`, the
+  `artoo` command and the system (`src/scheme.rs`; both leave it in the agents' folder, `addresses/`, which each window
+  looks at every 400 ms) —; it opens only a project opened here before and a path inside it. `open_at` opens a route at a
+  spot, `show_at` brings a line or a comment into view once the diff is in (`Want`, `wanted`): a comment's place, an
+  agent's `show` and a new kind of pointer go through them, never through code of their own. What is gone opens the file
+  that is left. A plugin's spot is a field of its own route (`tasks.issue?…&para=4`), taken off by its `Pages::item`.
 - **A plugin's tools** (#213, `crates/plugin-api/src/tools.rs`): a plugin adds `tools::Tool`s as it installs, its
   namespace its own (`tools::installing`, the loader's around each install; `drop_of` when one stops). The MCP server
   loads no plugin: the first window says its plugins' tools in its presence (`Presence::tools`, on the beat in

@@ -54,6 +54,10 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleShortVersionString</key><string>$version</string>
 <key>LSMinimumSystemVersion</key><string>12.0</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>CFBundleURLTypes</key><array><dict>
+<key>CFBundleURLName</key><string>io.github.thernal.artoo</string>
+<key>CFBundleURLSchemes</key><array><string>artoo</string></array>
+</dict></array>
 </dict></plist>
 PLIST
 # Ad-hoc signed: Apple silicon runs nothing unsigned. Not notarized — see README → Releases. The libraries first: a

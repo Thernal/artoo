@@ -8,6 +8,7 @@ use artoo_ui_kit::{
     ISLAND_RADIUS, ROW_RADIUS, discussion, format, icons, island, keys, markdown, room, theme,
     words,
 };
+mod address;
 mod agent;
 mod agent_acts;
 mod agent_comments;
@@ -102,6 +103,7 @@ mod working;
 mod worktree;
 mod zones;
 
+use crate::address::Address;
 use crate::git::Repo;
 use crate::rows::{self, Row};
 use crate::storage::{self, DiffMode, Layout, Settings, ViewOptions};
@@ -216,6 +218,7 @@ actions!(
         OpenIn,
         RevealInFinder,
         CopyLink,
+        CopyArtooLink,
         OpenToast,
         UndoToast,
         OpenLinkInBrowser,
@@ -321,82 +324,84 @@ fn offer_own(cx: &mut App) {
 
 /// The window, once `install` has wired the crates in (`main.rs`).
 pub fn run(path: Option<PathBuf>, install: impl FnOnce(&mut App) + 'static) {
-    gpui_platform::application()
-        .with_assets(icons::Icons)
-        .run(move |cx: &mut App| {
-            offer_own(cx);
-            install(cx);
-            let bindings = commands::bindings(artoo_shell_api::actions(cx), crate::platform::keys);
-            keymap::install(bindings, cx);
-            // Before any window: who Artoo is to the system's notifications (#26).
-            system_notes::install(cx);
-            faces::add_bundled(cx);
-            // The first start's theme is light or dark as the system is; a snapshot's dark, the same on every Mac.
-            let pinned = cfg!(feature = "snapshot") && std::env::var_os("ARTOO_SNAPSHOT").is_some();
-            let light = !pinned
-                && matches!(
-                    cx.window_appearance(),
-                    gpui::WindowAppearance::Light | gpui::WindowAppearance::VibrantLight
-                );
-            theme::load(light);
-            motion::set(Settings::load().animations, cx);
-            // The themes folder is read again when it changes, with a repository open or not (X52).
-            let mut settings_at = settings_written();
-            cx.spawn(async move |cx| {
-                loop {
-                    cx.background_executor()
-                        .timer(std::time::Duration::from_secs(2))
-                        .await;
-                    // The icons folder too (#95).
-                    // settings.txt written: each tab reads it again as it draws (`reload_settings`).
-                    let written = settings_written();
-                    let settings = written != settings_at;
-                    if settings {
-                        settings_at = written;
-                        SETTINGS_WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    }
-                    if theme::reload_if_changed()
-                        | crate::file_icons::reload_if_changed()
-                        | settings
-                    {
-                        cx.update(|cx| cx.refresh_windows());
-                    }
-                    // Reduce motion may have been turned on or off in System Settings.
-                    cx.update(motion::refresh);
+    crate::scheme::register();
+    let app = gpui_platform::application().with_assets(icons::Icons);
+    // `artoo://` links macOS hands to the app that runs, the one it starts for them too.
+    app.on_open_urls(|urls| {
+        for url in urls.iter().filter(|u| Address::parse(u).is_some()) {
+            artoo_agents::ask_address(url).ok();
+        }
+    });
+    app.run(move |cx: &mut App| {
+        offer_own(cx);
+        install(cx);
+        let bindings = commands::bindings(artoo_shell_api::actions(cx), crate::platform::keys);
+        keymap::install(bindings, cx);
+        // Before any window: who Artoo is to the system's notifications (#26).
+        system_notes::install(cx);
+        faces::add_bundled(cx);
+        // The first start's theme is light or dark as the system is; a snapshot's dark, the same on every Mac.
+        let pinned = cfg!(feature = "snapshot") && std::env::var_os("ARTOO_SNAPSHOT").is_some();
+        let light = !pinned
+            && matches!(
+                cx.window_appearance(),
+                gpui::WindowAppearance::Light | gpui::WindowAppearance::VibrantLight
+            );
+        theme::load(light);
+        motion::set(Settings::load().animations, cx);
+        // The themes folder is read again when it changes, with a repository open or not (X52).
+        let mut settings_at = settings_written();
+        cx.spawn(async move |cx| {
+            loop {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_secs(2))
+                    .await;
+                // The icons folder too (#95).
+                // settings.txt written: each tab reads it again as it draws (`reload_settings`).
+                let written = settings_written();
+                let settings = written != settings_at;
+                if settings {
+                    settings_at = written;
+                    SETTINGS_WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 }
-            })
-            .detach();
-            if !cfg!(feature = "snapshot") || std::env::var_os("ARTOO_SNAPSHOT").is_none() {
-                crate::platform::set_icon();
+                if theme::reload_if_changed() | crate::file_icons::reload_if_changed() | settings {
+                    cx.update(|cx| cx.refresh_windows());
+                }
+                // Reduce motion may have been turned on or off in System Settings.
+                cx.update(motion::refresh);
             }
-            cx.on_action(|_: &Quit, cx| cx.quit());
-            commands::set_menus(&ViewOptions::load(&Settings::load()), cx);
+        })
+        .detach();
+        if !cfg!(feature = "snapshot") || std::env::var_os("ARTOO_SNAPSHOT").is_none() {
+            crate::platform::set_icon();
+        }
+        cx.on_action(|_: &Quit, cx| cx.quit());
+        commands::set_menus(&ViewOptions::load(&Settings::load()), cx);
 
-            // A snapshot renders offscreen: no window shown, no focus taken.
-            let offscreen =
-                cfg!(feature = "snapshot") && std::env::var_os("ARTOO_SNAPSHOT").is_some();
-            let mut options = window_options(offscreen, cx);
-            // As it was left: its size and place, full screen or not.
-            if !offscreen
-                && let Some(least) = options.window_min_size
-                && let Some((bounds, display)) = window_state::kept(least, cx)
-            {
-                options.window_bounds = Some(bounds);
-                options.display_id = display;
-            }
-            let window = cx
-                .open_window(options, |window, cx| {
-                    cx.new(|cx| shell::new(path, true, window, cx))
-                })
-                .expect("open the window");
-            if !offscreen {
-                cx.activate(true);
-            }
-            #[cfg(feature = "snapshot")]
-            snapshot(window, cx);
-            #[cfg(not(feature = "snapshot"))]
-            let _ = window;
-        });
+        // A snapshot renders offscreen: no window shown, no focus taken.
+        let offscreen = cfg!(feature = "snapshot") && std::env::var_os("ARTOO_SNAPSHOT").is_some();
+        let mut options = window_options(offscreen, cx);
+        // As it was left: its size and place, full screen or not.
+        if !offscreen
+            && let Some(least) = options.window_min_size
+            && let Some((bounds, display)) = window_state::kept(least, cx)
+        {
+            options.window_bounds = Some(bounds);
+            options.display_id = display;
+        }
+        let window = cx
+            .open_window(options, |window, cx| {
+                cx.new(|cx| shell::new(path, true, window, cx))
+            })
+            .expect("open the window");
+        if !offscreen {
+            cx.activate(true);
+        }
+        #[cfg(feature = "snapshot")]
+        snapshot(window, cx);
+        #[cfg(not(feature = "snapshot"))]
+        let _ = window;
+    });
 }
 
 /// A window of Artoo: its size, title bar and smallest size.
@@ -1313,8 +1318,17 @@ fn snapshot(window: gpui::WindowHandle<shell::Shell>, cx: &mut App) {
         }
         // Opening another repository while this one is open: the card asks, or Settings decides.
         if let Ok(path) = std::env::var("ARTOO_SNAPSHOT_OPEN") {
-            ws.update(cx, |this, cx| this.request_open(path.into(), None, cx));
-            wait(500).await;
+            // Or a place in it, by its `artoo://` link.
+            match Address::parse(&path) {
+                Some(address) => {
+                    ws.update(cx, |this, cx| this.open_address(address, cx));
+                    wait(2000).await;
+                }
+                None => {
+                    ws.update(cx, |this, cx| this.request_open(path.into(), None, cx));
+                    wait(500).await;
+                }
+            }
         }
         if let Ok(iid) = std::env::var("ARTOO_SNAPSHOT_MR") {
             ws.update(cx, |this, cx| {
@@ -1797,9 +1811,7 @@ pub struct Workspace {
     /// Errors and news shown as toasts (`toast.rs`).
     toasts: gpui::Entity<artoo_ui_kit::toast::Toasts<toast::Press>>,
     /// A link's target waiting for its repository to load (`goto.rs`).
-    pending_link: Option<crate::links::Target>,
-    /// A comparison to show once the repository is read (`artoo main..feature` in a terminal).
-    pending_page: Option<artoo_core::route::Route>,
+    pending_link: Option<address::Goal>,
     /// The pinned page of another project this tab shows, by its key (Design round 49, O1): that project's tab is
     /// on screen, drawing this one's title bar, rail and menu around its page.
     visiting: Option<artoo_core::route::Route>,
@@ -1902,7 +1914,7 @@ pub struct Workspace {
     /// The agent's comment whose reply ⇥ made a comment for everyone, and the line it is on (path, old, line).
     switched_from: Option<(u64, (String, bool, u32))>,
     /// The comment to go to once the diff of the page it was written on is in.
-    comment_wanted: Option<(u64, artoo_core::route::Route)>,
+    wanted: Option<(address::Want, artoo_core::route::Route)>,
     /// The menu's scroll (#146).
     places: spaces::Places,
     /// The card for a new merge request, while it is open.
@@ -2182,7 +2194,6 @@ impl Workspace {
             settings_focus: None,
             keys_exact: false,
             pending_link: None,
-            pending_page: None,
             visiting: None,
             host_tab: None,
             visit_pending: None,
@@ -2201,7 +2212,7 @@ impl Workspace {
             copied_before: None,
             answer_in: Default::default(),
             switched_from: None,
-            comment_wanted: None,
+            wanted: None,
             title: String::new(),
             services: services.clone(),
             plain: false,
@@ -3271,6 +3282,19 @@ impl Workspace {
                     .key("↗"),
                 );
             }
+            let at = crate::address::Spot::Line {
+                path: path.clone(),
+                line: Some(first),
+                old,
+            };
+            if let Some(page) = self.nav_page()
+                && let Some(address) = self.address_of(page, Some(at))
+            {
+                share.push(Entry::new(
+                    format!("Copy Artoo link to {lines}"),
+                    Act::copy(address.text()),
+                ));
+            }
             let place = match range {
                 Some(_) => format!("{path}:{first}-{last}"),
                 None => format!("{path}:{line}"),
@@ -3916,6 +3940,15 @@ impl Workspace {
 
     fn copy_link_action(&mut self, _: &CopyLink, _: &mut Window, cx: &mut Context<Self>) {
         self.copy_page_link(cx);
+    }
+
+    fn copy_artoo_link_action(
+        &mut self,
+        _: &CopyArtooLink,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.copy_address(cx);
     }
 
     /// ⌘Z: the newest toast's Undo (#191); with none, the key goes on.

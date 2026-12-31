@@ -2,7 +2,9 @@
 //! workspace, and the window says to agents that it is there and what it has open (#153).
 
 use super::Workspace;
+use super::address::Goal;
 use super::tabs::{Tab, Tabs};
+use crate::address::Address;
 pub(super) use artoo_shell_api::tabs::{TabInfo, TabModel};
 use gpui::{App, Context, FocusHandle, WeakEntity, Window};
 use std::cell::{Cell, RefCell};
@@ -78,6 +80,28 @@ pub(super) fn new(
         }
     })
     .detach();
+    // `artoo://` links come sooner than the beat: someone has just clicked one.
+    cx.spawn_in(window, async move |this, cx| {
+        loop {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(400))
+                .await;
+            let links = cx
+                .background_executor()
+                .spawn(async { artoo_agents::addresses() })
+                .await;
+            if links.is_empty() {
+                continue;
+            }
+            let open = this.update_in(cx, |this, window, cx| {
+                open_addresses(this, links, window, cx);
+            });
+            if open.is_err() {
+                return;
+            }
+        }
+    })
+    .detach();
     let key = cx.entity_id().as_u64();
     let folder = crate::bus::folder(cx);
     cx.on_release(move |_, _| {
@@ -99,6 +123,38 @@ pub(super) fn new(
         shell.active().update(cx, |w, cx| w.open_setup_due(cx));
     }
     shell
+}
+
+/// Opens each of `links` this window is to: the one with the project's tab, else the first; a link that is no address
+/// is let go.
+fn open_addresses(
+    shell: &mut Shell,
+    links: Vec<(String, String)>,
+    window: &mut Window,
+    cx: &mut Context<Shell>,
+) {
+    for (name, link) in links {
+        let Some(address) = Address::parse(&link) else {
+            artoo_agents::take_address(&name);
+            continue;
+        };
+        let folder = shell.active().read(cx).folder_of(&address.project);
+        let has = |shell: &Shell| folder.as_ref().is_some_and(|at| shell.tab_of(at).is_some());
+        let here = has(shell);
+        let elsewhere = || {
+            cx.windows().into_iter().any(|w| {
+                (w.downcast::<Shell>())
+                    .and_then(|w| w.read(cx).ok())
+                    .is_some_and(has)
+            })
+        };
+        if !here && (!shell.primary() || elsewhere()) || !artoo_agents::take_address(&name) {
+            continue;
+        }
+        (shell.active()).update(cx, |ws, cx| ws.open_address(address, cx));
+        window.activate_window();
+        cx.activate(true);
+    }
 }
 
 /// What a window last said to agents.
@@ -242,7 +298,7 @@ impl Beat {
                 .map(|(page, _)| page.route());
             let tab = shell.open_tab(project.clone(), window, cx);
             tab.update(cx, |ws, cx| {
-                ws.pending_page = page;
+                ws.pending_link = page.map(|page| Goal::At(page, None));
                 ws.follow_pending_link(cx);
             });
             window.activate_window();

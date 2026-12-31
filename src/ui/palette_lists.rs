@@ -6,6 +6,7 @@
 
 use super::keymap::Keymap;
 use super::{Workspace, fonts, format, theme};
+use crate::address::Address;
 use artoo_shell_api::search::{AllOf, Ask, Find, Finds, List, Opens, Said, Says, Search};
 use git2::Oid;
 use gpui::{App, Context, SharedString, WeakEntity};
@@ -51,6 +52,16 @@ pub(super) fn searches(tab: WeakEntity<Workspace>) -> Vec<Search> {
                 alone: true,
             },
             find: Rc::new(move |ask, cx| {
+                if let Some(address) = (ask.all).then(|| Address::parse(ask.text)).flatten() {
+                    let detail = address.project.said();
+                    let open = doing(&picks, move |this, cx| {
+                        this.open_address(address.clone(), cx)
+                    });
+                    return vec![
+                        Find::new("Link", "Open in Artoo".to_owned(), detail, open)
+                            .key("↵".to_owned()),
+                    ];
+                }
                 let Some(link) = (ask.all)
                     .then(|| artoo_hosts_api::get(cx).link(ask.text))
                     .flatten()

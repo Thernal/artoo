@@ -4,6 +4,14 @@ What is new in each release of Artoo. A release's notes on GitHub are its sectio
 (`.github/release-notes.sh`); a release tag whose version has no section here does not build. Write what changed
 for someone using the app, not for someone reading the code; the commits follow anyway.
 
+## Unreleased
+
+- **A link to any place in Artoo.** `artoo://` links open a page at a line: a merge request, a comparison, a commit, the
+  working tree, a file, a plugin's page. Copy one from ⌘K (Copy Artoo link), a page's right click in the menu, or a line's
+  right click in a diff. It opens from anywhere on the computer, in ⌘K, in a comment, with `artoo <link>` in the terminal,
+  and your agent can open one too. The link works for everyone who has the repository.
+- **A page that is gone opens what is left of it**: the file at its line as it is now, and says so.
+
 ## 2.8.0 — 2026-12-31
 
 - **Artoo updates itself on Windows and Linux too.** Update downloads the newer version, checks that it is Artoo's own and

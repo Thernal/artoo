@@ -3,10 +3,10 @@
 //! "Remember my choice" (off until ticked) writes the answer there. Every way of opening one comes
 //! here: ⌘O, the recent list, a folder dropped on the window, a link into another project.
 
+use super::address::Goal;
 use super::keys::{self, On};
 use super::px;
 use super::{ROW_RADIUS, Workspace, theme};
-use crate::links::Target;
 use crate::storage::OpenIn;
 use artoo_ui_kit::components::{dialog_card, dialog_title, raised_ground};
 use gpui::{ClickEvent, Context, FontWeight, KeyDownEvent, MouseButton, div, prelude::*};
@@ -16,7 +16,7 @@ use std::path::PathBuf;
 pub struct OpenAsk {
     path: PathBuf,
     /// A link's place in the repository, to go to once it is open.
-    then: Option<Target>,
+    then: Option<Goal>,
     new_tab: bool,
     remember: bool,
 }
@@ -27,7 +27,7 @@ impl Workspace {
     pub(super) fn request_open(
         &mut self,
         path: PathBuf,
-        then: Option<Target>,
+        then: Option<Goal>,
         cx: &mut Context<Self>,
     ) {
         if self.root.as_ref() == Some(&path) {
@@ -60,7 +60,7 @@ impl Workspace {
         }
     }
 
-    fn open_here(&mut self, path: PathBuf, then: Option<Target>, cx: &mut Context<Self>) {
+    fn open_here(&mut self, path: PathBuf, then: Option<Goal>, cx: &mut Context<Self>) {
         self.pending_link = then;
         if self.root.as_ref() == Some(&path) {
             self.follow_pending_link(cx);
@@ -73,7 +73,7 @@ impl Workspace {
     pub(super) fn open_in_new_tab(
         &mut self,
         path: PathBuf,
-        then: Option<Target>,
+        then: Option<Goal>,
         cx: &mut Context<Self>,
     ) {
         let Some(shell) = self.shell.as_ref().and_then(gpui::WeakEntity::upgrade) else {

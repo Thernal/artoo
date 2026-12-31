@@ -7,7 +7,9 @@
 // loads into too. Named here, the app links them from it rather than its own copy.
 extern crate artoo_plugin_sdk;
 
+mod address;
 mod cli;
+mod scheme;
 mod ui;
 
 /// The agents' models: the comments between the reviewer and an agent, what goes over their folder.

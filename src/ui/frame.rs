@@ -864,6 +864,7 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(Self::compare_action))
             .on_action(cx.listener(Self::copy_link_action))
+            .on_action(cx.listener(Self::copy_artoo_link_action))
             .on_action(cx.listener(Self::open_toast_action))
             .on_action(cx.listener(Self::undo_toast_action))
             .capture_any_mouse_down(|_, _, _| artoo_ui_kit::menu::pressed())

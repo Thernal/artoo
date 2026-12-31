@@ -374,6 +374,36 @@ impl Bus {
         std::fs::remove_file(file).is_ok()
     }
 
+    /// Keeps an `artoo://` link for the app to open: the system's, or `artoo`'s in a terminal.
+    pub fn ask_address(&self, link: &str) -> std::io::Result<()> {
+        let dir = self.dir.join("addresses");
+        std::fs::create_dir_all(&dir)?;
+        // Named whole at once, so a window never reads half of it.
+        let half = dir.join(format!("{}.part", safe(&uid())));
+        std::fs::write(&half, link)?;
+        std::fs::rename(&half, half.with_extension("txt"))
+    }
+
+    /// The links not opened yet, each with its file's name for `take_address`.
+    pub fn addresses(&self) -> Vec<(String, String)> {
+        let Ok(entries) = std::fs::read_dir(self.dir.join("addresses")) else {
+            return Vec::new();
+        };
+        (entries.flatten())
+            .filter(|e| e.path().extension().is_some_and(|x| x == "txt"))
+            .filter_map(|e| {
+                let link = std::fs::read_to_string(e.path()).ok()?;
+                Some((e.path().file_stem()?.to_str()?.to_owned(), link))
+            })
+            .collect()
+    }
+
+    /// Takes link `name`: true for the one taker only.
+    pub fn take_address(&self, name: &str) -> bool {
+        let file = (self.dir.join("addresses")).join(format!("{}.txt", safe(name)));
+        std::fs::remove_file(file).is_ok()
+    }
+
     /// Event `uid` is chat `session`'s: the comments on what it opens go back to it (`crate::targets`).
     pub fn opened_by(&self, uid: &str, session: &str) -> std::io::Result<()> {
         let file = self.dir.join("openers").join(safe(uid));

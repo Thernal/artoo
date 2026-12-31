@@ -703,6 +703,13 @@ pub(super) fn own() -> Vec<Action> {
             .here("Copy link")
             .order(at(6))
             .key("cmd-alt-shift-c", TAB),
+        // The page as an address of Artoo's (`crate::address`), one with no page on the host too.
+        Action::new("shell.copy-artoo-link", CopyArtooLink)
+            .heading(Heading::Requests)
+            .words("Copy Artoo link to this page")
+            .icon("link")
+            .here("Copy Artoo link")
+            .order(at(6) + 1),
         // A toast's Undo from the keys (#191): a resolve, a deleted draft, toasts turned off.
         Action::new("shell.undo-toast", UndoToast)
             .words("Undo what the newest notification says")

@@ -528,17 +528,7 @@ impl Workspace {
                     (Some(_), Some(line)) => self.jump_to_line(&path, line, false, cx),
                     (Some(ix), None) => self.select_file(ix, cx),
                     // The working tree's, as the agent read it, whatever version Code was at.
-                    (None, _) => {
-                        self.file_jump = line.map(|line| (path.clone(), line));
-                        self.nav.space = super::spaces::CODE;
-                        if let Some(code) = self.code()
-                            && code.revision(cx).is_some()
-                        {
-                            code.follow(None, cx);
-                            code.read_files(false, cx);
-                        }
-                        self.open_code_file(path, false, cx);
-                    }
+                    (None, _) => self.open_on_disk(path, line, cx),
                 }
             }
             Place::Commit { id } => self.go_to(crate::links::Target::Commit(id), cx),

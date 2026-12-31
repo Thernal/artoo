@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 const USAGE: &str = "\
 artoo [folder]      open a folder, this one when none is named
 artoo main..feature compare two refs, as git diff does; main...feature since they parted
-artoo feature       compare a branch, tag or commit with what is checked out, since they parted";
+artoo feature       compare a branch, tag or commit with what is checked out, since they parted
+artoo artoo://...   open a link to a page of Artoo";
 
 /// What the script says of itself: only a file with it is written over.
 #[cfg(unix)]
@@ -18,6 +19,15 @@ const MARK: &str = "# The `artoo` command: Artoo wrote this file.";
 
 /// `artoo open <args>`: what it asked for shown, else why not on stderr. The process's exit code.
 pub fn open(args: &[String]) -> i32 {
+    if let [link] = args
+        && crate::address::Address::parse(link).is_some()
+    {
+        if let Err(why) = artoo_agents::show_address(link) {
+            eprintln!("artoo: {why}");
+            return 1;
+        }
+        return 0;
+    }
     let here = std::env::current_dir().unwrap_or_default();
     match asked(&here, args) {
         Ok(None) => println!("{USAGE}"),

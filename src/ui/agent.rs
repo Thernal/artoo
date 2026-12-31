@@ -286,15 +286,7 @@ impl Workspace {
 
     /// A `path:line` in an agent's words (#220): the file, as it is on disk, in Code at the line.
     pub(super) fn open_cited(&mut self, path: String, line: u32, cx: &mut Context<Self>) {
-        self.file_jump = Some((path.clone(), line));
-        self.nav.space = super::spaces::CODE;
-        if let Some(code) = self.code()
-            && code.revision(cx).is_some()
-        {
-            code.follow(None, cx);
-            code.read_files(false, cx);
-        }
-        self.open_code_file(path, false, cx);
+        self.open_on_disk(path, Some(line), cx);
     }
 
     /// A draft goes, no question asked; the toast's Undo brings it back (#76).

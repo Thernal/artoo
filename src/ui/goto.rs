@@ -3,6 +3,8 @@
 //! project acts here; into another project, the recent repository with that remote opens first.
 
 use super::Workspace;
+use super::address::Goal;
+use crate::address::Address;
 use crate::git::Repo;
 use crate::links::{self, Link, Target};
 use gpui::{App, Context};
@@ -29,7 +31,7 @@ impl Workspace {
                 .is_some_and(|w| w.base == link.base)
         });
         match other.cloned() {
-            Some(path) => self.request_open(path, Some(link.target), cx),
+            Some(path) => self.request_open(path, Some(Goal::Link(link.target)), cx),
             None => {
                 self.error = Some(
                     super::keys::text(&format!(
@@ -44,8 +46,13 @@ impl Workspace {
         cx.notify();
     }
 
-    /// A link clicked in a comment: opened here when its kind opens it, or it is a host's link this app can follow.
+    /// A link clicked in a comment: opened here when it is one of Artoo's own (`crate::address`), its kind opens it, or
+    /// it is a host's link this app can follow.
     pub(super) fn open_url_here(&mut self, url: &str, cx: &mut Context<Self>) -> bool {
+        if let Some(address) = Address::parse(url) {
+            self.open_address(address, cx);
+            return true;
+        }
         if self.open_by_kind(url, cx) {
             return true;
         }
@@ -74,7 +81,7 @@ impl Workspace {
                     if self.requests_listing(cx)
                         || !self.requests_api().is_some_and(|r| r.tried(iid, cx))
                     {
-                        self.pending_link = Some(Target::Request { iid, note, line });
+                        self.pending_link = Some(Goal::Link(Target::Request { iid, note, line }));
                         if !self.requests_listing(cx) {
                             self.read_left(vec![iid], cx);
                         }
@@ -153,20 +160,9 @@ impl Workspace {
     /// After a repository opened for a link: go on to what the link points at, once what it needs
     /// is loaded (the requests, the commits, the branches).
     pub(super) fn follow_pending_link(&mut self, cx: &mut Context<Self>) {
-        // A comparison asked for in the terminal: on screen once the branches are read.
-        if !self.branch_list(cx).is_empty()
-            && let Some(page) = self.pending_page.take()
-        {
-            self.go_page(page, cx);
-        }
-        let ready = match &self.pending_link {
-            None => return,
-            Some(Target::Request { .. }) => self.root.is_some() && !self.requests_listing(cx),
-            Some(Target::Commit(_)) => self.commit_count(cx) > 0,
-            Some(Target::Branch(_)) => !self.branch_list(cx).is_empty(),
-        };
-        if ready && let Some(target) = self.pending_link.take() {
-            self.go_to(target, cx);
+        let ready = (self.pending_link.as_ref()).is_some_and(|goal| self.reachable(goal, cx));
+        if ready && let Some(goal) = self.pending_link.take() {
+            self.reach(goal, cx);
         }
     }
 

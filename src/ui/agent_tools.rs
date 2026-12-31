@@ -11,6 +11,7 @@ use super::grouping::list_of;
 use super::groups::{At, Group, Groups, List, Row, Target, Unit};
 use super::shell::Shell;
 use super::spaces::GROUPS;
+use crate::address::Address;
 use artoo_core::links::Target as Link;
 use artoo_core::route::Route;
 use artoo_plugin_sdk::tools::{self, Tool};
@@ -36,7 +37,8 @@ const OPEN: &str = r#"{"type": "object", "properties": {
   "route": {"type": "string", "description": "A page open already, as artoo_pages lists it."},
   "request": {"type": "integer", "description": "A merge request's number."},
   "commit": {"type": "string", "description": "A commit's sha, or its start."},
-  "branch": {"type": "string", "description": "A branch's name."}}}"#;
+  "branch": {"type": "string", "description": "A branch's name."},
+  "address": {"type": "string", "description": "Any place, as a link: `artoo://<host>/<owner>/<repo>/-/<kind>?<its fields>#file=<path>&line=<n>`, `&old` for the removed side. A page's kind and fields are its route's, as artoo_pages lists it: `requests.request{\"number\":398}` is `requests.request?number=398`."}}}"#;
 const CLOSE: &str = r#"{"type": "object", "properties": {
   "route": {"type": "string", "description": "The page, as artoo_pages lists it."},
   "routes": {"type": "array", "items": {"type": "string"}, "description": "Several pages at once."}}}"#;
@@ -79,7 +81,7 @@ const TOOLS: &[(&str, &str, &str, Run)] = &[
     ),
     (
         "artoo.open_page",
-        "Open a page in Artoo on this project, on screen in its tab: a page open already (`route`), a merge request (`request`), a commit (`commit`) or a branch (`branch`). To point the reviewer at a line or a comment, use show.",
+        "Open a page in Artoo on this project, on screen in its tab: a page open already (`route`), a merge request (`request`), a commit (`commit`), a branch (`branch`), or any place by its `artoo://` link (`address`). To point the reviewer at a line or a comment, use show.",
         OPEN,
         Run::Tab(open_page),
     ),
@@ -438,6 +440,14 @@ fn open_page(
         ws.show_open(&item, cx);
         return Ok(format!("Opened {text}."));
     }
+    if let Some(text) = args["address"].as_str() {
+        let address = Address::parse(text).ok_or("that is no `artoo://` address")?;
+        ws.open_address(address, cx);
+        return match ws.error.take() {
+            Some(why) => Err(why.to_string()),
+            None => Ok("Opened.".to_owned()),
+        };
+    }
     let target = if let Some(iid) = args["request"].as_u64() {
         Link::Request {
             iid,
@@ -449,7 +459,7 @@ fn open_page(
     } else if let Some(name) = args["branch"].as_str() {
         Link::Branch(name.to_owned())
     } else {
-        return Err("say which page: route, request, commit or branch".into());
+        return Err("say which page: route, request, commit, branch or address".into());
     };
     ws.go_to(target, cx);
     if let Some(why) = ws.error.take() {

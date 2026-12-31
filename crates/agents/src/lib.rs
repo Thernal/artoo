@@ -119,6 +119,35 @@ pub fn retarget(agents: &Rc<dyn Agents>, id: u64, chat: &Chat, cx: &mut App) {
     }
 }
 
+/// `artoo://` link `link` left for the window to open.
+pub fn ask_address(link: &str) -> Result<(), String> {
+    let bus = agents::Bus::new().ok_or("Artoo has no folder of its own here")?;
+    bus.ask_address(link).map_err(|e| e.to_string())
+}
+
+/// `link` opened in the window that runs, or in one started for it.
+pub fn show_address(link: &str) -> Result<(), String> {
+    let runs = agents::Bus::new().is_some_and(|bus| !bus.running().is_empty());
+    ask_address(link)?;
+    if runs {
+        return Ok(());
+    }
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    // On no folder: the window comes back as it was left.
+    artoo_core::platform::launch(&exe, std::path::Path::new(""))
+        .map_err(|e| format!("Artoo could not be started: {e}"))
+}
+
+/// The links left and not opened yet, each with its name for `take_address`.
+pub fn addresses() -> Vec<(String, String)> {
+    agents::Bus::new().map_or_else(Vec::new, |bus| bus.addresses())
+}
+
+/// Takes link `name`: true for the one taker only.
+pub fn take_address(name: &str) -> bool {
+    agents::Bus::new().is_some_and(|bus| bus.take_address(name))
+}
+
 /// The chat event `uid`, taken, is from.
 pub fn opener(uid: &str) -> Option<String> {
     agents::Bus::new()?.take_opener(uid)

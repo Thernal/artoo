@@ -158,7 +158,16 @@ impl Workspace {
             pin,
             self.move_to_entry(super::groups::Unit::Page(item.clone())),
         ]];
-        groups.extend(self.item_links(item, cx));
+        let mut links = self.item_links(item, cx).unwrap_or_default();
+        let page = (self.nav.opened(item)).map_or_else(|| item.clone(), |o| o.page.clone());
+        links.extend(self.address_of(&page, None).map(|address| {
+            Entry::new(
+                "Copy Artoo link",
+                Act::new(move |this, _, cx| this.link_copied(address.text(), "this page", cx)),
+            )
+            .icon("link")
+        }));
+        groups.push(links);
         let unview = Page::from_route(item).and_then(|page| self.unview_entry(&page, cx));
         groups.extend(unview.map(|entry| vec![entry]));
         groups.push(self.close_entries(item));
