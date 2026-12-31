@@ -387,7 +387,7 @@ impl Card {
     }
 }
 
-/// The download on its way; all of it here, its signature is checked and it is unpacked.
+/// The download on its way: how far, no words (the owner, 2026-12-31).
 fn getting(share: f32) -> impl IntoElement {
     div()
         .flex()
@@ -396,11 +396,7 @@ fn getting(share: f32) -> impl IntoElement {
         .px(px(6.))
         .text_size(px(12.))
         .text_color(theme::muted())
-        .child(if share < 1. {
-            format!("Downloading {:.0}%", (share * 100.).floor())
-        } else {
-            "Checking…".to_owned()
-        })
+        .child(format!("{:.0}%", (share * 100.).floor()))
         .child(components::wave(120., share, theme::accent()))
 }
 
