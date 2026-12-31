@@ -4,7 +4,7 @@ What is new in each release of Artoo. A release's notes on GitHub are its sectio
 (`.github/release-notes.sh`); a release tag whose version has no section here does not build. Write what changed
 for someone using the app, not for someone reading the code; the commits follow anyway.
 
-## Unreleased
+## 2.9.1 — 2026-12-31
 
 - **The discussions of a GitHub pull request are back.** GitHub refused what Artoo asked for them, on every pull request,
   since 2.1.0; they load now, with their reactions.
