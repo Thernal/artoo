@@ -125,6 +125,13 @@ impl Workspace {
                     .collect()
             }),
         });
+        // The files of this computer it names, while they are there.
+        let root = self.root.clone();
+        patterns.push(artoo_shell_api::links::Pattern {
+            id: "shell.file",
+            order: 50,
+            find: std::rc::Rc::new(move |text, cx| super::named::find(text, root.as_deref(), cx)),
+        });
         // A tracker's keys (#217): links to the tracker's issues, none while no tracker is offered.
         patterns.push(artoo_shell_api::links::Pattern {
             id: "issues.key",

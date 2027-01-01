@@ -51,6 +51,7 @@ mod md_page;
 mod menu;
 mod merging;
 mod motion;
+mod named;
 mod narrow;
 mod nav;
 mod notice_settings;

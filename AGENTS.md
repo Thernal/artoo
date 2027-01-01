@@ -660,6 +660,11 @@ formed from the app; when the owner asks for a change the design does not draw, 
   (`links::glyphs`; ⧉ dispatches `links::CopyLinkOf`) and no foot. A web address written bare in a text is a link
   (`artoo_core::links::addresses`, the first pattern: a number or a key inside it is the address's). Out of the
   tab's reach a right click dispatches `links::ShowLinkMenu`.
+- **Files named in a text** (the owner, 2027-01-01: no rule on where a path may be written — one that is there is a
+  link, one that is not is plain words; `artoo_core::named` the words and the path, pure; `src/ui/named.rs` the rest): a
+  whole path, `~/…`, `file://…` or a path of the project, bare, in code or as a written link, in every text the tab
+  draws but a document (`markdown::FILE_SCHEME`). The disk is asked aside, never while drawing. A click shows, never
+  runs: a picture in the viewer, any other file in Code at its line. A path on another computer is never asked for.
 - **Openers** (the owner, 2026-12-22; `artoo_shell_api::openers`, `src/ui/file_view.rs`): what opens a kind of file in
   Code's file page — a plugin's Lottie or font viewer — is offered for every tab (`openers::add`, a plugin's `install`);
   the first that claims a file (`Opener::claims`, by its path on the disk and its first `openers::HEAD` bytes) draws it

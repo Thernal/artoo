@@ -49,6 +49,10 @@ impl Workspace {
     /// A link clicked in a comment: opened here when it is one of Artoo's own (`crate::address`), its kind opens it, or
     /// it is a host's link this app can follow.
     pub(super) fn open_url_here(&mut self, url: &str, cx: &mut Context<Self>) -> bool {
+        if let Some(file) = super::named::read(url) {
+            self.open_named(file, cx);
+            return true;
+        }
         if let Some(address) = Address::parse(url) {
             self.open_address(address, cx);
             return true;

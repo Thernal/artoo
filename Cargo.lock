@@ -215,6 +215,7 @@ dependencies = [
  "artoo-hosts",
  "artoo-hosts-api",
  "artoo-images",
+ "artoo-images-api",
  "artoo-plugin-sdk",
  "artoo-plugins",
  "artoo-reports",

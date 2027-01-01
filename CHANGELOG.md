@@ -6,6 +6,12 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 ## Unreleased
 
+- **A file named in a comment opens.** A path in an agent's answer, a comment or a description — `/tmp/preview.png`,
+  `~/notes/plan.md:12`, `build/preview/Login.png` — is a link while the file is on this computer: a picture opens whole
+  over the page, any other file in Code at its line. A path to a file that is not there stays plain words.
+- **Shift picks every open page, from the first to the last.** The file open in Code was left out, so a pick that ended
+  on it opened it instead. It closes with the others, and its × closes it from any page, where it closed the page on
+  screen.
 - **Big repositories are lighter.** Your changes open and follow an edit about twice as fast, as every file on the disk
   is looked at once where it was two or three times; and Code no longer reads the whole project again at each edit,
   only when files come or go.

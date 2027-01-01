@@ -114,6 +114,10 @@ impl Workspace {
         at: Point<Pixels>,
         cx: &mut Context<Self>,
     ) -> bool {
+        if let Some(file) = super::named::read(address) {
+            self.named_menu(file, at, cx);
+            return true;
+        }
         let Some(linked) = self.linked(address, cx) else {
             return false;
         };

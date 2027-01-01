@@ -102,6 +102,10 @@ pub type OnMention = Rc<dyn Fn(Option<(String, gpui::Bounds<gpui::Pixels>)>, &mu
 /// never.
 pub const ISSUE_SCHEME: &str = "artoo-issue:";
 
+/// The address of a file of this computer a text names (`artoo_core::named`), found by the tab while it is there: the
+/// app opens it, the browser never.
+pub const FILE_SCHEME: &str = "artoo-file:";
+
 /// Whether a link at `address` has a card on a long hover: an issue key's, or a web address.
 pub fn has_card(address: &str) -> bool {
     address.starts_with(ISSUE_SCHEME)
@@ -1224,6 +1228,8 @@ fn found(text: &str, taken: &[Range<usize>], ctx: &Ctx) -> Vec<(Range<usize>, St
     let mentions = markdown::mentions(text);
     (sel.find)(text, ctx.app)
         .into_iter()
+        // A document names files all through: its words stay words.
+        .filter(|(_, url)| ctx.doc.is_none() || !url.starts_with(FILE_SCHEME))
         .filter(|(r, _)| {
             !taken
                 .iter()
@@ -1244,6 +1250,8 @@ const CODE_PAD_CHAR: char = '\u{202f}';
 /// Inline `i`, its mentions on their tint when `mentions` (a text as written has none); a found link with a mark
 /// has it before it (`Selecting::mark`), a piece of code room for its chip around it.
 fn inline_drawn(i: &Inline, mentions: bool, ctx: &mut Ctx) -> AnyElement {
+    let filed = with_files(i, ctx);
+    let i = filed.as_ref().unwrap_or(i);
     let bare = without_schemes(i, ctx);
     let i = bare.as_ref().unwrap_or(i);
     // A document's code is its face alone, no chip (The Design's `.md2 code`).
@@ -1253,6 +1261,38 @@ fn inline_drawn(i: &Inline, mentions: bool, ctx: &mut Ctx) -> AnyElement {
         Some((roomy, marks)) => inline_marked(&roomy, mentions, marks, ctx),
         None => inline_marked(i, mentions, Vec::new(), ctx),
     }
+}
+
+/// `i` with its code and its written links that name a file of this computer leading to it; a link written to one that
+/// is not there is its words alone. None when it has neither, and in a document.
+fn with_files(i: &Inline, ctx: &Ctx) -> Option<Inline> {
+    let sel = ctx.sel.as_ref().filter(|_| ctx.doc.is_none())?;
+    let file = |word: &str| {
+        (sel.find)(word, ctx.app)
+            .into_iter()
+            .find(|(r, url)| *r == (0..word.len()) && url.starts_with(FILE_SCHEME))
+            .map(|(_, url)| url)
+    };
+    let mut filed: Option<Inline> = None;
+    for (at, span) in i.spans.iter().enumerate() {
+        let link = match &span.link {
+            Some(url) if url.contains(['/', '\\']) && !url.starts_with("http") => {
+                let written = artoo_core::named::unescape(url).filter(|u| u != url);
+                match file(url).or_else(|| file(&written?)) {
+                    Some(address) => Some(address),
+                    None if artoo_core::named::is_local(url) => None,
+                    None => continue,
+                }
+            }
+            None if span.style.code => match file(&i.text[span.range.clone()]) {
+                Some(address) => Some(address),
+                None => continue,
+            },
+            _ => continue,
+        };
+        filed.get_or_insert_with(|| i.clone()).spans[at].link = link;
+    }
+    filed
 }
 
 /// `i` with each web address found in it as The Design writes one: without its `https://`, the link going where it did.
@@ -1617,7 +1657,8 @@ fn inline_marked(
                     return (cites.open)(at, cx);
                 }
                 let browser = window.modifiers().secondary();
-                let key = url.starts_with(ISSUE_SCHEME);
+                // The app's own to follow, never the browser's.
+                let key = url.starts_with(ISSUE_SCHEME) || url.starts_with(FILE_SCHEME);
                 // ⌘/Ctrl on a key: its issue in the browser, when its tracker has an address for it.
                 if key
                     && browser

@@ -18,6 +18,7 @@ pub mod markdown;
 pub mod mddiff;
 mod mdhtml;
 pub mod mr;
+pub mod named;
 pub mod notice;
 pub mod platform;
 pub mod rank;
