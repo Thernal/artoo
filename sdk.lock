@@ -2,9 +2,9 @@
 # crates.io packages), its sources' fingerprint, and its surface — each item a plugin is compiled against or
 # calls, with the hash of its signature or fields. Written by a release whose SDK changed:
 # cargo run -p artoo-sdk-lock -- write
-version 7.1
+version 7.2
 abi 2eb5a7c04df5bf400349bd84aa87b2a1946669bb
-fingerprint 3958ebd2be8cd51889484da3d21aedd24a0b0b67
+fingerprint f6b9d59c85f9171d00b129cc671f5301048b0877
 item 8ab331509a77 alias artoo_agents_api::places::Opens
 item 3fcfb70def46 alias artoo_agents_api::places::Words
 item 7f27192e481f alias artoo_agents_api::tab::Make
@@ -166,6 +166,7 @@ item cebc8bb7daf6 const artoo_core::editor::VS_CODE
 item 6cc39c99f326 const artoo_core::editor::ZED
 item 2c2be7f3058d const artoo_core::emoji::GITHUB
 item 4bc65e814cbf const artoo_core::generated::FOLD_ABOVE
+item 387b6535e94d const artoo_core::git::KIND
 item a9e616efeac6 const artoo_core::git::LAST_COMMIT_WALK
 item 541fe936ef9f const artoo_core::highlight::palette::BLUE
 item b5a98633a2b2 const artoo_core::highlight::palette::COMMENT
@@ -326,6 +327,7 @@ item 4d01ae6ccf35 const artoo_ui_kit::hover::LONG
 item 0aaa0c1958ef const artoo_ui_kit::keys::HINT
 item 2295ee1f15a8 const artoo_ui_kit::markdown::CITE_PAD
 item d3a27db5602e const artoo_ui_kit::markdown::CITE_SCHEME
+item 5bbdf28b4c13 const artoo_ui_kit::markdown::FILE_SCHEME
 item 9356f64b56c7 const artoo_ui_kit::markdown::ISSUE_SCHEME
 item 63a2e719a5d6 const artoo_ui_kit::markdown::MARK_PAD
 item bed76cfca021 const artoo_ui_kit::marked::REQUEST_SCHEME
@@ -596,6 +598,7 @@ item 5bbc0d7ff433 fn artoo_core::git::Repo::web_remote_name
 item bb658e8a340b fn artoo_core::git::Repo::web_remote_url
 item 6743d55f7f1a fn artoo_core::git::Repo::working_files
 item 78ec792296e3 fn artoo_core::git::Repo::working_groups
+item 69c20f8a4ccb fn artoo_core::git::Repo::working_look
 item 424c817fae34 fn artoo_core::git::Repo::working_since
 item f727965fcaf6 fn artoo_core::git::Repo::working_summary
 item 5bdf37f52852 fn artoo_core::git::Repo::working_tree
@@ -783,6 +786,10 @@ item aaaa0429e183 fn artoo_core::mr::MrState::word
 item 06583e7079f4 fn artoo_core::mr::Progress::of_jobs
 item 7d3141d604fc fn artoo_core::mr::sides
 item e1932378a01e fn artoo_core::mr::source_of
+item d46eaf6a2f0d fn artoo_core::named::file
+item 03ec8e8d6a49 fn artoo_core::named::is_local
+item 3eaf331c12eb fn artoo_core::named::unescape
+item 6c1fc0a03af0 fn artoo_core::named::words
 item 14ceefc78476 fn artoo_core::notice::Why::is_tab
 item ccf89ef16ec4 fn artoo_core::notice::Why::name
 item 4dd0618e9248 fn artoo_core::notice::Why::tab
@@ -2106,6 +2113,7 @@ item 044630544260 impl Clone for artoo_core::git::NamedRef
 item 044630544260 impl Clone for artoo_core::git::RefKind
 item 044630544260 impl Clone for artoo_core::git::Stale
 item 044630544260 impl Clone for artoo_core::git::WebRemote
+item 044630544260 impl Clone for artoo_core::git::WorkingLook
 item 044630544260 impl Clone for artoo_core::git::diff::ChangeKind
 item 044630544260 impl Clone for artoo_core::git::diff::Content
 item 044630544260 impl Clone for artoo_core::git::diff::DiffLine
@@ -2175,6 +2183,7 @@ item 044630544260 impl Clone for artoo_core::mr::Thread
 item 044630544260 impl Clone for artoo_core::mr::Todo
 item 044630544260 impl Clone for artoo_core::mr::Verdict
 item 044630544260 impl Clone for artoo_core::mr::Whose
+item 044630544260 impl Clone for artoo_core::named::Named
 item 044630544260 impl Clone for artoo_core::notice::Answer
 item 044630544260 impl Clone for artoo_core::notice::Why
 item 044630544260 impl Clone for artoo_core::platform::Launcher
@@ -2407,6 +2416,7 @@ item 044630544260 impl Copy for artoo_core::anchor::Place
 item 044630544260 impl Copy for artoo_core::editor::Editor
 item 044630544260 impl Copy for artoo_core::git::DecoKind
 item 044630544260 impl Copy for artoo_core::git::RefKind
+item 044630544260 impl Copy for artoo_core::git::WorkingLook
 item 044630544260 impl Copy for artoo_core::git::diff::ChangeKind
 item 044630544260 impl Copy for artoo_core::git::diff::DiffLine
 item 044630544260 impl Copy for artoo_core::git::diff::DiffSettings
@@ -2580,6 +2590,7 @@ item 044630544260 impl Debug for artoo_core::git::NamedRef
 item 044630544260 impl Debug for artoo_core::git::RefKind
 item 044630544260 impl Debug for artoo_core::git::Stale
 item 044630544260 impl Debug for artoo_core::git::WebRemote
+item 044630544260 impl Debug for artoo_core::git::WorkingLook
 item 044630544260 impl Debug for artoo_core::git::diff::ChangeKind
 item 044630544260 impl Debug for artoo_core::git::diff::DiffLine
 item 044630544260 impl Debug for artoo_core::git::diff::DiffSettings
@@ -2649,6 +2660,7 @@ item 044630544260 impl Debug for artoo_core::mr::Thread
 item 044630544260 impl Debug for artoo_core::mr::Todo
 item 044630544260 impl Debug for artoo_core::mr::Verdict
 item 044630544260 impl Debug for artoo_core::mr::Whose
+item 044630544260 impl Debug for artoo_core::named::Named
 item 044630544260 impl Debug for artoo_core::notice::Answer
 item 044630544260 impl Debug for artoo_core::notice::Why
 item 044630544260 impl Debug for artoo_core::platform::Launcher
@@ -2818,6 +2830,7 @@ item 044630544260 impl Default for artoo_branches_api::EditorName
 item 044630544260 impl Default for artoo_branches_api::PanelShows
 item 044630544260 impl Default for artoo_core::files::Ignore
 item 044630544260 impl Default for artoo_core::generated::Attributes
+item 044630544260 impl Default for artoo_core::git::WorkingLook
 item 044630544260 impl Default for artoo_core::git::WorkingTree
 item 044630544260 impl Default for artoo_core::git::diff::DiffSettings
 item 044630544260 impl Default for artoo_core::git::diff::Sides
@@ -3016,6 +3029,7 @@ item 044630544260 impl Eq for artoo_core::git::Fate
 item 044630544260 impl Eq for artoo_core::git::RefKind
 item 044630544260 impl Eq for artoo_core::git::Stale
 item 044630544260 impl Eq for artoo_core::git::WebRemote
+item 044630544260 impl Eq for artoo_core::git::WorkingLook
 item 044630544260 impl Eq for artoo_core::git::diff::ChangeKind
 item 044630544260 impl Eq for artoo_core::git::diff::DiffLine
 item 044630544260 impl Eq for artoo_core::git::diff::DiffSettings
@@ -3064,6 +3078,7 @@ item 044630544260 impl Eq for artoo_core::mr::Thread
 item 044630544260 impl Eq for artoo_core::mr::Todo
 item 044630544260 impl Eq for artoo_core::mr::Verdict
 item 044630544260 impl Eq for artoo_core::mr::Whose
+item 044630544260 impl Eq for artoo_core::named::Named
 item 044630544260 impl Eq for artoo_core::notice::Answer
 item 044630544260 impl Eq for artoo_core::notice::Why
 item 044630544260 impl Eq for artoo_core::request_drafts::Kept
@@ -3250,6 +3265,7 @@ item 044630544260 impl PartialEq for artoo_core::git::Fate
 item 044630544260 impl PartialEq for artoo_core::git::RefKind
 item 044630544260 impl PartialEq for artoo_core::git::Stale
 item 044630544260 impl PartialEq for artoo_core::git::WebRemote
+item 044630544260 impl PartialEq for artoo_core::git::WorkingLook
 item 044630544260 impl PartialEq for artoo_core::git::diff::ChangeKind
 item 044630544260 impl PartialEq for artoo_core::git::diff::DiffLine
 item 044630544260 impl PartialEq for artoo_core::git::diff::DiffSettings
@@ -3308,6 +3324,7 @@ item 044630544260 impl PartialEq for artoo_core::mr::Thread
 item 044630544260 impl PartialEq for artoo_core::mr::Todo
 item 044630544260 impl PartialEq for artoo_core::mr::Verdict
 item 044630544260 impl PartialEq for artoo_core::mr::Whose
+item 044630544260 impl PartialEq for artoo_core::named::Named
 item 044630544260 impl PartialEq for artoo_core::notice::Answer
 item 044630544260 impl PartialEq for artoo_core::notice::Why
 item 044630544260 impl PartialEq for artoo_core::request_drafts::Kept
@@ -3652,6 +3669,7 @@ item 11679e097f90 trait artoo_agents_api::tab::Agents
 item 4b0afd82610c trait artoo_agents_api::view::AgentsHost
 item 27dd4182a348 trait artoo_agents_api::view::Renderer
 item 9460d08a34cf trait artoo_branches_api::Branches
+item faaf8625cfab trait artoo_branches_api::WorkingFiles
 item cc93b7ad13db trait artoo_code_api::Code
 item 1f716a7cf030 trait artoo_code_api::Host
 item 037c21ec5d2a trait artoo_core::route::Place
@@ -3798,6 +3816,7 @@ item f1fa560ecdb0 type artoo_core::git::RefKind
 item b49e87a47aae type artoo_core::git::Repo
 item 0cdbcc2bee75 type artoo_core::git::Stale
 item 187c04fcf8a5 type artoo_core::git::WebRemote
+item b2bb338be92b type artoo_core::git::WorkingLook
 item 83500777baed type artoo_core::git::WorkingParts
 item d1e71e09b6ac type artoo_core::git::WorkingTree
 item ef887393740c type artoo_core::git::diff::ChangeKind
@@ -3886,6 +3905,7 @@ item 500b5d3b677a type artoo_core::mr::Thread
 item 17d9c65006e7 type artoo_core::mr::Todo
 item e0a6cbaf4f6e type artoo_core::mr::Verdict
 item 2da447735331 type artoo_core::mr::Whose
+item 79710984366e type artoo_core::named::Named
 item 0fc9bb75d2d5 type artoo_core::notice::Answer
 item 38adc5c95406 type artoo_core::notice::Why
 item 130ff6c767ae type artoo_core::platform::Launcher

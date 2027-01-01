@@ -4,7 +4,7 @@ What is new in each release of Artoo. A release's notes on GitHub are its sectio
 (`.github/release-notes.sh`); a release tag whose version has no section here does not build. Write what changed
 for someone using the app, not for someone reading the code; the commits follow anyway.
 
-## Unreleased
+## 2.10.0 — 2027-01-02
 
 - **A file named in a comment opens.** A path in an agent's answer, a comment or a description — `/tmp/preview.png`,
   `~/notes/plan.md:12`, `build/preview/Login.png` — is a link while the file is on this computer: a picture opens whole
