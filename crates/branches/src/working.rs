@@ -4,7 +4,7 @@
 
 use crate::history::{Event, History};
 use artoo_core::fswatch::Changes;
-use artoo_core::git::Repo;
+use artoo_core::git::{Repo, WorkingLook};
 use gpui::Context;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -24,6 +24,8 @@ const RECHECK: Duration = Duration::from_secs(60);
 pub struct WorkingState {
     pub count: usize,
     pub hash: u64,
+    /// Which files there are (`WorkingLook::listing`); none before the first look.
+    pub listing: Option<u64>,
     pub only_unstaged: bool,
     pub task: Option<gpui::Task<()>>,
     /// What the file system says changed, so the poll asks git only then (#87).
@@ -81,14 +83,14 @@ impl History {
                         false => {
                             asked = Instant::now();
                             cx.background_executor()
-                                .spawn(async move {
-                                    Repo::open(&root).and_then(|r| r.working_summary())
-                                })
+                                .spawn(
+                                    async move { Repo::open(&root).and_then(|r| r.working_look()) },
+                                )
                                 .await
                         }
                     };
-                    if let Ok((count, hash)) = summary {
-                        match this.update(cx, |h, cx| h.working_summary_arrived(count, hash, cx)) {
+                    if let Ok(look) = summary {
+                        match this.update(cx, |h, cx| h.looked(look, cx)) {
                             Ok(true) => still = 0,
                             Ok(false) => still = still.saturating_add(1),
                             Err(_) => return,
@@ -109,10 +111,11 @@ impl History {
     }
 
     /// The working tree's count and fingerprint read: whether it changed, said to the tab too.
-    fn working_summary_arrived(&mut self, count: usize, hash: u64, cx: &mut Context<Self>) -> bool {
-        let changed = hash != self.wt.hash;
-        self.wt.count = count;
-        self.wt.hash = hash;
+    fn looked(&mut self, look: WorkingLook, cx: &mut Context<Self>) -> bool {
+        let changed = look.hash != self.wt.hash;
+        self.wt.count = look.count;
+        self.wt.hash = look.hash;
+        self.wt.listing = Some(look.listing);
         if changed {
             cx.emit(Event::Working);
         }

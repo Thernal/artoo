@@ -14,6 +14,8 @@ pub mod write;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod timings;
 
 #[cfg(any(test, feature = "sandbox"))]
 pub use diff::Hunk;
@@ -287,6 +289,17 @@ impl WorkingParts<'_> {
     }
 }
 
+/// The paths of `diff`'s changes that `keep` keeps.
+fn paths_of(diff: &git2::Diff<'_>, keep: impl Fn(git2::Delta) -> bool) -> HashSet<String> {
+    diff.deltas()
+        .filter(|d| keep(d.status()))
+        .filter_map(|d| {
+            let path = d.new_file().path().or(d.old_file().path())?;
+            Some(path.to_string_lossy().into_owned())
+        })
+        .collect()
+}
+
 /// The working tree's diff options: new files with their content.
 fn working_options(settings: DiffSettings) -> git2::DiffOptions {
     let mut o = diff::options(settings);
@@ -307,6 +320,31 @@ pub struct Comparison {
 pub struct Repo {
     inner: Repository,
 }
+
+/// What a look at the working tree found (`Repo::working_look`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct WorkingLook {
+    /// How many paths differ from `HEAD`.
+    pub count: usize,
+    /// A fingerprint of them, their status, size and modification time: an edit changes it.
+    pub hash: u64,
+    /// A fingerprint of what Code's tree and its first page show: the paths new, deleted or of another kind, what
+    /// git ignores, the README and `HEAD`. An edit to any other file leaves it.
+    pub listing: u64,
+}
+
+/// The statuses that change which files there are.
+const LISTED: git2::Status = git2::Status::WT_NEW
+    .union(git2::Status::WT_DELETED)
+    .union(git2::Status::WT_TYPECHANGE)
+    .union(git2::Status::IGNORED)
+    .union(git2::Status::INDEX_NEW)
+    .union(git2::Status::INDEX_DELETED);
+
+/// Of an index entry's mode: the bits that say its kind, a link's and a submodule's.
+const KIND: u32 = 0o170000;
+const LINK: u32 = 0o120000;
+const SUBMODULE: u32 = 0o160000;
 
 /// How many commits, newest first, `Repo::last_commit_of` looks through before it gives up on a file not touched
 /// in that many: every file opened reads it.
@@ -541,46 +579,59 @@ impl Repo {
 
     /// The working tree's files, up to `limit`: what the index tracks and is still on disk, and
     /// what is new and not ignored — git's own `.gitignore` (Code's tree, #75).
+    ///
+    /// One look at the disk, git's status: what it says is deleted leaves the index's files, what is new joins
+    /// them; only a link, or a path that became another kind, is looked at by itself.
     pub fn working_files(&self, limit: usize) -> Vec<String> {
         let Some(root) = self.inner.workdir().map(Path::to_path_buf) else {
             return Vec::new();
         };
+        // What git ignores is listed too (the owner, 2026-12-03: `.idea` was nowhere): a file as itself, a folder as
+        // `folder/`, its files read only once it is opened (`files::unread`, `files::inside`).
+        let statuses = self.inner.statuses(Some(
+            git2::StatusOptions::new()
+                .include_untracked(true)
+                .recurse_untracked_dirs(true)
+                .include_ignored(true)
+                .recurse_ignored_dirs(false),
+        ));
+        let (mut gone, mut odd, mut new) = (HashSet::new(), HashSet::new(), Vec::new());
+        for entry in statuses.iter().flat_map(|s| s.iter()) {
+            let (Ok(path), status) = (entry.path(), entry.status()) else {
+                continue;
+            };
+            if status.intersects(git2::Status::WT_NEW | git2::Status::IGNORED) {
+                let name = path.trim_end_matches('/').rsplit('/').next();
+                if !crate::files::never(name.unwrap_or(path)) {
+                    new.push(path.to_owned());
+                }
+            } else if status.contains(git2::Status::WT_DELETED) {
+                gone.insert(path.to_owned());
+            } else if status.contains(git2::Status::WT_TYPECHANGE) {
+                odd.insert(path.to_owned());
+            }
+        }
+        // Git could not say: each file is looked at.
+        let unsaid = statuses.is_err();
         let mut out: Vec<String> = self
             .inner
             .index()
             .map(|index| {
                 index
                     .iter()
-                    .filter_map(|e| String::from_utf8(e.path).ok())
-                    .filter(|p| root.join(p).is_file())
+                    // A submodule is a folder, not a file.
+                    .filter(|e| e.mode & KIND != SUBMODULE)
+                    .filter_map(|e| Some((String::from_utf8(e.path).ok()?, e.mode & KIND == LINK)))
+                    .filter(|(p, link)| {
+                        let look = unsaid || *link || odd.contains(p);
+                        !gone.contains(p) && (!look || root.join(p).is_file())
+                    })
+                    .map(|(p, _)| p)
                     .take(limit)
                     .collect()
             })
             .unwrap_or_default();
-        // What git ignores is listed too (the owner, 2026-12-03: `.idea` was nowhere): a file as itself, a folder as
-        // `folder/`, its files read only once it is opened (`files::unread`, `files::inside`).
-        if let Ok(statuses) = self.inner.statuses(Some(
-            git2::StatusOptions::new()
-                .include_untracked(true)
-                .recurse_untracked_dirs(true)
-                .include_ignored(true)
-                .recurse_ignored_dirs(false),
-        )) {
-            out.extend(
-                statuses
-                    .iter()
-                    .filter(|s| {
-                        s.status()
-                            .intersects(git2::Status::WT_NEW | git2::Status::IGNORED)
-                    })
-                    .filter_map(|s| s.path().ok().map(str::to_owned))
-                    .filter(|p| {
-                        !crate::files::never(
-                            p.trim_end_matches('/').rsplit('/').next().unwrap_or(p),
-                        )
-                    }),
-            );
-        }
+        out.extend(new);
         out.sort_unstable();
         out.dedup();
         out.truncate(limit);
@@ -917,26 +968,12 @@ impl Repo {
     /// The changes of the working tree against `HEAD` (staged, not staged and untracked files),
     /// a file once; with `only_unstaged` only what changed since the last `git add`. Read-only.
     pub fn working_tree(&self, settings: DiffSettings, only_unstaged: bool) -> Result<WorkingTree> {
-        let Some(mut parts) = self.working_parts(settings)? else {
+        let Some((parts, disk)) = self.working_parts(settings)? else {
             return Ok(WorkingTree::default());
         };
-        let files = if only_unstaged {
-            std::mem::take(&mut parts.unstaged)
-        } else {
-            diff::collect(
-                &self.inner,
-                self.inner.diff_tree_to_workdir_with_index(
-                    parts.head.as_ref(),
-                    Some(&mut working_options(settings)),
-                )?,
-                diff::Sides {
-                    old: parts.head.as_ref(),
-                    new: None,
-                    disk: true,
-                    old_index: None,
-                    new_index: None,
-                },
-            )?
+        let files = match only_unstaged {
+            true => self.unstaged_files(disk)?,
+            false => self.whole_files(parts.head.as_ref(), &disk, settings)?,
         };
         let tags = files
             .iter()
@@ -953,26 +990,13 @@ impl Repo {
     /// not committed changed since their merge base, a file once, read from the disk. A file not committed is
     /// tagged as `working_tree` tags it, a committed one with nothing. Read-only.
     pub fn working_since(&self, base: Oid, settings: DiffSettings) -> Result<WorkingTree> {
-        let Some(parts) = self.working_parts(settings)? else {
+        let Some((parts, disk)) = self.working_parts(settings)? else {
             return Ok(WorkingTree::default());
         };
         let head = self.inner.head()?.peel_to_commit()?.id();
         let start = self.inner.merge_base(base, head)?;
         let old = self.inner.find_commit(start)?.tree()?;
-        let files = diff::collect(
-            &self.inner,
-            self.inner.diff_tree_to_workdir_with_index(
-                Some(&old),
-                Some(&mut working_options(settings)),
-            )?,
-            diff::Sides {
-                old: Some(&old),
-                new: None,
-                disk: true,
-                old_index: None,
-                new_index: None,
-            },
-        )?;
+        let files = self.whole_files(Some(&old), &disk, settings)?;
         let tags = files
             .iter()
             .map(|f| parts.word(f.path()).unwrap_or(""))
@@ -989,9 +1013,10 @@ impl Repo {
     /// you have yet to stage on top). A file partly staged is in both, each with its part.
     /// Read-only.
     pub fn working_groups(&self, settings: DiffSettings) -> Result<WorkingTree> {
-        let Some(parts) = self.working_parts(settings)? else {
+        let Some((mut parts, disk)) = self.working_parts(settings)? else {
             return Ok(WorkingTree::default());
         };
+        parts.unstaged = self.unstaged_files(disk)?;
         let unstaged = parts.unstaged.len();
         let tags = (parts.unstaged.iter())
             .map(|f| {
@@ -1012,28 +1037,25 @@ impl Repo {
         })
     }
 
-    /// The working tree's staged and not staged changes and its new files; None in a bare
-    /// repository.
-    fn working_parts(&self, settings: DiffSettings) -> Result<Option<WorkingParts<'_>>> {
+    /// The working tree's staged changes and the names of the others, with the diff that has those: the index
+    /// against the disk, new files too. It is the one look at every file, which costs the most of what is read here,
+    /// so each form of the working tree takes it once and makes its files from it (`unstaged_files`, `whole_files`);
+    /// `unstaged` is empty. None in a bare repository.
+    #[allow(clippy::type_complexity)]
+    fn working_parts(
+        &self,
+        settings: DiffSettings,
+    ) -> Result<Option<(WorkingParts<'_>, git2::Diff<'_>)>> {
         if self.inner.workdir().is_none() {
             return Ok(None);
         }
+        let disk = self
+            .inner
+            .diff_index_to_workdir(None, Some(&mut working_options(settings)))?;
         let head = self.inner.head().ok().and_then(|h| h.peel_to_tree().ok());
         let index = self.inner.index()?;
-        // A document's images: on the old side from what each part is compared with — HEAD, or
-        // the index for what is not staged —, on the new side from the index or the disk.
-        let unstaged = diff::collect(
-            &self.inner,
-            self.inner
-                .diff_index_to_workdir(None, Some(&mut working_options(settings)))?,
-            diff::Sides {
-                old: None,
-                new: None,
-                disk: true,
-                old_index: Some(&index),
-                new_index: None,
-            },
-        )?;
+        // A document's images: on the old side from what each part is compared with — HEAD, or the index for what is
+        // not staged —, on the new side from the index or the disk.
         let staged = diff::collect(
             &self.inner,
             self.inner.diff_tree_to_index(
@@ -1049,58 +1071,112 @@ impl Repo {
                 new_index: Some(&index),
             },
         )?;
-        let untracked = self
-            .inner
-            .statuses(Some(
-                git2::StatusOptions::new()
-                    .include_untracked(true)
-                    .recurse_untracked_dirs(true)
-                    .include_ignored(false),
-            ))?
-            .iter()
-            .filter(|e| e.status().contains(git2::Status::WT_NEW))
-            .filter_map(|e| e.path().ok().map(str::to_owned))
-            .collect();
-        let unstaged_paths = unstaged.iter().map(|f| f.path().to_owned()).collect();
-        Ok(Some(WorkingParts {
+        let parts = WorkingParts {
             head,
             staged,
-            unstaged,
-            unstaged_paths,
-            untracked,
-        }))
+            unstaged: Vec::new(),
+            unstaged_paths: paths_of(&disk, |_| true),
+            untracked: paths_of(&disk, |d| d == git2::Delta::Untracked),
+        };
+        Ok(Some((parts, disk)))
+    }
+
+    /// The files of `disk` (`working_parts`), a document's images on the old side from the index.
+    fn unstaged_files(&self, disk: git2::Diff<'_>) -> Result<Vec<FileDiff>> {
+        let index = self.inner.index()?;
+        diff::collect(
+            &self.inner,
+            disk,
+            diff::Sides {
+                old: None,
+                new: None,
+                disk: true,
+                old_index: Some(&index),
+                new_index: None,
+            },
+        )
+    }
+
+    /// Every file changed from `old` to the disk, a file once: the index against `old` with `disk` (`working_parts`) laid
+    /// over it, as libgit2's `diff_tree_to_workdir_with_index` does with a look of its own.
+    fn whole_files(
+        &self,
+        old: Option<&git2::Tree<'_>>,
+        disk: &git2::Diff<'_>,
+        settings: DiffSettings,
+    ) -> Result<Vec<FileDiff>> {
+        let mut whole =
+            self.inner
+                .diff_tree_to_index(old, None, Some(&mut working_options(settings)))?;
+        whole.merge(disk)?;
+        diff::collect(
+            &self.inner,
+            whole,
+            diff::Sides {
+                old,
+                new: None,
+                disk: true,
+                old_index: None,
+                new_index: None,
+            },
+        )
     }
 
     /// How many paths changed in the working tree and a fingerprint of them (their status, size and
     /// modification time), to notice an edit without diffing; `(0, 0)` for a bare repository.
     pub fn working_summary(&self) -> Result<(usize, u64)> {
+        self.working_look().map(|l| (l.count, l.hash))
+    }
+
+    /// The working tree looked at once (`WorkingLook`); zero for a bare repository.
+    pub fn working_look(&self) -> Result<WorkingLook> {
         use std::hash::{Hash, Hasher};
         let Some(dir) = self.inner.workdir() else {
-            return Ok((0, 0));
+            return Ok(WorkingLook::default());
         };
         let statuses = self.inner.statuses(Some(
             git2::StatusOptions::new()
                 .include_untracked(true)
                 .recurse_untracked_dirs(true)
-                .include_ignored(false),
+                .include_ignored(true)
+                .recurse_ignored_dirs(false),
         ))?;
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        let mut listing = std::collections::hash_map::DefaultHasher::new();
+        // What was changed lately, which a project without a README shows, is its history's.
+        self.head_tip().hash(&mut listing);
         let mut count = 0;
         for entry in statuses.iter() {
+            let status = entry.status();
+            if status.intersects(LISTED) {
+                entry.path_bytes().hash(&mut listing);
+                status.bits().hash(&mut listing);
+            }
+            if status.contains(git2::Status::IGNORED) {
+                continue;
+            }
             count += 1;
             entry.path_bytes().hash(&mut hasher);
-            entry.status().bits().hash(&mut hasher);
-            if count <= 2000
-                && let Ok(path) = entry.path()
+            status.bits().hash(&mut hasher);
+            let Ok(path) = entry.path() else {
+                continue;
+            };
+            let readme = !path.contains('/') && path.to_ascii_lowercase().starts_with("readme");
+            if (count <= 2000 || readme)
                 && let Ok(meta) = std::fs::metadata(dir.join(path))
             {
-                meta.len().hash(&mut hasher);
-                if let Ok(time) = meta.modified() {
-                    time.hash(&mut hasher);
+                let seen = (meta.len(), meta.modified().ok());
+                seen.hash(&mut hasher);
+                if readme {
+                    seen.hash(&mut listing);
                 }
             }
         }
-        Ok((count, hasher.finish()))
+        Ok(WorkingLook {
+            count,
+            hash: hasher.finish(),
+            listing: listing.finish(),
+        })
     }
 
     /// Every branch and tag with the commit it points at, for picking a side to compare.

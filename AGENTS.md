@@ -11,6 +11,11 @@ formed from the app; when the owner asks for a change the design does not draw, 
 - **Rust, stable toolchain.** `cargo fmt --all` and `cargo clippy --workspace --all-targets -- -D warnings` clean (as CI
   runs it: without `--all-targets` the tests' lints go unseen, without `--workspace` the crates'), `cargo test
   --workspace` green before a commit to `main`.
+- **The disk is looked at once** (the owner, 2027-01-01): git's look at every file is what a big repository's reads
+  cost (200 ms for 40 000 files), so one read takes one: `Repo::working_parts` for each form of the working tree's diff,
+  one status for `working_files` and for `working_look`, whose `listing` says whether Code's tree changed. Time a change
+  there before and after: `ARTOO_TIME_REPO=<folder> cargo test --release -p artoo-core --lib git::timings -- --ignored
+  --nocapture`.
 - **Builds touch only what changed** (the owner, 2026-12-17). Code goes into a shared crate (a feature's `-api`,
   `ui-kit`, `core`, `shell-api`) only when another crate needs it, as each change there rebuilds every crate under it
   (`core` 22, `ui-kit` 18, `shell-api` 14 of 26); what one crate uses stays in that crate. A dev build on macOS leaves

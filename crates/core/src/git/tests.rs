@@ -1004,3 +1004,161 @@ fn a_files_last_commit_is_the_newest_that_touched_it() {
     assert_eq!(repo.last_commit_of(c, "missing.txt").map(|i| i.id), None);
     assert_eq!(repo.last_commit_of(a, "a.txt").unwrap().summary, "first");
 }
+
+/// Code's tree is the index less what is deleted, with what is new and the ignored folders by name; its fingerprint
+/// moves with them and not with an edit.
+#[test]
+fn the_working_trees_files_are_what_is_on_the_disk() {
+    use std::fs;
+    let fx = Fixture::new();
+    let dir = fx.repo.workdir().unwrap().to_owned();
+    fs::create_dir_all(dir.join("src")).unwrap();
+    let kept = ["README.md", "a.txt", "b.txt", "src/c.rs"];
+    fs::write(dir.join(".gitignore"), "target/\n.env\n").unwrap();
+    let mut index = fx.repo.index().unwrap();
+    for name in kept {
+        fs::write(dir.join(name), "one\n").unwrap();
+        index.add_path(Path::new(name)).unwrap();
+    }
+    index.add_path(Path::new(".gitignore")).unwrap();
+    index.write().unwrap();
+    let tree = fx.repo.find_tree(index.write_tree().unwrap()).unwrap();
+    let sig = Signature::new("Test", "t@example.com", &Time::new(1, 0)).unwrap();
+    fx.repo
+        .commit(Some("HEAD"), &sig, &sig, "init", &tree, &[])
+        .unwrap();
+    let repo = fx.open();
+    let clean = repo.working_look().unwrap();
+    assert_eq!(clean.count, 0);
+
+    fs::write(dir.join("a.txt"), "two!\n").unwrap();
+    let edited = repo.working_look().unwrap();
+    assert_eq!((edited.count, edited.listing), (1, clean.listing));
+    assert_ne!(edited.hash, clean.hash);
+    fs::write(dir.join("README.md"), "two!\n").unwrap();
+    let readme = repo.working_look().unwrap();
+    assert_ne!(readme.listing, edited.listing, "the first page shows it");
+
+    fs::remove_file(dir.join("b.txt")).unwrap();
+    let deleted = repo.working_look().unwrap();
+    assert_ne!(deleted.listing, readme.listing);
+    fs::write(dir.join("src/new.rs"), "new\n").unwrap();
+    let new = repo.working_look().unwrap();
+    assert_ne!(new.listing, deleted.listing);
+    fs::create_dir_all(dir.join("target")).unwrap();
+    fs::write(dir.join("target/out.bin"), "x").unwrap();
+    fs::write(dir.join(".env"), "x").unwrap();
+    let ignored = repo.working_look().unwrap();
+    assert_ne!(ignored.listing, new.listing);
+    assert_eq!((ignored.count, ignored.hash), (new.count, new.hash));
+
+    let files = [
+        ".env",
+        ".gitignore",
+        "README.md",
+        "a.txt",
+        "src/c.rs",
+        "src/new.rs",
+        "target/",
+    ];
+    assert_eq!(repo.working_files(100), files);
+    assert_eq!(repo.working_files(2).len(), 2);
+}
+
+/// What `working_tree` reads in one look at the disk against libgit2's own diff of the same, its second look.
+pub(super) fn same_as_libgit2(repo: &Repo) {
+    let settings = DiffSettings::default();
+    let head = repo.inner.head().unwrap().peel_to_tree().ok();
+    let theirs = repo
+        .inner
+        .diff_tree_to_workdir_with_index(head.as_ref(), Some(&mut working_options(settings)))
+        .unwrap();
+    let sides = diff::Sides {
+        old: head.as_ref(),
+        new: None,
+        disk: true,
+        old_index: None,
+        new_index: None,
+    };
+    let theirs = diff::collect(&repo.inner, theirs, sides).unwrap();
+    let ours = repo.working_tree(settings, false).unwrap();
+    let said = |files: &[FileDiff]| -> Vec<_> {
+        (files.iter())
+            .map(|f| {
+                (
+                    f.path().to_owned(),
+                    f.change,
+                    f.added,
+                    f.removed,
+                    f.hunks.len(),
+                )
+            })
+            .collect()
+    };
+    assert_eq!(said(&ours.files), said(&theirs));
+    for (file, tag) in ours.files.iter().zip(&ours.tags) {
+        let status = repo.inner.status_file(Path::new(file.path()));
+        if let Ok(status) = status {
+            let new = status.contains(git2::Status::WT_NEW);
+            assert_eq!(*tag == "untracked", new, "{} {status:?}", file.path());
+        }
+    }
+}
+
+/// Edited, staged, both, deleted, deleted and staged, new, new and staged, moved and staged, and put back by hand.
+#[test]
+fn one_look_at_the_disk_reads_every_kind_of_change() {
+    use std::fs;
+    let fx = Fixture::new();
+    let dir = fx.repo.workdir().unwrap().to_owned();
+    let names = [
+        "edited", "staged", "both", "gone", "removed", "moved", "back",
+    ];
+    // No two alike, or one is the other's rename.
+    let text = |n: &str| format!("{}\n", n.repeat(9)).repeat(12);
+    let mut index = fx.repo.index().unwrap();
+    for n in names {
+        fs::write(dir.join(n), text(n)).unwrap();
+        index.add_path(Path::new(n)).unwrap();
+    }
+    let tree = fx.repo.find_tree(index.write_tree().unwrap()).unwrap();
+    let sig = Signature::new("Test", "t@example.com", &Time::new(1, 0)).unwrap();
+    fx.repo
+        .commit(Some("HEAD"), &sig, &sig, "init", &tree, &[])
+        .unwrap();
+    for n in ["staged", "both", "back"] {
+        fs::write(dir.join(n), text("changed")).unwrap();
+        index.add_path(Path::new(n)).unwrap();
+    }
+    fs::write(dir.join("back"), text("back")).unwrap();
+    for n in ["edited", "both"] {
+        fs::write(dir.join(n), text("edited again")).unwrap();
+    }
+    for n in ["gone", "removed"] {
+        fs::remove_file(dir.join(n)).unwrap();
+    }
+    index.remove_path(Path::new("removed")).unwrap();
+    fs::rename(dir.join("moved"), dir.join("there")).unwrap();
+    index.remove_path(Path::new("moved")).unwrap();
+    index.add_path(Path::new("there")).unwrap();
+    fs::write(dir.join("new"), "new\n").unwrap();
+    fs::write(dir.join("added"), "added\n").unwrap();
+    index.add_path(Path::new("added")).unwrap();
+    index.write().unwrap();
+
+    let repo = fx.open();
+    same_as_libgit2(&repo);
+    let work = repo.working_tree(DiffSettings::default(), false).unwrap();
+    let tag = |n: &str| {
+        let at = work.files.iter().position(|f| f.path() == n);
+        at.map(|i| work.tags[i])
+    };
+    assert_eq!(tag("edited"), Some("not staged"));
+    assert_eq!(tag("staged"), Some("staged"));
+    assert_eq!(tag("both"), Some("partly staged"));
+    assert_eq!(tag("gone"), Some("not staged"));
+    assert_eq!(tag("removed"), Some("staged"));
+    assert_eq!(tag("there"), Some("staged"));
+    assert_eq!(tag("new"), Some("untracked"));
+    assert_eq!(tag("added"), Some("staged"));
+}

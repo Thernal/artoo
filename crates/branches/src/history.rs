@@ -248,6 +248,19 @@ pub fn handle(
     ))
 }
 
+/// Which files the working tree has, as the poll last saw them.
+pub fn working_files(
+    history: &gpui::Entity<History>,
+) -> std::rc::Rc<dyn artoo_branches_api::WorkingFiles> {
+    struct Files(gpui::WeakEntity<History>);
+    impl artoo_branches_api::WorkingFiles for Files {
+        fn listing(&self, cx: &gpui::App) -> Option<u64> {
+            self.0.upgrade()?.read(cx).wt.listing
+        }
+    }
+    std::rc::Rc::new(Files(history.downgrade()))
+}
+
 /// Weak: the services hold it.
 struct Handle(
     gpui::WeakEntity<History>,

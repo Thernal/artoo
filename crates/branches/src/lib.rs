@@ -87,6 +87,7 @@ fn parts(frame: Rc<dyn Frame>, _: &mut Window, cx: &mut App) -> Parts {
     };
     let history = cx.new(|_| history::History::new());
     services.set(history::handle(&history, &services));
+    services.set(history::working_files(&history));
     services.set(history::acts(&history, tab));
     let (versions, commits) = (history.downgrade(), history.downgrade());
     let goes = frame.clone();

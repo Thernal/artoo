@@ -357,6 +357,13 @@ pub enum BranchRow {
     Branch(usize),
 }
 
+/// The working tree's files as last looked at (`Rc<dyn WorkingFiles>` in the tab's services).
+pub trait WorkingFiles {
+    /// A fingerprint of which files there are, not of what they hold: Code's tree is read again only when it changes.
+    /// None before the first look.
+    fn listing(&self, cx: &App) -> Option<u64>;
+}
+
 /// What a part reads of the tab's branches (`Rc<dyn Branches>` in its services).
 pub trait Branches {
     /// The branches listed, local and remote.

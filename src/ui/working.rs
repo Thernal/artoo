@@ -20,10 +20,18 @@ impl Workspace {
         if self.nav.space == super::spaces::BRANCHES && self.at_root_list() {
             self.read_tree_files(cx);
         }
-        // Code's tree of the working tree follows it (#75).
+        // Code's tree of the working tree follows it (#75): read again when its files are others, not on every edit.
         let working = self.code().is_some_and(|c| c.revision(cx).is_none());
         if self.nav.space == super::spaces::CODE && working {
-            self.read_code_files(true, cx);
+            let files: Option<std::rc::Rc<dyn artoo_branches_api::WorkingFiles>> =
+                self.services.get();
+            let listing = files.and_then(|f| f.listing(cx));
+            if listing.is_none() || listing != self.code_listing {
+                self.read_code_files(true, cx);
+            }
+            self.code_listing = listing;
+        } else {
+            self.code_listing = None;
         }
         if self.branches().map(|b| b.selection(cx)) == Some(Selection::WorkingTree) {
             // Reload in place: the selected file stays.

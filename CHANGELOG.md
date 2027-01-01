@@ -4,6 +4,14 @@ What is new in each release of Artoo. A release's notes on GitHub are its sectio
 (`.github/release-notes.sh`); a release tag whose version has no section here does not build. Write what changed
 for someone using the app, not for someone reading the code; the commits follow anyway.
 
+## Unreleased
+
+- **Big repositories are lighter.** Your changes open and follow an edit about twice as fast, as every file on the disk
+  is looked at once where it was two or three times; and Code no longer reads the whole project again at each edit,
+  only when files come or go.
+- **A pushed merge request opens at its new commits.** One whose branch is not on this computer was fetched once until
+  Artoo was started again, so a push after that was not there.
+
 ## 2.9.2 — 2027-01-01
 
 - **A plugin that is not for your system says so.** Discover said only that there was no build yet; it now names the

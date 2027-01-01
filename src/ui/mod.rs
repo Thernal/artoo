@@ -1984,6 +1984,8 @@ pub struct Workspace {
     /// A request opened anew: once its diff and versions are in, it shows what changed since the version you read,
     /// when a push came after it (#187).
     since_keep: Option<u64>,
+    /// The working tree's files Code's tree was last read at (`WorkingFiles::listing`), while Code shows them.
+    code_listing: Option<u64>,
     /// A file as it was at the version you read, picked to be shown in All changes once its diff is in.
     still_wanted: Option<String>,
     /// Merge requests agents drafted (#152), with who did: the last one for each branch, until
@@ -2252,6 +2254,7 @@ impl Workspace {
             shot_tour: None,
             since_on_open: None,
             since_keep: None,
+            code_listing: None,
             still_wanted: None,
             agent_requests: Vec::new(),
             create_waiting: None,
