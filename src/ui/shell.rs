@@ -65,9 +65,22 @@ pub(super) fn new(
     let beat = Rc::new(RefCell::new(Beat::default()));
     cx.spawn_in(window, async move |this, cx| {
         loop {
-            cx.background_executor()
-                .timer(std::time::Duration::from_secs(2))
-                .await;
+            // An agent that called a tool calls the next one soon: it is not kept for a beat each time.
+            for _ in 0..20 {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(100))
+                    .await;
+                let calls = beat.clone();
+                let busy = this.update(cx, |this, cx| {
+                    let mut beat = calls.borrow_mut();
+                    if this.primary() && beat.busy() {
+                        beat.answer_calls(cx);
+                    }
+                });
+                if busy.is_err() {
+                    return;
+                }
+            }
             let beat = beat.clone();
             if this
                 .update_in(cx, |this, window, cx| {
@@ -168,9 +181,34 @@ struct Beat {
     /// The events whose project a tab had while they waited: closed since, that tab is not opened again for them
     /// (#254). Only those still waiting are kept.
     had: std::collections::HashSet<String>,
+    /// When an agent last called a tool.
+    called: Option<std::time::Instant>,
 }
 
 impl Beat {
+    /// Whether an agent called a tool in the last half minute.
+    fn busy(&self) -> bool {
+        (self.called).is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(30))
+    }
+
+    /// Runs the tools agents called since the last time.
+    fn answer_calls(&mut self, cx: &mut Context<Shell>) {
+        let folder = crate::bus::folder(cx);
+        for call in folder.calls(std::process::id()) {
+            self.called = Some(std::time::Instant::now());
+            let folder = folder.clone();
+            match artoo_plugin_sdk::tools::call(cx, &call.tool, call.args) {
+                Some(task) => cx
+                    .spawn(async move |_, _| folder.answer_call(&call.uid, task.await))
+                    .detach(),
+                None => folder.answer_call(
+                    &call.uid,
+                    Err(format!("{} is not here: its plugin is off", call.tool)),
+                ),
+            }
+        }
+    }
+
     /// Every 2 s: the window says it is there and what it has open (#153); the first window also
     /// opens a project an agent asked for, or acted on, that no window has, as a tab behind the one
     /// on screen — its workspace then takes the agent's event.
@@ -210,18 +248,7 @@ impl Beat {
             return;
         }
         let pid = std::process::id();
-        for call in folder.calls(pid) {
-            let folder = folder.clone();
-            match artoo_plugin_sdk::tools::call(cx, &call.tool, call.args) {
-                Some(task) => cx
-                    .spawn(async move |_, _| folder.answer_call(&call.uid, task.await))
-                    .detach(),
-                None => folder.answer_call(
-                    &call.uid,
-                    Err(format!("{} is not here: its plugin is off", call.tool)),
-                ),
-            }
-        }
+        self.answer_calls(cx);
         // A tab still loading counts as open on its folder (`Tabs::projects`).
         let elsewhere: Vec<PathBuf> = folder
             .running()
