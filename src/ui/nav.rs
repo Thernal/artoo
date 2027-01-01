@@ -1586,17 +1586,9 @@ impl Workspace {
         let Some(page) = self.nav_page() else {
             return;
         };
-        if matches!(
-            Page::from_route(page),
-            Some(Page::File(_) | Page::Folder(_))
-        ) {
-            let page = page.clone();
-            self.remember_closed(page);
-            return self.close_code_tab(cx);
-        }
         match self.item_of(page) {
             Some(item) => self.close_open(&item, cx),
-            None => self.go_up(cx),
+            None => self.close_own(self.nav.space, cx),
         }
     }
 
@@ -1798,8 +1790,15 @@ impl Workspace {
             .or_else(|| drawn.space(item))
     }
 
-    /// The open pages in the order the menu draws them, whatever they are — requests, branches, a plugin's pages —:
-    /// each place's in turn, or as they were opened, then those in Groups; one folded away is left out.
+    /// The page place `space` is left on that no item stays open for (a file in Code): a row of the menu's too, closed
+    /// and picked as the open pages are.
+    pub(super) fn own_page(&self, space: Space) -> Option<&Route> {
+        self.page_of(space).filter(|p| self.item_of(p).is_none())
+    }
+
+    /// The open pages in the order the menu draws them, whatever they are — requests, branches, a plugin's pages, the
+    /// file Code is at —: each place's in turn, or as they were opened, then those in Groups; one folded away is left
+    /// out.
     fn menu_items(&self, cx: &App) -> Vec<Route> {
         let flat = self.layout.opens_flat;
         let groups = self.synced_groups();
@@ -1815,15 +1814,12 @@ impl Workspace {
         let folded = |space: &Space| self.nav.folded.contains(space);
         let offered = self.offered_spaces(cx);
         let spaces = artoo_shell_api::spaces::ordered(&self.layout.spaces, &offered);
-        let mut items: Vec<Route> = (spaces.iter())
+        let places = (spaces.iter())
             .map(|info| info.space)
             .filter(|space| *space != artoo_shell_api::spaces::GROUPS && (flat || !folded(space)))
-            .flat_map(shown)
-            .collect();
-        if flat {
-            let at = |item: &Route| self.nav.open.iter().position(|o| &o.item == item);
-            items.sort_by_key(at);
-        }
+            .map(|space| (self.own_page(space).cloned(), shown(space)));
+        let at = |item: &Route| self.nav.open.iter().position(|o| &o.item == item);
+        let mut items = run_of(places, flat.then_some(&at));
         if !folded(&artoo_shell_api::spaces::GROUPS) {
             items.extend(shown(artoo_shell_api::spaces::GROUPS));
         }
@@ -1842,7 +1838,8 @@ impl Workspace {
         let items = self.menu_items(cx);
         // Nothing picked yet: the picking begins at the page on screen, as a list's at its selected row.
         if self.nav.picked.is_empty()
-            && let Some(shown) = self.nav_page().and_then(|p| self.item_of(p))
+            && let Some(shown) =
+                (self.nav_page()).map(|p| self.item_of(p).unwrap_or_else(|| p.clone()))
             && items.contains(&shown)
         {
             self.nav.picked.only(shown);
@@ -1858,9 +1855,34 @@ impl Workspace {
             return false;
         }
         for item in self.nav.picked.take() {
-            self.close_open(&item, cx);
+            match self.drawn().space(&item) {
+                Some(space) if self.own_page(space) == Some(&item) => self.close_own(space, cx),
+                _ => self.close_open(&item, cx),
+            }
         }
         true
+    }
+
+    /// The row of place `space`'s own page closed (`own_page`): on screen, as ⌘W closes it; from another place its
+    /// row goes, and you stay where you are.
+    pub(super) fn close_own(&mut self, space: Space, cx: &mut Context<Self>) {
+        let Some(page) = self.own_page(space).cloned() else {
+            return;
+        };
+        let code = matches!(
+            Page::from_route(&page),
+            Some(Page::File(_) | Page::Folder(_))
+        );
+        if self.nav.space == space && !code {
+            return self.go_up(cx);
+        }
+        self.remember_closed(page);
+        if self.nav.space == space {
+            return self.close_code_tab(cx);
+        }
+        self.nav.pages.remove(&space);
+        self.save_nav();
+        cx.notify();
     }
 
     /// Whether `item` is the one on screen.
@@ -1895,9 +1917,64 @@ impl Workspace {
     }
 }
 
+/// Where a page was opened among the others; none for a place's own page.
+type OpenedAt<'a> = &'a dyn Fn(&Route) -> Option<usize>;
+
+/// The run shift picks through: each place's own page, then its open ones; with `at`, where each was opened, in that
+/// order, the places' own pages last, as the menu draws them.
+fn run_of(
+    places: impl Iterator<Item = (Option<Route>, Vec<Route>)>,
+    at: Option<OpenedAt>,
+) -> Vec<Route> {
+    let mut run: Vec<Route> = places
+        .flat_map(|(own, pages)| own.into_iter().chain(pages))
+        .collect();
+    if let Some(at) = at {
+        run.sort_by_key(|page| at(page).unwrap_or(usize::MAX));
+    }
+    run
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shift_runs_from_the_first_open_page_to_the_last_a_file_in_code_among_them() {
+        use artoo_ui_kit::picks::{Click, Picks};
+        let file = Page::File("src/a.rs".into()).route();
+        let (tree, one, two) = (
+            Page::WorkingTree.route(),
+            Page::Request(1).route(),
+            Page::Request(2).route(),
+        );
+        let places = || {
+            [
+                (Some(file.clone()), vec![]),
+                (None, vec![one.clone(), two.clone()]),
+                (None, vec![tree.clone()]),
+            ]
+            .into_iter()
+        };
+        // By place, as the menu stacks them.
+        let by_place = run_of(places(), None);
+        assert_eq!(by_place, [&file, &one, &two, &tree].map(Route::clone));
+        // In the order opened, the file last.
+        let opened = [two.clone(), tree.clone(), one.clone()];
+        let at = |page: &Route| opened.iter().position(|o| o == page);
+        let run = run_of(places(), Some(&at));
+        assert_eq!(run, [&two, &tree, &one, &file].map(Route::clone));
+        for (from, to) in [(&two, &file), (&file, &two)] {
+            let mut picks = Picks::default();
+            picks.only(from.clone());
+            let shift = Click {
+                range: true,
+                toggle: false,
+            };
+            picks.click(&run, to.clone(), shift);
+            assert!(run.iter().all(|page| picks.contains(page)));
+        }
+    }
 
     /// The tab's pages as their owners draw them (`Pages::parent`, `Pages::item`; each owner tests its own), and a
     /// plugin's space of its own.

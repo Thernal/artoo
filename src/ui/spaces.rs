@@ -140,7 +140,7 @@ impl Workspace {
     fn open_rows(&self, space: Space, groups: &Groups, cx: &App) -> Vec<OpenRow> {
         let mut rows = Vec::new();
         if space != GROUPS
-            && let Some(page) = self.page_of(space).filter(|p| self.item_of(p).is_none())
+            && let Some(page) = self.own_page(space)
             && let Some(row) = self
                 .space_pages(space)
                 .and_then(|p| (p.row)(page, page, cx))
@@ -767,6 +767,7 @@ impl Workspace {
                 .unwrap_or_default();
             let missing = self.missing(space, cx);
             let opens = self.open_rows(space, &groups, cx);
+            let own_picked = (self.own_page(space)).is_some_and(|p| self.nav.picked.contains(p));
             items.push((space, opens.iter().map(OpenRow::kind).collect()));
             let opens = opens
                 .into_iter()
@@ -783,7 +784,10 @@ impl Workspace {
                     // Another project's pinned page shows here: none of this tab's rows is on.
                     let mut open = open;
                     open.on &= self.visiting.is_none();
-                    to_open(open, drops, false, cx)
+                    let own = open.item.is_none() && open.head.is_none();
+                    let mut drawn = to_open(open, drops, false, cx);
+                    drawn.picked |= own && own_picked;
+                    drawn
                 })
                 .collect();
             rows.push(SpaceRow {
@@ -806,10 +810,7 @@ impl Workspace {
                                 !self.nav.pinned.contains(&o.item) && !shared.contains(&o.item)
                             })
                             .count()
-                            + usize::from(
-                                self.page_of(space)
-                                    .is_some_and(|p| self.item_of(p).is_none()),
-                            )
+                            + usize::from(self.own_page(space).is_some())
                     }
                 },
                 opens,
@@ -1116,7 +1117,13 @@ impl SpacesHost for Glue {
                     this.nav.picked.clear();
                     this.show_open(&item, cx)
                 }
-                Kind::Page(None) => this.go_space(space, cx),
+                Kind::Page(None) => match this.own_page(space).cloned() {
+                    Some(page) if !how.plain() => this.pick_open(page, how, cx),
+                    _ => {
+                        this.nav.picked.clear();
+                        this.go_space(space, cx)
+                    }
+                },
                 Kind::Group(id) => this.fold_group(id, cx),
             })
             .ok();
@@ -1137,7 +1144,7 @@ impl SpacesHost for Glue {
         self.tab
             .update(cx, |this, cx| match &item {
                 Kind::Page(Some(item)) => this.close_open(item, cx),
-                Kind::Page(None) => this.close_shown(cx),
+                Kind::Page(None) => this.close_own(space, cx),
                 // A head has no ×.
                 Kind::Group(_) => {}
             })
