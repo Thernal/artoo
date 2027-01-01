@@ -324,7 +324,8 @@ enum Act {
     TryAgain(String),
     Restart,
     Update(String),
-    NoBuild,
+    /// No build to install: what its button says, and why.
+    NoBuild(String, String),
     Installed,
     /// A plugin it needs, by name, got first: what that one is to have done.
     Need(Fix, String),
@@ -611,7 +612,13 @@ fn own_act(item: &Item, loaded: &Loaded, market: &Market) -> Act {
     match market.details.get(&offer.key()) {
         Some(Read::Got(d)) => match &d.build {
             Build::Ready { id, .. } => done_act(id).unwrap_or(Act::Install),
-            _ => Act::NoBuild,
+            build => Act::NoBuild(
+                match build {
+                    Build::Elsewhere(_) => format!("Not for {}", market::this_system()),
+                    _ => "No build".to_owned(),
+                },
+                no_build(build),
+            ),
         },
         _ => Act::Install,
     }
@@ -1317,8 +1324,26 @@ fn release_key(release: &str) -> Vec<u64> {
         .collect()
 }
 
-/// Install, waiting: a plugin with no build for this Artoo (Design round 74 B3).
-fn waiting_install() -> AnyElement {
+/// Why a plugin with no build for this Artoo cannot be installed: its system is not among the plugin's, or the build is
+/// still to come.
+fn no_build(build: &Build) -> String {
+    match build {
+        Build::Elsewhere(on) => format!(
+            "Not available for {}: it is for {}",
+            market::this_system(),
+            on.join(" and ")
+        ),
+        // Its newest build's Artoo, when it names one.
+        Build::Other(releases) => match releases.iter().max_by_key(|r| release_key(r)) {
+            Some(need) => format!("No build for Artoo {ARTOO}: its newest needs {need}"),
+            None => format!("No build for Artoo {ARTOO} yet"),
+        },
+        Build::Ready { .. } | Build::Nothing => format!("No build for Artoo {ARTOO} yet"),
+    }
+}
+
+/// Install, waiting: a plugin with no build for this Artoo (Design round 74 B3); `why` on hover.
+fn waiting_install(why: String) -> AnyElement {
     components::button_with(
         "plugin-install-page",
         components::Kind::Primary,
@@ -1328,7 +1353,7 @@ fn waiting_install() -> AnyElement {
     )
     .opacity(0.45)
     .cursor_default()
-    .tip(format!("No build for Artoo {ARTOO} yet"))
+    .tip(why)
     .into_any_element()
 }
 
@@ -1469,7 +1494,7 @@ impl Page {
                     item.name
                 )),
             ),
-            Act::NoBuild => state("No build", Some("No build for this Artoo yet".to_owned())),
+            Act::NoBuild(words, why) => state(words, Some(why.clone())),
             Act::Installed => state("Installed", None),
             Act::Nothing => return None,
         })
@@ -2329,9 +2354,8 @@ impl Page {
         match act {
             Act::Install | Act::TryAgain(_) => {
                 // Install waits while there is no build for this Artoo; its facts say why (Design round 74 B3).
-                let no_build = got.is_some_and(|d| !matches!(d.build, Build::Ready { .. }));
-                if no_build {
-                    return waiting_install();
+                if let Some(d) = got.filter(|d| !matches!(d.build, Build::Ready { .. })) {
+                    return waiting_install(no_build(&d.build));
                 }
                 let words = if matches!(act, Act::TryAgain(_)) {
                     "Try again"
@@ -2347,7 +2371,7 @@ impl Page {
                     cx,
                 );
             }
-            Act::NoBuild => return waiting_install(),
+            Act::NoBuild(_, why) => return waiting_install(why.clone()),
             Act::Progress => return div().pt(px(10.)).child(progress()).into_any_element(),
             _ => {}
         }
@@ -2513,40 +2537,26 @@ impl Page {
                     ))
                     .into_any_element(),
             ),
-            Some(build) => {
-                // Its newest build's Artoo, when it names one.
-                let need = match build {
-                    Build::Other(releases) => {
-                        releases.iter().max_by_key(|r| release_key(r)).cloned()
-                    }
-                    _ => None,
-                };
-                Some(
-                    div()
-                        .id("plugin-built")
-                        .size(px(22.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(px(6.))
-                        .bg(gpui::Rgba {
-                            a: 0.14,
-                            ..theme::warning()
-                        })
-                        .child(
-                            icons::icon("triangle-alert")
-                                .size(px(13.))
-                                .text_color(theme::warning()),
-                        )
-                        .tip(match need {
-                            Some(need) => {
-                                format!("No build for Artoo {ARTOO}: its newest needs {need}")
-                            }
-                            None => format!("No build for Artoo {ARTOO} yet"),
-                        })
-                        .into_any_element(),
-                )
-            }
+            Some(build) => Some(
+                div()
+                    .id("plugin-built")
+                    .size(px(22.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(6.))
+                    .bg(gpui::Rgba {
+                        a: 0.14,
+                        ..theme::warning()
+                    })
+                    .child(
+                        icons::icon("triangle-alert")
+                            .size(px(13.))
+                            .text_color(theme::warning()),
+                    )
+                    .tip(no_build(build))
+                    .into_any_element(),
+            ),
             None if reading => Some(
                 div()
                     .text_color(theme::faint())

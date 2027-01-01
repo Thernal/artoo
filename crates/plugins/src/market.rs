@@ -168,7 +168,42 @@ pub(crate) enum Build {
     },
     /// None for this Artoo: the Artoo releases it has builds for.
     Other(Vec<String>),
+    /// None for this system, and its newest release has builds for these (`SYSTEMS`).
+    Elsewhere(Vec<&'static str>),
     Nothing,
+}
+
+/// A system a build is for, by its target's end: what an asset's name holds (`…-aarch64-apple-darwin.zip`).
+const SYSTEMS: [(&str, &str); 3] = [
+    ("-apple-darwin", "macOS"),
+    ("-pc-windows-msvc", "Windows"),
+    ("-unknown-linux-gnu", "Linux"),
+];
+
+/// The system `target` is of.
+pub(crate) fn system_of(target: &str) -> Option<&'static str> {
+    (SYSTEMS.iter().find(|(end, _)| target.ends_with(end))).map(|(_, name)| *name)
+}
+
+/// This Artoo's system: `macOS`.
+pub(crate) fn this_system() -> &'static str {
+    system_of(TARGET).unwrap_or("this system")
+}
+
+/// The systems `releases` have builds for, by the newest release with any, in `SYSTEMS`' order.
+fn systems(releases: &[Release]) -> Vec<&'static str> {
+    (releases.iter().filter(|r| !r.draft))
+        .map(|r| {
+            let has = |end: &str| {
+                let end = format!("{end}.zip");
+                r.assets.iter().any(|a| a.name.ends_with(&end))
+            };
+            (SYSTEMS.iter().filter(|(end, _)| has(end)))
+                .map(|(_, name)| *name)
+                .collect::<Vec<_>>()
+        })
+        .find(|s| !s.is_empty())
+        .unwrap_or_default()
 }
 
 /// A name safe to be a folder's: an id comes from a file on GitHub.
@@ -220,10 +255,14 @@ fn build_for(releases: &[Release], artoo: &str, target: &str) -> Build {
             }
         }
     }
-    if others.is_empty() {
-        Build::Nothing
-    } else {
-        Build::Other(others)
+    if !others.is_empty() {
+        return Build::Other(others);
+    }
+    // Built, but never for this system: no newer Artoo brings it.
+    let on = systems(releases);
+    match system_of(target) {
+        Some(this) if !on.is_empty() && !on.contains(&this) => Build::Elsewhere(on),
+        _ => Build::Nothing,
     }
 }
 
@@ -1325,6 +1364,25 @@ mod tests {
                 theme: false,
             }
         );
+    }
+
+    #[test]
+    fn a_plugin_not_built_for_this_system_says_which_it_is_for() {
+        let windows = "x86_64-pc-windows-msvc";
+        let on =
+            |names: &[&str], target| build_for(&[release("v1", false, names)], "9.9.9", target);
+        let sdk = sdk_major();
+        let mac = format!("terminal-sdk{sdk}-{T}.zip");
+        let linux = format!("terminal-sdk{sdk}-x86_64-unknown-linux-gnu.zip");
+        assert_eq!(
+            on(&[&linux, &mac], windows),
+            Build::Elsewhere(vec!["macOS", "Linux"])
+        );
+        // Another SDK's build for this system: a newer Artoo, or the plugin's next release, may bring it.
+        let older = format!("terminal-sdk999-{windows}.zip");
+        assert_eq!(on(&[&mac, &older], windows), Build::Nothing);
+        assert_eq!(on(&["notes.zip"], windows), Build::Nothing);
+        assert_eq!(system_of(TARGET), Some(this_system()));
     }
 
     #[test]
