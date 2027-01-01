@@ -290,7 +290,8 @@ fn send_with(token: &str, url: &str, method: &str, body: Option<&Value>) -> Resu
             crate::avatars::harvest(&value);
             Ok(value)
         }
-        204 => Ok(Value::Null),
+        // 205: a notification marked read.
+        204 | 205 => Ok(Value::Null),
         401 => bail!(REFUSED),
         403 => bail!("GitHub refused it: {}", message()),
         404 => bail!("GitHub does not know this repository (or the token cannot see it)"),

@@ -662,3 +662,185 @@ fn live_merges() {
     t.of("notifications", gh::todos(r));
     t.end();
 }
+
+/// The first line a pull request adds: its file and its number there.
+fn first_added(r: &WebRemote, n: u64) -> Result<(String, u32)> {
+    let files = gh::get(r, &format!("pulls/{n}/files"))?;
+    for file in files.as_array().into_iter().flatten() {
+        let mut line = 0;
+        for row in file["patch"].as_str().unwrap_or_default().lines() {
+            if let Some(at) = row.strip_prefix("@@ ") {
+                let new = at.split('+').nth(1).unwrap_or_default();
+                let start = new.split([',', ' ']).next().unwrap_or_default();
+                line = start.parse()?;
+            } else if row.starts_with('+') {
+                return Ok((file["filename"].as_str().unwrap_or_default().into(), line));
+            } else if !row.starts_with('-') {
+                line += 1;
+            }
+        }
+    }
+    anyhow::bail!("{n} adds no line")
+}
+
+/// With a second person, who opened a pull request that names one and asks for one's review, and asked for changes with
+/// a line's comment on one's own of `feature/receipt`: theirs is commented on, refused and approved, on
+/// one's own they are answered and asked again. `live_second_person_approved` follows their approval.
+#[test]
+#[ignore]
+fn live_second_person() {
+    let r = repository();
+    let r = &r;
+    let mut t = Steps::default();
+    let me = gh::username(r).unwrap();
+    let list = t.of("list", gh::list(r)).unwrap_or_default();
+    let theirs = list
+        .iter()
+        .find(|p| p.author_login != me)
+        .expect("no request of another person");
+    let ours = list
+        .iter()
+        .find(|p| p.source == "feature/receipt")
+        .expect("no request for feature/receipt");
+    let (them, n) = (theirs.author_login.as_str(), theirs.iid);
+    t.of("my review is asked for", {
+        let asked = theirs.reviewers.contains(&me);
+        asked
+            .then_some(())
+            .ok_or_else(|| anyhow::anyhow!("{:?}", theirs.reviewers))
+    });
+    t.of(
+        "the inbox has both",
+        gh::todos(r).and_then(|l| {
+            let of = |iid| l.iter().find(|x| x.iid == iid);
+            ensure!(
+                of(n).is_some_and(|x| ["review_requested", "mentioned"].contains(&&*x.action)),
+                "theirs: {l:?}"
+            );
+            ensure!(of(ours.iid).is_some(), "ours: {l:?}");
+            Ok(l)
+        }),
+    );
+
+    t.of(
+        "it can be approved",
+        gh::approvals(r, n).and_then(|a| {
+            ensure!(a.can && !a.mine, "{a:?}");
+            Ok(a)
+        }),
+    );
+    if let Some((path, line)) = t.of("a line of theirs", first_added(r, n)) {
+        t.of(
+            "a pending comment on it",
+            gh::post_discussion(
+                r,
+                n,
+                &theirs.head,
+                &at(&path, Some(line), None),
+                "Why this change?",
+                true,
+            ),
+        );
+    }
+    t.of(
+        "ask for changes",
+        gh::submit(
+            r,
+            n,
+            &theirs.head,
+            "One question first.",
+            Verdict::RequestChanges,
+        ),
+    );
+    settle();
+    t.of(
+        "I asked for changes",
+        gh::details(r, n).and_then(|d| {
+            ensure!(d.changes_requested.len() == 1, "{d:?}");
+            Ok(d.changes_requested)
+        }),
+    );
+    t.of(
+        "approve",
+        gh::submit(r, n, &theirs.head, "", Verdict::Approve),
+    );
+    settle();
+    t.of(
+        "it is approved, no changes are asked for",
+        gh::approvals(r, n).and_then(|a| {
+            let left = gh::details(r, n)?.changes_requested;
+            ensure!(
+                a.mine && a.mine_at.is_some() && left.is_empty(),
+                "{a:?} {left:?}"
+            );
+            Ok(a)
+        }),
+    );
+
+    let n = ours.iid;
+    t.of(
+        "they asked for changes",
+        gh::details(r, n).and_then(|d| {
+            ensure!(d.changes_requested.len() == 1, "{d:?}");
+            Ok(d.changes_requested)
+        }),
+    );
+    let threads = t.of("threads", gh::threads(r, n)).unwrap_or_default();
+    let thread = threads
+        .iter()
+        .find(|x| x.path.is_some() && x.notes[0].login == them);
+    if let Some(x) = thread {
+        t.of("answer them", gh::reply(r, n, &x.id, "Good point, done."));
+        t.of("resolve theirs", gh::resolve(r, n, &x.id, true));
+    } else {
+        t.of::<()>(
+            "a line's comment of theirs",
+            Err(anyhow::anyhow!("{threads:?}")),
+        );
+    }
+    t.of("ask again", gh::ask_again(r, n, them));
+    settle();
+    t.of(
+        "they are asked",
+        gh::one(r, n).and_then(|m| {
+            ensure!(m.reviewers.iter().any(|x| x == them), "{m:?}");
+            Ok(m.reviewers)
+        }),
+    );
+    t.end();
+}
+
+/// After `live_second_person`, once the second person approved the request of `feature/receipt`.
+#[test]
+#[ignore]
+fn live_second_person_approved() {
+    let r = repository();
+    let r = &r;
+    let mut t = Steps::default();
+    let list = gh::list(r).unwrap();
+    let ours = list.iter().find(|p| p.source == "feature/receipt").unwrap();
+    let n = ours.iid;
+    t.of(
+        "they approved, no changes are asked for",
+        gh::approvals(r, n).and_then(|a| {
+            let left = gh::details(r, n)?.changes_requested;
+            ensure!(
+                a.by.len() == 1 && a.at[0] > 0 && !a.mine && left.is_empty(),
+                "{a:?} {left:?}"
+            );
+            Ok(a)
+        }),
+    );
+    let todos = t.of("the inbox", gh::todos(r)).unwrap_or_default();
+    if let Some(x) = todos.iter().find(|x| x.iid == n) {
+        t.of("read it", gh::mark_todo_read(r, x.id));
+        t.of(
+            "it left the inbox",
+            gh::todos(r).and_then(|l| {
+                ensure!(!l.iter().any(|y| y.id == x.id), "{l:?}");
+                Ok(l.len())
+            }),
+        );
+    }
+    t.end();
+}

@@ -8,6 +8,8 @@ for someone using the app, not for someone reading the code; the commits follow 
 
 - **A plugin that is not for your system says so.** Discover said only that there was no build yet; it now names the
   systems the plugin is for.
+- **A GitHub notification you open stays read, and one you are done with stays gone.** GitHub took both, and Artoo
+  said "Not marked read" and put it back in the Inbox.
 
 ## 2.9.1 — 2026-12-31
 
