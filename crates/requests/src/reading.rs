@@ -956,6 +956,29 @@ mod tests {
         assert!(!rq.restore(10), "taken back out");
     }
 
+    /// A push after the first fetch is fetched too; the same one is not asked for twice.
+    #[test]
+    fn a_requests_head_is_fetched_once_for_each_push() {
+        let mut rq = Requests {
+            list: vec![mr(7, 0, 0)],
+            ..Default::default()
+        };
+        rq.list[0].head = "a".repeat(40);
+        assert!(rq.head_once(7));
+        assert!(!rq.head_once(7));
+        rq.list[0].head = "b".repeat(40);
+        assert!(rq.head_once(7), "pushed since");
+        assert!(!rq.head_once(7));
+
+        let oid = |c: &str| git2::Oid::from_str(&c.repeat(40)).ok();
+        rq.host = Some((7, (oid("1"), oid("a"))));
+        assert!(rq.sides_once(7));
+        assert!(!rq.sides_once(7));
+        rq.host = Some((7, (oid("1"), oid("b"))));
+        assert!(rq.sides_once(7), "pushed since");
+        assert!(rq.sides_once(8), "another request");
+    }
+
     use crate::held::tests::mr;
     use artoo_ui_kit::fresh::{Held as Where, Slot};
 

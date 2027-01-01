@@ -93,11 +93,12 @@ pub struct Requests {
     /// Requests open in the menu that left the open list: what became of them (merged, closed),
     /// kept until closed there.
     pub left: Vec<Mr>,
-    /// Requests whose head was fetched, its branch not being here: one try each.
-    pub heads_fetched: std::collections::HashSet<u64>,
-    /// Requests whose base or head the host compares from was fetched, not being here: one try
-    /// each (#145).
-    pub sides_fetched: std::collections::HashSet<u64>,
+    /// Requests whose head was fetched, its branch not being here: one try for each head, so a push after it is
+    /// fetched too.
+    pub heads_fetched: std::collections::HashSet<(u64, String)>,
+    /// Requests whose base or head the host compares from was fetched, not being here: one try for each pair of
+    /// them (#145).
+    pub sides_fetched: std::collections::HashSet<(u64, HostSides)>,
     /// Requests read one by one (gone from the open list, or a link's): one try each.
     pub tried: std::collections::HashSet<u64>,
     /// Those of them the host did not answer, with why: their page says it, with Retry (report #32).
@@ -283,6 +284,18 @@ impl Requests {
 
     pub fn find(&self, iid: u64) -> Option<&Mr> {
         self.known().find(|m| m.iid == iid)
+    }
+
+    /// Whether request `number`'s head is to be fetched: once for each head it has had.
+    pub(crate) fn head_once(&mut self, number: u64) -> bool {
+        let head = self.find(number).map(|m| m.head.clone());
+        (self.heads_fetched).insert((number, head.unwrap_or_default()))
+    }
+
+    /// Whether what its host compares it from is to be fetched: once for each pair.
+    pub(crate) fn sides_once(&mut self, number: u64) -> bool {
+        let sides = self.host.filter(|h| h.0 == number).map(|h| h.1);
+        (self.sides_fetched).insert((number, sides.unwrap_or_default()))
     }
 
     /// Every request read here, the open ones first.
@@ -1880,12 +1893,12 @@ impl artoo_requests_api::Requests for Handle {
     }
 
     fn fetch_head_once(&self, number: u64, cx: &mut App) -> bool {
-        self.update(cx, |rq, _| rq.heads_fetched.insert(number))
+        self.update(cx, |rq, _| rq.head_once(number))
             .unwrap_or(false)
     }
 
     fn fetch_sides_once(&self, number: u64, cx: &mut App) -> bool {
-        self.update(cx, |rq, _| rq.sides_fetched.insert(number))
+        self.update(cx, |rq, _| rq.sides_once(number))
             .unwrap_or(false)
     }
 
