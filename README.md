@@ -113,6 +113,7 @@ In Artoo: Plugins → Discover → Install.
 |---|---|
 | [**Tasks**](https://github.com/Thernal/artoo-tasks) | Jira and Trello: boards, sprints and issues beside the code, for you and your agent |
 | [**Terminal**](https://github.com/Thernal/artoo-terminal) | your shell in each project; a failed command's output goes to your agent with a comment |
+| [**Devices**](https://github.com/Thernal/artoo-devices) | an Android phone or emulator, or an iPhone simulator, live beside the code, for you and your agent (macOS only) |
 | [**XML preview**](https://github.com/Thernal/artoo-xml-preview) | Android vector drawables as pictures, before and after in a diff |
 
 They are used on macOS every day; on Windows and Linux they are not tried yet. A plugin is Rust, built against Artoo's
