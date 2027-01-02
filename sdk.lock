@@ -2,9 +2,9 @@
 # crates.io packages), its sources' fingerprint, and its surface — each item a plugin is compiled against or
 # calls, with the hash of its signature or fields. Written by a release whose SDK changed:
 # cargo run -p artoo-sdk-lock -- write
-version 7.2
+version 7.3
 abi 2eb5a7c04df5bf400349bd84aa87b2a1946669bb
-fingerprint f6b9d59c85f9171d00b129cc671f5301048b0877
+fingerprint e20595eac811297b135817740e21c19407a3d04b
 item 8ab331509a77 alias artoo_agents_api::places::Opens
 item 3fcfb70def46 alias artoo_agents_api::places::Words
 item 7f27192e481f alias artoo_agents_api::tab::Make
@@ -418,8 +418,8 @@ item a04142ffb9e9 const artoo_ui_kit::tokens::STATE_FILL_HOVER
 item 2f0924c6df51 const artoo_ui_kit::tokens::STATE_FILL_PRESS
 item aa78a67ef6d7 const artoo_ui_kit::tokens::STATE_OFF_OPACITY
 item afae70ce1cbb const artoo_ui_kit::tokens::STATE_SWITCH_HOVER
-item 31e882044262 const artoo_ui_kit::tour::APART
 item 613e3e1c727e const artoo_ui_kit::tour::EDGE
+item a5b94ebc6ed0 const artoo_ui_kit::tour::TALL
 item 88ea13d72a6f const artoo_ui_kit::tour::WIDTH
 item 60d2d4592c90 extern artoo_core::platform::macos::CFRelease
 item 261e07fe73d1 extern artoo_core::platform::macos::SecKeychainAddGenericPassword
@@ -1776,10 +1776,13 @@ item 23adaf6cfc0a fn artoo_ui_kit::menu::Menu < A >::shows
 item d5ea51dd6bbb fn artoo_ui_kit::menu::Menu < A >::shut
 item d194e07222bc fn artoo_ui_kit::menu::Menu < A >::stays
 item c2a55af3e4dc fn artoo_ui_kit::menu::Menu < A >::sub_at
+item 62f4a50be9f0 fn artoo_ui_kit::menu::blank_lead
 item 9ee8aa016a49 fn artoo_ui_kit::menu::end
 item 43b793be4dbf fn artoo_ui_kit::menu::meant
 item 073fa4b16741 fn artoo_ui_kit::menu::opened
 item b6adb63d8cac fn artoo_ui_kit::menu::pressed
+item a7e83997c193 fn artoo_ui_kit::menu::tick
+item 776f7119488d fn artoo_ui_kit::menu::ticks
 item 49c6df49faf3 fn artoo_ui_kit::monogram::hue
 item 4e3953de10fc fn artoo_ui_kit::monogram::hue_at
 item bd1ee0e8c4f1 fn artoo_ui_kit::monogram::initials
@@ -2044,8 +2047,10 @@ item 955b23582fb0 fn artoo_ui_kit::tour::filled
 item 7443f0f18bb6 fn artoo_ui_kit::tour::lit
 item e5279fc68e58 fn artoo_ui_kit::tour::may_come
 item 97aad0aacc68 fn artoo_ui_kit::tour::now
+item 5b1702c60867 fn artoo_ui_kit::tour::pointer
 item bd1fe56d23ae fn artoo_ui_kit::tour::rows_of
 item f2101dddd8d9 fn artoo_ui_kit::tour::since
+item dc6457584b2b fn artoo_ui_kit::tour::stands
 item 808fd9d9a706 fn artoo_ui_kit::tour::view
 item d2d86b66a98b fn artoo_ui_kit::ui_zoom
 item 4e6b6e9823e7 fn artoo_ui_kit::words::github
@@ -2396,6 +2401,7 @@ item 044630544260 impl Clone for artoo_ui_kit::toast::Flat
 item 044630544260 impl Clone for artoo_ui_kit::toast::Tone
 item 044630544260 impl Clone for artoo_ui_kit::toast::Words
 item 044630544260 impl Clone for artoo_ui_kit::tour::Drawn
+item 044630544260 impl Clone for artoo_ui_kit::tour::From
 item 044630544260 impl Clone for artoo_ui_kit::tour::Glide
 item 044630544260 impl Clone for artoo_ui_kit::tour::Side
 item 044630544260 impl Copy for artoo_agents_api::bus::Life
@@ -2533,6 +2539,7 @@ item 044630544260 impl Copy for artoo_ui_kit::room::Room
 item 044630544260 impl Copy for artoo_ui_kit::theme::Area
 item 044630544260 impl Copy for artoo_ui_kit::thread::Folded
 item 044630544260 impl Copy for artoo_ui_kit::toast::Tone
+item 044630544260 impl Copy for artoo_ui_kit::tour::From
 item 044630544260 impl Copy for artoo_ui_kit::tour::Glide
 item 044630544260 impl Copy for artoo_ui_kit::tour::Side
 item 044630544260 impl Debug for artoo_agents_api::ReportDraft
@@ -2804,6 +2811,7 @@ item 044630544260 impl Debug for artoo_ui_kit::theme::Choice
 item 044630544260 impl Debug for artoo_ui_kit::theme::Faces
 item 044630544260 impl Debug for artoo_ui_kit::toast::Fact
 item 044630544260 impl Debug for artoo_ui_kit::toast::Tone
+item 044630544260 impl Debug for artoo_ui_kit::tour::From
 item 044630544260 impl Debug for artoo_ui_kit::tour::Side
 item 044630544260 impl Default for artoo_agents_api::bus::Chat
 item 044630544260 impl Default for artoo_agents_api::bus::Life
@@ -3200,6 +3208,7 @@ item 044630544260 impl Eq for artoo_ui_kit::theme::Area
 item 044630544260 impl Eq for artoo_ui_kit::theme::Choice
 item 044630544260 impl Eq for artoo_ui_kit::theme::Faces
 item 044630544260 impl Eq for artoo_ui_kit::toast::Tone
+item 044630544260 impl Eq for artoo_ui_kit::tour::From
 item 044630544260 impl Eq for artoo_ui_kit::tour::Side
 item 044630544260 impl Hash for artoo_core::mr::MrState
 item 044630544260 impl Hash for artoo_core::notice::Why
@@ -3466,6 +3475,7 @@ item 044630544260 impl PartialEq for artoo_ui_kit::theme::Choice
 item 044630544260 impl PartialEq for artoo_ui_kit::theme::Faces
 item 044630544260 impl PartialEq for artoo_ui_kit::toast::Fact
 item 044630544260 impl PartialEq for artoo_ui_kit::toast::Tone
+item 044630544260 impl PartialEq for artoo_ui_kit::tour::From
 item 044630544260 impl PartialEq for artoo_ui_kit::tour::Side
 item 044630544260 impl PartialOrd for artoo_core::git::RefKind
 item 044630544260 impl PartialOrd for artoo_core::select::Pos
@@ -4286,6 +4296,7 @@ item e58f3cd8e7ea type artoo_ui_kit::toast::Toasts
 item 50df31977a2d type artoo_ui_kit::toast::Tone
 item 719720b8d8bc type artoo_ui_kit::toast::Words
 item 19339369838e type artoo_ui_kit::tour::Drawn
+item f3236e147161 type artoo_ui_kit::tour::From
 item 00ea1a9effae type artoo_ui_kit::tour::Glide
 item 5122fbca52a7 type artoo_ui_kit::tour::Kept
 item fb68888aba39 type artoo_ui_kit::tour::Side
