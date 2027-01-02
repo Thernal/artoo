@@ -506,6 +506,11 @@ formed from the app; when the owner asks for a change the design does not draw, 
   Display, the diff's View — `Workspace::open_live`, a part's `Frame::live_menu`, which list what is in force with each
   frame. A press outside or esc closes it, and an item that is no choice. A menu of acts, or a setting's one value,
   closes on its pick (`open_menu`, `Frame::menu`).
+- **A tick is at a row's right end, never its left** (the owner, 2027-01-02): a menu in which something is picked keeps a
+  column for it after all else a row says (`menu::ticks`), one with no glyphs starts its words at the edge; a list of
+  one's own (⌘K's, a part's popover) does the same, a checkbox of several too.
+- **A tour's card stands by its place** (`tour::stands`, the owner, 2027-01-02): under or over it, beside the top of a
+  tall one, else in the middle; never in a corner.
 - **A status is a glyph, its words the tooltip** (the owner, 2026-12-30): `fresh::slot` for how current a page is,
   `fresh::busy` for what is read, looked for or sent; never `Reading…` in words. A button's own label may say it.
 - **The open requests list loads without a jump** (round 41, `crates/requests/src/freshness.rs`): no banner and no

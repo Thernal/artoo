@@ -200,7 +200,8 @@ impl Render for AgentsSettings {
                 .flex_col()
                 .pl(px(26.))
                 .pr(px(16.))
-                .py(px(if folded { 4. } else { 10. }))
+                // The same folded and open: the head stays where it was clicked.
+                .py(px(6.))
                 .child(
                     artoo_ui_kit::components::fold_head(
                         if commands.len() == 1 {

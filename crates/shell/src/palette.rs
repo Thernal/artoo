@@ -59,6 +59,8 @@ fn rows(
         }
         items.iter().map(|r| sizes[&r.group]).collect()
     };
+    // The tick's column is every row's where one may have it: what the others say at their end stays in line.
+    let ticks = items.iter().any(|r| r.checked || r.swatch.is_some());
     let mut last = SharedString::default();
     let mut rows = Vec::new();
     let mut picked = None;
@@ -243,7 +245,7 @@ fn rows(
                         .child(keys::text(&capital(&item.key)).into_owned())
                 }))
                 // The one in force, checked (#204).
-                .children((item.checked || item.swatch.is_some()).then(|| {
+                .children(ticks.then(|| {
                     div()
                         .flex_none()
                         .w(px(14.))

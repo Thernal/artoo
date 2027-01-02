@@ -44,9 +44,10 @@ pub fn came() {
 /// Where a step's card stands.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Side {
-    /// Under the place (over it, where there is no room), an arrow to it.
+    /// At the place, an arrow to it: under it, or over it where there is no room; beside the top of a tall one.
     Beside,
-    /// At the foot of this room, on its right: over a large place, or where nothing is lit.
+    /// In the middle of this room, where the eyes are (the owner, 2027-01-02: at its right foot nobody saw it): under
+    /// what is lit, near the room's foot over a large place, in its very middle where nothing is lit.
     In(Bounds<Pixels>),
 }
 
@@ -204,22 +205,7 @@ pub fn view(
         Side::In(room) => room,
         Side::Beside => place.unwrap_or(whole),
     };
-    let (x, y) = (f32::from(by.left()), f32::from(by.top()));
-    let (w, h) = (f32::from(by.size.width), f32::from(by.size.height));
-    let (left, top, over) = match side {
-        Side::In(_) => (x + w - card_w - 20., y + h - height - 20., false),
-        Side::Beside => {
-            let over = y + h + APART + height > tall - EDGE;
-            let top = if over {
-                y - height - APART
-            } else {
-                y + h + APART
-            };
-            (x + w / 2. - card_w / 2., top, over)
-        }
-    };
-    let left = left.min(wide - card_w - EDGE).max(EDGE);
-    let top = top.min(tall - height - EDGE).max(EDGE);
+    let (left, top, from) = stands(side, place, (card_w, height), (wide, tall));
     let spot = |left: f32, top: f32| {
         Bounds::new(
             point(gpui::px(left), gpui::px(top)),
@@ -228,17 +214,18 @@ pub fn view(
     };
     let card = Glide::toward(&kept.card, spot(left, top + 8.), spot(left, top), true);
     let card_at = card.now().origin;
-    let arrow = light.filter(|_| side == Side::Beside).map(|light| {
-        let at = f32::from(light.now().center().x - card_at.x);
-        arrow(
-            if leaving {
-                f32::from(by.center().x) - left
-            } else {
-                at
-            }
-            .clamp(18., card_w - 18.),
-            over,
-        )
+    let arrow = light.zip(from).map(|(light, from)| {
+        let at = match from {
+            // Its title's line, which stands at the place's top.
+            From::Left | From::Right => 24.,
+            _ if leaving => f32::from(by.center().x) - left,
+            _ => f32::from(light.now().center().x - card_at.x),
+        };
+        let at = at.clamp(18., card_w - 18.);
+        match from {
+            From::Top | From::Bottom => arrow(at, from == From::Bottom).into_any_element(),
+            From::Left | From::Right => pointer(at, from).into_any_element(),
+        }
     });
     let ticked = step.done.then(|| since(&kept.done));
     if !step.done {
@@ -369,6 +356,63 @@ pub fn view(
         .into_any_element()
 }
 
+/// The card's edge its arrow leaves from.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum From {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+/// A place taller than this is pointed at from beside its top: under it the card would be far from what it is about (⌘K's
+/// field over its list).
+const TALL: f32 = 240.;
+
+/// Where a `card` (its width and height) stands in the `window` for `place`, and which of its edges the arrow leaves, if
+/// any.
+fn stands(
+    side: Side,
+    place: Option<Bounds<Pixels>>,
+    (w, h): (f32, f32),
+    (wide, tall): (f32, f32),
+) -> (f32, f32, Option<From>) {
+    let edges = |b: Bounds<Pixels>| {
+        let (left, top) = (f32::from(b.left()), f32::from(b.top()));
+        (left, top, f32::from(b.right()), f32::from(b.bottom()))
+    };
+    let middle = |left: f32, right: f32| (left + right - w) / 2.;
+    let (x, y, from) = match (side, place.map(edges)) {
+        (Side::In(room), lit) => {
+            let (left, top, right, bottom) = edges(room);
+            let y = match lit {
+                // Right under what is lit, as far as the room goes.
+                Some((.., end)) => (end + APART).min(bottom - h - 32.),
+                None => (top + bottom - h) / 2.,
+            };
+            (middle(left, right), y, None)
+        }
+        (Side::Beside, None) => (middle(0., wide), (tall - h) / 2., None),
+        (Side::Beside, Some((left, top, right, bottom))) => {
+            let long = bottom - top > TALL;
+            if long && right + APART + w + EDGE <= wide {
+                (right + APART, top, Some(From::Left))
+            } else if long && left - APART - w >= EDGE {
+                (left - APART - w, top, Some(From::Right))
+            } else if bottom + APART + h + EDGE <= tall {
+                (middle(left, right), bottom + APART, Some(From::Top))
+            } else {
+                (middle(left, right), top - h - APART, Some(From::Bottom))
+            }
+        }
+    };
+    (
+        x.min(wide - w - EDGE).max(EDGE),
+        y.min(tall - h - EDGE).max(EDGE),
+        from,
+    )
+}
+
 fn between(a: Bounds<Pixels>, b: Bounds<Pixels>, v: f32) -> Bounds<Pixels> {
     let mix = |a: Pixels, b: Pixels| gpui::px(motion::mix(f32::from(a), f32::from(b), v));
     Bounds::new(
@@ -426,40 +470,65 @@ fn lit(el: gpui::Div, b: Bounds<Pixels>) -> gpui::Div {
 
 /// The card's arrow to its place, `at` from its left: over the card, or under it when the card is `over` the place.
 fn arrow(at: f32, over: bool) -> impl IntoElement {
-    let (w, h) = (12., 6.);
+    pointer(at, if over { From::Bottom } else { From::Top })
+}
+
+/// An arrow out of the card's edge `from`, `at` along it.
+fn pointer(at: f32, from: From) -> impl IntoElement {
+    const LONG: f32 = 12.;
+    const OUT: f32 = 6.;
+    let upright = matches!(from, From::Top | From::Bottom);
+    let (w, h) = if upright { (LONG, OUT) } else { (OUT, LONG) };
     canvas(
         |_, _, _| {},
         move |b, _, window, _| {
-            let (left, mid, right) = (b.left(), b.center().x, b.right());
-            let (base, tip) = match over {
-                false => (b.bottom() + gpui::px(1.), b.top()),
-                true => (b.top() - gpui::px(1.), b.bottom()),
+            // Its foot is a pixel in the card, over the card's own edge.
+            let (one, mid) = (gpui::px(1.), b.center());
+            let corners = match from {
+                From::Top => [
+                    point(b.left(), b.bottom() + one),
+                    point(mid.x, b.top()),
+                    point(b.right(), b.bottom() + one),
+                ],
+                From::Bottom => [
+                    point(b.left(), b.top() - one),
+                    point(mid.x, b.bottom()),
+                    point(b.right(), b.top() - one),
+                ],
+                From::Left => [
+                    point(b.right() + one, b.top()),
+                    point(b.left(), mid.y),
+                    point(b.right() + one, b.bottom()),
+                ],
+                From::Right => [
+                    point(b.left() - one, b.top()),
+                    point(b.right(), mid.y),
+                    point(b.left() - one, b.bottom()),
+                ],
             };
             let mut fill = gpui::PathBuilder::fill();
-            fill.add_polygon(
-                &[point(left, base), point(mid, tip), point(right, base)],
-                true,
-            );
+            fill.add_polygon(&corners, true);
             if let Ok(path) = fill.build() {
                 window.paint_path(path, theme::floating());
             }
             let mut edge = gpui::PathBuilder::stroke(gpui::px(1.));
-            edge.add_polygon(
-                &[point(left, base), point(mid, tip), point(right, base)],
-                false,
-            );
+            edge.add_polygon(&corners, false);
             if let Ok(path) = edge.build() {
                 window.paint_path(path, theme::float_ring());
             }
         },
     )
     .absolute()
-    .left(gpui::px(at - w / 2. - 1.))
     .w(gpui::px(w))
     .h(gpui::px(h))
-    .map(|el| match over {
-        false => el.top(gpui::px(-h - 1.)),
-        true => el.bottom(gpui::px(-h - 1.)),
+    .map(|el| {
+        let (along, out) = (gpui::px(at - LONG / 2. - 1.), gpui::px(-OUT - 1.));
+        match from {
+            From::Top => el.left(along).top(out),
+            From::Bottom => el.left(along).bottom(out),
+            From::Left => el.top(along).left(out),
+            From::Right => el.top(along).right(out),
+        }
     })
 }
 
@@ -551,6 +620,37 @@ mod tests {
         let list = at(4., 24., 228., 86.);
         let next = Glide::toward(&kept, whole, list, true);
         assert!(near(next.from, head) && near(next.to, list));
+    }
+
+    #[test]
+    fn the_card_stands_by_its_place_and_else_in_the_middle() {
+        let (card, window) = ((304., 130.), (1400., 900.));
+        let by = |side, place| stands(side, place, card, window);
+        // A field: under it. One at the window's foot: over it.
+        let field = at(600., 10., 200., 28.);
+        assert_eq!(by(Side::Beside, Some(field)), (548., 52., Some(From::Top)));
+        let foot = at(600., 800., 200., 60.);
+        assert_eq!(
+            by(Side::Beside, Some(foot)),
+            (548., 656., Some(From::Bottom))
+        );
+        // \u{2318}K's window: at its field, on the right; on the left where there is no room; else under it.
+        let list = at(380., 96., 640., 500.);
+        assert_eq!(by(Side::Beside, Some(list)), (1034., 96., Some(From::Left)));
+        let moved = at(600., 96., 640., 500.);
+        assert_eq!(
+            by(Side::Beside, Some(moved)),
+            (282., 96., Some(From::Right))
+        );
+        let wide = at(100., 96., 1200., 500.);
+        assert_eq!(by(Side::Beside, Some(wide)), (548., 610., Some(From::Top)));
+        // No place of its own: the window's middle; over a whole diff, the middle of its foot.
+        let room = at(0., 0., 1400., 900.);
+        assert_eq!(by(Side::In(room), None), (548., 385., None));
+        assert_eq!(by(Side::In(room), Some(room)), (548., 738., None));
+        // Few rows are lit: right under them.
+        let rows = at(0., 100., 1400., 80.);
+        assert_eq!(by(Side::In(room), Some(rows)), (548., 194., None));
     }
 
     #[test]

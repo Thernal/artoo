@@ -833,6 +833,7 @@ impl Workspace {
 /// A part's menu as wide as its widest row needs, from the kit's 260 to 420: a name with a command beside it
 /// (Terminal's New terminal ▾, The Design's 193) is not cut to `lo…`.
 pub(super) fn menu_width(groups: &[(Option<&'static str>, Vec<MenuItem>)]) -> f32 {
+    let ticks = (groups.iter().flat_map(|(_, g)| g)).any(|i| i.checked.is_some());
     let need = (groups.iter())
         .flat_map(|(_, g)| g)
         .map(|i| {
@@ -840,13 +841,10 @@ pub(super) fn menu_width(groups: &[(Option<&'static str>, Vec<MenuItem>)]) -> f3
             let quiet = (i.quiet.as_ref()).map_or(0., |q| q.chars().count() as f32 * 6.6 + 16.);
             let icon = if i.icon.is_some() { 24. } else { 0. };
             let more = if i.subs.is_empty() { 0. } else { 20. };
-            let marks = if i.checked.is_some() || i.note.is_some() {
-                20.
-            } else {
-                0.
-            };
+            let note = if i.note.is_some() { 20. } else { 0. };
+            let tick = if ticks { 22. } else { 0. };
             let key = i.key.chars().count() as f32 * 8.;
-            label + quiet + icon + more + marks + key + 36.
+            label + quiet + icon + more + note + tick + key + 36.
         })
         .fold(0., f32::max);
     need.clamp(artoo_ui_kit::menu::WIDTH, 420.)

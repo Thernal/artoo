@@ -113,7 +113,16 @@ pub fn form(
     };
     let rows: Vec<gpui::AnyElement> = match form {
         Some(f) if f.kind == FormKind::Line => line_choices(c, f, &answer, lines, on.clone()),
-        _ => option_rows(id, form, &order, &answer, answered, &mark, on.clone()),
+        // Answered in words alone, what the agent had ticked was not picked.
+        _ => option_rows(
+            id,
+            form,
+            &order,
+            &answer,
+            answered || gone,
+            &mark,
+            on.clone(),
+        ),
     };
     // Text: one's own value beside the suggestions (#10 C).
     let own = form.filter(|f| f.kind == FormKind::Text).map(|_| {

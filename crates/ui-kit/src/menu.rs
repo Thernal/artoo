@@ -326,26 +326,15 @@ fn end<A>(entry: &Entry<A>) -> impl IntoElement {
         .flex()
         .items_center()
         .gap(px(8.))
-        // The chosen row's count is not said: its check stands there, in one column with the others' counts (the owner,
-        // 2026-12-20), and the tab says how many it lists.
-        .children(
-            (entry.quiet.clone())
-                .filter(|_| entry.picked != Some(true))
-                .map(|q| {
-                    match entry.picked {
-                        // A value's count (`.mq-n`).
-                        Some(_) => div()
-                            .text_size(px(12.))
-                            .text_color(theme::quiet_on_card())
-                            .child(q),
-                        None => div().text_size(px(11.)).text_color(theme::faint()).child(q),
-                    }
-                }),
-        )
-        .children((entry.picked == Some(true)).then(|| {
-            crate::icons::icon("check")
-                .size(px(14.))
-                .text_color(theme::muted())
+        .children(entry.quiet.clone().map(|q| {
+            match entry.picked {
+                // A value's count (`.mq-n`).
+                Some(_) => div()
+                    .text_size(px(12.))
+                    .text_color(theme::quiet_on_card())
+                    .child(q),
+                None => div().text_size(px(11.)).text_color(theme::faint()).child(q),
+            }
         }))
         .children(entry.value.clone().map(|v| {
             let hue = v.tone.unwrap_or_else(theme::muted);
@@ -415,6 +404,29 @@ fn end<A>(entry: &Entry<A>) -> impl IntoElement {
                 None => chevron,
             }
         }))
+}
+
+/// The tick's column after all else a row says, every row's in a menu where something is picked (`ticks`), so what the
+/// others say stays in line (the owner, 2027-01-02: never at the left, where it is a gap before every other row).
+fn tick<A>(entry: &Entry<A>) -> gpui::Div {
+    let ticked = entry.checked == Some(true) || entry.picked == Some(true);
+    div().flex_none().size(px(14.)).children(ticked.then(|| {
+        crate::icons::icon("check")
+            .size(px(14.))
+            .text_color(theme::muted())
+    }))
+}
+
+/// Whether a menu of `groups` has the tick's column: something in it is picked from.
+fn ticks<A>(groups: &[Vec<Entry<A>>]) -> bool {
+    (groups.iter().flatten()).any(|e| e.checked.is_some() || e.picked.is_some())
+}
+
+/// Whether `entry` keeps the room of a glyph it has not: only beside others that have one.
+fn blank_lead<A>(groups: &[Vec<Entry<A>>], entry: &Entry<A>) -> bool {
+    entry.lead.is_none()
+        && entry.under.is_none()
+        && groups.iter().flatten().any(|e| e.lead.is_some())
 }
 
 /// Entries in groups; a rule is drawn between groups, a group may have a heading.
@@ -829,26 +841,9 @@ impl<A: Clone + 'static> Menu<A> {
                                 .text_color(theme::faint())
                                 .cursor_default()
                         })
-                        // The mark's column, unless the row begins with a glyph of its own or has two lines.
-                        .when(
-                            entry.checked.is_some()
-                                || (entry.lead.is_none()
-                                    && entry.under.is_none()
-                                    && entry.picked.is_none()),
-                            |s| {
-                                s.child(
-                                    div()
-                                        .flex_none()
-                                        .w(px(16.))
-                                        .text_color(theme::accent_text())
-                                        .child(if entry.checked == Some(true) {
-                                            "✓"
-                                        } else {
-                                            ""
-                                        }),
-                                )
-                            },
-                        )
+                        .when(blank_lead(&menu.groups, entry), |s| {
+                            s.child(div().flex_none().w(px(16.)))
+                        })
                         // A gone one's lead is dimmed with its words.
                         .children(entry.lead.clone().map(|lead| {
                             let side = if matches!(lead, Lead::Mark(..)) {
@@ -964,6 +959,7 @@ impl<A: Clone + 'static> Menu<A> {
                                 .into_any_element(),
                         })
                         .child(end(entry))
+                        .children(ticks(&menu.groups).then(|| tick(entry)))
                         .when_some(entry.tip.clone(), |s, (title, line)| match line {
                             Some(line) => s.tip_two(title, line),
                             None => s.tip(title),
@@ -1215,12 +1211,29 @@ impl<A: Clone + 'static> Render for Menu<A> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Entry, meant};
+    use super::{Entry, blank_lead, meant, ticks};
 
     #[test]
     fn a_choice_is_what_is_ticked_or_switched_not_an_act() {
         assert!(Entry::new("Wrap long lines", ()).checked(false).is_choice());
         assert!(Entry::new("Updated", ()).picked(true).is_choice());
+    }
+
+    #[test]
+    fn a_menu_keeps_a_column_only_for_what_some_row_of_it_has() {
+        let plain = vec![vec![Entry::new("Copy", ()), Entry::new("Paste", ())]];
+        assert!(!ticks(&plain) && !blank_lead(&plain, &plain[0][0]));
+        // A choice, on or off, gives the end its column and the start none.
+        let choice = vec![
+            plain[0].clone(),
+            vec![Entry::new("Wrap", ()).checked(false)],
+        ];
+        assert!(ticks(&choice) && !blank_lead(&choice, &choice[1][0]));
+        let glyphs = vec![vec![
+            Entry::new("Copy", ()).icon("copy"),
+            Entry::new("Paste", ()),
+        ]];
+        assert!(blank_lead(&glyphs, &glyphs[0][1]) && !blank_lead(&glyphs, &glyphs[0][0]));
         assert!(Entry::new("A source", ()).switch(false).is_choice());
         assert!(!Entry::new("Swap the sides", ()).is_choice());
     }

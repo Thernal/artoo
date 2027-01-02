@@ -9,6 +9,13 @@ for someone using the app, not for someone reading the code; the commits follow 
 - **A panel hidden with ⌘J keeps its name in the folded menu.** With the menu folded and opened by a hover, its row had
   the icon and no word.
 - **An agent's tools answer at once.** Each call after the first waited up to two seconds.
+- **What an agent offered stays under its question.** Answered with words of your own, its choices went under your
+  message; now they come right after what it asked, then your words, and what it had ticked is not shown as your pick.
+- **A menu's tick is at its right end**, in every menu, the plugins' too: the left has no empty column any more, and a
+  count or a branch keeps its place beside the tick.
+- **A tour's card is where you look.** ⌘K's second step stands beside the search field, where it was in the window's
+  far corner; the others are right under what they light, or in the middle.
+- **Settings → Agents**: the head of the commands by hand stays in place as they fold and open.
 
 ## 2.10.0 — 2027-01-02
 

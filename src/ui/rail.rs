@@ -45,9 +45,9 @@ impl Workspace {
             .lead(Lead::Mark(initials(&tab.title).into(), hue))
             .project();
             if tab.active {
-                entry = entry.on().value("check", "", "The project on screen", None);
+                entry = entry.on();
             }
-            entry
+            entry.checked(tab.active)
         });
         let add = Entry::new(
             "Add a project…",

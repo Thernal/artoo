@@ -134,7 +134,7 @@ impl Kind {
                 "Move through its tabs",
                 Some("With something typed, it goes to the next one that found it."),
                 vec![("Tab", Hold::None)],
-                Side::In,
+                Side::Beside,
             ),
             (Kind::Paste, _) => (
                 "Paste your screenshot",
@@ -159,7 +159,7 @@ struct Says {
     side: Side,
 }
 
-/// Where a step's card stands: at what it lights, or at the foot of its place's room (`tour::Side`).
+/// Where a step's card stands: at what it lights, or in the middle of its place's room (`tour::Side`).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Side {
     Beside,

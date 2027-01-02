@@ -468,6 +468,7 @@ impl Workspace {
         };
         let said = self.said_on(c, cx);
         let count = said.len();
+        let form_at = after_question(&said);
         let facts = || {
             div()
                 .flex()
@@ -486,18 +487,21 @@ impl Workspace {
                     .flatten();
                 self.agent_note(c, n, note, (at, &key), folded, shut, this.clone(), cx)
             })
-            .collect::<Vec<_>>()
-            .into_iter();
-        let head = notes.next();
+            .collect::<Vec<_>>();
         let form = (open || moving)
             .then(|| self.agent_form(c, at, this.clone(), cx))
             .flatten();
+        if let Some(form) = form {
+            let form = div().pb(px(thread::EDGE)).child(form).into_any_element();
+            notes.insert(form_at.min(notes.len()), form);
+        }
+        let mut notes = notes.into_iter();
+        let head = notes.next();
         let rest = || {
             div()
                 .flex()
                 .flex_col()
                 .child(div().px(px(14.)).flex().flex_col().children(notes))
-                .children(form.map(|form| div().px(px(14.)).pb(px(thread::EDGE)).child(form)))
                 .children(self.agent_foot(c, at, &key, this.clone(), cx))
                 .into_any_element()
         };
@@ -1087,6 +1091,11 @@ struct Said {
     waits: bool,
     /// Which of the agent's replies it is.
     reply: Option<usize>,
+}
+
+/// Where the form of the agent's last words stands among `said`: right under them, before what you wrote since.
+fn after_question(said: &[Said]) -> usize {
+    (said.iter().rposition(|s| s.reply.is_some())).map_or(said.len(), |at| at + 1)
 }
 
 /// How a comment to an agent goes away, by its state (#199).
