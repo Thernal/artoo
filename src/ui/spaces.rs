@@ -906,7 +906,7 @@ impl Workspace {
                     _ => Drops::default(),
                 },
                 top,
-                panel_icons: self.render_panel_icons(cx),
+                panel_icons: self.render_panel_icons(!self.menu_folded() || peeking, cx),
                 zen: self.zen.is_some(),
                 zen_moving: self.motion.recent("zen"),
                 places: &self.places,

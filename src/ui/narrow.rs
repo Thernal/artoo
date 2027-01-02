@@ -248,8 +248,12 @@ impl Workspace {
     /// Under the spaces, below a line: this page's panels, while they are not beside the page —
     /// the window too narrow for the side panel (a click opens it as a drawer), or the panel hidden
     /// with ⌘J (a click brings it back), so a hidden panel is not lost (the developer,
-    /// 2026-10-23). Icons in the folded menu; named in the open one.
-    pub(super) fn render_panel_icons(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    /// 2026-10-23). `named` in the open menu, a folded one a hover opened too; icons alone in the folded one.
+    pub(super) fn render_panel_icons(
+        &self,
+        named: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let narrow = self.side_folded();
         if !narrow && self.side_on() {
             return None;
@@ -259,12 +263,11 @@ impl Workspace {
             return None;
         }
         let on = self.side_drawer();
-        let named = !self.menu_folded();
         let rows = div()
             .flex_none()
             .flex()
             .flex_col()
-            .gap(px(2.))
+            .gap(px(1.))
             .child(
                 div()
                     .flex_none()
@@ -281,13 +284,13 @@ impl Workspace {
                 };
                 div()
                     .id(SharedString::from(format!("panel-{name}")))
-                    .h(px(32.))
+                    .h(px(28.))
                     .flex()
                     .flex_none()
                     .items_center()
-                    .gap(px(10.))
+                    .gap(px(11.5))
                     // Where a space's icon sits, folded or open.
-                    .pl(px(11.5))
+                    .pl(px(7.5))
                     .pr(px(8.))
                     .rounded(px(super::ROW_RADIUS))
                     .cursor_pointer()

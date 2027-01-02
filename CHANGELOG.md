@@ -4,6 +4,12 @@ What is new in each release of Artoo. A release's notes on GitHub are its sectio
 (`.github/release-notes.sh`); a release tag whose version has no section here does not build. Write what changed
 for someone using the app, not for someone reading the code; the commits follow anyway.
 
+## Unreleased
+
+- **A panel hidden with ⌘J keeps its name in the folded menu.** With the menu folded and opened by a hover, its row had
+  the icon and no word.
+- **An agent's tools answer at once.** Each call after the first waited up to two seconds.
+
 ## 2.10.0 — 2027-01-02
 
 - **A file named in a comment opens.** A path in an agent's answer, a comment or a description — `/tmp/preview.png`,
